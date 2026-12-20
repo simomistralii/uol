@@ -87,6 +87,9 @@ Read this before believing anything above.
   prefix or version byte, EIP-55 on EVM destinations, 32 bytes for Solana.
   Solana addresses carry no checksum, so a changed character that still decodes
   to 32 bytes is a different valid key, and nothing here can tell.
+- **`--locale fr|ar` explains, it does not translate every word.** Under each
+  refusal it adds what that refusal group means in French or Arabic; the
+  generated detail stays in English (`docs/deviations.md` section 44).
 - **`quorum` is a vote among your own nodes.** `quorum(node, method, params)`
   asks every endpoint of a node the same read and reports who agreed; it refuses
   writes and nodes with one endpoint (`docs/deviations.md` section 43). Nodes
@@ -112,7 +115,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 81 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 82 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -122,7 +125,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 304 Python tests: the demo in three languages, the chain table, the
+- 305 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

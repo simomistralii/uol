@@ -27,6 +27,8 @@
 
 ### Added
 
+- **`--locale fr|ar`**: under each refusal, what it means in French or Arabic,
+  for every refusal group, held complete by a test. It was a documented refusal.
 - **`quorum(node, method, params)`** (`إجماع`): one read sent to every endpoint
   of a node, the majority believed, the vote reported (`examples/quorum.uol`).
   Reads only (`UOL-RPC-023`), two endpoints or more (`UOL-RPC-024`).

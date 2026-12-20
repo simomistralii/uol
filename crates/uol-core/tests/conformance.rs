@@ -1385,3 +1385,21 @@ fn quorum_has_its_arabic_name() {
     let ar = parse_ok(&format!("{}print(إجماع(eth, \"eth_chainId\"))", TWO_ENDPOINTS)).to_json();
     assert_eq!(en, ar);
 }
+
+// ------------------------------------------------------------------ locale
+
+#[test]
+fn every_refusal_group_has_a_french_and_an_arabic_explanation() {
+    let page = std::fs::read_to_string(format!("{}/../../docs/refusals.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let groups: Vec<&str> = page.lines().filter_map(|l| l.strip_prefix("## ")).collect();
+    assert!(!groups.is_empty());
+    let known = uol_core::locale::groups();
+    for g in &groups {
+        assert!(known.contains(g), "refusal group {} has no translation in locale.rs", g);
+        let code = format!("UOL-{}-001", g);
+        assert!(uol_core::locale::explain(&code, "fr").is_some());
+        assert!(uol_core::locale::explain(&code, "ar").is_some());
+    }
+    assert_eq!(uol_core::locale::explain("UOL-ADDR-001", "en"), None);
+    assert_eq!(uol_core::locale::code_in("3:1: UOL-SEC-003: watch was given"), Some("UOL-SEC-003"));
+}

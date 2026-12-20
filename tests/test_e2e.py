@@ -199,10 +199,25 @@ class AuditAndFlags(unittest.TestCase):
         self.assertIn("UOL-AIRGAP-001", proc.stderr)
 
     def test_unimplemented_flags_are_refused_not_ignored(self):
-        for flag in ("--strict-pqc", "--fuzz", "--locale"):
+        for flag in ("--strict-pqc", "--fuzz"):
             proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), flag, expect_ok=False)
             self.assertEqual(proc.returncode, 1, flag)
             self.assertIn("documented refusal", proc.stderr, flag)
+
+    def test_locale_explains_a_refusal_in_french_and_arabic(self):
+        program = os.path.join(EXAMPLES, "refused", "read-mode-signs.uol")
+        en = run_uol("check", program, expect_ok=False)
+        fr = run_uol("check", program, "--locale", "fr", expect_ok=False)
+        ar = run_uol("check", "--locale=ar", program, expect_ok=False)
+        for proc in (en, fr, ar):
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("UOL-MODE-003", proc.stderr)
+        self.assertIn("en français (UOL-MODE-003)", fr.stderr)
+        self.assertIn("Mode d'exécution", fr.stderr)
+        self.assertIn("بالعربية (UOL-MODE-003)", ar.stderr)
+        self.assertNotIn("en français", en.stderr)
+        bad = run_uol("check", program, "--locale", "de", expect_ok=False)
+        self.assertEqual(bad.returncode, 2)
 
     def test_require_proof_demands_a_certificate(self):
         # --require-proof is no longer a refusal: it refuses to run a program
