@@ -254,7 +254,7 @@ raises, both fail the build.
 | `UOL-PROOF-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-PROOF-101` | bytes left over after an RLP item | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-102` | trie node %d is not the node its parent embeds | `sidecar/uol_mpt.py` |
-| `UOL-PROOF-103` | block %s: its fields do not hash to its hash | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-103` | a header field of %d bytes where %d are expected | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-104` | the proof says the account is absent, the node says it holds something | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-105` | account_proof proves EVM state, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
 
