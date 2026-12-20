@@ -256,7 +256,11 @@ class Regtest(unittest.TestCase):
         self.assertTrue(made["amounts_proven"], "with -txindex the previous transaction is included")
         decoded = json.loads(self.cli_call("decodepsbt", made["psbt"]))
         self.assertEqual(decoded["fee"], 0.00002)
-        self.assertEqual(json.loads(self.cli_call("analyzepsbt", made["psbt"]))["next"], "signer")
+        analysis = json.loads(self.cli_call("analyzepsbt", made["psbt"]))
+        # bitcoind sees every input's UTXO and nothing final; it asks for an
+        # "updater" because the PSBT carries no BIP-32 paths (deviations 46)
+        self.assertNotIn("error", analysis)
+        self.assertTrue(all(i["has_utxo"] and not i["is_final"] for i in analysis["inputs"]), analysis)
 
         original = uol_rpc.call_with_fallback
         uol_rpc.call_with_fallback = lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline"))
