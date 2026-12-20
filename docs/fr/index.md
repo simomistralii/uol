@@ -46,6 +46,7 @@ pour l'historique.
 
 | document | contenu |
 | --- | --- |
+| [`docs/fr/spec-v1.1.md`](spec-v1.1.md) | la spécification d'origine, corrigée (v1.1), et l'ordre du travail |
 | [`docs/SPEC.md`](../SPEC.md) | la spécification et ses addenda |
 | [`docs/deviations.md`](../deviations.md) | chaque écart, et pourquoi |
 | [`docs/PROVENANCE.md`](../PROVENANCE.md) | qui décide de l'identité, qui transporte, ce qui a été prouvé |

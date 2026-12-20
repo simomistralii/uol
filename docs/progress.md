@@ -67,8 +67,10 @@ hardening).
 ## What the specification itself needs corrected
 
 Building against the specification surfaced places where it is wrong or cannot
-be built as written. Each is a proposed amendment, to be decided through the RFC
-process in [`changes.md`](changes.md); none is applied to the language yet.
+be built as written. The owner approved these corrections on 20 December 2026;
+they are applied in [`spec-v1.1.md`](spec-v1.1.md), with the order of work that
+follows from them. The licence (Apache-2.0 and MIT in the specification, MIT in
+this repository) is still the owner's to decide.
 
 **Technically wrong**
 
@@ -84,7 +86,7 @@ process in [`changes.md`](changes.md); none is applied to the language yet.
   them) or from recompiling verified source.
 - EIP-4844 blobs rest on the KZG ceremony, which is a trusted setup; that
   contradicts "no hidden trusted setup" unless it is stated.
-- `rooted` is Solana's word; Bitcoin finality is probabilistic. Proposed:
+- `rooted` is Solana's word; Bitcoin finality is probabilistic. In v1.1:
   `Finality = pending | confirmed(n) | safe | finalized`.
 - MuSig2 (BIP-327) and FROST (RFC 9591) are Schnorr schemes; EVM chains need a
   contract multisig or threshold ECDSA. Shamir sharing (SLIP-39) reassembles a
@@ -108,7 +110,7 @@ process in [`changes.md`](changes.md); none is applied to the language yet.
 - The multilingual example `signer(tx)` / `diffuser(tx)` passes no key and no
   node, against `sign(key, tx)` and `broadcast(node, tx)` in section 3.
 - "Static linking" of the labs, which are Python, alongside a Rust host and a
-  required FFI to k256, ed25519-dalek, bitcoin and solana-sdk. Proposed: the labs
+  required FFI to k256, ed25519-dalek, bitcoin and solana-sdk. In v1.1: the labs
   are test oracles and references; production crypto comes from audited crates.
 - Dotted constructors (`Node.rpc`, `EntropySource.hardware()`,
   `Wallet.from_mnemonic`) against the grammar, which has no method calls
@@ -117,19 +119,19 @@ process in [`changes.md`](changes.md); none is applied to the language yet.
   mnemonic inside `secure` until it gained `watch(address, nodes)` as a read
   (deviations section 42). Both forms now exist.
 - Constant time "by construction" cannot hold on JIT targets (JavaScript, JVM).
-  Proposed: constant time inside the native crypto primitives, and `@secret`
+  In v1.1: constant time inside the native crypto primitives, and `@secret`
   values usable only through them.
 
 **Not realistic, or unsafe, as written**
 
 - "Any human language": each language needs its own keyword table and adds
   collisions; Arabic attaches the conjunction و to the next word, and وقّع
-  (sign) starts with the same letter. Proposed: a closed set (EN, FR, AR),
+  (sign) starts with the same letter. In v1.1: a closed set (EN, FR, AR),
   extended by RFC.
 - LLM, vision, audio and video primitives "without an external library" need a
-  model runtime, and a hosted model breaks "no third-party API". Proposed: a
+  model runtime, and a hosted model breaks "no third-party API". In v1.1: a
   local model declared like a node.
-- Agents in `sign` mode. Proposed: agents limited to `read` and `audit`; any
+- Agents in `sign` mode. In v1.1: agents limited to `read` and `audit`; any
   signature needs a human confirmation outside the agent.
 - Generated hardware-wallet firmware. Ledger and Trezor run only their own
   signed apps; the host speaks their protocol (APDU over HID, WebUSB).
