@@ -9,7 +9,7 @@ what a scheduled machine proves and what is not started - read
 [`docs/status.md`](docs/status.md). It is one page.
 
 This is **v0.2.0**. Measured against the original specification, which has seven
-phases (0 to 6) and 27 requirements, about **35 to 40 %** is implemented and
+phases (0 to 6) and 27 requirements, about **40 %** is implemented and
 tested: the language core, the three modes, the security refusals, and signed
 writes on three chain families, on test networks only. [`docs/progress.md`](docs/progress.md)
 gives the figure phase by phase and requirement by requirement, and counts
@@ -95,7 +95,7 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 | [`docs/SPEC.md`](docs/SPEC.md) | the specification and its addenda |
 | [`docs/deviations.md`](docs/deviations.md) | every deviation, and why |
 | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | who decides each chain's identity, who carries it, what was proven |
-| [`docs/refusals.md`](docs/refusals.md) | all 176 refusal codes, generated from the code |
+| [`docs/refusals.md`](docs/refusals.md) | all 178 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
 | [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |

@@ -328,6 +328,32 @@ class Regtest(unittest.TestCase):
         accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([signed["raw_tx"]])))
         self.assertTrue(accepted[0]["allowed"], accepted)
 
+    def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
+        # named zz so it runs last: invalidateblock rewrites the chain under
+        # every other test in this class
+        import uol_chainstate
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "5", self.miner)
+        before = uol_chainstate.tip("btc-regtest", self.urls)
+        h = before["height"]
+        self.cli_call("invalidateblock", before["hashes"][str(h - 2)])
+        other = self.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "4", other)
+        out = uol_chainstate.reorg("btc-regtest", self.urls, before)
+        self.assertEqual((out["reorged"], out["depth"], out["common_height"]), (True, 3, h - 3), out)
+        self.assertEqual(out["height"], h + 1)
+        self.assertEqual(out["new_tip"], self.cli_call("getbestblockhash"))
+        same = uol_chainstate.reorg("btc-regtest", self.urls, uol_chainstate.tip("btc-regtest", self.urls))
+        self.assertEqual((same["reorged"], same["depth"]), (False, 0))
+        # a deep one, eleven blocks, still inside the twelve-block window
+        before = uol_chainstate.tip("btc-regtest", self.urls)
+        h = before["height"]
+        self.cli_call("invalidateblock", before["hashes"][str(h - 10)])
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "12", self.miner)
+        deep = uol_chainstate.reorg("btc-regtest", self.urls, before)
+        self.assertEqual((deep["reorged"], deep["depth"], deep["beyond_window"]), (True, 11, False), deep)
+        health = uol_chainstate.health("btc-regtest", self.urls + ["http://127.0.0.1:18499"])
+        self.assertEqual([n["state"] for n in health["nodes"]], ["healthy", "unreachable"])
+
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc
         import uol_crypto

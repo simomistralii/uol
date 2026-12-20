@@ -1487,3 +1487,40 @@ finalises and accepts a Taproot PSBT that UOL signed.
 MuSig2. A Taproot account and a segwit v0 account are different keys of the
 same mnemonic; a PSBT is signed by one of them per call.
 
+## 48. `tip`, `reorg` and `health`: reorganisations and node health as values
+
+**What the specification asks.** `Reorg` and `NodeHealth (healthy | lagging |
+forked | unreachable)` among the types (requirement 3); finality and reorgs
+shown for every block (requirement 4); detecting badly synchronised or censored
+nodes (requirement 5); a reorg on regtest detected and shown (Phase 2), a
+three-block reorg alert (Phase 4) and reorg tests with forks of 10 blocks or
+more (Phase 6).
+
+**What this build does.** Three reads, in every mode but `audit` and under
+`--read-only`:
+
+- `tip(node)` (`sommet`, `قمة`) returns the height, the hash and the hashes of
+  the eleven blocks below, read from the first endpoint that answers.
+- `reorg(node, earlier)` (`réorganisation`, `إعادة_تنظيم`) compares a `tip`
+  record with what the node says now. It walks the remembered hashes from the
+  top and stops at the first one still on the chain: the depth is how many of
+  the remembered blocks were replaced, `common_height` is the last shared block,
+  and `beyond_window` says the fork is deeper than the twelve hashes kept. A
+  reorg is written to the audit log.
+- `health(node)` (`santé`, `صحة`) asks every endpoint on its own: unreachable
+  when it does not answer, forked when its block at the lowest common height is
+  not the majority's (with no majority, every side is called forked), lagging
+  when it is syncing or more than 2 blocks (Bitcoin), 5 (EVM) or 150 slots
+  (Solana) behind the highest, healthy otherwise.
+
+The proofs: fake chains for each case; on regtest, `invalidateblock` replaces 3
+and then 11 blocks and `reorg` measures exactly 3 and 11 with the right common
+block, and `health` names a dead endpoint.
+
+**What it is not.** Solana is refused by `reorg` (`UOL-REORG-001`): it confirms
+by root, and a rooted slot does not reorganise. The balance `finality` field
+keeps its values (`finalized`, `unfinalized`); the finer type of specification
+v1.1 (`pending | confirmed(n) | safe | finalized`) is not applied to it yet. No
+agent watches for reorgs on its own: `reorg_guardian` is a program that calls
+`reorg` on a schedule, which the agents of Phase 4 do not do yet.
+

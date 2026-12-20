@@ -35,6 +35,9 @@ impl Backend for Fake {
             }),
             "node.call" => json!({"result": "0x1"}),
             "node.quorum" => json!({"result": "0x7a69", "quorum": {"ok": true, "agreed": 2, "asked": 2}}),
+            "node.tip" => json!({"height": 100, "hash": "aa", "hashes": {"100": "aa", "99": "bb"}}),
+            "node.reorg" => json!({"reorged": true, "depth": 3, "common_height": 96}),
+            "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
             "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
             "node.balance" => json!({
@@ -1450,6 +1453,46 @@ fn psbt_has_its_arabic_name() {
     let tail = format!("(btc, \"{}\", {{\"to\": \"{}\", \"amount\": 1}}))", BTC_FROM, BTC_TO);
     let en = parse_ok(&format!("mode read\n{}print(psbt{}", BTC_NODE, tail)).to_json();
     let ar = parse_ok(&format!("mode read\n{}print(معاملة_جزئية{}", BTC_NODE, tail)).to_json();
+    assert_eq!(en, ar);
+}
+
+// ------------------------------------------------------------------ chain state
+
+#[test]
+fn tip_reorg_and_health_are_reads() {
+    let src = format!(
+        "mode read\n{}let before = tip(btc)\nlet r = reorg(btc, before)\nprint(r[\"depth\"])\nprint(health(btc)[\"healthy\"])",
+        BTC_NODE
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert_eq!(interp.output, vec!["3", "1"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "node.reorg").expect("node.reorg called");
+    assert_eq!(params["record"]["hashes"]["100"], "aa");
+}
+
+#[test]
+fn reorg_needs_a_tip_record_and_audit_has_no_network() {
+    let src = format!("mode read\n{}print(reorg(btc, {{\"height\": 5}}))", BTC_NODE);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-REORG-002");
+    assert!(backend.calls.iter().all(|(m, _)| m != "node.reorg"));
+    for call in ["tip(btc)", "health(btc)", "reorg(btc, 1)"] {
+        expect_refusal(&format!("mode audit\n{}print({})", BTC_NODE, call), "UOL-MODE-003");
+    }
+    expect_refusal("mode read\nprint(tip(1))", "UOL-NODE-001");
+}
+
+#[test]
+fn chain_state_has_french_and_arabic_names() {
+    let en = parse_ok(&format!("mode read\n{}let t = tip(btc)\nprint(reorg(btc, t))\nprint(health(btc))", BTC_NODE)).to_json();
+    let fr = parse_ok(&format!("mode read\n{}let t = sommet(btc)\nprint(réorganisation(btc, t))\nprint(santé(btc))", BTC_NODE)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}let t = قمة(btc)\nprint(إعادة_تنظيم(btc, t))\nprint(صحة(btc))", BTC_NODE)).to_json();
+    assert_eq!(en, fr);
     assert_eq!(en, ar);
 }
 
