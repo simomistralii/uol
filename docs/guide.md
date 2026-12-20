@@ -19,8 +19,9 @@ arriving as `Kw("NODE")`.
   is refused at check time. A node is something you run.
 - `UOL-SEC-002`: `broadcast` refuses a value that was not signed locally by
   `sign(...)` in this same program.
-- `UOL-SEC-003`: `mnemonic`, `sign` and `watch` are refused outside a
-  `secure { ... }` block.
+- `UOL-SEC-003`: `mnemonic`, `sign` and `watch` with a mnemonic are refused
+  outside a `secure { ... }` block. `watch` with an address is a read and needs
+  none.
 
 ```
 $ uol run examples/refused/third-party-endpoint.uol

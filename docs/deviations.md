@@ -1313,3 +1313,25 @@ small to keep, with the fee rate and the virtual size.
 at that moment; a transaction can still fail if the state changes before it is
 mined. The ceilings catch a unit mistake, not a bad price: a fee inside them can
 still be more than the market needs.
+
+## 42. `watch` reads an address, with no key
+
+**What was wrong.** The specification's `watch(address, chains)` is a read-only
+call: the explorer's mode, watchlab's job. This build only had
+`watch(mnemonic, nodes)`, which derives each chain's address from the phrase, so
+the one read the specification names needed key material and a `secure` block,
+and could not run under `--read-only`.
+
+**What happens now.** `watch` takes either:
+
+- an **address**: a read. No `secure` block, allowed in `mode read` and under
+  `--read-only`. The address is checked against every node's chain before any
+  node is asked (`UOL-ADDR-*`), so an EVM address on a Bitcoin node is refused,
+  not read as zero. The sidecar receives the address and never a mnemonic.
+- a **mnemonic**: as before, inside `secure { }` only, never under `--read-only`.
+
+The checker decides from the argument: a literal with no space is an address; a
+literal phrase, a `mnemonic()` call or a name marked `@secret` is key material
+and needs `secure`. A name the checker cannot see into is checked again when the
+program runs: a value with spaces outside `secure` is refused with `UOL-SEC-003`
+before anything is sent.

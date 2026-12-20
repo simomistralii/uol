@@ -891,6 +891,14 @@ class ProvenChains(unittest.TestCase):
             self.assertIn("/", line, line)
             self.assertNotIn("mainnet", line, line)
 
+    def test_watch_by_address_reads_with_no_key(self):
+        # mode read, no secure block, --read-only: a public address on four chains
+        out = run_uol("run", os.path.join(EXAMPLES, "watch.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual([line.split()[0] for line in out],
+                         ["eth-devnet", "bnb-testnet", "polygon-amoy", "arbitrum-testnet"], out)
+        for line in out:
+            self.assertIn("/", line, line)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

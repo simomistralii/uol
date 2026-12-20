@@ -27,6 +27,9 @@
 
 ### Added
 
+- **`watch(address, nodes)`**: the read-only watch the specification names, with
+  no key and no `secure` block; it runs under `--read-only`
+  (`examples/watch.uol`).
 - **Simulation before sending, and fee bounds.** Bitcoin runs `testmempoolaccept`
   and Solana `simulateTransaction` before anything is sent; EVM simulates the
   call before signing. Fees outside sane bounds are refused unless the program

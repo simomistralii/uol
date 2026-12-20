@@ -1,0 +1,16 @@
+// watch.uol - one public address on every EVM chain, with no key at all.
+//
+// This is the read the specification calls watch(address, chains): the program
+// is mode read, has no secure block and holds no mnemonic, so it can run under
+// --read-only. The address is checked against every node's chain before any
+// node is asked (UOL-ADDR-*), and each balance says its network and finality.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb-testnet" network "testnet"
+node polygon = rpc("http://127.0.0.1:8548") chain "polygon-amoy" network "amoy"
+node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum-testnet" network "testnet"
+
+for row in watch("0x9858EfFD232B4033E47d90003D41EC34EcaEda94", [eth, bnb, polygon, arbitrum]) do
+  print(row["chain"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"])
+end

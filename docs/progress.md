@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, and simulation and fee bounds before sending.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, and `watch` by address.
 
 ## The answer
 
@@ -60,7 +60,7 @@ hardening).
 | 22 | scam detection | 0 % |
 | 23 | bindings | 35 % |
 | 24 | async, streaming, errors | 15 % |
-| 25 | execution modes | 95 % |
+| 25 | execution modes | 100 % |
 | 26 | recovery and rotation | 30 % |
 | 27 | governance and licence | 55 % |
 
@@ -113,8 +113,9 @@ process in [`changes.md`](changes.md); none is applied to the language yet.
 - Dotted constructors (`Node.rpc`, `EntropySource.hardware()`,
   `Wallet.from_mnemonic`) against the grammar, which has no method calls
   (issue #6). One spelling should be canonical.
-- `watch(address, chains)` is read-only in the specification; here it takes a
-  mnemonic inside `secure`. A read should never need a mnemonic.
+- `watch(address, chains)` is read-only in the specification; this build took a
+  mnemonic inside `secure` until it gained `watch(address, nodes)` as a read
+  (deviations section 42). Both forms now exist.
 - Constant time "by construction" cannot hold on JIT targets (JavaScript, JVM).
   Proposed: constant time inside the native crypto primitives, and `@secret`
   values usable only through them.
