@@ -4,7 +4,8 @@ Thank you for helping.
 
 1. `pip install -e ".[dev]"`
 2. Write a test that fails without your change. A node that misbehaves in a new
-   way goes in `tools/fakechain.py` as a new lie, so every test can use it.
+   way goes in `tools/fakechain.py` (EVM), `tools/fakeutxo.py` (Bitcoin family)
+   or `tools/fakesol.py` (Solana) as a new lie, so every test can use it.
 3. `python -m pytest`, `ruff check src tests tools`, `ruff format src tests tools`, `mypy`.
 4. If your change alters a figure or the README's demo block, run
    `python tools/figures.py` and commit the result; CI checks they match the code.

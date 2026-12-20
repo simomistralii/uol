@@ -14,7 +14,10 @@
 ``chain`` is looked up in registry-lab (chain ID and genesis hash, which
 rpc-mesh then checks every node against), then in rpc-mesh's built-in list
 (which has ``anvil``). ``chain_info`` declares a chain neither knows, such as
-``{"family": "evm", "chain_id": 1337}``. ``mesh`` takes rpc-mesh's per-chain
+``{"family": "evm", "chain_id": 1337}``. EVM, Bitcoin-family (Bitcoin,
+Litecoin, Dogecoin and their test networks) and Solana chains are indexed; a
+Bitcoin-family chain must be one registry-lab lists, because its address
+prefixes come from there. ``mesh`` takes rpc-mesh's per-chain
 settings unchanged (``allow_nonlocal``, ``strategy``, ``max_lag``,
 ``timeout``, ``username``, ``password_env``, ``cookie_file``, ...), so the same
 rules apply: hosted RPC providers are refused, and a node off this machine
@@ -38,6 +41,9 @@ from rpcmesh.config import parse_config
 from rpcmesh.errors import ConfigError
 
 from indexerlab.indexer import Settings
+
+#: The chain families the indexer reads (rpc-mesh's family names).
+INDEXED_FAMILIES = ("evm", "bitcoin", "solana")
 
 _SETTING_KEYS = {f.name for f in fields(Settings)}
 _TOP_KEYS = {"chain", "chain_info", "endpoints", "database", "mesh"} | _SETTING_KEYS
@@ -99,8 +105,13 @@ def parse(data: Any, *, base_dir: Path | None = None, environ: Mapping[str, str]
     if inline is not None and not isinstance(inline, Mapping):
         raise ConfigError("chain_info must be an object")
     info, entry = resolve_chain(key, inline)
-    if info.family != "evm":
-        raise ConfigError(f"{key} is a {info.family} chain; indexer-lab indexes EVM chains")
+    if info.family not in INDEXED_FAMILIES:
+        raise ConfigError(f"{key} is a {info.family} chain; indexer-lab indexes {', '.join(INDEXED_FAMILIES)} chains")
+    if info.family == "bitcoin" and getattr(entry, "bitcoin", None) is None:
+        raise ConfigError(
+            f"{key}: a Bitcoin-family chain needs its address prefixes, which come from registry-lab; "
+            "use a chain registry-lab lists (bitcoin, bitcoin-testnet, bitcoin-regtest, litecoin, dogecoin, ...)"
+        )
     env = os.environ if environ is None else environ
     endpoints: Any = data.get("endpoints")
     if env.get("INDEXERLAB_ENDPOINTS"):

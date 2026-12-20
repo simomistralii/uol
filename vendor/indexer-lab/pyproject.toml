@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "indexer-lab"
-version = "0.1.0"
-description = "A self-hosted EVM indexer: full address history from your own nodes, every block checked against its hashes. No explorer, no hosted API."
+version = "0.2.0"
+description = "A self-hosted indexer for EVM, Bitcoin, Litecoin, Dogecoin and Solana: address history from your own nodes, every block checked before it is stored. No explorer, no hosted API."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Simo Ka" }]
-keywords = ["ethereum", "evm", "indexer", "self-hosted", "erc20", "erc721", "erc1155", "internal-transactions", "reorg", "sqlite"]
+keywords = ["ethereum", "evm", "bitcoin", "litecoin", "dogecoin", "solana", "utxo", "indexer", "self-hosted", "erc20", "spl-token", "reorg", "sqlite"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Environment :: Console",
@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-fast = ["pycryptodome>=3.20", "coincurve>=20"]
+fast = ["pycryptodome>=3.20", "coincurve>=20", "pynacl>=1.5"]
 dev = ["pytest>=8", "pytest-cov", "ruff", "mypy"]
 
 [project.scripts]
@@ -73,5 +73,5 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 
 [[tool.mypy.overrides]]
-module = ["Crypto.*", "coincurve.*"]
+module = ["Crypto.*", "coincurve.*", "nacl.*"]
 ignore_missing_imports = true

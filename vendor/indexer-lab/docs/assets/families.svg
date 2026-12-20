@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="418" viewBox="0 0 1200 418" role="img" aria-label="One run per chain family, each with a lying node: what caught it">
+<title>One run per chain family, each with a lying node: what caught it</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#060a14"/><stop offset="1" stop-color="#0e1730"/></linearGradient>
+<pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="#15213b" stroke-width="1"/></pattern>
+<linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<style>
+@keyframes dash{to{stroke-dashoffset:-56}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes fade{0%,30%{opacity:1}60%,100%{opacity:.18}}
+.wire{stroke-dasharray:8 20;animation:dash 1.8s linear infinite}
+.pulse{animation:pulse 2.6s ease-in-out infinite}
+.rise{opacity:0;animation:rise .6s ease-out forwards}
+.blink{animation:blink 1.4s steps(2) infinite}
+.fade{animation:fade 4s ease-in-out infinite alternate}
+@media (prefers-reduced-motion: reduce){.wire,.pulse,.blink,.fade{animation:none}.rise{animation:none;opacity:1}}
+</style>
+<rect width="1200" height="418" rx="18" fill="url(#bg)"/>
+<rect width="1200" height="418" rx="18" fill="url(#grid)" opacity=".55"/>
+<text x="48" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">CHAIN</text>
+<text x="160" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">CHECKED IN EVERY BLOCK</text>
+<text x="470" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">THE LIAR SERVED …</text>
+<text x="670" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">CAUGHT BY</text>
+<text x="1070" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">SAME INDEX?</text>
+<g class="rise" style="animation-delay:0.00s">
+<rect x="40" y="64" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="90" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">EVM</text>
+<text x="160" y="82" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">header, receipts, senders,</text>
+<text x="160" y="96" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">transactions, withdrawals</text>
+<text x="470" y="90" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">a transaction&#x27;s value</text>
+<text x="670" y="90" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">its fields do not hash to 0x04949d…</text>
+<text x="1070" y="90" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<g class="rise" style="animation-delay:0.25s">
+<rect x="40" y="114" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="140" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">Bitcoin</text>
+<text x="160" y="140" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">header, pow, transactions</text>
+<text x="470" y="140" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">an output&#x27;s amount</text>
+<text x="670" y="140" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">its bytes do not hash to b94f0c…</text>
+<text x="1070" y="140" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<g class="rise" style="animation-delay:0.50s">
+<rect x="40" y="164" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="190" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">Litecoin</text>
+<text x="160" y="190" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">header, pow, transactions</text>
+<text x="470" y="190" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">a header without the work</text>
+<text x="670" y="190" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">the header does not meet the target its bits state</text>
+<text x="1070" y="190" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<g class="rise" style="animation-delay:0.75s">
+<rect x="40" y="214" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="240" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">Dogecoin</text>
+<text x="160" y="240" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">header, pow, transactions</text>
+<text x="470" y="240" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">a block missing a transaction</text>
+<text x="670" y="240" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">the transactions do not hash up to the merkle root</text>
+<text x="1070" y="240" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<g class="rise" style="animation-delay:1.00s">
+<rect x="40" y="264" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="290" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">Solana</text>
+<text x="160" y="290" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">signatures</text>
+<text x="470" y="290" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">a transaction&#x27;s signature</text>
+<text x="670" y="290" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">a signature does not match its signer and message</text>
+<text x="1070" y="290" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<g class="rise" style="animation-delay:1.25s">
+<rect x="40" y="314" width="1120" height="42" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="340" font-size="15" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="700">Solana</text>
+<text x="160" y="340" font-size="11" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">signatures, content quorum</text>
+<text x="470" y="340" font-size="12.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">a token transfer&#x27;s amount</text>
+<text x="670" y="340" font-size="10.5" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">its transaction results differ from what most nodes report</text>
+<text x="1070" y="340" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes</text>
+</g>
+<text x="48" y="396" font-size="11" fill="#5d6a8c" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">Solana&#x27;s transaction results are committed by no hash: the last row is caught only because content_quorum asks every node.</text>
+</svg>

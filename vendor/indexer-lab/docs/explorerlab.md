@@ -1,8 +1,10 @@
 # What explorerlab would use
 
-explorerlab reads only the user's own nodes, so today it cannot list an EVM
-address's history: `eth_getLogs` misses ether moved inside contract calls, and
-scanning every block per page view is too slow. indexer-lab keeps that history.
+explorerlab reads only the user's own nodes, so today it cannot list an
+address's history: on EVM chains `eth_getLogs` misses ether moved inside
+contract calls, Bitcoin Core has no address index, and a Solana node keeps
+signatures per address only as far back as it is set to. Scanning every block
+per page view is too slow. indexer-lab keeps that history, for all four.
 This note is for a later explorerlab change; nothing in explorerlab was changed
 here.
 
@@ -28,11 +30,29 @@ Every history page carries `coverage.first_block` and `coverage.last_block`. An
 empty page means "nothing between those blocks", and the page should say so,
 not "no history".
 
+## Bitcoin, Litecoin, Dogecoin and Solana
+
+One index per chain, each served on its own port. `GET /v1/health` says the
+`family` (`evm`, `bitcoin` or `solana`), and the same routes answer:
+
+| explorerlab view | Call | Fields it would show |
+| --- | --- | --- |
+| Bitcoin-family address page | `GET /v1/address/<a>/history` (`kinds=received,spent`) | `kind`, `block_number`, `txid`, `value` (satoshis), `output` or `input`, and for a spend the output it `spends` |
+| Bitcoin-family address header | `GET /v1/address/<a>/summary` | `outputs_received`, `outputs_spent`, `received_value`, `unspent_value`, `complete` |
+| Bitcoin-family transaction page | `GET /v1/tx/<txid>` | `outputs` with addresses, `inputs` with the address and value of what they spent |
+| Solana address page | `GET /v1/address/<a>/history` (`kinds=transaction,sol,fee,spl,reward`, `&token=<mint>`) | `kind`, `block_number` (the slot), `signature`, `delta`, `mint`, `account` |
+| Solana address header | `GET /v1/address/<a>/summary` | `fee_payer_of`, `lamports_change`, `token_changes` |
+| Solana transaction page | `GET /v1/tx/<signature>` | `fee`, `failed`, `changes` |
+
+On Solana, a block row's `traces` is `meta` and its `trace_agreement` says how
+many nodes reported the same results; explorerlab should show results taken
+from one node as such.
+
 ## What to keep in explorerlab
 
 * Balances and current state still come from the node (`eth_getBalance`,
-  `eth_call`); the index does not hold balances.
+  `eth_call`, `getBalance`, `scantxoutset`); the index does not hold balances.
 * Token symbols and decimals come from registry-lab for the tokens it lists;
   the index stores raw integer amounts.
-* The index only answers for the chain in its `health.chain_id`; explorerlab
+* The index only answers for the chain in its `health.chain` (and `chain_id` on EVM); explorerlab
   should check that against the chain it is showing.

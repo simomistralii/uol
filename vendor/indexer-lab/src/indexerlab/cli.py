@@ -15,12 +15,13 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
-from rpcmesh.errors import ConfigError, MeshError, PolicyError
+from rpcmesh.errors import ConfigError, MeshError, PolicyError, RpcError
 
-from indexerlab import __version__, config, evm
+from indexerlab import __version__, config, evm, solana, utxo
+from indexerlab.families import SOLANA_BLOCK
 from indexerlab.hashing import BACKEND
 from indexerlab.indexer import Indexer, SyncError
-from indexerlab.store import ENTRY_KINDS, Store, StoreError
+from indexerlab.store import ENTRY_KINDS, SOLANA_KINDS, UTXO_KINDS, Store, StoreError
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_MISSING = 0, 1, 2, 3
 
@@ -50,18 +51,51 @@ def cmd_sync(args: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    """Fetch one block and its receipts and check them, without writing anything."""
+    """Fetch one block and check it against its own hashes (and signatures), without writing anything."""
     cfg = config.load(args.config)
     mesh = cfg.build_mesh()
-    block = mesh.call("eth_getBlockByNumber", hex(args.number), True)
-    if block is None:
+    family = cfg.chain.family
+    try:
+        if family == "bitcoin":
+            report = _check_utxo(mesh, cfg.chain.key, args.number)
+        elif family == "solana":
+            block = mesh.call("getBlock", args.number, SOLANA_BLOCK)
+            source = mesh.answered_by
+            try:
+                report = solana.read_block(block, args.number, check_signatures=not args.no_senders).report
+            except solana.ParseError as exc:
+                report = evm.Report(args.number, "", [], [f"could not read the block: {exc}"], [])
+            _print({"served_by": source, **report.as_dict()})
+            return EXIT_OK if report.ok else EXIT_FAIL
+        else:
+            block = mesh.call("eth_getBlockByNumber", hex(args.number), True)
+            if block is None:
+                raise _Missing
+            source = mesh.answered_by
+            receipts = mesh.call("eth_getBlockReceipts", block["hash"])
+            report = evm.verify_block(block, receipts, senders=not args.no_senders)
+            _print({"served_by": source, "keccak": BACKEND, **report.as_dict()})
+            return EXIT_OK if report.ok else EXIT_FAIL
+    except (_Missing, RpcError):
         _print({"error": f"no node has block {args.number}"})
         return EXIT_MISSING
-    source = mesh.answered_by
-    receipts = mesh.call("eth_getBlockReceipts", block["hash"])
-    report = evm.verify_block(block, receipts, senders=not args.no_senders)
-    _print({"served_by": source, "keccak": BACKEND, **report.as_dict()})
+    _print({"served_by": mesh.answered_by, **report.as_dict()})
     return EXIT_OK if report.ok else EXIT_FAIL
+
+
+class _Missing(Exception):
+    pass
+
+
+def _check_utxo(mesh: Any, chain: str, number: int) -> evm.Report:
+    block_hash = mesh.call("getblockhash", number)
+    try:
+        block = mesh.call("getblock", block_hash, 2)
+        raws = [str(t.get("hex", "")) for t in block.get("tx") or []]
+    except RpcError:  # Dogecoin's getblock takes only true or false
+        block = mesh.call("getblock", block_hash, True)
+        raws = [str(r) for r in mesh.batch([("getrawtransaction", [t, False]) for t in block.get("tx") or []])]
+    return utxo.verify_block(block, raws, chain).report
 
 
 def cmd_history(args: argparse.Namespace) -> int:
@@ -74,7 +108,7 @@ def cmd_history(args: argparse.Namespace) -> int:
     entries = store.history(args.address, limit=args.limit, before=before, kinds=kinds, token=args.token)
     _print(
         {
-            "address": args.address.lower(),
+            "address": args.address.lower() if store.family == "evm" else args.address,
             "entries": entries,
             "next_cursor": entries[-1]["cursor"] if len(entries) == args.limit else None,
         }
@@ -106,7 +140,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     path = _store_path(args)
     Store(path, readonly=True).close()  # fail now if the file is not an index
-    server = make_server(path, args.host, args.port)
+    server = make_server(path, args.host, args.port, args.allow_host)
     print(f"serving {path} on http://{args.host}:{server.server_address[1]}/v1", flush=True)
     with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()
@@ -120,7 +154,9 @@ def _whole(text: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="indexer-lab", description="A self-hosted EVM indexer for your own nodes.")
+    parser = argparse.ArgumentParser(
+        prog="indexer-lab", description="A self-hosted indexer for your own EVM, Bitcoin-family and Solana nodes."
+    )
     parser.add_argument("--version", action="version", version=f"indexer-lab {__version__}")
     parser.add_argument("-v", "--verbose", action="store_true", help="log what sync does")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -133,10 +169,12 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument("--interval", type=float, default=5.0, help="seconds between rounds with --follow")
     sync.set_defaults(func=cmd_sync)
 
-    check = sub.add_parser("check", help="fetch one block and check it against its hashes; writes nothing")
+    check = sub.add_parser(
+        "check", help="fetch one block (or slot) and check it against its hashes and signatures; writes nothing"
+    )
     check.add_argument("-c", "--config", required=True)
     check.add_argument("number", type=_whole)
-    check.add_argument("--no-senders", action="store_true", help="skip signature recovery (faster)")
+    check.add_argument("--no-senders", action="store_true", help="skip signature checks (faster; EVM and Solana)")
     check.set_defaults(func=cmd_check)
 
     def reader(p: argparse.ArgumentParser) -> None:
@@ -148,8 +186,12 @@ def build_parser() -> argparse.ArgumentParser:
     history.add_argument("address")
     history.add_argument("--limit", type=_whole, default=50)
     history.add_argument("--cursor", help="BLOCK:SEQ from the previous page")
-    history.add_argument("--kinds", help=f"comma-separated: {', '.join(ENTRY_KINDS)}")
-    history.add_argument("--token", help="only this token contract")
+    history.add_argument(
+        "--kinds",
+        help=f"comma-separated. EVM: {', '.join(ENTRY_KINDS)}. Bitcoin family: {', '.join(UTXO_KINDS)}. "
+        f"Solana: {', '.join(SOLANA_KINDS)}",
+    )
+    history.add_argument("--token", help="only this token contract (EVM) or mint (Solana)")
     history.set_defaults(func=cmd_history)
 
     summary = sub.add_parser("summary", help="counts and tokens for an address")
@@ -170,6 +212,9 @@ def build_parser() -> argparse.ArgumentParser:
     reader(serve)
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8700)
+    serve.add_argument(
+        "--allow-host", action="append", default=[], help="another Host name to answer to, e.g. a container's name"
+    )
     serve.set_defaults(func=cmd_serve)
     return parser
 

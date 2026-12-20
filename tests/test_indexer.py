@@ -59,11 +59,21 @@ class HistoryTests(unittest.TestCase):
         out = uol_indexer.history("eth-devnet", "0x" + "00" * 19 + "01", self.db)
         self.assertEqual(out["entries"], [])
 
-    def test_a_non_evm_family_is_refused_by_name(self):
-        for chain in ("btc-regtest", "ltc-regtest", "doge-regtest", "sol-devnet"):
+    def test_a_family_the_index_does_not_hold_is_a_mismatch_not_an_empty_answer(self):
+        # this index holds EVM blocks; a bitcoin chain asked against it is a
+        # mismatch (UOL-HIST-003), never an empty list that looks like "nothing"
+        for chain in ("btc-regtest", "ltc-testnet", "doge-testnet", "sol-devnet"):
             with self.assertRaises(uol_indexer.HistoryRefused) as caught:
                 uol_indexer.history(chain, self.address, self.db)
-            self.assertEqual(caught.exception.code, "UOL-HIST-001", chain)
+            self.assertEqual(caught.exception.code, "UOL-HIST-003", chain)
+
+    def test_a_family_indexer_lab_does_not_cover_names_what_it_does(self):
+        with self.assertRaises(uol_indexer.HistoryRefused) as caught:
+            uol_indexer.history("xrp-testnet", self.address, self.db)
+        self.assertEqual(caught.exception.code, "UOL-HIST-001")
+        message = str(caught.exception)
+        for family in ("evm", "bitcoin", "solana"):
+            self.assertIn(family, message)
 
     def test_mainnet_is_refused(self):
         with self.assertRaises(uol_indexer.HistoryRefused) as caught:
@@ -133,3 +143,66 @@ class HistoryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE, "the vendored indexer-lab is missing")
+class BitcoinFamilyHistory(unittest.TestCase):
+    """The Bitcoin family is indexed by indexer-lab too, and read the same way."""
+
+    @classmethod
+    def setUpClass(cls):
+        import fakeutxo
+        from indexerlab.indexer import Indexer, Settings
+        from indexerlab.store import Store
+        from rpcmesh import Mesh
+
+        cls.dir = tempfile.mkdtemp()
+        cls.db = os.path.join(cls.dir, "btc.sqlite")
+        cls.chain = fakeutxo.cached_chain("bitcoin-regtest", 12)
+        nodes = (fakeutxo.FakeCoreNode(cls.chain, "a"), fakeutxo.FakeCoreNode(cls.chain, "b"))
+        store = Store(cls.db)
+        Indexer(Mesh("bitcoin-regtest", list(nodes), strategy="priority"), store, Settings(start_block=0)).sync()
+        cls.address = fakeutxo.wallet_address("carol", "bitcoin-regtest")
+
+    def test_a_bitcoin_address_history_is_read_through_their_api(self):
+        out = uol_indexer.history("btc-regtest", self.address, self.db, limit=100)
+        self.assertTrue(out["entries"], out)
+        self.assertEqual(out["source"], "indexer:%s" % self.db)
+        self.assertEqual(out["coverage"]["family"], "bitcoin")
+        self.assertIn(out["entries"][0]["kind"], ("received", "spent"))
+
+    def test_the_bitcoin_kinds_are_the_bitcoin_ones(self):
+        out = uol_indexer.history("btc-regtest", self.address, self.db, kinds=["received"])
+        self.assertTrue(all(e["kind"] == "received" for e in out["entries"]))
+        with self.assertRaises(uol_indexer.HistoryRefused) as caught:
+            uol_indexer.history("btc-regtest", self.address, self.db, kinds=["erc20"])
+        self.assertEqual(caught.exception.code, "UOL-HIST-006")
+        self.assertIn("received", str(caught.exception))
+
+
+@unittest.skipUnless(HAVE, "the vendored indexer-lab is missing")
+class SolanaHistory(unittest.TestCase):
+    """Solana is indexed too; the read is the same call with a solana chain."""
+
+    @classmethod
+    def setUpClass(cls):
+        import fakesol
+        from indexerlab.indexer import Indexer, Settings
+        from indexerlab.store import Store
+        from rpcmesh import Mesh
+
+        cls.dir = tempfile.mkdtemp()
+        cls.db = os.path.join(cls.dir, "sol.sqlite")
+        cls.chain = fakesol.cached_chain(8)
+        nodes = (fakesol.FakeSolNode(cls.chain, "a"), fakesol.FakeSolNode(cls.chain, "b"))
+        store = Store(cls.db)
+        Indexer(Mesh("solana-devnet", list(nodes), strategy="priority"), store, Settings(start_block=0)).sync()
+        cls.address = cls.chain.address("carol") if hasattr(cls.chain, "address") else ""
+
+    def test_a_solana_store_is_read_through_their_api(self):
+        # their Solana fake has no named-wallet helper, so this asserts what it
+        # can: the read goes through their API, the store says it is solana, and
+        # an address with no entries is an empty list rather than an error
+        out = uol_indexer.history("sol-devnet", self.address, self.db, limit=100)
+        self.assertEqual(out["coverage"]["family"], "solana")
+        self.assertIsInstance(out["entries"], list)

@@ -14,11 +14,11 @@ import json
 import sqlite3
 import time
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -74,6 +74,67 @@ CREATE TABLE IF NOT EXISTS reorgs (
     removed_to INTEGER NOT NULL,
     removed_hashes TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS utxo_txs (
+    block_number INTEGER NOT NULL REFERENCES blocks(number) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    txid TEXT NOT NULL,
+    tx_index INTEGER NOT NULL,
+    coinbase INTEGER NOT NULL,
+    inputs INTEGER NOT NULL,
+    outputs INTEGER NOT NULL,
+    PRIMARY KEY (block_number, seq)
+);
+CREATE TABLE IF NOT EXISTS utxo_outputs (
+    block_number INTEGER NOT NULL REFERENCES blocks(number) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    txid TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    address TEXT,               -- worked out from the script; NULL for OP_RETURN and non-standard scripts
+    script_type TEXT NOT NULL,
+    value TEXT NOT NULL,        -- satoshis (or litoshis, koinus)
+    PRIMARY KEY (block_number, seq)
+);
+CREATE TABLE IF NOT EXISTS utxo_spends (
+    block_number INTEGER NOT NULL REFERENCES blocks(number) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    txid TEXT NOT NULL,
+    vin INTEGER NOT NULL,
+    prev_txid TEXT NOT NULL,
+    prev_n INTEGER NOT NULL,
+    PRIMARY KEY (block_number, seq)
+);
+CREATE TABLE IF NOT EXISTS sol_txs (
+    block_number INTEGER NOT NULL REFERENCES blocks(number) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    signature TEXT NOT NULL,
+    tx_index INTEGER NOT NULL,
+    signer TEXT NOT NULL,
+    fee TEXT NOT NULL,
+    failed INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    PRIMARY KEY (block_number, seq)
+);
+CREATE TABLE IF NOT EXISTS sol_changes (
+    block_number INTEGER NOT NULL REFERENCES blocks(number) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    signature TEXT,
+    tx_index INTEGER,
+    kind TEXT NOT NULL,         -- sol, fee, spl, reward
+    wallet TEXT NOT NULL,       -- the account itself for SOL; the token account's owner for SPL
+    account TEXT NOT NULL,
+    mint TEXT,
+    delta TEXT NOT NULL,        -- signed: lamports, or the token's smallest unit
+    PRIMARY KEY (block_number, seq)
+);
+CREATE INDEX IF NOT EXISTS utxo_txid ON utxo_txs(txid);
+CREATE INDEX IF NOT EXISTS utxo_out_address ON utxo_outputs(address, block_number);
+CREATE INDEX IF NOT EXISTS utxo_out_point ON utxo_outputs(txid, n);
+CREATE INDEX IF NOT EXISTS utxo_spend_point ON utxo_spends(prev_txid, prev_n);
+CREATE INDEX IF NOT EXISTS sol_sig ON sol_txs(signature);
+CREATE INDEX IF NOT EXISTS sol_signer ON sol_txs(signer, block_number);
+CREATE INDEX IF NOT EXISTS sol_wallet ON sol_changes(wallet, block_number);
+CREATE INDEX IF NOT EXISTS sol_account ON sol_changes(account, block_number);
+CREATE INDEX IF NOT EXISTS sol_change_sig ON sol_changes(signature);
 CREATE INDEX IF NOT EXISTS tx_sender ON transactions(sender, block_number);
 CREATE INDEX IF NOT EXISTS tx_recipient ON transactions(recipient, block_number);
 CREATE INDEX IF NOT EXISTS tx_created ON transactions(created, block_number);
@@ -86,6 +147,8 @@ CREATE INDEX IF NOT EXISTS tr_tx ON transfers(tx_hash);
 
 TRANSFER_KINDS = ("native", "internal", "withdrawal", "reward", "erc20", "erc721", "erc1155")
 ENTRY_KINDS = ("transaction", *TRANSFER_KINDS)
+UTXO_KINDS = ("received", "spent")
+SOLANA_KINDS = ("transaction", "sol", "fee", "spl", "reward")
 
 
 class StoreError(RuntimeError):
@@ -139,10 +202,67 @@ class TransferRow:
 
 
 @dataclass
+class OutputRow:
+    seq: int
+    txid: str
+    n: int
+    address: str | None
+    script_type: str
+    value: int
+
+
+@dataclass
+class SpendRow:
+    seq: int
+    txid: str
+    vin: int
+    prev_txid: str
+    prev_n: int
+
+
+@dataclass
+class UtxoTxRow:
+    seq: int
+    txid: str
+    tx_index: int
+    coinbase: bool
+    inputs: int
+    outputs: int
+
+
+@dataclass
+class SolTxRow:
+    seq: int
+    signature: str
+    tx_index: int
+    signer: str
+    fee: int
+    failed: bool
+    version: str
+
+
+@dataclass
+class ChangeRow:
+    seq: int
+    signature: str | None
+    tx_index: int | None
+    kind: str
+    wallet: str
+    account: str
+    mint: str | None
+    delta: int
+
+
+@dataclass
 class BlockData:
     block: BlockRow
-    transactions: list[TxRow]
-    transfers: list[TransferRow]
+    transactions: list[TxRow] = field(default_factory=list)
+    transfers: list[TransferRow] = field(default_factory=list)
+    utxo_txs: list[UtxoTxRow] = field(default_factory=list)
+    outputs: list[OutputRow] = field(default_factory=list)
+    spends: list[SpendRow] = field(default_factory=list)
+    sol_txs: list[SolTxRow] = field(default_factory=list)
+    changes: list[ChangeRow] = field(default_factory=list)
 
 
 def _addr(value: str | None) -> str | None:
@@ -168,6 +288,8 @@ class Store:
                 current = self.get_meta("schema_version")
                 if current is None:
                     self.set_meta("schema_version", str(SCHEMA_VERSION))
+                elif current == "1":
+                    self.set_meta("schema_version", str(SCHEMA_VERSION))  # version 2 only added tables
                 elif current != str(SCHEMA_VERSION):
                     raise StoreError(f"{self.path} uses index schema {current}; this indexer writes {SCHEMA_VERSION}")
 
@@ -204,27 +326,39 @@ class Store:
         row = self.db.execute("SELECT MIN(number) FROM blocks").fetchone()
         return None if row[0] is None else int(row[0])
 
+    def numbers_below(self, number: int, limit: int) -> list[int]:
+        """Stored block numbers under ``number``, highest first, at most ``limit``."""
+        rows = self.db.execute(
+            "SELECT number FROM blocks WHERE number < ? ORDER BY number DESC LIMIT ?", (number, limit)
+        ).fetchall()
+        return [int(r[0]) for r in rows]
+
+    @property
+    def family(self) -> str:
+        return self.get_meta("family") or "evm"
+
     def block_hash(self, number: int) -> str | None:
         row = self.db.execute("SELECT hash FROM blocks WHERE number = ?", (number,)).fetchone()
         return None if row is None else str(row[0])
 
-    def write_blocks(self, items: Sequence[BlockData]) -> None:
-        """Append consecutive blocks after the tip, all or nothing."""
+    def write_blocks(self, items: Sequence[BlockData], *, gaps: bool = False) -> None:
+        """Append blocks after the tip, all or nothing. ``gaps``: numbers may skip (Solana slots)."""
         tip = self.tip()
+        fold = (lambda x: x) if self.family == "solana" else str.lower
         with self.db:
             for data in items:
                 b = data.block
                 if tip is not None:
-                    if b.number != tip[0] + 1:
+                    if b.number != tip[0] + 1 and not (gaps and b.number > tip[0]):
                         raise StoreError(f"block {b.number} does not follow the tip {tip[0]}")
-                    if b.parent_hash.lower() != tip[1].lower():
+                    if fold(b.parent_hash) != fold(tip[1]):
                         raise StoreError(f"block {b.number} does not link to the stored block {tip[0]}")
                 self.db.execute(
                     "INSERT INTO blocks VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         b.number,
-                        b.hash.lower(),
-                        b.parent_hash.lower(),
+                        fold(b.hash),
+                        fold(b.parent_hash),
                         b.timestamp,
                         b.tx_count,
                         json.dumps(b.checked),
@@ -277,6 +411,35 @@ class Store:
                         for r in data.transfers
                     ],
                 )
+                self.db.executemany(
+                    "INSERT INTO utxo_txs VALUES (?,?,?,?,?,?,?)",
+                    [
+                        (b.number, t.seq, t.txid, t.tx_index, int(t.coinbase), t.inputs, t.outputs)
+                        for t in data.utxo_txs
+                    ],
+                )
+                self.db.executemany(
+                    "INSERT INTO utxo_outputs VALUES (?,?,?,?,?,?,?)",
+                    [(b.number, o.seq, o.txid, o.n, o.address, o.script_type, str(o.value)) for o in data.outputs],
+                )
+                self.db.executemany(
+                    "INSERT INTO utxo_spends VALUES (?,?,?,?,?,?)",
+                    [(b.number, x.seq, x.txid, x.vin, x.prev_txid, x.prev_n) for x in data.spends],
+                )
+                self.db.executemany(
+                    "INSERT INTO sol_txs VALUES (?,?,?,?,?,?,?,?)",
+                    [
+                        (b.number, t.seq, t.signature, t.tx_index, t.signer, str(t.fee), int(t.failed), t.version)
+                        for t in data.sol_txs
+                    ],
+                )
+                self.db.executemany(
+                    "INSERT INTO sol_changes VALUES (?,?,?,?,?,?,?,?,?)",
+                    [
+                        (b.number, c.seq, c.signature, c.tx_index, c.kind, c.wallet, c.account, c.mint, str(c.delta))
+                        for c in data.changes
+                    ],
+                )
                 tip = (b.number, b.hash)
 
     def mark_anchored(self, up_to: int, nodes: int, *, since: int) -> None:
@@ -308,6 +471,10 @@ class Store:
         return None if row is None else _block_dict(row)
 
     def transaction(self, tx_hash: str) -> dict[str, Any] | None:
+        if self.family == "bitcoin":
+            return self._utxo_transaction(tx_hash.lower())
+        if self.family == "solana":
+            return self._sol_transaction(tx_hash)
         row = self.db.execute("SELECT * FROM transactions WHERE hash = ?", (tx_hash.lower(),)).fetchone()
         if row is None:
             return None
@@ -337,6 +504,14 @@ class Store:
         either side of. ``before`` is the (block, seq) of the last entry of the
         previous page.
         """
+        if not 1 <= limit <= 1000:
+            raise StoreError("limit must be between 1 and 1000")
+        if self.family == "bitcoin":
+            if token is not None:
+                raise StoreError("Bitcoin-family chains have no tokens to filter by")
+            return self._utxo_history(address, limit, before, kinds)
+        if self.family == "solana":
+            return self._sol_history(address, limit, before, kinds, token)
         a = address.lower()
         wanted = set(kinds or ENTRY_KINDS)
         unknown = wanted - set(ENTRY_KINDS)
@@ -394,6 +569,10 @@ class Store:
         return out
 
     def summary(self, address: str) -> dict[str, Any]:
+        if self.family == "bitcoin":
+            return self._utxo_summary(address)
+        if self.family == "solana":
+            return self._sol_summary(address)
         a = address.lower()
         counts: dict[str, int] = {}
         for row in self.db.execute(
@@ -439,12 +618,9 @@ class Store:
             "first_block": first,
             "last_block": None if tip is None else tip[0],
             "blocks": self.db.execute("SELECT COUNT(*) FROM blocks").fetchone()[0],
-            "transactions": self.db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0],
-            "transfers": {
-                r["kind"]: r["n"]
-                for r in self.db.execute("SELECT kind, COUNT(*) AS n FROM transfers GROUP BY kind ORDER BY kind")
-            },
+            "family": self.family,
         }
+        out.update(self._counts())
         out["traces"] = _ranges(self.db.execute("SELECT number, traces FROM blocks ORDER BY number"), "traces")
         out["anchored"] = _ranges(
             self.db.execute(
@@ -465,6 +641,255 @@ class Store:
             }
             for r in self.db.execute("SELECT * FROM reorgs ORDER BY id")
         ]
+        return out
+
+    def _counts(self) -> dict[str, Any]:
+        one = lambda sql: self.db.execute(sql).fetchone()[0]  # noqa: E731
+        if self.family == "bitcoin":
+            return {
+                "transactions": one("SELECT COUNT(*) FROM utxo_txs"),
+                "outputs": one("SELECT COUNT(*) FROM utxo_outputs"),
+                "spends": one("SELECT COUNT(*) FROM utxo_spends"),
+                "spends_of_unindexed_outputs": one(
+                    "SELECT COUNT(*) FROM utxo_spends s WHERE NOT EXISTS "
+                    "(SELECT 1 FROM utxo_outputs o WHERE o.txid = s.prev_txid AND o.n = s.prev_n)"
+                ),
+            }
+        if self.family == "solana":
+            return {
+                "transactions": one("SELECT COUNT(*) FROM sol_txs"),
+                "changes": {
+                    r["kind"]: r["n"]
+                    for r in self.db.execute("SELECT kind, COUNT(*) AS n FROM sol_changes GROUP BY kind ORDER BY kind")
+                },
+            }
+        return {
+            "transactions": one("SELECT COUNT(*) FROM transactions"),
+            "transfers": {
+                r["kind"]: r["n"]
+                for r in self.db.execute("SELECT kind, COUNT(*) AS n FROM transfers GROUP BY kind ORDER BY kind")
+            },
+        }
+
+    # -- Bitcoin family ------------------------------------------------------------------
+    def _utxo_history(
+        self, address: str, limit: int, before: tuple[int, int] | None, kinds: Iterable[str] | None
+    ) -> list[dict[str, Any]]:
+        wanted = set(kinds or UTXO_KINDS)
+        unknown = wanted - set(UTXO_KINDS)
+        if unknown:
+            raise StoreError(f"unknown kind(s): {', '.join(sorted(unknown))}; use {', '.join(UTXO_KINDS)}")
+        cut_block, cut_seq = before if before is not None else (2**62, 0)
+        page = "(b < ? OR (b = ? AND q < ?))"
+        parts: list[str] = []
+        params: list[Any] = []
+        if "received" in wanted:
+            parts.append(
+                "SELECT * FROM (SELECT 'received' AS kind, o.block_number AS b, o.seq AS q, o.txid AS txid, o.n AS n, "
+                "o.value AS value, o.script_type AS script_type, NULL AS spent_txid, NULL AS spent_vin "
+                f"FROM utxo_outputs o WHERE o.address = ?) WHERE {page}"
+            )
+            params += [address, cut_block, cut_block, cut_seq]
+        if "spent" in wanted:
+            parts.append(
+                "SELECT * FROM (SELECT 'spent' AS kind, s.block_number AS b, s.seq AS q, s.txid AS txid, s.vin AS n, "
+                "o.value AS value, o.script_type AS script_type, o.txid AS spent_txid, o.n AS spent_vin "
+                "FROM utxo_outputs o JOIN utxo_spends s ON s.prev_txid = o.txid AND s.prev_n = o.n "
+                f"WHERE o.address = ?) WHERE {page}"
+            )
+            params += [address, cut_block, cut_block, cut_seq]
+        if not parts:
+            return []
+        rows = self.db.execute(
+            " UNION ALL ".join(parts) + " ORDER BY b DESC, q DESC LIMIT ?", (*params, limit)
+        ).fetchall()
+        out = []
+        for r in rows:
+            item: dict[str, Any] = {
+                "entry": "utxo",
+                "kind": r["kind"],
+                "block_number": r["b"],
+                "seq": r["q"],
+                "txid": r["txid"],
+                "value": int(r["value"]),
+                "script_type": r["script_type"],
+                "cursor": f"{r['b']}:{r['q']}",
+            }
+            if r["kind"] == "received":
+                item["output"] = r["n"]
+            else:
+                item["input"] = r["n"]
+                item["spends"] = {"txid": r["spent_txid"], "output": r["spent_vin"]}
+            out.append(item)
+        return out
+
+    def _utxo_summary(self, address: str) -> dict[str, Any]:
+        received = self.db.execute(
+            "SELECT COUNT(*) AS n, MIN(block_number) AS lo, MAX(block_number) AS hi"
+            " FROM utxo_outputs WHERE address = ?",
+            (address,),
+        ).fetchone()
+        values = [
+            (int(r["value"]), r["spent"])
+            for r in self.db.execute(
+                "SELECT o.value AS value, EXISTS (SELECT 1 FROM utxo_spends s WHERE s.prev_txid = o.txid "
+                "AND s.prev_n = o.n) AS spent FROM utxo_outputs o WHERE o.address = ?",
+                (address,),
+            )
+        ]
+        start = int(self.get_meta("start_block") or 0)
+        return {
+            "address": address,
+            "outputs_received": int(received["n"]),
+            "outputs_spent": sum(1 for _, spent in values if spent),
+            "received_value": sum(v for v, _ in values),
+            "unspent_value": sum(v for v, spent in values if not spent),
+            "first_block": received["lo"],
+            "last_block": received["hi"],
+            "complete": start == 0,
+            "note": None if start == 0 else f"outputs created before block {start} are not indexed",
+        }
+
+    def _utxo_transaction(self, txid: str) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT * FROM utxo_txs WHERE txid = ? ORDER BY block_number DESC", (txid,)).fetchone()
+        if row is None:
+            return None
+        out = dict(row)
+        out["coinbase"] = bool(out["coinbase"])
+        out["outputs"] = [
+            {**dict(o), "value": int(o["value"])}
+            for o in self.db.execute(
+                "SELECT n, address, script_type, value FROM utxo_outputs"
+                " WHERE txid = ? AND block_number = ? ORDER BY n",
+                (txid, row["block_number"]),
+            )
+        ]
+        out["inputs"] = []
+        for s in self.db.execute(
+            "SELECT vin, prev_txid, prev_n FROM utxo_spends WHERE txid = ? AND block_number = ? ORDER BY vin",
+            (txid, row["block_number"]),
+        ):
+            prev = self.db.execute(
+                "SELECT address, value FROM utxo_outputs WHERE txid = ? AND n = ?", (s["prev_txid"], s["prev_n"])
+            ).fetchone()
+            out["inputs"].append(
+                {
+                    **dict(s),
+                    "address": None if prev is None else prev["address"],
+                    "value": None if prev is None else int(prev["value"]),
+                }
+            )
+        out["block"] = self.block(int(row["block_number"]))
+        return out
+
+    # -- Solana --------------------------------------------------------------------------
+    def _sol_history(
+        self,
+        address: str,
+        limit: int,
+        before: tuple[int, int] | None,
+        kinds: Iterable[str] | None,
+        token: str | None,
+    ) -> list[dict[str, Any]]:
+        wanted = set(kinds or SOLANA_KINDS)
+        unknown = wanted - set(SOLANA_KINDS)
+        if unknown:
+            raise StoreError(f"unknown kind(s): {', '.join(sorted(unknown))}; use {', '.join(SOLANA_KINDS)}")
+        cut_block, cut_seq = before if before is not None else (2**62, 0)
+        page = "(block_number < ? OR (block_number = ? AND seq < ?))"
+        parts: list[str] = []
+        params: list[Any] = []
+        change_kinds = sorted(wanted - {"transaction"})
+        if change_kinds:
+            marks = ",".join("?" for _ in change_kinds)
+            mint = " AND mint = ?" if token is not None else ""
+            for column in ("wallet", "account"):
+                parts.append(
+                    f"SELECT 'change' AS entry, block_number, seq FROM sol_changes WHERE {column} = ? "
+                    f"AND kind IN ({marks}){mint} AND {page}"
+                )
+                params += [
+                    address,
+                    *change_kinds,
+                    *([token] if token is not None else []),
+                    cut_block,
+                    cut_block,
+                    cut_seq,
+                ]
+        if "transaction" in wanted and token is None:
+            parts.append(f"SELECT 'transaction' AS entry, block_number, seq FROM sol_txs WHERE signer = ? AND {page}")
+            params += [address, cut_block, cut_block, cut_seq]
+        if not parts:
+            return []
+        rows = self.db.execute(
+            f"SELECT DISTINCT entry, block_number, seq FROM ({' UNION ALL '.join(parts)}) "
+            "ORDER BY block_number DESC, seq DESC LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+        out = []
+        for r in rows:
+            table = "sol_changes" if r["entry"] == "change" else "sol_txs"
+            row = dict(
+                self.db.execute(
+                    f"SELECT * FROM {table} WHERE block_number = ? AND seq = ?", (r["block_number"], r["seq"])
+                ).fetchone()
+            )
+            if r["entry"] == "change":
+                row["delta"] = int(row["delta"])
+            else:
+                row["fee"], row["failed"], row["kind"] = int(row["fee"]), bool(row["failed"]), "transaction"
+            row["entry"] = r["entry"]
+            row["cursor"] = f"{r['block_number']}:{r['seq']}"
+            out.append(row)
+        return out
+
+    def _sol_summary(self, address: str) -> dict[str, Any]:
+        counts = {
+            r["kind"]: int(r["n"])
+            for r in self.db.execute(
+                "SELECT kind, COUNT(*) AS n FROM sol_changes WHERE wallet = ? OR account = ? GROUP BY kind",
+                (address, address),
+            )
+        }
+        sol = sum(
+            int(r[0])
+            for r in self.db.execute(
+                "SELECT delta FROM sol_changes WHERE account = ? AND kind IN ('sol', 'fee', 'reward')", (address,)
+            )
+        )
+        tokens: dict[str, int] = {}
+        for r in self.db.execute("SELECT mint, delta FROM sol_changes WHERE wallet = ? AND kind = 'spl'", (address,)):
+            tokens[str(r["mint"])] = tokens.get(str(r["mint"]), 0) + int(r["delta"])
+        span = self.db.execute(
+            "SELECT MIN(block_number) AS lo, MAX(block_number) AS hi FROM sol_changes WHERE wallet = ? OR account = ?",
+            (address, address),
+        ).fetchone()
+        signed = self.db.execute("SELECT COUNT(*) FROM sol_txs WHERE signer = ?", (address,)).fetchone()[0]
+        return {
+            "address": address,
+            "fee_payer_of": int(signed),
+            "changes": counts,
+            "lamports_change": sol,
+            "token_changes": [{"mint": m, "change": d} for m, d in sorted(tokens.items())],
+            "first_slot": span["lo"],
+            "last_slot": span["hi"],
+            "note": "changes over the indexed slots only, not balances",
+        }
+
+    def _sol_transaction(self, signature: str) -> dict[str, Any] | None:
+        row = self.db.execute("SELECT * FROM sol_txs WHERE signature = ?", (signature,)).fetchone()
+        if row is None:
+            return None
+        out = dict(row)
+        out["fee"], out["failed"] = int(out["fee"]), bool(out["failed"])
+        out["changes"] = [
+            {**dict(c), "delta": int(c["delta"])}
+            for c in self.db.execute(
+                "SELECT kind, wallet, account, mint, delta FROM sol_changes WHERE signature = ? ORDER BY seq",
+                (signature,),
+            )
+        ]
+        out["block"] = self.block(int(row["block_number"]))
         return out
 
 

@@ -41,7 +41,14 @@ def test_builtin_and_inline_chains() -> None:
         ([], "JSON object"),
         ({"endpoints": ["http://127.0.0.1:1"]}, "chain is required"),
         ({"chain": "nowhere", "endpoints": ["http://127.0.0.1:1"]}, "chain_info"),
-        ({"chain": "bitcoin", "endpoints": ["http://127.0.0.1:1"]}, "EVM"),
+        (
+            {
+                "chain": "mybtc",
+                "chain_info": {"family": "bitcoin", "genesis_hash": "00" * 32},
+                "endpoints": ["http://127.0.0.1:1"],
+            },
+            "address prefixes",
+        ),
         ({"chain": "anvil"}, "endpoints"),
         ({"chain": "anvil", "endpoints": ["http://127.0.0.1:1"], "batchsize": 3}, "unknown setting"),
         ({"chain": "anvil", "endpoints": ["http://127.0.0.1:1"], "verify": "no"}, "verify"),

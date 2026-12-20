@@ -14,7 +14,7 @@ identity and token ABIs come from registry-lab.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from indexerlab.indexer import Indexer, ReorgTooDeep, Settings, SyncError, SyncReport
 from indexerlab.store import Store, StoreError

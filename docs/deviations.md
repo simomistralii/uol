@@ -620,10 +620,19 @@ empty answer is the answer: the database covers that window and has nothing for
 that address. Coverage is reported alongside, so a gap is visible rather than
 implied.
 
-**Scope.** indexer-lab is an EVM indexer: native transfers, internal transfers
-from call traces, ERC-20/721/1155 transfers and withdrawals. Bitcoin-family and
-Solana history would need a different indexer, and this build does not pretend
-otherwise.
+**Scope, updated.** indexer-lab indexes the EVM chains, the Bitcoin family
+(Bitcoin, Litecoin, Dogecoin) and Solana, so UOL's history read covers all three
+families. `UOL-HIST-001` now means only "this family is not one indexer-lab
+covers", and its message names the families that are. Asking an EVM index for a
+bitcoin address is `UOL-HIST-003` (the store holds a different family), not an
+empty list, because "no transactions" and "not indexed" must never look the
+same.
+
+**Identity, for every family.** The store is asked what chain it is bound to
+through its own `meta()` and `coverage()`, and that answer is compared with
+registry-lab's key for the chain the program named: `chain` for every family,
+`chain_id` where the registry has one. Nothing is inferred from a table name or
+a row.
 
 **Not built:** starting or scheduling a sync, querying the indexer's HTTP server
 (the store is read directly), and any dependency resolution between an index and

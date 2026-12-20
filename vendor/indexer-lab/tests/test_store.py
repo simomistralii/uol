@@ -98,7 +98,20 @@ def test_readonly_and_schema_checks(tmp_path) -> None:
     raw.close()
     with pytest.raises(StoreError, match="schema 99"):
         Store(tmp_path / "s.sqlite")
-    assert SCHEMA_VERSION == 1
+    assert SCHEMA_VERSION == 2
+
+
+def test_a_version_1_index_is_upgraded_in_place(tmp_path) -> None:
+    Store(tmp_path / "s.sqlite").close()
+    raw = sqlite3.connect(tmp_path / "s.sqlite")
+    raw.execute("UPDATE meta SET value = '1' WHERE key = 'schema_version'")
+    raw.execute("DROP TABLE utxo_outputs")
+    raw.commit()
+    raw.close()
+    store = Store(tmp_path / "s.sqlite")
+    assert store.get_meta("schema_version") == "2"
+    assert store.family == "evm"
+    store.db.execute("SELECT COUNT(*) FROM utxo_outputs").fetchone()
 
 
 def test_writes_must_extend_the_tip(indexed: Store, chain) -> None:

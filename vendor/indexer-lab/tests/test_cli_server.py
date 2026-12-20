@@ -117,3 +117,21 @@ def test_server_is_local_and_read_only(db: Path) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_server_answers_to_an_allowed_host_only(db: Path) -> None:
+    server = make_server(str(db), port=0, allowed_hosts=["indexer-api"])
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    port = server.server_address[1]
+    base = f"http://127.0.0.1:{port}"
+    try:
+        allowed = urllib.request.Request(f"{base}/v1/health", headers={"Host": f"indexer-api:{port}"})
+        with urllib.request.urlopen(allowed, timeout=5) as answer:
+            assert answer.status == 200
+        for host in ("evil.example", f"indexer-api.evil.example:{port}", f"indexer-api:{port + 1}"):
+            with pytest.raises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(urllib.request.Request(f"{base}/v1/health", headers={"Host": host}), timeout=5)
+            assert caught.value.code == 403, host
+    finally:
+        server.shutdown()
+        server.server_close()

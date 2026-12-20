@@ -10,6 +10,7 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "indexerlab"
 ALLOWED = {
     "__future__",
     "argparse",
+    "base64",
     "collections",
     "contextlib",
     "dataclasses",
@@ -22,6 +23,7 @@ ALLOWED = {
     "pathlib",
     "re",
     "sqlite3",
+    "struct",
     "sys",
     "threading",
     "time",
@@ -32,6 +34,7 @@ ALLOWED = {
     "indexerlab",
     "Crypto",
     "coincurve",
+    "nacl",
 }
 
 

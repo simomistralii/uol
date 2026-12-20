@@ -22,7 +22,7 @@ def test_committed_figures_and_readme_blocks_match_the_code(tmp_path: Path) -> N
 
 def test_readme_images_exist() -> None:
     names = set(re.findall(r"docs/assets/([\w-]+\.svg)", README))
-    assert names == {"banner.svg", "lies.svg", "reorg.svg", "history.svg"}
+    assert names == {"banner.svg", "lies.svg", "reorg.svg", "history.svg", "families.svg"}
     for name in names:
         svg = (ROOT / "docs" / "assets" / name).read_text(encoding="utf-8")
         assert svg.startswith("<svg") and "prefers-reduced-motion" in svg, name

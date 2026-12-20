@@ -23,8 +23,8 @@
 <rect width="1200" height="400" rx="18" fill="url(#grid)" opacity=".55"/>
 <g font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
 <text x="48" y="76" font-size="52" fill="#eef2ff" font-weight="800" letter-spacing="-1">indexer-lab</text>
-<text x="50" y="106" font-size="17" fill="#97a3c2">Full EVM address history from nodes you run. Every block checked before it is stored.</text>
-<text x="1152" y="76" font-size="15" fill="#5d6a8c" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">v0.1.0</text>
+<text x="50" y="106" font-size="17" fill="#97a3c2">Address history from nodes you run: EVM, Bitcoin, Litecoin, Dogecoin, Solana. Checked before stored.</text>
+<text x="1152" y="76" font-size="15" fill="#5d6a8c" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">v0.2.0</text>
 </g>
 <text x="48" y="146" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">YOUR NODES · VERDICT FROM THE SYNC</text>
 <g class="rise" style="animation-delay:0.0s">

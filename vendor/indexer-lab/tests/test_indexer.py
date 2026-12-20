@@ -317,8 +317,10 @@ def test_an_index_belongs_to_one_chain(make_indexer, chain, tmp_path) -> None:
     store.bind_chain({"chain": "anvil", "chain_id": "31337"})
     with pytest.raises(StoreError, match="indexes chain_id=31337"):
         store.bind_chain({"chain_id": "1"})
-    with pytest.raises(ValueError, match="EVM"):
-        Indexer(Mesh("bitcoin-regtest", [FakeEvmNode(chain, "a")]), Store(tmp_path / "b.sqlite"))
+    other = Indexer(Mesh("bitcoin-regtest", [FakeEvmNode(chain, "a")]), Store(tmp_path / "b.sqlite"))
+    assert type(other).__name__ == "UtxoIndexer"
+    with pytest.raises(StoreError, match="indexes chain"):
+        Indexer(Mesh("bitcoin-regtest", [FakeEvmNode(chain, "a")]), store)
 
 
 @pytest.mark.parametrize(

@@ -62,6 +62,7 @@ class Settings:
     anchor: str = "auto"
     internal: str = "auto"
     trace_quorum: bool = False
+    content_quorum: bool = False
     max_reorg_depth: int = 64
 
     def __post_init__(self) -> None:
@@ -116,12 +117,32 @@ class _Fetched:
     trace_failed: set[int] = field(default_factory=set)
     source: str = ""
 
+    @property
+    def parent(self) -> str:
+        return str(self.block.get("parentHash", "")).lower()
+
 
 def _number(block: Mapping[str, Any]) -> int:
     return evm.to_int(block["number"])
 
 
 class Indexer:
+    """Sync one chain into one index. ``Indexer(mesh, store)`` picks the class for the chain's family."""
+
+    #: Whether block numbers may skip (Solana slots can be skipped; blocks cannot).
+    gaps = False
+
+    def __new__(cls, mesh: Mesh, *args: Any, **kwargs: Any) -> Indexer:
+        if cls is Indexer:
+            from indexerlab.families import SolanaIndexer, UtxoIndexer
+
+            family = mesh.chain.family
+            chosen: type[Indexer] = {"evm": EvmIndexer, "bitcoin": UtxoIndexer, "solana": SolanaIndexer}.get(
+                family, EvmIndexer
+            )
+            return super().__new__(chosen)
+        return super().__new__(cls)
+
     def __init__(
         self,
         mesh: Mesh,
@@ -130,21 +151,53 @@ class Indexer:
         *,
         on_batch: Callable[[int, int], None] | None = None,
     ) -> None:
-        if mesh.chain.family != "evm":
-            raise ValueError(f"indexer-lab indexes EVM chains; {mesh.chain.key} is {mesh.chain.family}")
+        if mesh.chain.family not in ("evm", "bitcoin", "solana"):
+            raise ValueError(f"indexer-lab does not index {mesh.chain.family} chains")
         self.mesh = mesh
         self.store = store
         self.settings = settings or Settings()
         self.on_batch = on_batch
-        identity = {"chain": mesh.chain.key}
+        identity = {"chain": mesh.chain.key, "family": mesh.chain.family}
         if mesh.chain.chain_id is not None:
             identity["chain_id"] = str(mesh.chain.chain_id)
         store.bind_chain(identity)
         with store.db:
             if store.get_meta("start_block") is None:
                 store.set_meta("start_block", str(self.settings.start_block))
-        self._receipts_method: str | None = store.get_meta("receipts_method")
-        self._trace_method: str | None = store.get_meta("trace_method")
+        self._setup()
+
+    def _setup(self) -> None:
+        """Read what earlier syncs learned about the nodes."""
+
+    # -- what each family provides ------------------------------------------------------
+    def head(self) -> int:
+        raise NotImplementedError
+
+    def _fetch(self, start: int, end: int) -> tuple[list[Any], str]:
+        """Fetched and checked blocks from ``start`` (in order, linked), and who served them."""
+        raise NotImplementedError
+
+    def _enrich(self, items: list[Any]) -> None:
+        """Whatever else a block needs before it can be stored (receipts, traces)."""
+
+    def _canonical(self, number: int) -> tuple[str | None, int, list[str]]:
+        """The hash most nodes give for ``number``, how many gave it, and who disagreed."""
+        raise NotImplementedError
+
+    def _rows(self, item: Any) -> BlockData:
+        raise NotImplementedError
+
+    def _majority(self, number: int, groups: dict[str, list[str]]) -> tuple[str | None, int, list[str]]:
+        valid = {k: v for k, v in groups.items() if k != "invalid"}
+        if not valid:
+            return None, 0, groups.get("invalid", [])
+        best = max(valid, key=lambda k: len(valid[k]))
+        voters = sum(len(v) for v in valid.values())
+        tied = sum(len(v) == len(valid[best]) for v in valid.values()) > 1
+        if tied or len(valid[best]) * 2 <= voters:
+            raise SyncError(f"nodes disagree on block {number}: {sorted(valid.items())}")
+        others = [label for k, v in groups.items() if k != best for label in v]
+        return best, len(valid[best]), others
 
     # -- talking to nodes ---------------------------------------------------------------
     def _quarantine(self, label: str | None, reason: str, report: SyncReport) -> None:
@@ -155,6 +208,12 @@ class Indexer:
                 node.quarantine = reason
         if label is None:
             raise SyncError(reason)
+
+    def _remember(self, key: str, value: str) -> None:
+        setattr(self, "_" + key, value)
+        if self.store.get_meta(key) != value:
+            with self.store.db:
+                self.store.set_meta(key, value)
 
     def _ask_each(self, method: str, params: Sequence[Any]) -> list[tuple[str, Any]]:
         """Ask every healthy node the same thing, one at a time; skip those that fail."""
@@ -168,8 +227,120 @@ class Indexer:
                 continue
         return answers
 
+    # -- the loop -------------------------------------------------------------------------
+    def _handle_reorg(self, tip: tuple[int, str], source: str, report: SyncReport) -> None:
+        number, stored = tip
+        canonical, agree, _ = self._canonical(number)
+        if canonical is None:
+            raise _Retry(None, f"no node returned block {number}")
+        if canonical == stored:
+            raise _Retry(source, f"served block {number + 1} on a branch the other nodes do not have")
+        below = self.store.numbers_below(number, self.settings.max_reorg_depth)
+        for h in below:
+            canonical, agree, _ = self._canonical(h)
+            if canonical is not None and canonical == self.store.block_hash(h):
+                removed = self.store.rollback_to(h)
+                entry = {"ancestor": h, "removed": [h + 1, number], "depth": len(removed), "agreed_by": agree}
+                report.reorgs.append(entry)
+                log.warning("reorg: rolled back blocks %d..%d", h + 1, number)
+                return
+        floor = below[-1] if below else number
+        raise ReorgTooDeep(
+            f"no stored block from {floor} to {number} is still on the nodes' chain "
+            f"(max_reorg_depth={self.settings.max_reorg_depth}); nothing was deleted"
+        )
+
+    def _step(self, target: int, report: SyncReport) -> int:
+        tip = self.store.tip()
+        start = self.settings.start_block if tip is None else tip[0] + 1
+        if start > target:
+            return 0
+        end = min(target, start + self.settings.batch_size - 1)
+        self._target = target
+        items, source = self._fetch(start, end)
+        if not items:
+            return 0
+        if tip is not None and items[0].parent != tip[1]:
+            self._handle_reorg(tip, source, report)
+            return 0
+        self._enrich(items)
+        anchored = 0
+        last = items[-1].report
+        if self.settings.anchor == "auto" and len(self.mesh.nodes) > 1:
+            canonical, agree, others = self._canonical(last.number)
+            if canonical is not None and canonical != last.hash:
+                raise _Retry(source, f"served block {last.number} as {last.hash}; the majority has {canonical}")
+            for label in others:
+                self._quarantine(label, f"disagreed with the majority on block {last.number}", report)
+            anchored = agree
+        rows = [self._rows(f) for f in items]
+        self.store.write_blocks(rows, gaps=self.gaps)
+        if anchored:
+            self.store.mark_anchored(last.number, anchored, since=self.store.first() or 0)
+        elif len(self.mesh.nodes) == 1:
+            self.store.mark_anchored(last.number, 1, since=items[0].report.number)
+        report.start = items[0].report.number if report.start is None else report.start
+        report.end = last.number
+        report.blocks += len(items)
+        if self.on_batch:
+            self.on_batch(items[0].report.number, last.number)
+        return len(items)
+
+    def sync(self, *, max_blocks: int | None = None, until: int | None = None) -> SyncReport:
+        """Index up to the head (or ``until``); returns what happened."""
+        report = SyncReport()
+        target = self.head() - self.settings.confirmations
+        if until is not None:
+            target = min(target, until)
+        attempts = 0
+        while max_blocks is None or report.blocks < max_blocks:
+            try:
+                done = self._step(target, report)
+            except _Retry as exc:
+                label, reason = exc.args if len(exc.args) == 2 else (None, str(exc))
+                attempts += 1
+                if attempts > len(self.mesh.nodes) + 2:
+                    raise SyncError(f"gave up after {attempts} attempts; last: {reason}") from None
+                if label is None:
+                    continue
+                self._quarantine(label, reason, report)
+                continue
+            except MeshError as exc:
+                report.stopped = f"nodes unavailable: {exc}"
+                return report
+            if done == 0:
+                tip = self.store.tip()
+                if tip is not None and tip[0] < target and report.reorgs:
+                    attempts = 0
+                    continue
+                break
+            attempts = 0
+        tip = self.store.tip()
+        if tip is not None and tip[0] >= target:
+            report.stopped = f"at the target block {target}"
+        elif not report.stopped:
+            report.stopped = "stopped early"
+        return report
+
+
+class EvmIndexer(Indexer):
+    """EVM chains: blocks, receipts and traces, checked against the block hash."""
+
+    def _setup(self) -> None:
+        self._receipts_method: str | None = self.store.get_meta("receipts_method")
+        self._trace_method: str | None = self.store.get_meta("trace_method")
+
     def head(self) -> int:
         return evm.to_int(self.mesh.call("eth_blockNumber"))
+
+    def _fetch(self, start: int, end: int) -> tuple[list[Any], str]:
+        blocks, source = self._fetch_blocks(start, end)
+        return (self._check_blocks(blocks, start, source) if blocks else []), source
+
+    def _enrich(self, items: list[Any]) -> None:
+        self._fetch_receipts(items)
+        self._check_receipts(items)
+        self._fetch_traces(items)
 
     # -- fetching and checking ---------------------------------------------------------
     def _fetch_blocks(self, start: int, end: int) -> tuple[list[Mapping[str, Any]], str]:
@@ -248,12 +419,6 @@ class Indexer:
                     raise SyncError(f"receipts of block {f.report.number} could not be checked: {check.unchecked[0]}")
                 f.report.unchecked.extend(check.unchecked)
             f.report.checked.extend(check.checked)
-
-    def _remember(self, key: str, value: str) -> None:
-        setattr(self, "_" + key, value)
-        if self.store.get_meta(key) != value:
-            with self.store.db:
-                self.store.set_meta(key, value)
 
     def _statuses(self, f: _Fetched) -> list[int | None]:
         return [None if r.get("status") is None else evm.to_int(r["status"]) for r in f.receipts or []]
@@ -354,16 +519,7 @@ class Indexer:
             except evm.EncodingError:
                 pass  # layouts this module cannot hash are compared by the claimed hash
             groups.setdefault(claimed, []).append(label)
-        valid = {k: v for k, v in groups.items() if k != "invalid"}
-        if not valid:
-            return None, 0, groups.get("invalid", [])
-        best = max(valid, key=lambda k: len(valid[k]))
-        voters = sum(len(v) for v in valid.values())
-        tied = sum(len(v) == len(valid[best]) for v in valid.values()) > 1
-        if tied or len(valid[best]) * 2 <= voters:
-            raise SyncError(f"nodes disagree on block {number}: {sorted(valid.items())}")
-        others = [label for k, v in groups.items() if k != best for label in v]
-        return best, len(valid[best]), others
+        return self._majority(number, groups)
 
     # -- rows ------------------------------------------------------------------------------
     def _rows(self, f: _Fetched) -> BlockData:
@@ -487,102 +643,3 @@ class Indexer:
             source=f.source,
         )
         return BlockData(row, tx_rows, transfers)
-
-    # -- the loop -------------------------------------------------------------------------
-    def _handle_reorg(self, tip: tuple[int, str], source: str, report: SyncReport) -> None:
-        number, stored = tip
-        canonical, agree, _ = self._canonical(number)
-        if canonical is None:
-            raise _Retry(None, f"no node returned block {number}")
-        if canonical == stored:
-            raise _Retry(source, f"served block {number + 1} on a branch the other nodes do not have")
-        first = self.store.first() or 0
-        floor = max(first, number - self.settings.max_reorg_depth)
-        h = number - 1
-        while h >= floor:
-            canonical, agree, _ = self._canonical(h)
-            if canonical is not None and canonical == self.store.block_hash(h):
-                removed = self.store.rollback_to(h)
-                entry = {"ancestor": h, "removed": [h + 1, number], "depth": len(removed), "agreed_by": agree}
-                report.reorgs.append(entry)
-                log.warning("reorg: rolled back blocks %d..%d", h + 1, number)
-                return
-            h -= 1
-        raise ReorgTooDeep(
-            f"no stored block from {floor} to {number} is still on the nodes' chain "
-            f"(max_reorg_depth={self.settings.max_reorg_depth}); nothing was deleted"
-        )
-
-    def _step(self, target: int, report: SyncReport) -> int:
-        tip = self.store.tip()
-        start = self.settings.start_block if tip is None else tip[0] + 1
-        if start > target:
-            return 0
-        end = min(target, start + self.settings.batch_size - 1)
-        blocks, source = self._fetch_blocks(start, end)
-        if not blocks:
-            return 0
-        items = self._check_blocks(blocks, start, source)
-        if tip is not None and str(items[0].block.get("parentHash", "")).lower() != tip[1]:
-            self._handle_reorg(tip, source, report)
-            return 0
-        self._fetch_receipts(items)
-        self._check_receipts(items)
-        self._fetch_traces(items)
-        anchored = 0
-        last = items[-1].report
-        if self.settings.anchor == "auto" and len(self.mesh.nodes) > 1:
-            canonical, agree, others = self._canonical(last.number)
-            if canonical is not None and canonical != last.hash:
-                raise _Retry(source, f"served block {last.number} as {last.hash}; the majority has {canonical}")
-            for label in others:
-                self._quarantine(label, f"disagreed with the majority on block {last.number}", report)
-            anchored = agree
-        rows = [self._rows(f) for f in items]
-        self.store.write_blocks(rows)
-        if anchored:
-            self.store.mark_anchored(last.number, anchored, since=self.store.first() or 0)
-        elif len(self.mesh.nodes) == 1:
-            self.store.mark_anchored(last.number, 1, since=items[0].report.number)
-        report.start = items[0].report.number if report.start is None else report.start
-        report.end = last.number
-        report.blocks += len(items)
-        if self.on_batch:
-            self.on_batch(items[0].report.number, last.number)
-        return len(items)
-
-    def sync(self, *, max_blocks: int | None = None, until: int | None = None) -> SyncReport:
-        """Index up to the head (or ``until``); returns what happened."""
-        report = SyncReport()
-        target = self.head() - self.settings.confirmations
-        if until is not None:
-            target = min(target, until)
-        attempts = 0
-        while max_blocks is None or report.blocks < max_blocks:
-            try:
-                done = self._step(target, report)
-            except _Retry as exc:
-                label, reason = exc.args if len(exc.args) == 2 else (None, str(exc))
-                attempts += 1
-                if attempts > len(self.mesh.nodes) + 2:
-                    raise SyncError(f"gave up after {attempts} attempts; last: {reason}") from None
-                if label is None:
-                    continue
-                self._quarantine(label, reason, report)
-                continue
-            except MeshError as exc:
-                report.stopped = f"nodes unavailable: {exc}"
-                return report
-            if done == 0:
-                tip = self.store.tip()
-                if tip is not None and tip[0] < target and report.reorgs:
-                    attempts = 0
-                    continue
-                break
-            attempts = 0
-        tip = self.store.tip()
-        if tip is not None and tip[0] >= target:
-            report.stopped = f"at the target block {target}"
-        elif not report.stopped:
-            report.stopped = "stopped early"
-        return report

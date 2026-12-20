@@ -10,9 +10,10 @@ says so (`source: "indexer:<path>"`) and carries the indexer's coverage window
 instead of a per-node provenance array. A history that looked like a node answer
 would be worse than no history at all.
 
-Scope: indexer-lab indexes EVM chains only. Every other family is refused by
-name (UOL-HIST-001) rather than answered with an empty list, because "no
-transactions" and "not indexed" must never look the same.
+Scope: indexer-lab indexes the EVM chains, the Bitcoin family (Bitcoin, Litecoin,
+Dogecoin) and Solana. A family it does not cover is refused by name
+(UOL-HIST-001), and so is an index that holds a different family from the chain
+asked for, because "no transactions" and "not indexed" must never look the same.
 """
 
 from __future__ import annotations
@@ -28,16 +29,30 @@ for _sub in ("rpc-mesh", "registry-lab", "indexer-lab"):
         sys.path.insert(0, _path)
 
 try:  # pragma: no cover - import guard
-    from indexerlab.store import Store, StoreError
+    from indexerlab.store import ENTRY_KINDS, SOLANA_KINDS, UTXO_KINDS, Store, StoreError
 
     AVAILABLE = True
 except Exception:  # noqa: BLE001
     Store = None
     StoreError = Exception
+    ENTRY_KINDS = ("transaction", "native", "erc20", "erc721", "erc1155", "withdrawal", "internal")
+    UTXO_KINDS = ("received", "spent")
+    SOLANA_KINDS = ("transaction", "sol", "fee", "spl", "reward")
     AVAILABLE = False
 
-EVM_FAMILIES = ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche")
-KINDS = ("transaction", "native", "erc20", "erc721", "erc1155", "withdrawal", "internal")
+#: UOL chain family -> the family indexer-lab indexes. A chain whose family is
+#: not here is the only case UOL-HIST-001 still covers.
+FAMILY_OF = {
+    "eth": "evm", "bnb": "evm", "polygon": "evm", "arbitrum": "evm", "optimism": "evm",
+    "base": "evm", "avalanche": "evm",
+    "btc": "bitcoin", "ltc": "bitcoin", "doge": "bitcoin",
+    "sol": "solana",
+}
+#: what indexer-lab covers, for the refusal message
+COVERED = ("evm (eth, bnb, polygon, arbitrum, optimism, base, avalanche)",
+           "bitcoin (btc, ltc, doge)", "solana (sol)")
+KINDS_BY_FAMILY = {"evm": ENTRY_KINDS, "bitcoin": UTXO_KINDS, "solana": SOLANA_KINDS}
+KINDS = ENTRY_KINDS
 
 
 class HistoryRefused(Exception):
@@ -66,16 +81,12 @@ def _registry_identity(chain: str) -> dict:
     key = uol_mesh.mesh_key(chain)
     info = None
     try:
-        import registrylab
-
-        info = registrylab.load().chain(key)
-    except Exception:  # noqa: BLE001 - registry-lab has no entry for a local devnet
-        try:
-            from rpcmesh.chains import builtin_registry
-
-            info = builtin_registry().get(key)
-        except Exception:  # noqa: BLE001 - an unanswerable identity is not a pass
-            return {}
+        # the same registry the node checks use, including UOL's devnet overlay
+        info = uol_mesh.registry().get(key)
+    except Exception:  # noqa: BLE001 - an unanswerable identity is not a pass
+        return {}
+    if info is None:
+        return {}
     out = {}
     if getattr(info, "chain_id", None) is not None:
         out["chain_id"] = str(info.chain_id)
@@ -87,54 +98,76 @@ def _registry_identity(chain: str) -> dict:
 def _check_identity(store, chain: str, path: str) -> dict:
     """Ask the store which chain it is bound to, through its own API, and
     compare that with the chain the caller named. Never inferred from a table
-    name or a row: the store is the authority on itself."""
+    name or a row: the store is the authority on itself.
+
+    indexer-lab binds a store to a chain key and a family (and, for EVM, a chain
+    ID). UOL compares those with registry-lab's key for the chain the program
+    asked for, so the two sides are named, not guessed.
+    """
+    import uol_mesh
+
     bound = store.meta()
-    expected = _registry_identity(chain)
-    keys = ("chain_id", "genesis_hash")
-    if not any(k in bound for k in keys):
+    try:
+        expected_key = uol_mesh.mesh_key(chain)
+    except uol_mesh.MeshRefused as exc:
+        raise HistoryRefused("UOL-CHAIN-004", str(exc)) from None
+    if "chain" not in bound and "chain_id" not in bound:
         raise HistoryRefused(
             "UOL-HIST-003",
             "the index at %s does not say which chain it holds; refusing to guess" % path,
         )
-    if not expected:
+    if "chain" in bound and str(bound["chain"]).lower() != expected_key.lower():
         raise HistoryRefused(
             "UOL-HIST-003",
-            "registry-lab cannot say what %s is, so the index cannot be checked against it" % chain,
+            "the index at %s holds chain %r but %s is %r"
+            % (path, bound["chain"], chain, expected_key),
         )
-    for key in keys:
-        if key in bound and key in expected and str(bound[key]).lower() != str(expected[key]).lower():
+    entry = uol_mesh.registry().get(expected_key)
+    if "chain_id" in bound and entry is not None and entry.chain_id is not None:
+        if str(bound["chain_id"]) != str(entry.chain_id):
             raise HistoryRefused(
                 "UOL-HIST-003",
-                "the index at %s holds %s=%s but %s is %s=%s"
-                % (path, key, bound[key], chain, key, expected[key]),
+                "the index at %s holds chain_id=%s but %s is chain_id=%s"
+                % (path, bound["chain_id"], chain, entry.chain_id),
             )
-    return {k: bound[k] for k in keys if k in bound}
+    return {k: v for k, v in bound.items() if k in ("chain", "chain_id", "family")}
 
 
 def history(chain: str, address: str, database: str | None = None, limit: int = 50,
             kinds: list | None = None, before: str | None = None) -> dict:
     """Read one address's history from the index. Never writes, never syncs."""
     family = chain.strip().lower().split("-", 1)[0]
-    if family not in EVM_FAMILIES:
+    indexed = FAMILY_OF.get(family)
+    if indexed is None:
         raise HistoryRefused(
             "UOL-HIST-001",
-            "indexer-lab indexes EVM chains only; %s history is not available in this build" % family,
+            "indexer-lab does not index %r; it covers %s" % (family, ", ".join(COVERED)),
         )
     if chain.strip().lower().endswith("-mainnet"):
         raise HistoryRefused("UOL-HIST-004", "refusing mainnet history: UOL is testnet, regtest and devnet only")
     if not AVAILABLE:
         raise HistoryRefused("UOL-HIST-005", "indexer-lab is not available in this build")
+    allowed = KINDS_BY_FAMILY.get(indexed, ENTRY_KINDS)
     if kinds:
-        unknown = [k for k in kinds if k not in KINDS]
+        unknown = [k for k in kinds if k not in allowed]
         if unknown:
             raise HistoryRefused(
                 "UOL-HIST-006",
-                "unknown kind(s) %s; known: %s" % (", ".join(unknown), ", ".join(KINDS)),
+                "unknown kind(s) %s for a %s chain; known: %s"
+                % (", ".join(unknown), indexed, ", ".join(allowed)),
             )
     path = database_path(database)
     store = Store(path, readonly=True)
     try:
         bound = _check_identity(store, chain, path)
+        # the index holds one family; asking it for another chain's history is a
+        # mismatch, not an empty answer
+        holds = store.coverage().get("family")
+        if holds and holds != indexed:
+            raise HistoryRefused(
+                "UOL-HIST-003",
+                "the index at %s holds %s, but %s is a %s chain" % (path, holds, chain, indexed),
+            )
         cursor = None
         if before:
             try:

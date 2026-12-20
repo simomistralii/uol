@@ -1,14 +1,18 @@
 """Draw the README's figures, and its demo block, by running the indexer.
 
 Nothing in these pictures is typed by hand. Each one runs indexer-lab against
-the deterministic fake nodes in ``tools/fakechain.py`` (in process, into a
+the deterministic fake nodes in ``tools/fakechain.py``, ``tools/fakeutxo.py``
+and ``tools/fakesol.py`` (in process, into a
 throwaway SQLite file) and draws what the indexer did:
 
 * ``banner.svg``  four nodes, two of them lying, and the index that came out;
 * ``lies.svg``    each way a node can lie, what caught it, and whether the
                   index still came out identical to an honest node's;
 * ``reorg.svg``   a chain reorganising under the index: what was rolled back;
-* ``history.svg`` one address's history, as the query API returns it.
+* ``history.svg`` one address's history, as the query API returns it;
+* ``families.svg`` one run per chain family (EVM, Bitcoin, Litecoin, Dogecoin,
+                  Solana), each with a lying node: what was checked, what
+                  caught the liar, and whether the index matched an honest run.
 
 The README's demo block (between the ``demo`` markers) is the text output of
 the banner scenario.
@@ -36,6 +40,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import fakechain  # noqa: E402
+import fakesol  # noqa: E402
+import fakeutxo  # noqa: E402
 from fakechain import FakeEvmNode  # noqa: E402
 from rpcmesh import Mesh  # noqa: E402
 
@@ -79,7 +85,8 @@ logging.disable(logging.WARNING)  # the rejections are drawn, not logged
 
 def short(text: str) -> str:
     """Block hashes cut to their first bytes, so a reason fits on a line."""
-    return re.sub(r"0x([0-9a-f]{6})[0-9a-f]{58}", r"0x\1…", text)
+    text = re.sub(r"0x([0-9a-f]{6})[0-9a-f]{58}", r"0x\1…", text)
+    return re.sub(r"\b([0-9a-f]{6})[0-9a-f]{58}\b", r"\1…", text)
 
 
 def _dump(store: Store) -> list[Any]:
@@ -258,7 +265,7 @@ def banner() -> str:
         _text(
             50,
             106,
-            "Full EVM address history from nodes you run. Every block checked before it is stored.",
+            "Address history from nodes you run: EVM, Bitcoin, Litecoin, Dogecoin, Solana. Checked before stored.",
             size=17,
             fill=INK_2,
         ),
@@ -523,7 +530,151 @@ def history() -> str:
     return "\n".join(out) + "\n"
 
 
-FIGURES = {"banner.svg": banner, "lies.svg": lies, "reorg.svg": reorg, "history.svg": history}
+FAMILY_TABLES = {
+    "evm": ("transactions", "transfers"),
+    "bitcoin": ("utxo_txs", "utxo_outputs", "utxo_spends"),
+    "solana": ("sol_txs", "sol_changes"),
+}
+
+
+def _family_dump(store: Store) -> list[Any]:
+    out: list[Any] = [
+        tuple(r) for r in store.db.execute("SELECT number, hash, parent_hash FROM blocks ORDER BY number")
+    ]
+    for table in FAMILY_TABLES[store.family]:
+        out += [tuple(r) for r in store.db.execute(f"SELECT * FROM {table} ORDER BY block_number, seq")]
+    return out
+
+
+def families_scenario() -> list[dict[str, Any]]:
+    """Each family: an honest run, then a run with a liar first in line; was it caught, is the index the same?"""
+    rows = []
+    for title, key, make, lie, settings in FAMILY_ROWS:
+        folder = tempfile.TemporaryDirectory()
+        honest = Store(Path(folder.name) / "honest.sqlite")
+        Indexer(Mesh(key, [make("a", None), make("b", None)], strategy="priority"), honest, Settings(**settings)).sync()
+        store = Store(Path(folder.name) / "liar.sqlite")
+        nodes = [make("liar", lie), make("b", None), make("c", None)]
+        report = Indexer(Mesh(key, nodes, strategy="priority"), store, Settings(**settings)).sync()
+        coverage = store.coverage()
+        reason = next((r["reason"] for r in report.rejected if r["node"] == "fake-liar"), "not caught")
+        rows.append(
+            {
+                "title": title,
+                "lie": lie,
+                "checks": coverage["checks"][0]["value"],
+                "caught": short(reason),
+                "blocks": coverage["blocks"],
+                "transactions": coverage["transactions"],
+                "identical": _family_dump(store) == _family_dump(honest),
+                "quorum": bool(settings.get("content_quorum")),
+            }
+        )
+        folder.cleanup()
+    return rows
+
+
+def _utxo(key: str, length: int) -> Any:
+    chain = fakeutxo.cached_chain(key, length)
+    return lambda name, lie: fakeutxo.FakeCoreNode(chain, name, lie=lie, dogecoin_style=key == "dogecoin")
+
+
+SOL = fakesol.cached_chain(24)
+FAMILY_ROWS: list[tuple[str, str, Any, str, dict[str, Any]]] = [
+    ("EVM", "anvil", lambda name, lie: FakeEvmNode(CHAIN, name, lie=lie), "tx-value", {"batch_size": 8}),
+    ("Bitcoin", "bitcoin-regtest", _utxo("bitcoin-regtest", 24), "output-value", {"batch_size": 8}),
+    ("Litecoin", "litecoin", _utxo("litecoin", 24), "pow", {"batch_size": 8, "start_block": 1}),
+    ("Dogecoin", "dogecoin", _utxo("dogecoin", 24), "drop-tx", {"batch_size": 8, "start_block": 1}),
+    (
+        "Solana",
+        "solana-devnet",
+        lambda name, lie: fakesol.FakeSolNode(SOL, name, lie=lie),
+        "signature",
+        {"batch_size": 8},
+    ),
+    (
+        "Solana",
+        "solana-devnet",
+        lambda name, lie: fakesol.FakeSolNode(SOL, name, lie=lie),
+        "meta",
+        {"batch_size": 8, "content_quorum": True},
+    ),
+]
+LIE_WORDS = {
+    "tx-value": "a transaction's value",
+    "output-value": "an output's amount",
+    "pow": "a header without the work",
+    "drop-tx": "a block missing a transaction",
+    "signature": "a transaction's signature",
+    "meta": "a token transfer's amount",
+}
+
+
+def families() -> str:
+    rows = families_scenario()
+    width, height = 1200, 118 + 50 * len(rows)
+    out = _open(width, height, "One run per chain family, each with a lying node: what caught it")
+    out += [
+        _label(48, 46, "CHAIN"),
+        _label(160, 46, "CHECKED IN EVERY BLOCK"),
+        _label(470, 46, "THE LIAR SERVED …"),
+        _label(670, 46, "CAUGHT BY"),
+        _label(1070, 46, "SAME INDEX?"),
+    ]
+    for i, row in enumerate(rows):
+        y = 64 + i * 50
+        ok = row["identical"]
+        checks = row["checks"] + (", content quorum" if row["quorum"] else "")
+        lines = [checks]
+        if len(checks) > 36:
+            cut = checks.rfind(", ", 0, 36)
+            lines = [checks[: cut + 1], checks[cut + 2 :]]
+        caught = re.sub(r"^(block|slot) \d+: (transaction \d+: )?", "", row["caught"])
+        out += [
+            f'<g class="rise" style="animation-delay:{i * 0.25:.2f}s">',
+            f'<rect x="40" y="{y}" width="1120" height="42" rx="10" fill="#0b1328" stroke="{GREEN if ok else RED}" '
+            'stroke-opacity=".45"/>',
+            _text(60, y + 26, row["title"], size=15, font_family=SANS, font_weight="700"),
+        ]
+        for j, line in enumerate(lines):
+            top = y + 26 if len(lines) == 1 else y + 18 + j * 14
+            out.append(_text(160, top, line, size=11, fill=CYAN, font_family=MONO))
+        out += [
+            _text(470, y + 26, LIE_WORDS[row["lie"]], size=12.5, fill=INK_2, font_family=SANS),
+            _text(670, y + 26, caught, size=10.5, fill=AMBER, font_family=MONO),
+            _text(
+                1070,
+                y + 26,
+                "yes" if ok else "NO",
+                size=13,
+                fill=GREEN if ok else RED,
+                font_family=MONO,
+                font_weight="600",
+            ),
+            "</g>",
+        ]
+    out += [
+        _text(
+            48,
+            height - 22,
+            "Solana's transaction results are committed by no hash: the last row is caught only because "
+            "content_quorum asks every node.",
+            size=11,
+            fill=INK_3,
+            font_family=SANS,
+        ),
+        "</svg>",
+    ]
+    return "\n".join(out) + "\n"
+
+
+FIGURES = {
+    "banner.svg": banner,
+    "lies.svg": lies,
+    "reorg.svg": reorg,
+    "history.svg": history,
+    "families.svg": families,
+}
 
 
 def render_readme(text: str) -> str:

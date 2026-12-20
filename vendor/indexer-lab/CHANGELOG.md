@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 (2026-12-20)
+
+Bitcoin, Litecoin, Dogecoin and Solana, beside EVM chains.
+
+* Bitcoin family, from a Core-style node: every block's header hash, proof of
+  work (double SHA-256, or scrypt for Litecoin and Dogecoin) against its own
+  `bits`, each transaction against its txid and the txids against the merkle
+  root. Outputs indexed by address (P2PKH, P2SH, P2WPKH, P2WSH, P2TR, P2PK shown
+  as its P2PKH address), and every spend of them. Dogecoin Core's boolean
+  `getblock` and `getrawtransaction` are handled; merge-mined Dogecoin blocks
+  and Litecoin MWEB data are marked as not checked.
+* Solana, from your own validator or RPC node: finalized blocks read as base64
+  and parsed here (legacy and v0 messages), every Ed25519 signature verified,
+  SOL, fee, SPL token and reward balance changes indexed. `content_quorum`
+  stores a block only if a majority of nodes report the same results.
+* Address encoders tested against Bitcoin Core's and Dogecoin Core's own test
+  vectors, block parsing against real testnet blocks, Ed25519 against RFC 8032.
+* Fake Core-style and Solana nodes (`tools/fakeutxo.py`, `tools/fakesol.py`)
+  that lie, fork and fall behind, for the tests and the figures.
+* The index file is schema version 2; a version 1 file is upgraded in place.
+* `pynacl` joins the `fast` extra.
+* `serve --allow-host NAME`: answer to another `Host` name (a container's service
+  name, for example). Every other `Host` is still refused.
+
 ## 0.1.0 (2026-12-20)
 
 First release.
