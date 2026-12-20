@@ -14,7 +14,10 @@ watch, `curvecheck` for curve audit.
 `sidecar/uol_labs.py` imports them. `wallet.derive` runs through
 `hd-wallet-lab`; when the package is installed the built-in derivation runs too
 and a disagreement between the two is an **error**, not a tie-break. Every
-chain agrees today. `chainlab` supplies chain parameters. `np-hard-lab`,
+chain agrees today. One encoding difference had to be normalised: `hd-wallet-lab`
+returns uncompressed public keys without the leading `04` byte, while the
+built-in returns them prefixed, so the comparison strips the prefix before
+comparing. The addresses themselves never differed. `chainlab` supplies chain parameters. `np-hard-lab`,
 `ecdlp-lab`, `watchlab` and `pcc-lab` are imported and their presence is
 reported by `sidecar health`, but the language builtins that use them are Phase
 4 work. `curvecheck` is not published on PyPI (404), so `audit.curve` stays in
