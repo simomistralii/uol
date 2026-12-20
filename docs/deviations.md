@@ -1579,3 +1579,26 @@ against a short built-in list, so a function with another name is not named.
 No source is recompiled and compared with the bytecode, and the flags do not
 yet stop a `sign` on their own: a program decides what to do with them.
 
+## 51. `finality_detail`: the finality of specification v1.1, beside the old one
+
+**What the specification asks.** Version 1.0 and the addendum spell `Finality`
+as `unfinalized | finalized | rooted`. Version 1.1 corrects it to
+`pending | confirmed(n) | safe | finalized`, because Bitcoin finality is
+probabilistic and `rooted` is Solana's word.
+
+**What this build does.** Every balance (and so every `watch` row) keeps its
+`finality` field as it was, so no program changes meaning, and gains
+`finality_detail` with the v1.1 value: for Bitcoin, `confirmed(n)` from the
+fewest confirmations among the outputs read and `finalized` at six or more,
+with `confirmations` as a number; for EVM chains, `finalized` at or below the
+node's `finalized` tag, `safe` at or below its `safe` tag, otherwise
+`confirmed(1)`; for Solana, `finalized` (reads ask finalized commitment).
+`pending` means the node could not say.
+
+The proofs: the Bitcoin rules on hand-made scans; on regtest a fresh output reads
+`confirmed(1)` after one block and `finalized` with 6 confirmations after five
+more.
+
+**What it is not.** `finality` itself is not renamed: that waits for the owner's
+word, since the addendum's spelling is contract.
+

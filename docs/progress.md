@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, and contract code inspection.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, and the finality of specification v1.1.
 
 ## The answer
 
@@ -38,7 +38,7 @@ hardening).
 | --- | --- | --- |
 | 1 | multilingual syntax | 75 % |
 | 2 | human and AI execution | 15 % |
-| 3 | crypto types and operators | 45 % |
+| 3 | crypto types and operators | 50 % |
 | 4 | native multi-chain | 70 % |
 | 5 | direct-to-node | 85 % |
 | 6 | multi-target | 15 % |
@@ -87,7 +87,8 @@ this repository) is still the owner's to decide.
 - EIP-4844 blobs rest on the KZG ceremony, which is a trusted setup; that
   contradicts "no hidden trusted setup" unless it is stated.
 - `rooted` is Solana's word; Bitcoin finality is probabilistic. In v1.1:
-  `Finality = pending | confirmed(n) | safe | finalized`.
+  `Finality = pending | confirmed(n) | safe | finalized`, reported today as
+  `finality_detail` beside the old field (deviations section 51).
 - MuSig2 (BIP-327) and FROST (RFC 9591) are Schnorr schemes; EVM chains need a
   contract multisig or threshold ECDSA. Shamir sharing (SLIP-39) reassembles a
   key and is not a threshold signature.

@@ -69,7 +69,7 @@ déclaré comme un nœud**, et c'est un module ultérieur.
 
 **§3 Types et opérateurs.** `Finality` devient
 `pending | confirmed(n) | safe | finalized` (`rooted` n'est que le mot de
-Solana). `sign(clé, tx)` et `broadcast(nœud, tx)` sont les formes canoniques ;
+Solana). *Fait* sous le nom `finality_detail`, à côté de l'ancien champ. `sign(clé, tx)` et `broadcast(nœud, tx)` sont les formes canoniques ;
 les constructeurs pointés (`Node.rpc`, `Wallet.from_mnemonic`) n'en sont que du
 sucre (issue #6).
 
