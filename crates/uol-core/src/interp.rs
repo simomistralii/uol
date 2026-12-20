@@ -387,6 +387,27 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// Endpoints of the first declared node for this chain. Signing a
+    /// transaction needs a node to read the nonce, the chain id and the base
+    /// fee from, so a program without one is told to declare it.
+    fn urls_for_chain(&self, chain: &str) -> Result<Vec<String>> {
+        let want = chain.to_lowercase();
+        for value in self.nodes.values() {
+            if let Value::NodeRef { chain: c, urls, .. } = value {
+                if c.to_lowercase() == want {
+                    return Ok(urls.clone());
+                }
+            }
+        }
+        Err(Diagnostic::new(
+            "UOL-NODE-004",
+            format!("signing a transaction on {:?} needs a declared node for that chain", chain),
+            1,
+            1,
+        )
+        .with_hint("declare one: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\""))
+    }
+
     fn str_arg(&mut self, e: &Expr, what: &str) -> Result<String> {
         let v = self.eval(e)?;
         match v {
@@ -419,16 +440,48 @@ impl<'a> Interp<'a> {
             "SIGN" => {
                 let mnemonic = self.str_arg(&args[0], "sign's mnemonic")?;
                 let chain = self.str_arg(&args[1], "sign's chain")?;
-                let payload = self.str_arg(&args[2], "sign's payload")?;
-                let mut params = json!({"mnemonic": mnemonic, "chain": chain, "payload_hex": payload});
-                if args.len() == 4 {
-                    params["path"] = json!(self.str_arg(&args[3], "sign's path")?);
+                // A string payload signs bytes. A map payload is a transaction
+                // description: the sidecar builds and signs it, and broadcast
+                // can then send it.
+                let payload = self.eval(&args[2])?;
+                match payload {
+                    Value::Map(_) => {
+                        let urls = self.urls_for_chain(&chain)?;
+                        let params = json!({
+                            "mnemonic": mnemonic,
+                            "chain": chain,
+                            "tx": payload.to_json(),
+                            "urls": urls,
+                        });
+                        Ok(Value::from_json(&self.backend.call("tx.build", params)?))
+                    }
+                    Value::Str(payload_hex) => {
+                        let mut params = json!({"mnemonic": mnemonic, "chain": chain, "payload_hex": payload_hex});
+                        if args.len() == 4 {
+                            params["path"] = json!(self.str_arg(&args[3], "sign's path")?);
+                        }
+                        Ok(Value::from_json(&self.backend.call("crypto.sign", params)?))
+                    }
+                    other => Err(Diagnostic::new(
+                        "UOL-RUN-006",
+                        format!("sign's payload must be hex or a transaction map, got a {}", other.type_name()),
+                        1,
+                        1,
+                    )),
                 }
-                Ok(Value::from_json(&self.backend.call("crypto.sign", params)?))
             }
             "BROADCAST" => {
-                let (node, _chain, _urls) = self.node_of(&args[0], "broadcast's node")?;
+                let (node, _chain, urls) = self.node_of(&args[0], "broadcast's node")?;
                 let signed = self.eval(&args[1])?;
+                if let Some(Value::Str(raw_tx)) = signed.get("raw_tx") {
+                    let expect = match signed.get("chain_id") {
+                        Some(Value::Int(id)) => Some(*id),
+                        _ => None,
+                    };
+                    let params = json!({"urls": urls, "raw_tx": raw_tx, "expect_chain_id": expect});
+                    let out = self.backend.call("node.send_raw", params)?;
+                    return Ok(Value::from_json(&out));
+                }
                 if signed.get("signature").is_none() {
                     return Err(Diagnostic::new(
                         "UOL-SEC-002",

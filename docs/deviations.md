@@ -3,18 +3,26 @@
 Every place this build departs from the UOL specification the project was given.
 None of these are silent: each one is also visible in the README or in the code.
 
-## 1. The labs are not wired in; the sidecar implements the primitives itself
+## 1. The labs are wired through the package index, with a built-in fallback
 
 The specification says the existing repositories become stdlib backends:
 `np-lab` for algorithmic foundations, `ecdlp-lab` for curve primitives,
 `hd-wallet-lab` for derivation, `chainlab` for nodes, `watchlab` for read-only
 watch, `curvecheck` for curve audit.
 
-**What happened.** Those repositories were not reachable from the environment
-this was built in, so `sidecar/uol_crypto.py`, `sidecar/uol_rpc.py` and
-`sidecar/uol_audit.py` implement BIP-39/32/44/84, SLIP-0010, secp256k1,
-ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55, the node client and the
-curve audit directly, in the Python standard library.
+**What happens now.** `requirements.lock` pins the published packages and
+`sidecar/uol_labs.py` imports them. `wallet.derive` runs through
+`hd-wallet-lab`; when the package is installed the built-in derivation runs too
+and a disagreement between the two is an **error**, not a tie-break. Every
+chain agrees today. `chainlab` supplies chain parameters. `np-hard-lab`,
+`ecdlp-lab`, `watchlab` and `pcc-lab` are imported and their presence is
+reported by `sidecar health`, but the language builtins that use them are Phase
+4 work. `curvecheck` is not published on PyPI (404), so `audit.curve` stays in
+`sidecar/uol_audit.py`.
+
+The built-in implementations of BIP-39/32/44/84, SLIP-0010, secp256k1,
+ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55 and the node client
+remain as the fallback for a machine with no packages installed.
 
 **Why it is acceptable for Phase 1.** The sidecar's method names are the seam:
 `wallet.derive`, `crypto.sign`, `node.balance`, `node.watch`, `audit.curve`,
@@ -26,7 +34,7 @@ swap happens, and the README says so. The vectors that guard the swap are
 published ones (BIP-39, BIP-32, BIP-84, SLIP-0010, RFC 8032), so a replacement
 can be checked against the same tests.
 
-## 2. `broadcast` signs and refuses to send
+## 2. `broadcast` sends EVM transactions and refuses the other chains
 
 The specification lists `broadcast(node, tx)` as a Phase 1 primitive. This build
 parses it, type-checks it, requires the argument to be a local signature, and
@@ -37,11 +45,13 @@ broadcast: false
 reason: Phase 1 signs locally and does not assemble or transmit raw transactions; transmission is Phase 2
 ```
 
-Building a correct raw transaction per chain (EVM RLP with EIP-1559 fields,
-Bitcoin PSBT, Solana message compilation) is a large piece of work whose failure
-mode is losing money. Shipping a stub that printed "sent" would be worse than
-not shipping it, so the refusal is explicit and the check that matters (signed
-locally, in this program) is real.
+EIP-1559 is now real: `sign(phrase, "eth", {to, value, data})` builds and signs
+a transaction locally, `broadcast` sends it, and a test requires anvil to mine
+it. Mainnet is refused by chain id inside the sidecar.
+
+Bitcoin and Solana construction are still **not implemented**. `sign` raises
+`not implemented in this release (EVM EIP-1559 only)` rather than returning a
+transaction that cannot be sent, and a test asserts that refusal.
 
 ## 3. No PCC at all
 

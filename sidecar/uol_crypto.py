@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import sys
 import unicodedata
 
 # --------------------------------------------------------------------------
@@ -538,13 +539,8 @@ def normalize_chain(chain: str) -> str:
     return c
 
 
-def derive_account(mnemonic: str, chain: str, path: str | None = None, passphrase: str = ""):
-    """Derive one account: returns dict with chain, path, private_key, public_key, address."""
-    if not validate_mnemonic(mnemonic):
-        raise ValueError("invalid BIP-39 mnemonic (checksum or wordlist failure)")
-    c = normalize_chain(chain)
+def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
     spec = CHAINS[c]
-    path = path or spec["path"]
     seed = mnemonic_to_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
         priv, _chain_code = bip32_derive(seed, path)
@@ -558,13 +554,44 @@ def derive_account(mnemonic: str, chain: str, path: str | None = None, passphras
         priv, _chain_code = slip10_derive(seed, path)
         pub = ed25519_pubkey(priv)
         addr = b58encode(pub)
-    return {
-        "chain": c,
-        "path": path,
-        "private_key": priv.hex(),
-        "public_key": pub.hex(),
-        "address": addr,
-    }
+    return {"chain": c, "path": path, "private_key": priv.hex(), "public_key": pub.hex(),
+            "address": addr, "backend": "uol builtin"}
+
+
+def derive_account(mnemonic: str, chain: str, path: str | None = None, passphrase: str = ""):
+    """Derive one account.
+
+    hd-wallet-lab answers when it is installed; the built-in implementation
+    answers otherwise. Both run when the lab is present and a disagreement is an
+    error, not a tie-break: an address that differs between two implementations
+    is a bug worth stopping for.
+    """
+    if not validate_mnemonic(mnemonic):
+        raise ValueError("invalid BIP-39 mnemonic (checksum or wordlist failure)")
+    c = normalize_chain(chain)
+    spec = CHAINS[c]
+    path = path or spec["path"]
+    lab = None
+    try:
+        import uol_labs
+
+        lab = uol_labs.derive(mnemonic, c, path, passphrase)
+    except Exception as exc:  # noqa: BLE001 - a lab failure must not look like success
+        print("uol_crypto: hd-wallet-lab failed, using the built-in derivation: %s" % exc, file=sys.stderr)
+    if lab is None:
+        return _derive_builtin(mnemonic, c, path, passphrase)
+    builtin = _derive_builtin(mnemonic, c, path, passphrase)
+    def _norm_pk(pk: str) -> str:
+        pk = pk.lower()
+        return pk[2:] if pk.startswith("04") and len(pk) == 130 else pk
+
+    if lab["address"].lower() != builtin["address"].lower() or _norm_pk(lab["public_key"]) != _norm_pk(builtin["public_key"]):
+        raise ValueError(
+            "derivation disagreement on %s %s: hd-wallet-lab says %s / %s, the built-in says %s / %s"
+            % (c, path, lab["address"], lab["public_key"][:16], builtin["address"], builtin["public_key"][:16])
+        )
+    builtin["backend"] = lab["backend"]
+    return builtin
 
 
 # --------------------------------------------------------------------------
@@ -621,6 +648,28 @@ def ed25519_sign(seed: bytes, message: bytes) -> bytes:
     k = int.from_bytes(hashlib.sha512(rp_bytes + pub + message).digest(), "little") % order
     s = (r + k * a) % order
     return rp_bytes + int.to_bytes(s, 32, "little")
+
+
+def ecdsa_sign_recoverable(priv: bytes, digest: bytes):
+    """ECDSA with the recovery bit EIP-1559 needs, low-s normalised."""
+    z = int.from_bytes(digest, "big") % N_SECP
+    d = int.from_bytes(priv, "big")
+    for k in _rfc6979_nonces(priv, digest):
+        pt = point_mul(k)
+        if pt is None:
+            continue
+        r = pt[0] % N_SECP
+        if r == 0:
+            continue
+        s = (_inv(k, N_SECP) * (z + r * d)) % N_SECP
+        if s == 0:
+            continue
+        recid = (pt[1] & 1) ^ (1 if pt[0] >= N_SECP else 0)
+        if s > N_SECP // 2:
+            s = N_SECP - s
+            recid ^= 1
+        return r, s, recid
+    raise RuntimeError("unreachable")
 
 
 def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None = None) -> dict:

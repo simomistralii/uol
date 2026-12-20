@@ -20,6 +20,7 @@ import traceback
 import uol_audit
 import uol_crypto
 import uol_rpc
+import uol_tx
 
 VERSION = "0.1.0"
 
@@ -88,6 +89,16 @@ def _m_node_watch(params):
     return {"balances": rows}
 
 
+def _m_tx_build(params):
+    return uol_tx.build(params["chain"], params["mnemonic"], params["tx"], params.get("urls") or [])
+
+
+def _m_node_send_raw(params):
+    return uol_tx.send_raw(
+        params["urls"], params["raw_tx"], params.get("expect_chain_id"), float(params.get("timeout", 10.0))
+    )
+
+
 def _m_node_probe(params):
     return uol_rpc.probe(params["urls"], float(params.get("timeout", 3.0)))
 
@@ -107,6 +118,8 @@ METHODS = {
     "node.balance": _m_node_balance,
     "node.watch": _m_node_watch,
     "node.probe": _m_node_probe,
+    "tx.build": _m_tx_build,
+    "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
 }
 

@@ -1,0 +1,185 @@
+"""Transaction construction and broadcast.
+
+Phase 2 scope: EVM EIP-1559 only, in this file. Bitcoin PSBT and Solana message
+compilation are not implemented yet, and `build` says so by raising rather than
+returning something that looks finished.
+
+Mainnet is refused by chain id (1, 56, 137). That guard is deliberate and it is
+not configurable from a UOL program.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+
+import uol_crypto
+import uol_rpc
+
+MAINNET_CHAIN_IDS = {1, 56, 137}
+TESTNET_NAMES = {11155111: "sepolia", 17000: "holesky", 97: "bsc-testnet", 80001: "polygon-mumbai", 80002: "polygon-amoy"}
+
+
+# --------------------------------------------------------------------------
+# RLP
+# --------------------------------------------------------------------------
+
+
+def _rlp_bytes(data: bytes) -> bytes:
+    if len(data) == 1 and data[0] < 0x80:
+        return data
+    if len(data) < 56:
+        return bytes([0x80 + len(data)]) + data
+    length = len(data).to_bytes((len(data).bit_length() + 7) // 8, "big")
+    return bytes([0xB7 + len(length)]) + length + data
+
+
+def _rlp_int(value: int) -> bytes:
+    if value == 0:
+        return b"\x80"
+    return _rlp_bytes(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+
+
+def rlp_encode(item) -> bytes:
+    if isinstance(item, int):
+        return _rlp_int(item)
+    if isinstance(item, (bytes, bytearray)):
+        return _rlp_bytes(bytes(item))
+    if isinstance(item, str):
+        return _rlp_bytes(bytes.fromhex(item[2:] if item.startswith("0x") else item))
+    if isinstance(item, (list, tuple)):
+        payload = b"".join(rlp_encode(x) for x in item)
+        if len(payload) < 56:
+            return bytes([0xC0 + len(payload)]) + payload
+        length = len(payload).to_bytes((len(payload).bit_length() + 7) // 8, "big")
+        return bytes([0xF7 + len(length)]) + length + payload
+    raise TypeError("cannot RLP-encode %r" % (type(item),))
+
+
+# --------------------------------------------------------------------------
+# EVM EIP-1559
+# --------------------------------------------------------------------------
+
+
+def _hexint(value) -> int:
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        return int(value, 16) if value.startswith("0x") else int(value)
+    raise TypeError("not an integer: %r" % (value,))
+
+
+def _to_bytes(value) -> bytes:
+    if value in (None, "", "0x"):
+        return b""
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value)
+    text = value[2:] if isinstance(value, str) and value.startswith("0x") else value
+    if isinstance(text, str):
+        return bytes.fromhex(text) if text else b""
+    raise TypeError("not hex: %r" % (value,))
+
+
+def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = None) -> dict:
+    """Build, sign and describe an EIP-1559 transaction. Nothing is sent here."""
+    c = uol_crypto.normalize_chain(chain)
+    if c not in ("eth", "bnb", "polygon"):
+        raise ValueError("EIP-1559 is an EVM transaction; %s is not an EVM chain" % c)
+    acct = uol_crypto.derive_account(mnemonic, c)
+    from_addr = acct["address"]
+    priv = bytes.fromhex(acct["private_key"])
+
+    urls = urls or []
+    if not urls:
+        raise ValueError("signing a transaction needs the node it is meant for, to read nonce and chain id")
+    chain_id = _hexint(uol_rpc.call_with_fallback(urls, "eth_chainId", [])["result"])
+    if chain_id in MAINNET_CHAIN_IDS:
+        raise ValueError(
+            "refusing to build a transaction for mainnet (chain id %d): UOL is testnet and regtest only" % chain_id
+        )
+    nonce = _hexint(uol_rpc.call_with_fallback(urls, "eth_getTransactionCount", [from_addr, "pending"])["result"])
+
+    to = tx.get("to") or ""
+    if to and not (isinstance(to, str) and to.startswith("0x") and len(to) == 42):
+        raise ValueError("recipient %r is not a 20-byte hex address" % (to,))
+    value = _hexint(tx.get("value", 0))
+    data = _to_bytes(tx.get("data", ""))
+
+    gas = tx.get("gas")
+    if gas is None:
+        call = {"from": from_addr, "to": to or None, "value": hex(value), "data": "0x" + data.hex()}
+        estimate = uol_rpc.call_with_fallback(urls, "eth_estimateGas", [call])["result"]
+        gas = int(_hexint(estimate) * 12 // 10)  # 20% headroom
+    else:
+        gas = _hexint(gas)
+
+    block = uol_rpc.call_with_fallback(urls, "eth_getBlockByNumber", ["latest", False])["result"]
+    base_fee = _hexint(block.get("baseFeePerGas", "0x0"))
+    if base_fee == 0:
+        raise ValueError("this node reports no base fee; it is not an EIP-1559 chain")
+    tip = _hexint(tx.get("max_priority_fee", tx.get("max_priority_fee_per_gas", 1_000_000_000)))
+    max_fee = tx.get("max_fee", tx.get("max_fee_per_gas"))
+    max_fee = _hexint(max_fee) if max_fee is not None else base_fee * 2 + tip
+    if max_fee < base_fee + tip:
+        raise ValueError("max_fee %d is below base_fee + tip (%d)" % (max_fee, base_fee + tip))
+
+    fields = [chain_id, nonce, tip, max_fee, gas, to, value, data, []]
+    signing_payload = b"\x02" + rlp_encode(fields)
+    digest = uol_crypto.keccak256(signing_payload)
+    r, s, recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
+    raw = b"\x02" + rlp_encode(fields + [recid, r, s])
+    raw_hex = "0x" + raw.hex()
+    return {
+        "raw_tx": raw_hex,
+        "hash": "0x" + uol_crypto.keccak256(raw).hex(),
+        "from": from_addr,
+        "to": to,
+        "value": str(value),
+        "nonce": nonce,
+        "gas": gas,
+        "max_fee_per_gas": str(max_fee),
+        "max_priority_fee_per_gas": str(tip),
+        "chain_id": chain_id,
+        "network": TESTNET_NAMES.get(chain_id, "chain-id-%d" % chain_id),
+        "type": "eip1559",
+        "signed_locally": True,
+    }
+
+
+def build(chain: str, mnemonic: str, tx: dict, urls: list | None = None) -> dict:
+    c = uol_crypto.normalize_chain(chain)
+    if c in ("eth", "bnb", "polygon"):
+        return sign_evm_eip1559(mnemonic, c, tx, urls)
+    raise ValueError(
+        "raw transaction construction for %s is not implemented in this release (EVM EIP-1559 only); "
+        "refusing rather than returning a transaction that cannot be sent" % c
+    )
+
+
+def send_raw(urls: list, raw_tx: str, expect_chain_id: int | None = None, timeout: float = 10.0) -> dict:
+    """Send a signed raw transaction, refusing mainnet and any chain mismatch."""
+    chain_id = _hexint(uol_rpc.call_with_fallback(urls, "eth_chainId", [], timeout=timeout)["result"])
+    if chain_id in MAINNET_CHAIN_IDS:
+        raise ValueError("refusing to broadcast to mainnet (chain id %d)" % chain_id)
+    if expect_chain_id is not None and chain_id != expect_chain_id:
+        raise ValueError("node reports chain id %d but the transaction was built for %d" % (chain_id, expect_chain_id))
+    out = uol_rpc.call_with_fallback(urls, "eth_sendRawTransaction", [raw_tx], timeout=timeout)
+    tx_hash = out["result"]
+    receipt = None
+    for _ in range(20):
+        r = uol_rpc.call_with_fallback(urls, "eth_getTransactionReceipt", [tx_hash], timeout=timeout)
+        if r["result"]:
+            receipt = r["result"]
+            break
+        time.sleep(0.5)
+    return {
+        "tx_hash": tx_hash,
+        "source": out["source"],
+        "provenance": out["provenance"],
+        "chain_id": chain_id,
+        "network": TESTNET_NAMES.get(chain_id, "chain-id-%d" % chain_id),
+        "block": int(receipt["blockNumber"], 16) if receipt else None,
+        "status": int(receipt["status"], 16) if receipt else None,
+        "gas_used": int(receipt["gasUsed"], 16) if receipt else None,
+        "mined": receipt is not None,
+    }

@@ -1,0 +1,11 @@
+# Exact versions of the lab packages the sidecar imports when they are present.
+# Install with:  python3 -m pip install -r requirements.lock
+# The sidecar runs without them (built-in fallback) but then reports
+# backend: "uol builtin" instead of the lab's name.
+np-hard-lab==0.11.1
+ecdlp-lab==0.3.0
+chainlab==0.3.0
+watchlab==0.2.0
+hd-wallet-lab==0.1.0
+pcc-lab==0.2.0
+# curvecheck is not published on PyPI; the audit stays in uol_audit.py.

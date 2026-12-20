@@ -82,7 +82,8 @@ the endpoint is a mock or a real node.
 
 ```bash
 cargo test                                   # 17 core tests
-python3 -m unittest discover -s tests        # 56 sidecar, crypto and end-to-end tests
+python3 -m unittest discover -s tests        # 62 sidecar, crypto, tx and end-to-end tests
+python3 -m pip install -r requirements.lock  # optional: the published labs
 ```
 
 ## Commands
@@ -144,6 +145,8 @@ it is enforced again on every call, not only at compile time.
 | `sidecar/uol_crypto.py` | BIP-39/32/44/84, SLIP-0010, secp256k1, ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55 |
 | `sidecar/uol_rpc.py` | node client: egress allowlist, sequential fallback, provenance |
 | `sidecar/uol_audit.py` | the `audit(curve)` report: parameters, primality, embedding degree, rho cost |
+| `sidecar/uol_tx.py` | RLP, EIP-1559 construction, local signing, broadcast with the mainnet guard |
+| `sidecar/uol_labs.py` | adapters to the published labs, with the disagreement check |
 | `sidecar/uol_sidecar.py` | JSON-RPC server over stdio (also `--http 127.0.0.1:PORT`) |
 | `scripts/mocknode.py` | deterministic stub nodes for the demo and the tests |
 | `docs/phase0-spec.md` | the canonical specification: grammar, types, chain and node model, agents, certificates |
@@ -158,10 +161,12 @@ Read this before believing anything above.
 - **No PCC.** There is no `certify` and no `verify`. The specification's Phase 3
   is a demonstration-grade proof system, not Coq or Lean, and it does not exist
   in this repository at all.
-- **No transaction assembly.** `sign` produces a real signature over the bytes
-  you give it; `broadcast` refuses to send, because building and transmitting a
-  raw transaction is Phase 2 work. A stub that claimed to have sent something
-  would be worse than this refusal.
+- **Transaction assembly is EVM only.** `sign` with a transaction map builds and
+  signs a real EIP-1559 transaction, and `broadcast` sends it: a test starts
+  anvil, sends the transaction and requires a mined receipt. Bitcoin and Solana
+  construction are **not implemented**, and `sign` refuses them by name instead
+  of returning something that cannot be sent. Mainnet is refused by chain id
+  (1, 56, 137) inside the sidecar.
 - **No real chain has been touched by this repository's tests.** The end-to-end
   demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
   nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a
@@ -169,12 +174,13 @@ Read this before believing anything above.
   pretend otherwise.
 - **The sidecar's crypto is pure Python.** It is correct against published
   vectors and it is not constant-time. Do not sign real funds with it.
-- **The labs are not wired in.** `np-lab`, `ecdlp-lab`, `hd-wallet-lab`,
-  `chainlab`, `watchlab` and `curvecheck` are separate repositories. This build
-  implements the primitives it needs directly in the sidecar instead of calling
-  them, because they were not reachable from this build environment. The
-  sidecar's method names (`wallet.derive`, `node.balance`, `audit.curve`) are the
-  seam where they plug in. See [`docs/deviations.md`](docs/deviations.md).
+- **The labs are wired through the index, not vendored.** `requirements.lock`
+  pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
+  `pcc-lab`. Derivation runs through `hd-wallet-lab` and, when it is installed,
+  the built-in implementation runs too: a disagreement between them is an error,
+  never a tie-break. `curvecheck` is **not published on PyPI**, so the curve
+  audit stays local. Without the packages installed the sidecar still works and
+  reports `backend: "uol builtin"`.
 
 ## Tests, and what they prove
 
@@ -190,6 +196,9 @@ Read this before believing anything above.
   fallback ordering, and that a derived private key never crosses the boundary.
 - 9 end-to-end tests: the demo in three languages, five addresses and five
   balances, the fallback visible in output, and every refusal.
+- 6 transaction tests: RLP encoding, the mainnet refusal, the "not implemented"
+  refusal for non-EVM chains, and a real devnet run that requires anvil to
+  accept and mine the signed transaction.
 
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the BIP-84 test vector for that mnemonic, and the Ethereum address is

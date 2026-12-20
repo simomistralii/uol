@@ -1,0 +1,19 @@
+// send.evm.uol - build, sign locally and broadcast a real EIP-1559 transaction.
+//
+// Runs against a local devnet (anvil on 127.0.0.1:8545). The mnemonic below is
+// anvil's default test account: public, funded only on a throwaway chain.
+// Mainnet is refused by chain id inside the sidecar, not by this program.
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth"
+
+secure {
+  let phrase = "test test test test test test test test test test test junk"
+  let tx = {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1000000000000000}
+  let signed = sign(phrase, "eth", tx)
+  print("from " + signed["from"] + " nonce " + signed["nonce"] + " chain " + signed["chain_id"])
+  print("raw " + signed["hash"])
+
+  let result = broadcast(eth, signed)
+  print("mined " + result["mined"] + " block " + result["block"] + " status " + result["status"])
+  print("hash " + result["tx_hash"] + " via " + result["source"])
+}
