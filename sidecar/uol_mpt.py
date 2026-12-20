@@ -185,27 +185,38 @@ def verify_path(root: bytes, key: bytes, proof: list):
 
 # ------------------------------------------------------------------ header
 
+#: header fields in RLP order, with their byte size (0: variable, None: an integer)
 HEADER_FIELDS = [
-    ("parentHash", "hash"), ("sha3Uncles", "hash"), ("miner", "hash"), ("stateRoot", "hash"),
-    ("transactionsRoot", "hash"), ("receiptsRoot", "hash"), ("logsBloom", "hash"), ("difficulty", "int"),
-    ("number", "int"), ("gasLimit", "int"), ("gasUsed", "int"), ("timestamp", "int"), ("extraData", "hash"),
-    ("mixHash", "hash"), ("nonce", "hash"),
-    # added by forks, present only after them, in this order
-    ("baseFeePerGas", "int"), ("withdrawalsRoot", "hash"), ("blobGasUsed", "int"), ("excessBlobGas", "int"),
-    ("parentBeaconBlockRoot", "hash"), ("requestsHash", "hash"),
+    ("parentHash", 32), ("sha3Uncles", 32), ("miner", 20), ("stateRoot", 32), ("transactionsRoot", 32),
+    ("receiptsRoot", 32), ("logsBloom", 256), ("difficulty", None), ("number", None), ("gasLimit", None),
+    ("gasUsed", None), ("timestamp", None), ("extraData", 0), ("mixHash", 32), ("nonce", 8),
+    # added by forks (London, Shanghai, Cancun, Prague), present only after them
+    ("baseFeePerGas", None), ("withdrawalsRoot", 32), ("blobGasUsed", None), ("excessBlobGas", None),
+    ("parentBeaconBlockRoot", 32), ("requestsHash", 32),
 ]
+FIRST_FORK_FIELD = 15
+
+
+def _field(v: str, size):
+    if size is None:
+        return int_bytes(int(v, 16))
+    raw = _hexbytes(v)
+    if size and len(raw) < size:
+        raw = raw.rjust(size, b"\x00")
+    if size and len(raw) != size:
+        raise _err("UOL-PROOF-103", "a header field of %d bytes where %d are expected" % (len(raw), size))
+    return raw
 
 
 def header_hash(block: dict) -> bytes:
     fields = []
-    for name, kind in HEADER_FIELDS:
-        if name not in block or block[name] is None:
-            if name in ("baseFeePerGas",) or HEADER_FIELDS.index((name, kind)) >= 15:
-                continue
+    for n, (name, size) in enumerate(HEADER_FIELDS):
+        v = block.get(name)
+        if v is None:
+            if n >= FIRST_FORK_FIELD:
+                break  # forks add fields at the end, in order
             raise _err("UOL-PROOF-103", "the block has no %s" % name)
-        v = block[name]
-        raw = bytes.fromhex(v[2:]) if isinstance(v, str) else b""
-        fields.append(int_bytes(int(v, 16)) if kind == "int" else raw)
+        fields.append(_field(v, size))
     return keccak(rlp_encode(fields))
 
 

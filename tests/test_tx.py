@@ -121,6 +121,9 @@ class Devnet(unittest.TestCase):
         import uol_mpt
         import uol_rpc
         funded = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        block = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", ["latest", False])
+        self.assertEqual("0x" + uol_mpt.header_hash(block).hex(), block["hash"],
+                         {k: v for k, v in block.items() if k not in ("transactions", "logsBloom")})
         out = uol_mpt.account_proof("eth-devnet", self.urls, funded)
         self.assertTrue(out["exists"])
         self.assertEqual(int(out["balance"]), int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [funded, hex(out["block"])]), 16))
