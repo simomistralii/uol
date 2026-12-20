@@ -724,6 +724,14 @@ impl Ctx {
         Ok(())
     }
 
+    fn watch_is_by_address(&self, first: &Expr) -> bool {
+        match first {
+            Expr::Str(s) => !s.trim().contains(char::is_whitespace),
+            Expr::Var(v) => !self.secrets.contains(v),
+            _ => false,
+        }
+    }
+
     fn remember_map(&mut self, name: &str, value: &Expr) {
         match value {
             Expr::Map(entries) => {
@@ -763,6 +771,19 @@ impl Ctx {
                 if let Some(entries) = entries {
                     if let Some((_, Expr::Str(to))) = entries.iter().find(|(k, _)| k == "to") {
                         check(chain, to, true)?;
+                    }
+                }
+            }
+            "WATCH" => {
+                if let (Expr::Str(addr), Expr::List(items)) = (&args[0], &args[1]) {
+                    if !addr.trim().contains(char::is_whitespace) {
+                        for item in items {
+                            if let Expr::Var(node) = item {
+                                if let Some(chain) = self.nodes.get(node) {
+                                    check(chain, addr.trim(), false)?;
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -822,7 +843,11 @@ impl Ctx {
             )
             .with_hint("declare a different mode, or move this call to a program that declares it"));
         }
-        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH") && self.secure_depth == 0 {
+        // watch(address, nodes) is a read and needs no secure block; watch with
+        // anything that may be a mnemonic (a secret, a mnemonic() call, a
+        // literal phrase) still does. The interpreter checks the value again.
+        let watch_by_address = name == "WATCH" && self.watch_is_by_address(&args[0]);
+        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH") && !watch_by_address && self.secure_depth == 0 {
             return Err(Diagnostic::new(
                 "UOL-SEC-003",
                 format!("{} touches key material and must be called inside a secure {{ ... }} block", name),

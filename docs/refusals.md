@@ -258,7 +258,7 @@ raises, both fail the build.
 | `UOL-RPC-014` | registry-lab is not available in this build | `sidecar/uol_mesh.py` |
 | `UOL-RPC-020` | {:?} is not in node {:?}'s allowlist | `crates/uol-core/src/interp.rs` |
 | `UOL-RPC-021` | {:?} is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
-| `UOL-RPC-022` | key material is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
+| `UOL-RPC-022` | watch with a mnemonic is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
 | `UOL-RPC-023` | agent {:?} is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
 
 ## RUN

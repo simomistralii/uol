@@ -1303,3 +1303,43 @@ secure {
         "UOL-ADDR-001",
     );
 }
+
+// ------------------------------------------------------------------ watch by address
+
+const EVM_NODES: &str = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nnode bnb = rpc(\"http://127.0.0.1:8547\") chain \"bnb-testnet\" network \"testnet\"\n";
+
+#[test]
+fn watch_by_address_is_a_read_with_no_key() {
+    let src = format!("{}let rows = watch(\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", [eth, bnb])\nprint(len(rows))", EVM_NODES);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("watch by address should be a read: {}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    let (method, params) = backend.calls.iter().find(|(m, _)| m == "node.watch").expect("node.watch called");
+    assert_eq!(method, "node.watch");
+    assert_eq!(params["address"], "0x70997970C51812dc3A010C7d01b50e0d17dc79C8");
+    assert!(params.get("mnemonic").is_none(), "an address read must never carry a mnemonic");
+}
+
+#[test]
+fn watch_with_a_phrase_still_needs_secure() {
+    // a literal phrase is refused when the program is checked
+    let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    expect_refusal(&format!("{}print(watch(\"{}\", [eth]))", EVM_NODES, phrase), "UOL-SEC-003");
+    // a phrase in a name nobody marked @secret is refused when it runs
+    let src = format!("{}let p = \"{}\"\nprint(watch(p, [eth]))", EVM_NODES, phrase);
+    let (program, _) = analyze(&src).expect("the checker cannot see what p holds");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).expect_err("a mnemonic outside secure must be refused at run time");
+    assert_eq!(err.code, "UOL-SEC-003");
+    assert!(backend.calls.iter().all(|(m, _)| m != "node.watch"));
+}
+
+#[test]
+fn watch_checks_the_address_against_every_node() {
+    // an EVM address on a Bitcoin node is refused before anything is read
+    let src = "mode read\nnode btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\nprint(watch(\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", [btc]))";
+    expect_refusal(src, "UOL-ADDR-001");
+    expect_refusal(&format!("{}print(watch(\"0xabc\", [eth]))", EVM_NODES), "UOL-ADDR-001");
+}

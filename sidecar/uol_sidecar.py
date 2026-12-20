@@ -112,6 +112,14 @@ def _m_node_balance(params):
 def _m_node_watch(params):
     _airgap()
     rows = []
+    if "address" in params:
+        # a read by address: nothing is derived and no key is ever touched
+        for target in params["targets"]:
+            rows.append(uol_rpc.balance(
+                target["chain"], params["address"], target["urls"], float(params.get("timeout", 5.0)),
+                target.get("network"),
+            ))
+        return {"balances": rows}
     for target in params["targets"]:
         acct = uol_crypto.derive_account(params["mnemonic"], target["chain"], target.get("path"))
         bal = uol_rpc.balance(

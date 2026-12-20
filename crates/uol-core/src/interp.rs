@@ -145,6 +145,9 @@ pub struct Interp<'a> {
     /// `uol dbg` prints
     pub trace: Option<Vec<String>>,
     pub output: Vec<String>,
+    /// how many `secure { ... }` blocks enclose the statement running now: a
+    /// mnemonic reaches `watch` only inside one, checked again at run time
+    secure_depth: usize,
 }
 
 impl<'a> Interp<'a> {
@@ -176,6 +179,7 @@ impl<'a> Interp<'a> {
             depth: 0,
             trace: None,
             output: Vec::new(),
+            secure_depth: 0,
         }
     }
 
@@ -464,7 +468,9 @@ impl<'a> Interp<'a> {
             Stmt::Continue(_) => Ok(Flow::Continue),
             Stmt::Secure(body, _) => {
                 self.push_scope();
+                self.secure_depth += 1;
                 let flow = self.exec_block(body);
+                self.secure_depth -= 1;
                 self.pop_scope();
                 flow
             }
@@ -892,7 +898,8 @@ impl<'a> Interp<'a> {
         // an allowlist of builtins, so a builtin added later is refused until
         // somebody decides it is a read. raw_rpc is the one exception, and it is
         // checked against the read table inside.
-        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" {
+        // watch is a read when it is given an address, which it decides itself
+        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
                 format!("{} is not a read, and this run is --read-only", name.to_lowercase()),
@@ -1083,7 +1090,29 @@ impl<'a> Interp<'a> {
                 Ok(Value::from_json(&self.backend.call("indexer.history", params)?))
             }
             "WATCH" => {
-                let mnemonic = self.str_arg(&args[0], "watch's mnemonic")?;
+                // watch(address, nodes) is a read: no key, no secure block. A
+                // mnemonic in the first place derives each chain's address and
+                // is key material, so it is accepted only inside secure { }.
+                let who = self.str_arg(&args[0], "watch's first argument")?;
+                let by_address = !who.trim().contains(char::is_whitespace);
+                if self.read_only && !by_address {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-022",
+                        "watch with a mnemonic is not a read, and this run is --read-only".to_string(),
+                        1,
+                        1,
+                    )
+                    .with_hint("watch an address instead, or run without --read-only"));
+                }
+                if !by_address && self.secure_depth == 0 {
+                    return Err(Diagnostic::new(
+                        "UOL-SEC-003",
+                        "watch was given a mnemonic outside a secure { ... } block".to_string(),
+                        1,
+                        1,
+                    )
+                    .with_hint("watch an address in read mode, or move the mnemonic and the call into secure { ... }"));
+                }
                 let list = self.eval(&args[1])?;
                 let nodes = match list {
                     Value::List(items) => items,
@@ -1112,7 +1141,14 @@ impl<'a> Interp<'a> {
                         }
                     }
                 }
-                let params = json!({"mnemonic": mnemonic, "targets": targets});
+                let params = if by_address {
+                    for t in &targets {
+                        check_address(t["chain"].as_str().unwrap_or(""), who.trim(), false)?;
+                    }
+                    json!({"address": who.trim(), "targets": targets})
+                } else {
+                    json!({"mnemonic": who, "targets": targets})
+                };
                 let r = self.backend.call("node.watch", params)?;
                 Ok(Value::from_json(r.get("balances").unwrap_or(&json!([]))))
             }

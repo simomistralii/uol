@@ -27,6 +27,9 @@
 
 ### Added
 
+- **`watch(address, nodes)`**: the read-only watch the specification names, with
+  no key and no `secure` block; it runs under `--read-only`
+  (`examples/watch.uol`).
 - `UOL-ADDR-001` to `-006`: address refusals, checked statically for literals
   (`crates/uol-core/src/address.rs`) and at run time for everything
   (`sidecar/uol_address.py`), against BIP-84, BIP-173, BIP-350 and EIP-55 vectors.
