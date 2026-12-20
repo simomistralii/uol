@@ -4,7 +4,7 @@ Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
 code (`python tools/refusals.py`) and a test fails if it is stale.
 
-143 codes in 26 groups.
+144 codes in 26 groups.
 
 ## AGENT
 
@@ -84,12 +84,14 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CODEGEN-013` | {} is assigned but never declared here | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-014` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-021` | fn {:?} parameter {:?} has no C type; C needs one declared | `crates/uol-core/src/codegen_c.rs` |
-| `UOL-CODEGEN-022` | len() on anything but a string needs a memory model this backend does not have | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-022` | int() of a {} needs string parsing, which this backend does not emit | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-023` | continue outside a loop has no C form | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-024` | fn {:?} is declared twice, and C has one definition per name | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-025` | let {:?} is declared {:?} but its value is {:?}; C cannot widen that silently | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-026` | {} takes {} argument(s) and is called with {} | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-027` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-029` | an empty list has no element type, and C needs one before the list exists; \
+                         write at least one element or annotate the binding | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-030` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-031` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 

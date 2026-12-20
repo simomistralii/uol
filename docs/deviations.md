@@ -837,9 +837,13 @@ concatenation, `str()` and a float built as text allocate from a static one
 megabyte arena, and a program that fills it stops with `UOL-RUN-020` instead of
 writing past the end. The interpreter has no such limit, so this is a real
 difference between the target and the language: it is a resource ceiling, it is
-loud, and `docs/limits.md` says so. Lists, maps, indexing and `for` still need a
-memory model and still refuse with `UOL-CODEGEN-022`, as do `len` of a
-non-string and `int` of a string.
+loud, and `docs/limits.md` says so. Lists are in the arena too, with their element type in their C type:
+`__uol_list *` for an int list is a different type from one for a str list, which
+is how `xs[0]` has a type before the program runs. Indexing is checked
+(`UOL-RUN-004`), a list prints the way the interpreter prints it, and `len`
+works. A list whose elements do not share one type, an empty list (which has no
+element type to give C), and a list of lists are refused with `UOL-CODEGEN-029`.
+Maps, `for`, and `int` of a string still refuse with `UOL-CODEGEN-022`.
 
 Concatenation itself follows the interpreter, which displays the other side: `"a"
 + 1` is `"a1"`, `1.5 + "!"` is `"1.5!"`. The pure builtins `len`, `str`, `int`

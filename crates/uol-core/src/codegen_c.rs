@@ -26,6 +26,12 @@ enum Ty {
     Float,
     Str,
     Bool,
+    /// a list of one element type. The element type is part of the type because C
+    /// has no room for a surprise: `xs[0]` has to have a type before it runs.
+    ListInt,
+    ListFloat,
+    ListStr,
+    ListBool,
 }
 
 impl Ty {
@@ -35,6 +41,28 @@ impl Ty {
             Ty::Float => "double",
             Ty::Str => "const char *",
             Ty::Bool => "bool",
+            Ty::ListInt | Ty::ListFloat | Ty::ListStr | Ty::ListBool => "__uol_list *",
+        }
+    }
+
+    /// The element type of a list, or `None` for a scalar.
+    fn element(self) -> Option<Ty> {
+        match self {
+            Ty::ListInt => Some(Ty::Int),
+            Ty::ListFloat => Some(Ty::Float),
+            Ty::ListStr => Some(Ty::Str),
+            Ty::ListBool => Some(Ty::Bool),
+            _ => None,
+        }
+    }
+
+    fn list_of(element: Ty) -> Option<Ty> {
+        match element {
+            Ty::Int => Some(Ty::ListInt),
+            Ty::Float => Some(Ty::ListFloat),
+            Ty::Str => Some(Ty::ListStr),
+            Ty::Bool => Some(Ty::ListBool),
+            _ => None,
         }
     }
 
@@ -203,6 +231,119 @@ static inline long long __uol_int_of_double(double v) {
 
 "#;
 
+/// Lists, in the arena, with the element type carried in the type.
+///
+/// A `__uol_list` is a length and a pointer into the arena. There is no growth
+/// and no reallocation: a list literal is built once, at the size it was written.
+/// Indexing is checked, because the interpreter checks it (`UOL-RUN-004`), and a
+/// list prints the way the interpreter prints one.
+const LIST_HELPERS: &str = r#"typedef struct {
+    long long len;
+    void *items;
+} __uol_list;
+
+static inline __uol_list *__uol_list_new(long long n, size_t size) {
+    __uol_list *l = (__uol_list *)__uol_alloc(sizeof(__uol_list));
+    l->len = n;
+    l->items = __uol_alloc((size_t)n * size);
+    return l;
+}
+
+static inline long long __uol_index_at(__uol_list *l, long long i) {
+    if (i < 0 || i >= l->len) {
+        fprintf(stderr, "UOL-RUN-004: index %lld out of range for a list of %lld\n", i, l->len);
+        exit(1);
+    }
+    return i;
+}
+
+static inline __uol_list *__uol_list_from_int(const long long *src, long long n) {
+    __uol_list *l = __uol_list_new(n, sizeof(long long));
+    memcpy(l->items, src, (size_t)n * sizeof(long long));
+    return l;
+}
+
+static inline __uol_list *__uol_list_from_float(const double *src, long long n) {
+    __uol_list *l = __uol_list_new(n, sizeof(double));
+    memcpy(l->items, src, (size_t)n * sizeof(double));
+    return l;
+}
+
+static inline __uol_list *__uol_list_from_str(const char *const *src, long long n) {
+    __uol_list *l = __uol_list_new(n, sizeof(const char *));
+    memcpy(l->items, src, (size_t)n * sizeof(const char *));
+    return l;
+}
+
+static inline __uol_list *__uol_list_from_bool(const bool *src, long long n) {
+    __uol_list *l = __uol_list_new(n, sizeof(bool));
+    memcpy(l->items, src, (size_t)n * sizeof(bool));
+    return l;
+}
+
+static inline long long __uol_index_int(__uol_list *l, long long i) {
+    return ((long long *)l->items)[__uol_index_at(l, i)];
+}
+
+static inline double __uol_index_float(__uol_list *l, long long i) {
+    return ((double *)l->items)[__uol_index_at(l, i)];
+}
+
+static inline const char *__uol_index_str(__uol_list *l, long long i) {
+    return ((const char **)l->items)[__uol_index_at(l, i)];
+}
+
+static inline bool __uol_index_bool(__uol_list *l, long long i) {
+    return ((bool *)l->items)[__uol_index_at(l, i)];
+}
+
+/// "[" + every element rendered + ", " between them + "]"
+static inline char *__uol_join(__uol_list *l, const char *(*text)(const void *, long long)) {
+    size_t total = 3;
+    for (long long k = 0; k < l->len; k++) {
+        total += strlen(text(l->items, k)) + 2;
+    }
+    char *out = __uol_alloc(total);
+    size_t at = 0;
+    out[at++] = '[';
+    for (long long k = 0; k < l->len; k++) {
+        if (k > 0) {
+            out[at++] = ',';
+            out[at++] = ' ';
+        }
+        const char *t = text(l->items, k);
+        size_t n = strlen(t);
+        memcpy(out + at, t, n);
+        at += n;
+    }
+    out[at++] = ']';
+    out[at] = 0;
+    return out;
+}
+
+static inline const char *__uol_elem_int(const void *items, long long k) {
+    return __uol_str_int(((const long long *)items)[k]);
+}
+
+static inline const char *__uol_elem_float(const void *items, long long k) {
+    return __uol_fmt_double(((const double *)items)[k]);
+}
+
+static inline const char *__uol_elem_str(const void *items, long long k) {
+    return ((const char *const *)items)[k];
+}
+
+static inline const char *__uol_elem_bool(const void *items, long long k) {
+    return ((const bool *)items)[k] ? "true" : "false";
+}
+
+static inline const char *__uol_display_list_int(__uol_list *l) { return __uol_join(l, __uol_elem_int); }
+static inline const char *__uol_display_list_float(__uol_list *l) { return __uol_join(l, __uol_elem_float); }
+static inline const char *__uol_display_list_str(__uol_list *l) { return __uol_join(l, __uol_elem_str); }
+static inline const char *__uol_display_list_bool(__uol_list *l) { return __uol_join(l, __uol_elem_bool); }
+
+"#;
+
 /// Remainder of two floats, computed without libm so the generated file needs no
 /// `-lm`. Subtracting powers of two from an exact value is exact, which is what
 /// makes this agree with the interpreter's `%`.
@@ -290,6 +431,7 @@ struct Emitter {
     uses_arena: bool,
     uses_len_str: bool,
     uses_int_of_double: bool,
+    uses_lists: bool,
 }
 
 /// Compile a whole program to one C translation unit.
@@ -318,6 +460,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         uses_arena: false,
         uses_len_str: false,
         uses_int_of_double: false,
+        uses_lists: false,
     };
 
     // A pre-pass, so a call can be typed from its declaration and a bad
@@ -384,6 +527,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     }
     if emitter.uses_arena {
         out.push_str(STRING_ARENA);
+    }
+    if emitter.uses_lists {
+        out.push_str(LIST_HELPERS);
     }
     if emitter.uses_div {
         out.push_str(DIV_HELPER);
@@ -456,6 +602,7 @@ impl Emitter {
             match sig.ret {
                 Ty::Int => self.line("return 0;"),
                 Ty::Float => self.line("return 0.0;"),
+                _ => self.line("return (__uol_list *)0;"),
                 Ty::Str => self.line("return \"\";"),
                 Ty::Bool => self.line("return false;"),
             }
@@ -528,6 +675,15 @@ impl Emitter {
                     Ty::Str => self.line(&format!("printf(\"%s\\n\", {});", text)),
                     Ty::Bool => {
                         self.line(&format!("printf(\"%s\\n\", ({}) ? \"true\" : \"false\");", text))
+                    }
+                    other => {
+                        let helper = match other {
+                            Ty::ListInt => "__uol_display_list_int",
+                            Ty::ListFloat => "__uol_display_list_float",
+                            Ty::ListStr => "__uol_display_list_str",
+                            _ => "__uol_display_list_bool",
+                        };
+                        self.line(&format!("printf(\"%s\\n\", {}({}));", helper, text))
                     }
                 }
                 Ok(())
@@ -656,6 +812,17 @@ impl Emitter {
             Ty::Float => {
                 self.uses_float = true;
                 format!("__uol_str_double({})", text)
+            }
+            other => {
+                // the interpreter's display of a list, which is how `"xs: " + xs`
+                // reads there too
+                let helper = match other {
+                    Ty::ListInt => "__uol_display_list_int",
+                    Ty::ListFloat => "__uol_display_list_float",
+                    Ty::ListStr => "__uol_display_list_str",
+                    _ => "__uol_display_list_bool",
+                };
+                format!("{}({})", helper, text)
             }
         }
     }
@@ -865,16 +1032,19 @@ impl Emitter {
                 let (text, ty) = self.expr(&args[0])?;
                 match *name {
                     "LEN" => {
-                        if ty != Ty::Str {
-                            return Err(refuse(
-                                "UOL-CODEGEN-022",
-                                "len() on anything but a string needs a memory model this backend does not have"
-                                    .to_string(),
-                                1,
-                            ));
+                        if ty == Ty::Str {
+                            self.uses_len_str = true;
+                            return Ok((format!("__uol_len_str({})", text), Ty::Int));
                         }
-                        self.uses_len_str = true;
-                        (format!("__uol_len_str({})", text), Ty::Int)
+                        if ty.element().is_some() {
+                            self.uses_lists = true;
+                            return Ok((format!("({})->len", text), Ty::Int));
+                        }
+                        return Err(refuse(
+                            "UOL-CODEGEN-022",
+                            "len() applies to a string or a list here".to_string(),
+                            1,
+                        ));
                     }
                     "STR" => {
                         let text = self.as_text(text, ty);
@@ -900,23 +1070,115 @@ impl Emitter {
                             Ty::Float => "Float",
                             Ty::Str => "Str",
                             Ty::Bool => "Bool",
+                            _ => "List",
                         };
                         (c_string(name), Ty::Str)
                     }
                 }
             }
-            Expr::List(_) | Expr::Map(_) => {
+            Expr::List(items) => {
+                if items.is_empty() {
+                    return Err(refuse(
+                        "UOL-CODEGEN-029",
+                        "an empty list has no element type, and C needs one before the list exists; \
+                         write at least one element or annotate the binding"
+                            .to_string(),
+                        1,
+                    ));
+                }
+                let mut element: Option<Ty> = None;
+                let mut parts: Vec<String> = Vec::new();
+                for item in items {
+                    let (text, ty) = self.expr(item)?;
+                    if ty.element().is_some() {
+                        return Err(refuse(
+                            "UOL-CODEGEN-029",
+                            "a list of lists needs a tagged element, which this backend does not emit yet"
+                                .to_string(),
+                            1,
+                        ));
+                    }
+                    match element {
+                        None => element = Some(ty),
+                        Some(seen) if seen == ty => {}
+                        Some(seen) => {
+                            return Err(refuse(
+                                "UOL-CODEGEN-029",
+                                format!(
+                                    "a list of {} and {} has no single element type in C; write one type per list",
+                                    seen.c(),
+                                    ty.c()
+                                ),
+                                1,
+                            ))
+                        }
+                    }
+                    parts.push(text);
+                }
+                let element = element.expect("a non-empty list");
+                let ty = Ty::list_of(element).expect("a scalar element");
+                self.uses_lists = true;
+                self.uses_arena = true;
+                let c_type = match element {
+                    Ty::Int => "long long",
+                    Ty::Float => "double",
+                    Ty::Str => "const char *",
+                    Ty::Bool => "bool",
+                    _ => unreachable!("element is a scalar"),
+                };
+                let ctor = match element {
+                    Ty::Int => "__uol_list_from_int",
+                    Ty::Float => "__uol_list_from_float",
+                    Ty::Str => "__uol_list_from_str",
+                    _ => "__uol_list_from_bool",
+                };
+                (
+                    format!(
+                        "{}(({}[]){{{}}}, {})",
+                        ctor,
+                        c_type,
+                        parts.join(", "),
+                        parts.len()
+                    ),
+                    ty,
+                )
+            }
+            Expr::Map(_) => {
                 return Err(refuse(
                     "UOL-CODEGEN-022",
-                    "a collection needs a memory model this backend does not have".to_string(),
+                    "a map needs a memory model this backend does not have".to_string(),
                     1,
                 ))
             }
-            Expr::Index(..) | Expr::Field(..) => {
+            Expr::Index(base, index) => {
+                let (list, list_ty) = self.expr(base)?;
+                let (at, at_ty) = self.expr(index)?;
+                let Some(element) = list_ty.element() else {
+                    return Err(refuse(
+                        "UOL-CODEGEN-022",
+                        "only a list can be indexed by this backend".to_string(),
+                        1,
+                    ));
+                };
+                if at_ty != Ty::Int {
+                    return Err(refuse(
+                        "UOL-CODEGEN-022",
+                        "a list index must be an int".to_string(),
+                        1,
+                    ));
+                }
+                let helper = match element {
+                    Ty::Int => "__uol_index_int",
+                    Ty::Float => "__uol_index_float",
+                    Ty::Str => "__uol_index_str",
+                    _ => "__uol_index_bool",
+                };
+                (format!("{}({}, {})", helper, list, at), element)
+            }
+            Expr::Field(..) => {
                 return Err(refuse(
                     "UOL-CODEGEN-022",
-                    "indexing and field access need a collection, which this backend does not have"
-                        .to_string(),
+                    "field access needs a map, which this backend does not have".to_string(),
                     1,
                 ))
             }

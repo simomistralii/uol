@@ -1,6 +1,7 @@
 // c.uol - the subset the C backend compiles: integers, floats, strings,
 // booleans, functions with declared types, if, while, break, assert, print, and
-// the pure builtins len/str/int/type on those scalars.
+// the pure builtins len/str/int/type on those scalars, and lists of one element
+// type with indexing and len.
 //
 //   uol run examples/c.uol
 //   uol build examples/c.uol --target c --out /tmp/c.uol.c
@@ -61,3 +62,12 @@ print(str(total) + "/" + str(2.5))
 print(type(total))
 print(type(2.5))
 print(int(2.9))
+
+// Lists carry their element type, because C has to know it before the list
+// exists. A mixed list or an empty one is refused at build with UOL-CODEGEN-029.
+let numbers = [3, 1, 4]
+print(numbers)
+print(len(numbers))
+print(numbers[0] + numbers[2])
+let words = ["ada", "grace"]
+print("names: " + words)

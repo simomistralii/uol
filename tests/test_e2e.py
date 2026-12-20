@@ -561,14 +561,48 @@ class Codegen(unittest.TestCase):
         self.assertIn("UOL-RUN-020", ran.stderr)
         self.assertIn("arena", ran.stderr)
 
-    def test_len_of_a_list_is_still_refused_in_c(self):
-        source = os.path.join(self.dir, "lenlist.uol")
+    def test_a_map_is_still_refused_in_c(self):
+        source = os.path.join(self.dir, "mapref.uol")
         with open(source, "w", encoding="utf-8") as handle:
-            handle.write("mode audit\nprint(len([1, 2]))\n")
+            handle.write('mode audit\nlet m = {"a": 1}\nprint(len(m))\n')
         built = subprocess.run([BIN, "build", source, "--target", "c"],
                                capture_output=True, text=True, cwd=ROOT, timeout=120)
         self.assertNotEqual(built.returncode, 0)
         self.assertIn("UOL-CODEGEN-022", built.stderr)
+
+    def test_a_list_index_is_checked_like_the_interpreter_checks_it(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "range.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\nlet xs = [1, 2]\nprint(xs[5])\n")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertNotEqual(interpreted.returncode, 0)
+        self.assertIn("UOL-RUN-004", interpreted.stderr)
+        target = os.path.join(self.dir, "range.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "range")
+        subprocess.run([compiler, "-std=c11", "-o", binary, target], check=True,
+                       capture_output=True, text=True, timeout=120)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("UOL-RUN-004", ran.stderr)
+
+    def test_a_list_with_no_single_element_type_is_refused_in_c(self):
+        for name, body in (("empty", "let xs = []\nprint(len(xs))\n"),
+                           ("mixed", 'let xs = [1, "a"]\nprint(xs)\n'),
+                           ("nested", "let xs = [[1], [2]]\nprint(xs)\n")):
+            source = os.path.join(self.dir, name + ".uol")
+            with open(source, "w", encoding="utf-8") as handle:
+                handle.write("mode audit\n" + body)
+            built = subprocess.run([BIN, "build", source, "--target", "c"],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(built.returncode, 0, name)
+            self.assertIn("UOL-CODEGEN-029", built.stderr, name)
 
     def test_a_c_program_that_fails_an_assertion_exits_nonzero(self):
         compiler = shutil.which("cc") or shutil.which("gcc")
@@ -602,7 +636,6 @@ class Codegen(unittest.TestCase):
             "node": ('mode audit\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
                      'print(1)\n', "UOL-CODEGEN-001"),
             "map": ('mode audit\nlet m = {"a": 1}\nprint(1)\n', "UOL-CODEGEN-022"),
-            "list": ("mode audit\nlet xs = [1, 2]\nprint(1)\n", "UOL-CODEGEN-022"),
             "builtin": ('mode audit\nprint(audit("secp256k1"))\n', "UOL-CODEGEN-002"),
             "untyped": ("mode audit\nfn f(a)\n  return a\nend\nprint(f(1))\n", "UOL-CODEGEN-021"),
             "sign": ('mode sign\nprint(1)\n', "UOL-CODEGEN-005"),
