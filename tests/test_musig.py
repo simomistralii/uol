@@ -227,5 +227,28 @@ class WholeProtocol(unittest.TestCase, Backends):
         self.assertEqual(m.taproot_context(pks).xonly(), m.taproot_context(pks[::-1]).xonly())
 
 
+class SharedKey(unittest.TestCase):
+    PKS = ["0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c",
+           "03fc2a760d930aa1459b35185f45784f4b42050311b232ed490f05db13f448e154"]
+
+    def test_the_address_is_the_tweaked_aggregate(self):
+        out = m.shared_key("btc-regtest", self.PKS)
+        ctx = m.taproot_context([bytes.fromhex(k) for k in self.PKS])
+        self.assertEqual(out["output_key"], ctx.xonly().hex())
+        self.assertEqual(out["address"], uol_crypto.bech32_encode("bcrt", 1, ctx.xonly()))
+        self.assertTrue(m.shared_key("btc-mainnet", self.PKS)["address"].startswith("bc1p"))
+
+    def test_bad_inputs_are_refused(self):
+        def code(fn, *a):
+            try:
+                fn(*a)
+            except ValueError as exc:
+                return str(exc).split(":")[0]
+        self.assertEqual(code(m.shared_key, "btc-regtest", self.PKS[:1]), "UOL-MUSIG-002")
+        self.assertEqual(code(m.shared_key, "btc-regtest", [self.PKS[0], self.PKS[0]]), "UOL-MUSIG-002")
+        self.assertEqual(code(m.shared_key, "btc-regtest", [self.PKS[0], "04" + "00" * 32]), "UOL-MUSIG-001")
+        self.assertEqual(code(m.shared_key, "eth-mainnet", self.PKS), "UOL-MUSIG-002")
+
+
 if __name__ == "__main__":
     unittest.main()

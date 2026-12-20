@@ -350,6 +350,53 @@ def partial_sig_agg(psigs: list, session: Session) -> bytes:
     return _xbytes(session.R) + _bytes(s)
 
 
+# ------------------------------------------------------------------ a shared Taproot address
+
+def _parse_pubkeys(pubkeys: list) -> list:
+    out = []
+    for i, pk in enumerate(pubkeys):
+        try:
+            raw = bytes.fromhex(pk) if isinstance(pk, str) else bytes(pk)
+            _cpoint(raw)
+        except (ValueError, TypeError):
+            raise InvalidContribution(i, "pubkey") from None
+        out.append(raw)
+    if len(set(out)) < 2:
+        raise _err("a MuSig2 key needs at least two different signers' public keys")
+    return out
+
+
+def shared_key(chain: str, pubkeys: list) -> dict:
+    """The Taproot address that the signers of `pubkeys` hold together. Anyone can
+    compute it from the public keys; spending it needs every signer."""
+    import uol_address
+    family, _, network = chain.partition("-")
+    if family != "btc":
+        raise _err("MuSig2 keys are Bitcoin Taproot keys; %s is not supported" % chain)
+    params = uol_address.BITCOIN_PARAMS["btc"].get(network)
+    if params is None or not params[0]:
+        raise _err("no Taproot addresses on %s" % chain)
+    keys = key_sort(_parse_pubkeys(pubkeys))
+    inner = key_agg(keys)
+    ctx = taproot_context(keys)
+    return {
+        "address": uol_crypto.bech32_encode(params[0], 1, ctx.xonly()),
+        "aggregate_key": inner.xonly().hex(),
+        "output_key": ctx.xonly().hex(),
+        "keys": [k.hex() for k in keys],
+        "signers": len(keys),
+        "scheme": "musig2 (BIP-327), Taproot key path (BIP-341, no script tree)",
+    }
+
+
+def sign_taproot(secret_keys: list, digest: bytes) -> bytes:
+    """A Taproot key-path signature from every signer, for the shared address of
+    their public keys."""
+    pks = [uol_crypto.pubkey_compressed(sk) for sk in secret_keys]
+    inner = key_agg(key_sort(pks))
+    return sign_all(secret_keys, digest, [_hash("TapTweak", inner.xonly())], [True])["signature"]
+
+
 # ------------------------------------------------------------------ one process, every signer
 
 def sign_all(secret_keys: list, msg: bytes, tweaks: list | None = None, is_xonly: list | None = None) -> dict:

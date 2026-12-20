@@ -156,3 +156,39 @@ fn bip86_test_vector() {
     let vk = k256::schnorr::VerifyingKey::from_bytes(&output).unwrap();
     vk.verify_raw(&msg, &k256::schnorr::Signature::try_from(&sig[..]).unwrap()).unwrap();
 }
+
+#[test]
+fn bip327_nonce_gen_vectors() {
+    // BIP-327's own vectors (tests/vectors/bip327), the cases with a secret key
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectors/bip327/nonce_gen_vectors.json");
+    let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let mut checked = 0;
+    for case in data["test_cases"].as_array().unwrap() {
+        let Some(sk) = case["sk"].as_str() else { continue };
+        let bytes = |k: &str| case[k].as_str().map(|v| unhex(v).unwrap().to_vec());
+        let rand = secret(case["rand_"].as_str().unwrap());
+        let (sec, pubn) = musig_nonce_gen(
+            &secret(sk),
+            &bytes("pk").unwrap(),
+            bytes("aggpk").as_deref(),
+            bytes("msg").as_deref(),
+            bytes("extra_in").as_deref(),
+            &rand,
+        )
+        .unwrap();
+        assert_eq!(hex(&sec[..]), case["expected_secnonce"].as_str().unwrap().to_lowercase());
+        assert_eq!(hex(&pubn), case["expected_pubnonce"].as_str().unwrap().to_lowercase());
+        checked += 1;
+    }
+    assert!(checked >= 5, "only {} cases had a secret key", checked);
+}
+
+#[test]
+fn musig_sign_refuses_a_nonce_for_another_key() {
+    let sk = secret("7fb9e0e687ada1eebf7ecfe2f21e73ebdb51a7d450948dfe8d76d7f2d1007671");
+    let other = secret("0101010101010101010101010101010101010101010101010101010101010101");
+    let pk = public_key(&other, Curve::Secp256k1).unwrap();
+    let (sec, _) = musig_nonce_gen(&other, &pk, None, None, None, &[9u8; 32]).unwrap();
+    let one = k256::Scalar::ONE;
+    assert!(musig_sign(&sk, &sec[..], one, one, one, one, false).is_err());
+}

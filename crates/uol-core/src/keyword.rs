@@ -63,6 +63,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("INSPECT", &["inspect", "inspecter", "افحص"]),
     ("INCLUSION", &["inclusion", "إثبات_إدراج"]),
     ("ACCOUNT_PROOF", &["account_proof", "preuve_compte", "إثبات_حساب"]),
+    ("MUSIG_KEY", &["musig_key", "clé_musig", "cle_musig", "مفتاح_مشترك"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

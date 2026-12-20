@@ -40,6 +40,7 @@ impl Backend for Fake {
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
+            "musig.key" => json!({"address": "bcrt1pwdh5urwev2tduazw4ndjt39akdmmj2l6uvxax5r7rxklxcgcutys3v5xre", "signers": 2, "keys": params["pubkeys"]}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
@@ -1666,3 +1667,42 @@ fn every_refusal_group_has_a_french_and_an_arabic_explanation() {
     assert_eq!(uol_core::locale::explain("UOL-ADDR-001", "en"), None);
     assert_eq!(uol_core::locale::code_in("3:1: UOL-SEC-003: watch was given"), Some("UOL-SEC-003"));
 }
+
+#[test]
+fn musig_key_is_public_and_runs_in_every_mode() {
+    let src = "mode audit\nprint(musig_key(\"btc-regtest\", [\"02aa\", \"03bb\"])[\"signers\"])";
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["2"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "musig.key").expect("musig.key called");
+    assert_eq!(params["pubkeys"], json!(["02aa", "03bb"]));
+    let en = parse_ok("mode read\nprint(musig_key(\"btc-regtest\", []))").to_json();
+    let fr = parse_ok("mode read\nprint(clé_musig(\"btc-regtest\", []))").to_json();
+    let ar = parse_ok("mode read\nprint(مفتاح_مشترك(\"btc-regtest\", []))").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn several_keys_sign_a_transaction_together_and_nothing_else() {
+    let tx = format!("{{\"to\": \"{}\", \"amount\": 1000}}", BTC_TO);
+    let src = format!(
+        "mode sign\n{}secure {{\n@secret let a = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n@secret let b = \"test test test test test test test test test test test junk\"\nprint(sign([a, b], \"btc-regtest\", {})[\"hash\"])\n}}",
+        BTC_NODE, tx
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "tx.build").expect("tx.build called");
+    assert_eq!(params["mnemonic"].as_array().map(|a| a.len()), Some(2));
+    let psbt = src.replace(&tx, "{\"psbt\": \"cHNidP8=\"}");
+    let (program, _) = analyze(&psbt).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-MUSIG-003");
+}
+
