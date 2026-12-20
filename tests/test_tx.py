@@ -373,6 +373,19 @@ class Regtest(unittest.TestCase):
         health = uol_chainstate.health("btc-regtest", self.urls + ["http://127.0.0.1:18499"])
         self.assertEqual([n["state"] for n in health["nodes"]], ["healthy", "unreachable"])
 
+    def test_finality_detail_counts_confirmations(self):
+        import uol_crypto
+        import uol_rpc
+        addr = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/84'/1'/0'/0/9")["address"]
+        self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.01")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        out = uol_rpc.balance("btc-regtest", addr, self.urls)
+        self.assertEqual((out["finality"], out["finality_detail"], out["confirmations"]),
+                         ("unfinalized", "confirmed(1)", 1))
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "5", self.miner)
+        out = uol_rpc.balance("btc-regtest", addr, self.urls)
+        self.assertEqual((out["finality"], out["finality_detail"], out["confirmations"]), ("finalized", "finalized", 6))
+
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc
         import uol_crypto

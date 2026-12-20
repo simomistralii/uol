@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- **`balance` and `history` run under `--read-only`.** Both are reads, but the
+  read-only allowlist of builtins had never been told so, and refused them with
+  `UOL-RPC-022`.
 - **Bitcoin addresses are decoded in full before anything is paid.** The Bech32
   checksum was never verified, the address's network was never compared with the
   chain's, and every Base58 address was paid with a P2PKH script, which burns
@@ -27,6 +30,10 @@
 
 ### Added
 
+- **`finality_detail`.** Balances and `watch` rows carry the finality of
+  specification v1.1 (`pending | confirmed(n) | safe | finalized`) beside the
+  old field, and Bitcoin reads carry their confirmations
+  (`docs/deviations.md` section 51).
 - **`inspect(node, address)`.** The code at an EVM address, read on the user's
   node and analysed locally: account, contract or EIP-7702 delegation, and
   flags for selfdestruct, delegatecall, upgradeability and owner controls.

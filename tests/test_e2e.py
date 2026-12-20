@@ -922,6 +922,26 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "chainstate.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out, ["btc tip 870000", "reorged false, depth 0",
                                "http://127.0.0.1:8545 healthy", "http://127.0.0.1:8546 healthy"], out)
+    def test_finality_detail_follows_specification_v1_1(self):
+        program = (
+            'mode read\n'
+            'node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"\n'
+            'node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
+            'let b = balance(btc, "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx")\n'
+            'print(b["finality"] + " " + b["finality_detail"] + " " + b["confirmations"])\n'
+            'let e = balance(eth, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8")\n'
+            'print(e["finality"] + " " + e["finality_detail"])\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as f:
+            f.write(program)
+        try:
+            # a balance is a read, so it runs under --read-only
+            out = run_uol("run", f.name, "--read-only").stdout.strip().splitlines()
+        finally:
+            os.unlink(f.name)
+        # the mock's output is eleven blocks deep; its EVM "safe" tag is its latest block
+        self.assertEqual(out, ["finalized finalized 11", "unfinalized safe"], out)
+
     def test_inspect_reads_code_on_the_node(self):
         out = run_uol("run", os.path.join(EXAMPLES, "inspect.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out, [

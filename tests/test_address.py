@@ -157,6 +157,15 @@ class BitcoinFinality(unittest.TestCase):
         self.assertEqual(f({"height": 100, "unspents": []}), "finalized")
         self.assertEqual(f({"unspents": [{"height": 1}]}), "unfinalized")
 
+    def test_specification_v1_1_finality_for_bitcoin(self):
+        d = uol_rpc.bitcoin_finality_detail
+        self.assertEqual(d({"height": 100, "unspents": []}), "finalized")
+        self.assertEqual(d({"height": 100, "unspents": [{"height": 100}]}), "confirmed(1)")
+        self.assertEqual(d({"height": 100, "unspents": [{"height": 95}, {"height": 99}]}), "confirmed(2)")
+        self.assertEqual(d({"height": 100, "unspents": [{"height": 95}]}), "finalized")
+        self.assertEqual(d({"unspents": [{"height": 1}]}), "pending")
+        self.assertEqual(uol_rpc.bitcoin_confirmations({"height": 100, "unspents": [{"height": 91}]}), 10)
+
 
 if __name__ == "__main__":
     unittest.main()

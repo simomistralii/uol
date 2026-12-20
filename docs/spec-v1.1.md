@@ -66,6 +66,7 @@ a later module.
 
 **§3 Types and operators.** `Finality` becomes
 `pending | confirmed(n) | safe | finalized` (`rooted` is Solana's word only).
+*Built* as `finality_detail` on every balance, beside the old field.
 `sign(key, tx)` and `broadcast(node, tx)` are the canonical spellings; dotted
 constructors (`Node.rpc`, `Wallet.from_mnemonic`) are sugar for them (issue #6).
 

@@ -289,6 +289,49 @@ def bitcoin_finality(scan: dict) -> str:
     return "finalized"
 
 
+def bitcoin_confirmations(scan: dict):
+    """The fewest confirmations among the outputs a scan counted, or None when
+    it counted none or one has no height."""
+    tip = scan.get("height")
+    unspents = scan.get("unspents") or []
+    if not unspents or not isinstance(tip, int):
+        return None
+    heights = [u.get("height") for u in unspents]
+    if not all(isinstance(h, int) for h in heights):
+        return None
+    return min(tip - h + 1 for h in heights)
+
+
+def bitcoin_finality_detail(scan: dict) -> str:
+    """Specification v1.1's finality for a Bitcoin read:
+    pending | confirmed(n) | finalized (six confirmations or more)."""
+    if not (scan.get("unspents") or []):
+        return "finalized"
+    n = bitcoin_confirmations(scan)
+    if n is None or n < 1:
+        return "pending"
+    return "finalized" if n >= BITCOIN_FINAL_CONFIRMATIONS else "confirmed(%d)" % n
+
+
+def evm_finality_detail(chain: str, urls: list, timeout: float = 5.0, network: str | None = None) -> str:
+    """Specification v1.1's finality for an EVM read at the latest block:
+    finalized when it is at or below the node's `finalized` tag, safe when at or
+    below its `safe` tag, confirmed(1) otherwise (one block holds it)."""
+    try:
+        latest = int(call_with_fallback(chain, urls, "eth_blockNumber", [], timeout=timeout, network=network)["result"], 16)
+        for tag in ("finalized", "safe"):
+            try:
+                block = call_with_fallback(chain, urls, "eth_getBlockByNumber", [tag, False], timeout=timeout,
+                                           network=network)["result"]
+            except Exception:  # noqa: BLE001 - a node without the tag says nothing about it
+                block = None
+            if block and latest <= int(block["number"], 16):
+                return tag
+        return "confirmed(1)"
+    except Exception:  # noqa: BLE001 - an unanswerable finality is not a success
+        return "pending"
+
+
 def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network: str | None = None) -> dict:
     chain = chain.lower()
     # a malformed address or one for another network is refused before any
@@ -302,6 +345,7 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network:
         unit, decimals = CHAIN_UNITS[uol_crypto.family_of(chain)]
         return {"chain": chain, "address": address, "amount": _fmt_units(wei, decimals), "raw": str(wei),
                 "unit": unit, "network": net, "finality": finality,
+                "finality_detail": evm_finality_detail(chain, urls, timeout, network),
                 "source": out["source"], "provenance": out["provenance"]}
     if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
         out = call_with_fallback(chain, urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout, network=network)
@@ -312,13 +356,14 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network:
         unit, _ = CHAIN_UNITS[uol_crypto.family_of(chain)]
         return {"chain": chain, "address": address, "amount": _fmt_units(sats, 8), "raw": str(sats),
                 "unit": unit, "network": net, "finality": finality,
+                "finality_detail": bitcoin_finality_detail(res), "confirmations": bitcoin_confirmations(res),
                 "source": out["source"], "provenance": out["provenance"]}
     if uol_crypto.family_of(chain) == "sol":
         out = call_with_fallback(chain, urls, "getBalance", [address, {"commitment": "finalized"}], timeout=timeout, network=network)
         lamports = int(out["result"]["value"])
         unit, _ = CHAIN_UNITS[uol_crypto.family_of(chain)]
         return {"chain": chain, "address": address, "amount": _fmt_units(lamports, 9), "raw": str(lamports),
-                "unit": unit, "network": net, "finality": finality,
+                "unit": unit, "network": net, "finality": finality, "finality_detail": "finalized",
                 "source": out["source"], "provenance": out["provenance"]}
     raise ValueError("unknown chain %r" % chain)
 

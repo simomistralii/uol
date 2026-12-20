@@ -901,7 +901,10 @@ impl<'a> Interp<'a> {
         // watch is a read when it is given an address, which it decides itself
         if self.read_only
             && !is_read_builtin(name)
-            && !matches!(name, "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT")
+            && !matches!(
+                name,
+                "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "BALANCE" | "HISTORY"
+            )
         {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
