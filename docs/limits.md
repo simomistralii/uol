@@ -103,10 +103,12 @@ Read this before believing anything above.
   the amount, or more than 0.1 of the native unit in EVM fees is refused unless
   the program says so (`docs/deviations.md` section 41). A simulation is only
   true for the state the node saw at that moment.
-- **SPV is Bitcoin's, from the block up.** `inclusion(node, txid)` checks the
-  merkle proof, the work and the links of the headers above the block; it does
-  not sync headers from a checkpoint, and EVM proofs (EIP-1186) are not
-  verified yet (`docs/deviations.md` section 52).
+- **Light clients prove inclusion, not the chain.** `inclusion(node, txid)`
+  checks a Bitcoin merkle proof, the work and the links of the headers above the
+  block; `account_proof(node, address)` checks an EIP-1186 proof against a header
+  whose hash is recomputed. Neither syncs headers from a checkpoint, and the EVM
+  block hash is not checked by a consensus light client (`docs/deviations.md`
+  sections 52 and 53).
 - **Reorgs are measured within twelve blocks.** `tip(node)` keeps the last
   twelve hashes; `reorg(node, earlier)` gives the depth inside that window and
   says when the fork is deeper. Solana is refused by `reorg`, and `health(node)`
@@ -138,7 +140,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 94 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 95 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -152,8 +154,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 370 Python tests: the demo in three languages, the chain table, the
-- 370 Python tests: the demo in three languages, the chain table, the
+- 378 Python tests: the demo in three languages, the chain table, the
+- 378 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

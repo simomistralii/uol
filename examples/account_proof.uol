@@ -1,0 +1,18 @@
+// account_proof.uol - an EVM balance and a storage slot, proven rather than reported.
+//
+// account_proof(node, address, slots) asks the node for eth_getProof (EIP-1186)
+// and the latest block, then checks here that the block's fields hash to its
+// hash, that the account proof leads from that block's state root to the
+// account, and that each storage proof leads from the account's storage root to
+// the slot. Run it against anvil:
+//   anvil &  then  uol run examples/account_proof.uol
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let p = account_proof(eth, "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", ["0x0"])
+print("block " + p["block"] + " state root " + p["state_root"])
+print("balance " + p["balance"] + " wei, nonce " + p["nonce"])
+for step in p["verified"] do
+  print("verified: " + step)
+end

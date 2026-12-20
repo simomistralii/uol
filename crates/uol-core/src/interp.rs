@@ -905,6 +905,7 @@ impl<'a> Interp<'a> {
                 name,
                 "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "BALANCE" | "HISTORY"
                     | "INCLUSION"
+                    | "ACCOUNT_PROOF"
             )
         {
             return Err(Diagnostic::new(
@@ -1139,6 +1140,42 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
+            }
+            "ACCOUNT_PROOF" => {
+                // account_proof(node, address, slots?): EIP-1186, checked here
+                // against the state root of a block whose hash is recomputed
+                let (_node, chain, network, urls) = self.node_full(&args[0], "account_proof's node")?;
+                let addr = self.str_arg(&args[1], "account_proof's address")?;
+                if !matches!(address::validate(&chain, &addr, false), Ok(Some(ref c)) if c.family == "evm") {
+                    check_address(&chain, &addr, false)?;
+                    return Err(Diagnostic::new(
+                        "UOL-PROOF-105",
+                        format!("account_proof proves EVM state, and {} is not an EVM chain", chain),
+                        1,
+                        1,
+                    )
+                    .with_hint("a Bitcoin transaction is proven with inclusion(node, txid)"));
+                }
+                let mut slots: Vec<serde_json::Value> = Vec::new();
+                if args.len() > 2 {
+                    match self.eval(&args[2])? {
+                        Value::List(items) => {
+                            for item in items {
+                                slots.push(item.to_json());
+                            }
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-014",
+                                format!("account_proof's slots must be a list, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                let params = json!({"chain": chain, "network": network, "address": addr, "slots": slots, "urls": urls});
+                Ok(Value::from_json(&self.backend.call("node.account_proof", params)?))
             }
             "INCLUSION" => {
                 // inclusion(node, txid): SPV. The merkle proof, the work and the

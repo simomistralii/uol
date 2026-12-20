@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-186 codes in 33 groups.
+191 codes in 33 groups.
 
 ## ADDR
 
@@ -252,6 +252,11 @@ raises, both fail the build.
 | `UOL-PROOF-001` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-002` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-PROOF-101` | bytes left over after an RLP item | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-102` | trie node %d is not the node its parent embeds | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-103` | a header field of %d bytes where %d are expected | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-104` | the proof says the account is absent, the node says it holds something | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-105` | account_proof proves EVM state, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
 
 ## PSBT
 
@@ -311,7 +316,7 @@ raises, both fail the build.
 | `UOL-RUN-011` | raw_rpc's third argument must be a list of parameters, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-012` | history's third argument must be a limit, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-013` | lookalike's second argument must be a list of addresses, got a {} | `crates/uol-core/src/interp.rs` |
-| `UOL-RUN-014` | operator {:?} does not apply to {} and {} | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-RUN-014` | account_proof's slots must be a list, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-020` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
 
 ## SCAM

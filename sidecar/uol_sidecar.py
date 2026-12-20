@@ -28,6 +28,7 @@ import uol_btc
 import uol_bytecode
 import uol_chainstate
 import uol_mesh
+import uol_mpt
 import uol_psbt
 import uol_crypto
 import uol_rpc
@@ -170,6 +171,15 @@ def _m_node_inclusion(params):
                              float(params.get("timeout", 10.0)), params.get("network"))
 
 
+def _m_node_account_proof(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "account_proof", "chain": params["chain"], "address": params["address"]})
+    return uol_mpt.account_proof(params["chain"], params["urls"], params["address"], params.get("slots") or [],
+                                 float(params.get("timeout", 10.0)), params.get("network"))
+
+
 def _m_node_watch(params):
     _airgap()
     rows = []
@@ -273,6 +283,7 @@ METHODS = {
     "node.health": _m_node_health,
     "node.inspect": _m_node_inspect,
     "node.inclusion": _m_node_inclusion,
+    "node.account_proof": _m_node_account_proof,
     "psbt.sign": _m_psbt_sign,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
