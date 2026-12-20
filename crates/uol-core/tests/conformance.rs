@@ -446,3 +446,26 @@ fn annotations_survive_into_the_canonical_ast() {
     let text = serde_json::to_string(&program.to_json()).unwrap();
     assert!(text.contains("\"annotations\":[\"secret\"]"), "{}", text);
 }
+
+#[test]
+fn entropy_must_be_declared_before_key_material() {
+    expect_refusal(
+        "mode sign\nsecure {\n @secret let p = mnemonic(12)\n print(len(p))\n}",
+        "UOL-ENTROPY-001",
+    );
+    expect_refusal(
+        "mode sign\nentropy deterministic(\"seed\")\nsecure {\n @secret let p = mnemonic(12)\n print(len(p))\n}",
+        "UOL-ENTROPY-002",
+    );
+    expect_refusal("mode sign\nentropy magic()\nprint(1)", "UOL-ENTROPY-003");
+}
+
+#[test]
+fn deterministic_entropy_is_reproducible() {
+    let src = "mode sign\n@test-only entropy deterministic(\"uol-test-seed\")\nsecure {\n @secret let p = mnemonic(12)\n let a = derive(p, \"eth\")\n print(a[\"address\"])\n}";
+    let first = run(src);
+    let second = run(src);
+    assert_eq!(first, second, "deterministic entropy must give the same mnemonic");
+    assert_eq!(first.len(), 1);
+    assert!(first[0].starts_with("0x"), "{}", first[0]);
+}

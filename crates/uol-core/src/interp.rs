@@ -45,6 +45,7 @@ pub struct Interp<'a> {
     nodes: HashMap<String, Value>,
     functions: HashMap<String, FnDef>,
     scopes: Vec<HashMap<String, Value>>,
+    entropy: Option<crate::ast::EntropyDecl>,
     pub output: Vec<String>,
 }
 
@@ -59,10 +60,18 @@ impl<'a> Interp<'a> {
                 Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), urls },
             );
         }
-        Interp { backend, nodes, functions: HashMap::new(), scopes: vec![HashMap::new()], output: Vec::new() }
+        Interp {
+            backend,
+            nodes,
+            functions: HashMap::new(),
+            scopes: vec![HashMap::new()],
+            entropy: None,
+            output: Vec::new(),
+        }
     }
 
     pub fn run(&mut self, prog: &Program) -> Result<()> {
+        self.entropy = prog.entropy.clone();
         self.exec_block(&prog.body)?;
         Ok(())
     }
@@ -219,7 +228,7 @@ impl<'a> Interp<'a> {
                 self.pop_scope();
                 flow
             }
-            Stmt::Mode(_, _) => Ok(Flow::Normal),
+            Stmt::Mode(_, _) | Stmt::Entropy { .. } => Ok(Flow::Normal),
             Stmt::Node(n) => {
                 let mut urls = n.urls.clone();
                 urls.extend(n.fallback.iter().cloned());
@@ -428,7 +437,19 @@ impl<'a> Interp<'a> {
         match name {
             "MNEMONIC" => {
                 let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
-                let r = self.backend.call("crypto.mnemonic", json!({"words": words}))?;
+                let source = match &self.entropy {
+                    Some(e) => json!({"kind": e.kind, "arg": e.arg, "test_only": e.test_only}),
+                    None => {
+                        return Err(Diagnostic::new(
+                            "UOL-ENTROPY-001",
+                            "this program generates key material without declaring an entropy source".to_string(),
+                            1,
+                            1,
+                        )
+                        .with_hint("add: entropy hardware   (or seed_file(\"path\"), or @test-only entropy deterministic(\"seed\"))"))
+                    }
+                };
+                let r = self.backend.call("crypto.mnemonic", json!({"words": words, "source": source}))?;
                 Ok(Value::from_json(r.get("mnemonic").unwrap_or(&json!(""))))
             }
             "DERIVE" => {

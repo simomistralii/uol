@@ -67,11 +67,16 @@ class SidecarProtocol(unittest.TestCase):
         )
 
     def test_mnemonic_and_validate(self):
-        r = self.sc.call("crypto.mnemonic", {"words": 24})
+        r = self.sc.call("crypto.mnemonic", {"words": 24, "source": {"kind": "hardware"}})
         phrase = r["result"]["mnemonic"]
         self.assertEqual(len(phrase.split()), 24)
         self.assertTrue(self.sc.call("crypto.validate", {"mnemonic": phrase})["result"]["valid"])
         self.assertFalse(self.sc.call("crypto.validate", {"mnemonic": "not a mnemonic at all"})["result"]["valid"])
+
+    def test_mnemonic_without_a_source_is_refused(self):
+        r = self.sc.call("crypto.mnemonic", {"words": 12})
+        self.assertIn("error", r)
+        self.assertIn("entropy", r["error"]["message"].lower())
 
     def test_derive_does_not_return_the_private_key(self):
         phrase = "test test test test test test test test test test test junk"

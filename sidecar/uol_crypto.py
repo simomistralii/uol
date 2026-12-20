@@ -404,11 +404,59 @@ def entropy_to_mnemonic(entropy: bytes) -> str:
     return " ".join(words[int(total[i:i + 11], 2)] for i in range(0, len(total), 11))
 
 
-def generate_mnemonic(words: int = 12) -> str:
+class EntropyRefused(Exception):
+    """Raised when key material would be produced without a declared source."""
+
+
+UolEntropyError = EntropyRefused
+
+
+def entropy_bytes(source: dict | None, size: int) -> bytes:
+    """The only way this module produces randomness.
+
+    There is no implicit os.urandom anywhere: a caller that does not name a
+    source gets an error, not a key. `hardware` means the operating system's
+    CSPRNG, which is what a program with no HSM can honestly offer; the docs say
+    so rather than implying a secure element that is not there.
+    """
+    if not source:
+        raise EntropyRefused(
+            "no entropy source declared: a program that generates key material must declare one "
+            "(entropy hardware, entropy seed_file(\"path\") or @test-only entropy deterministic(\"seed\"))"
+        )
+    kind = (source.get("kind") or "").lower()
+    arg = source.get("arg")
+    if kind == "hardware":
+        return os.urandom(size)
+    if kind == "seed_file":
+        if not arg:
+            raise EntropyRefused("entropy seed_file needs a path")
+        try:
+            with open(arg, "rb") as fh:
+                raw = fh.read(65536)
+        except OSError as exc:
+            raise EntropyRefused("entropy seed_file %r cannot be read: %s" % (arg, exc))
+        if len(raw) < 16:
+            raise EntropyRefused("entropy seed_file %r holds fewer than 16 bytes" % arg)
+        return hashlib.sha256(b"uol-seed-file" + raw).digest()[:size].ljust(size, b"\x00")
+    if kind == "deterministic":
+        if not source.get("test_only"):
+            raise EntropyRefused("deterministic entropy is test-only and must be marked @test-only")
+        seed = (arg or "").encode()
+        out = b""
+        counter = 0
+        while len(out) < size:
+            out += hashlib.sha256(b"uol-deterministic" + seed + bytes([counter])).digest()
+            counter += 1
+        return out[:size]
+    raise EntropyRefused("unknown entropy source %r" % kind)
+
+
+def generate_mnemonic(words: int = 12, source: dict | None = None) -> str:
     sizes = {12: 16, 15: 20, 18: 24, 21: 28, 24: 32}
     if words not in sizes:
         raise ValueError("word count must be 12, 15, 18, 21 or 24")
-    return entropy_to_mnemonic(os.urandom(sizes[words]))
+    return entropy_to_mnemonic(entropy_bytes(source, sizes[words]))
 
 
 def validate_mnemonic(mnemonic: str) -> bool:

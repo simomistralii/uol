@@ -1,0 +1,9 @@
+// Must be refused: deterministic entropy is test-only and must say so.
+mode sign
+
+entropy deterministic("guessable")
+
+secure {
+  @secret let phrase = mnemonic(12)
+  print(len(phrase))
+}

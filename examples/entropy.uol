@@ -1,0 +1,16 @@
+// entropy.uol - key generation with a declared entropy source.
+//
+// The source below is deterministic and marked @test-only, so this example is
+// reproducible and must never hold funds. For real use:
+//   entropy hardware                       (the operating system's CSPRNG)
+//   entropy seed_file("/run/secrets/seed") (a file you control)
+mode sign
+
+@test-only entropy deterministic("uol-example-seed")
+
+secure {
+  @secret let phrase = mnemonic(12)
+  print("mnemonic generated, " + len(phrase) + " characters")
+  let acct = derive(phrase, "eth")
+  print(acct["address"])
+}

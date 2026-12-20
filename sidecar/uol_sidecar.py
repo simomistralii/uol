@@ -32,7 +32,7 @@ def _m_health(params):
 
 def _m_crypto_mnemonic(params):
     words = int(params.get("words", 12))
-    m = uol_crypto.generate_mnemonic(words)
+    m = uol_crypto.generate_mnemonic(words, params.get("source"))
     return {"mnemonic": m, "words": len(m.split()), "language": "english"}
 
 

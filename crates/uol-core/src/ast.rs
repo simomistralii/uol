@@ -139,6 +139,7 @@ pub enum Stmt {
     Continue(usize),
     Assert(Expr, usize),
     Mode(String, usize),
+    Entropy { kind: String, arg: Option<String>, test_only: bool, line: usize },
 }
 
 impl Stmt {
@@ -155,7 +156,7 @@ impl Stmt {
             | Stmt::Continue(line)
             | Stmt::Assert(_, line) => *line,
             Stmt::Return(_, line) | Stmt::Print(_, line) | Stmt::ExprStmt(_, line) => *line,
-            Stmt::Mode(_, line) => *line,
+            Stmt::Mode(_, line) | Stmt::Entropy { line, .. } => *line,
             Stmt::Node(n) => n.line,
         }
     }
@@ -209,16 +210,28 @@ impl Stmt {
             Stmt::Continue(_) => json!({"kind": "continue"}),
             Stmt::Assert(e, _) => json!({"kind": "assert", "cond": e.to_json()}),
             Stmt::Mode(m, _) => json!({"kind": "mode", "mode": m}),
+            Stmt::Entropy { kind, arg, test_only, .. } => {
+                json!({"kind": "entropy", "source": kind, "arg": arg, "test_only": test_only})
+            }
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct EntropyDecl {
+    pub kind: String,
+    pub arg: Option<String>,
+    pub test_only: bool,
+}
+
 pub struct Program {
     pub body: Vec<Stmt>,
     /// read | sign | audit, declared by the program. None means the program did
     /// not declare one, which the semantic pass refuses.
     pub mode: Option<String>,
+    /// The declared entropy source. None means the program declares none, which
+    /// the semantic pass refuses as soon as it needs key material.
+    pub entropy: Option<EntropyDecl>,
 }
 
 impl Program {
@@ -226,6 +239,9 @@ impl Program {
         json!({
             "kind": "program",
             "mode": self.mode,
+            "entropy": self.entropy.as_ref().map(|e| json!({
+                "source": e.kind, "arg": e.arg, "test_only": e.test_only
+            })),
             "body": self.body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
         })
     }

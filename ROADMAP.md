@@ -21,6 +21,9 @@ Last updated with the addendum of 20 December 2026.
   (accepted, mined, receipt read back). Mainnet refused by chain id.
 - **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
   against `bitcoind -regtest` (accepted, mined, txid matches the node's).
+- **Addendum, increment 2**: `@secret` with the branch and index rules, plus
+  `UOL-CAP-001` for a capability outside its mode.
+- **Addendum, increment 3**: declared entropy sources, no implicit randomness.
 - **Addendum, increment 1**: execution modes `read | sign | audit`, enforced by
   the compiler; every example declares one; spec-only type names recognised and
   refused with `UOL-TYPE-002`.
@@ -29,8 +32,8 @@ Last updated with the addendum of 20 December 2026.
 
 1. Addendum increment 2: `@secret` with the two dependency rules, and an honest
    statement in docs of what is enforced statically and what is not.
-2. Increment 3: explicit `EntropySource`, no implicit randomness in the sidecar,
-   key generation without a declared source refused at compile time.
+2. ~~Increment 3: explicit `EntropySource`~~ done: `entropy hardware |
+   seed_file | @test-only deterministic`, refused at check time without one.
 3. Increment 4: `Finality` and `Network` as real types on every block, header
    and transaction the language returns.
 4. Increment 5: `KeyHandle` as an opaque, non-serialisable type.

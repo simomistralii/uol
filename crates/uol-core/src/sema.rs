@@ -73,6 +73,7 @@ const NOMINAL_TYPES: &[&str] = &[
 #[derive(Debug, Default)]
 pub struct Report {
     pub mode: String,
+    pub entropy: Option<String>,
     pub nodes: Vec<String>,
     pub functions: Vec<String>,
     pub warnings: Vec<String>,
@@ -86,6 +87,7 @@ struct Ctx {
     nodes: HashMap<String, String>,
     functions: HashMap<String, usize>,
     secure_depth: usize,
+    uses_mnemonic: bool,
     report: Report,
 }
 
@@ -117,6 +119,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         nodes: HashMap::new(),
         functions: HashMap::new(),
         secure_depth: 0,
+        uses_mnemonic: false,
         report: Report::default(),
     };
     // pre-pass: nodes and function signatures are visible before use
@@ -124,7 +127,17 @@ pub fn check(prog: &Program) -> Result<Report> {
     for stmt in &prog.body {
         ctx.stmt(stmt)?;
     }
+    if ctx.uses_mnemonic && prog.entropy.is_none() {
+        return Err(Diagnostic::new(
+            "UOL-ENTROPY-001",
+            "this program generates key material without declaring an entropy source".to_string(),
+            1,
+            1,
+        )
+        .with_hint("add one of: entropy hardware | entropy seed_file(\"path\") | @test-only entropy deterministic(\"seed\")"));
+    }
     ctx.report.mode = mode.name().to_string();
+    ctx.report.entropy = prog.entropy.as_ref().map(|e| e.kind.clone());
     Ok(ctx.report)
 }
 
@@ -415,6 +428,30 @@ impl Ctx {
                 self.secure_depth -= 1;
             }
             Stmt::Break(_) | Stmt::Continue(_) | Stmt::Mode(_, _) => {}
+            Stmt::Entropy { kind, test_only, line, .. } => {
+                let known = ["hardware", "seed_file", "deterministic"];
+                if !known.contains(&kind.as_str()) {
+                    return Err(Diagnostic::new(
+                        "UOL-ENTROPY-003",
+                        format!("unknown entropy source {:?}", kind),
+                        *line,
+                        1,
+                    )
+                    .with_hint("known sources: hardware, seed_file(\"path\"), deterministic(\"seed\")"));
+                }
+                if kind == "deterministic" && !test_only {
+                    return Err(Diagnostic::new(
+                        "UOL-ENTROPY-002",
+                        "deterministic entropy must be marked @test-only".to_string(),
+                        *line,
+                        1,
+                    )
+                    .with_hint("write: @test-only entropy deterministic(\"seed\") - and never use it for real keys"));
+                }
+                if kind == "seed_file" {
+                    // the path is checked when the source is used, not here
+                }
+            }
         }
         Ok(())
     }
@@ -508,6 +545,9 @@ impl Ctx {
                 1,
                 1,
             ));
+        }
+        if name == "MNEMONIC" {
+            self.uses_mnemonic = true;
         }
         if let Some(reason) = self.mode.forbidden(name) {
             return Err(Diagnostic::new(

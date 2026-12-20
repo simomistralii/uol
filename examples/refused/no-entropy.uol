@@ -1,0 +1,7 @@
+// Must be refused: key material without a declared entropy source.
+mode sign
+
+secure {
+  @secret let phrase = mnemonic(12)
+  print(len(phrase))
+}

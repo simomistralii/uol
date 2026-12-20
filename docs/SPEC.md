@@ -69,7 +69,7 @@ can be argued with rather than discovered.
 | --- | --- | --- |
 | execution mode | `mode read` / `mode sign` / `mode audit` as the first statement | implemented |
 | annotation | `@secret let x = ...` and `@secret fn f(...)` | implemented; scope of enforcement in `docs/deviations.md` |
-| entropy source | `entropy hardware` / `entropy seed_file("...")` / `@test-only entropy deterministic("...")` | in progress |
+| entropy source | `entropy hardware` / `entropy seed_file("...")` / `@test-only entropy deterministic("...")` | implemented |
 | network selector | `network testnet` on a node, and a `Network` type on results | in progress |
 | finality | `Finality` value on every returned block, header and transaction | in progress |
 

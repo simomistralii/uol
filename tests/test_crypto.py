@@ -77,7 +77,7 @@ class Bip39(unittest.TestCase):
 
     def test_word_counts(self):
         for words in (12, 15, 18, 21, 24):
-            m = c.generate_mnemonic(words)
+            m = c.generate_mnemonic(words, {"kind": "hardware"})
             self.assertEqual(len(m.split()), words)
             self.assertTrue(c.validate_mnemonic(m), m)
 
@@ -266,3 +266,34 @@ class Primality(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Entropy(unittest.TestCase):
+    def test_no_source_is_refused(self):
+        with self.assertRaises(c.UolEntropyError):
+            c.generate_mnemonic(12)
+
+    def test_deterministic_is_reproducible_and_needs_test_only(self):
+        src = {"kind": "deterministic", "arg": "seed", "test_only": True}
+        self.assertEqual(c.generate_mnemonic(12, src), c.generate_mnemonic(12, src))
+        with self.assertRaises(c.UolEntropyError):
+            c.generate_mnemonic(12, {"kind": "deterministic", "arg": "seed", "test_only": False})
+
+    def test_seed_file(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile(delete=False) as fh:
+            fh.write(b"x" * 64)
+            path = fh.name
+        try:
+            m = c.generate_mnemonic(24, {"kind": "seed_file", "arg": path})
+            self.assertEqual(len(m.split()), 24)
+            self.assertTrue(c.validate_mnemonic(m))
+            with self.assertRaises(c.UolEntropyError):
+                c.generate_mnemonic(12, {"kind": "seed_file", "arg": "/nonexistent/seed"})
+        finally:
+            os.unlink(path)
+
+    def test_hardware_source_produces_distinct_phrases(self):
+        a = c.generate_mnemonic(12, {"kind": "hardware"})
+        b = c.generate_mnemonic(12, {"kind": "hardware"})
+        self.assertNotEqual(a, b)

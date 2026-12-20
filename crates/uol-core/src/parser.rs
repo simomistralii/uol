@@ -132,7 +132,15 @@ impl Parser {
             Stmt::Mode(m, _) => Some(m.clone()),
             _ => None,
         });
-        Ok(Program { body, mode })
+        let entropy = body.iter().find_map(|s| match s {
+            Stmt::Entropy { kind, arg, test_only, .. } => Some(EntropyDecl {
+                kind: kind.clone(),
+                arg: arg.clone(),
+                test_only: *test_only,
+            }),
+            _ => None,
+        });
+        Ok(Program { body, mode, entropy })
     }
 
     fn parse_block(&mut self) -> Result<Vec<Stmt>> {
@@ -206,6 +214,18 @@ impl Parser {
                     let value = self.parse_expr()?;
                     self.eat_punct(";");
                     Ok(Stmt::Let { name, ty, value, annotations, line })
+                }
+                Tok::Kw("ENTROPY") => {
+                    self.advance();
+                    let kind = self.expect_ident()?;
+                    let mut arg = None;
+                    if self.eat_punct("(") {
+                        arg = Some(self.expect_string()?);
+                        self.expect_punct(")")?;
+                    }
+                    self.eat_punct(";");
+                    let test_only = annotations.iter().any(|a| a == "test-only");
+                    Ok(Stmt::Entropy { kind, arg, test_only, line })
                 }
                 Tok::Kw("FN") => {
                     self.advance();
@@ -344,6 +364,17 @@ impl Parser {
             Tok::Kw("CONTINUE") => {
                 self.advance();
                 Ok(Stmt::Continue(line))
+            }
+            Tok::Kw("ENTROPY") => {
+                self.advance();
+                let kind = self.expect_ident()?;
+                let mut arg = None;
+                if self.eat_punct("(") {
+                    arg = Some(self.expect_string()?);
+                    self.expect_punct(")")?;
+                }
+                self.eat_punct(";");
+                Ok(Stmt::Entropy { kind, arg, test_only: false, line })
             }
             Tok::Kw("MODE") => {
                 self.advance();

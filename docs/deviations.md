@@ -141,3 +141,17 @@ control flow is caught only when the secret name appears syntactically in the
 condition: a secret passed into a function that branches on it is not caught.
 Timing is not modelled, and the sidecar is not constant-time. `@zone(secure)` is
 parsed and recorded but not enforced beyond the existing `secure { ... }` block.
+
+## 13. Entropy: declared, never implicit
+
+`entropy hardware`, `entropy seed_file("path")` and `@test-only entropy
+deterministic("seed")` are the only ways to produce randomness. A program that
+calls `mnemonic()` without one is refused at check time (`UOL-ENTROPY-001`), and
+the sidecar refuses the call again at runtime. `deterministic` without
+`@test-only` is refused (`UOL-ENTROPY-002`); an unknown source is refused
+(`UOL-ENTROPY-003`).
+
+`hardware` means the operating system's CSPRNG. There is no HSM, no secure
+element and no hardware RNG in this build, and the docs say so rather than
+letting the word imply one. `seed_file` hashes the file's bytes, so a short or
+unreadable file is an error, not a silent weak key.
