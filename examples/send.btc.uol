@@ -11,7 +11,7 @@ node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
 
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"
-  let tx = {"to": "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8z9j0n0m", "amount": 100000, "fee": 2000}
+  let tx = {"to": "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", "amount": 100000, "fee": 2000}
   let signed = sign(phrase, "btc-regtest", tx)
   print("from " + signed["from"] + " inputs " + signed["inputs"] + " network " + signed["network"])
   print("txid " + signed["hash"])

@@ -23,17 +23,18 @@ compiler enforces the mode rather than trusting the program.
 | call it from another language | Python and JavaScript bindings over the C ABI |
 | read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
 | sign and send | EVM EIP-1559, Bitcoin P2WPKH, Solana transfer - each proven by a real node accepting the transaction |
+| trust an address | every address decoded in full before it is signed or read: checksum, network, type (`UOL-ADDR-*`) |
 | prove a program | `uol certify` / `uol verify` over the arithmetic fragment, with Farkas certificates |
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
 | work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
-Every one of those is tested on every push. The suite is 72 Rust tests, 8 ABI
-tests and 262 Python tests; `python tools/counts.py --check` compares that
+Every one of those is tested on every push. The suite is 75 Rust tests, 8 ABI
+tests and 294 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 149 of them, each with a code
+Refusals are the design, not the gaps. There are 157 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -86,6 +87,12 @@ and the table says so ([`docs/PROVENANCE.md`](PROVENANCE.md)):
 A row that says nightly or weekly is a run that exists; before the workflow
 existed those rows said "no" and three of them were claiming proofs their tests
 were skipping.
+
+## How much of the specification that is
+
+About 35 to 40 %, measured requirement by requirement in
+[`progress.md`](progress.md), which also lists what the specification itself
+needs corrected.
 
 ## What is not started
 

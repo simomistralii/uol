@@ -433,11 +433,11 @@ fn codegen_refuses_what_it_cannot_emit() {
 #[test]
 fn history_names_its_chain_and_takes_a_limit() {
     let base = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
-    let ok = analyze(&format!("{}print(history(eth, \"0xabc\", 10))", base));
+    let ok = analyze(&format!("{}print(history(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", 10))", base));
     assert!(ok.is_ok(), "{:?}", ok.err());
-    let ok = analyze(&format!("{}print(history(eth, \"0xabc\"))", base));
+    let ok = analyze(&format!("{}print(history(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"))", base));
     assert!(ok.is_ok(), "{:?}", ok.err());
-    expect_refusal("mode read\nprint(history(1, \"0xabc\"))", "UOL-NODE-001");
+    expect_refusal("mode read\nprint(history(1, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"))", "UOL-NODE-001");
     expect_refusal(
         "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(history(eth))",
         "UOL-ARITY-001",
@@ -463,7 +463,7 @@ fn sign_mode_keeps_signing_available() {
 
 #[test]
 fn read_mode_still_reads() {
-    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"\nlet b = balance(eth, \"0xabc\")\nprint(b[\"amount\"])";
+    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"\nlet b = balance(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\")\nprint(b[\"amount\"])";
     let out = run(src);
     assert_eq!(out, vec!["1.5".to_string()]);
 }
@@ -1217,5 +1217,89 @@ fn an_agent_body_cannot_see_the_callers_bindings() {
          end\n\
          print(spawn sneaky())\n",
         "UOL-AGENT-006",
+    );
+}
+
+// ------------------------------------------------------------------ addresses
+
+#[test]
+fn address_rules_match_the_published_vectors() {
+    use uol_core::address::{eip55, keccak256, validate};
+    // Keccak-256 of the empty string, as Ethereum uses it
+    let empty: String = keccak256(b"").iter().map(|b| format!("{:02x}", b)).collect();
+    assert_eq!(empty, "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470");
+    // EIP-55's own examples
+    for a in [
+        "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+        "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359",
+        "0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB",
+        "0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb",
+    ] {
+        assert_eq!(eip55(&a[2..]), a);
+        assert!(validate("eth-devnet", a, true).is_ok(), "{}", a);
+    }
+    // BIP-84's first receive address, BIP-350's Taproot vector, BIP-173's P2WSH testnet vector
+    assert_eq!(validate("btc-mainnet", "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu", true).unwrap().unwrap().kind, "p2wpkh");
+    assert_eq!(
+        validate("btc-mainnet", "bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0", true).unwrap().unwrap().kind,
+        "p2tr"
+    );
+    assert_eq!(
+        validate("btc-testnet", "tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7", true).unwrap().unwrap().kind,
+        "p2wsh"
+    );
+    // Base58Check, P2PKH and P2SH on mainnet and testnet
+    assert_eq!(validate("btc-mainnet", "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2", true).unwrap().unwrap().kind, "p2pkh");
+    assert_eq!(validate("btc-mainnet", "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", true).unwrap().unwrap().kind, "p2sh");
+    assert_eq!(validate("btc-testnet", "2MzQwSSnBHWHqSAqtTVQ6v47XtaisrJa1Vc", true).unwrap().unwrap().kind, "p2sh");
+    // the Solana address the demo derives
+    assert!(validate("sol-devnet", "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", true).is_ok());
+}
+
+#[test]
+fn a_wrong_address_is_refused_with_the_reason() {
+    use uol_core::address::validate;
+    let code = |chain: &str, a: &str, strict: bool| validate(chain, a, strict).unwrap_err().code;
+    // one character changed: the Bech32 checksum catches it
+    assert_eq!(code("btc-regtest", "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgy", true), "UOL-ADDR-001");
+    // the address this repository's own example used until the checksum was checked
+    assert_eq!(code("btc-regtest", "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8z9j0n0m", true), "UOL-ADDR-001");
+    // a mainnet address on a regtest chain, both encodings
+    assert_eq!(code("btc-regtest", "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu", true), "UOL-ADDR-002");
+    assert_eq!(code("btc-testnet", "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", true), "UOL-ADDR-002");
+    // EVM: no checksum on a destination, a wrong checksum anywhere
+    assert_eq!(code("eth-devnet", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", true), "UOL-ADDR-003");
+    assert!(validate("eth-devnet", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", false).is_ok());
+    assert_eq!(code("eth-devnet", "0x70997970C51812dc3A010C7d01b50e0d17dc79c8", false), "UOL-ADDR-004");
+    assert_eq!(code("eth-devnet", "0xabc", false), "UOL-ADDR-001");
+    // Solana: too short to be 32 bytes, and a character outside the alphabet.
+    // A Solana address has no checksum, so a changed character that still
+    // decodes to 32 bytes cannot be caught by any validator.
+    assert_eq!(code("sol-devnet", "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi47", true), "UOL-ADDR-001");
+    assert_eq!(code("sol-devnet", "0OIl", true), "UOL-ADDR-001");
+}
+
+#[test]
+fn the_compiler_refuses_a_bad_literal_destination_before_running() {
+    expect_refusal(
+        r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let tx = {"to": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "value": 1}
+  let signed = sign(phrase, "eth-devnet", tx)
+}"#,
+        "UOL-ADDR-003",
+    );
+    expect_refusal(
+        r#"node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let signed = sign(phrase, "btc-regtest", {"to": "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu", "amount": 1000})
+}"#,
+        "UOL-ADDR-002",
+    );
+    expect_refusal(
+        "mode read\nnode btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\nprint(balance(btc, \"bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgy\"))",
+        "UOL-ADDR-001",
     );
 }

@@ -7,3 +7,4 @@ description = "UOL core: multilingual lexer, canonical AST, semantic checks and 
 
 [dependencies]
 serde_json = "1"
+sha2 = "0.10"

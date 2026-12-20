@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use serde_json::json;
 
+use crate::address;
 use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 use crate::nodes::NodeConfig;
@@ -945,6 +946,10 @@ impl<'a> Interp<'a> {
                 let payload = self.eval(&args[2])?;
                 match payload {
                     Value::Map(_) => {
+                        // the recipient is checked before any node is asked
+                        if let Some(Value::Str(to)) = payload.get("to") {
+                            check_address(&chain, to, true)?;
+                        }
                         let urls = self.urls_for_chain(&chain)?;
                         let params = json!({
                             "mnemonic": mnemonic,
@@ -1020,6 +1025,7 @@ impl<'a> Interp<'a> {
             "BALANCE" => {
                 let (_node, chain, network, urls) = self.node_full(&args[0], "balance's node")?;
                 let address = self.str_arg(&args[1], "balance's address")?;
+                check_address(&chain, &address, false)?;
                 let params = json!({"chain": chain, "address": address, "urls": urls, "network": network});
                 Ok(Value::from_json(&self.backend.call("node.balance", params)?))
             }
@@ -1059,6 +1065,7 @@ impl<'a> Interp<'a> {
                 let (_node, chain, network, urls) = self.node_full(&args[0], "history's node")?;
                 let _ = (network, urls);
                 let address = self.str_arg(&args[1], "history's address")?;
+                check_address(&chain, &address, false)?;
                 let mut params = json!({"chain": chain, "address": address});
                 if args.len() > 2 {
                     match self.eval(&args[2])? {
@@ -1340,4 +1347,12 @@ fn expr_source(e: &Expr) -> String {
         Expr::Binary(op, _, _) => format!("expression ({})", op.name()),
         _ => "expression".to_string(),
     }
+}
+
+/// The run-time side of `address::validate`: a computed address gets the same
+/// codes a literal gets at check time, before the sidecar is called.
+fn check_address(chain: &str, addr: &str, strict: bool) -> Result<()> {
+    address::validate(chain, addr, strict)
+        .map(|_| ())
+        .map_err(|r| Diagnostic::new(r.code, r.message, 1, 1))
 }

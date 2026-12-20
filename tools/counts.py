@@ -35,8 +35,14 @@ def counts() -> tuple[int, int, int]:
 def rewrite(text: str, core: int, abi: int, python: int) -> str:
     text = re.sub(r"- \d+ Rust core tests and \d+ ABI tests", "- %d Rust core tests and %d ABI tests" % (core, abi), text)
     text = re.sub(r"- \d+ Python tests", "- %d Python tests" % python, text)
-    text = re.sub(r"\d+ Rust tests, \d+ ABI tests? and \d+ Python tests",
-                  "%d Rust tests, %d ABI tests and %d Python tests" % (core, abi, python), text)
+    # the sentence may wrap anywhere, so every gap is whitespace, newlines included;
+    # a pattern that only matched one line let docs/status.md drift unnoticed
+    def keep_breaks(match: re.Match) -> str:
+        gaps = re.findall(r"\s+", match.group(0))
+        words = ["%d" % core, "Rust", "tests,", "%d" % abi, "ABI", "tests", "and", "%d" % python, "Python", "tests"]
+        return "".join(w + (gaps[i] if i < len(gaps) else "") for i, w in enumerate(words))
+    text = re.sub(r"\d+\s+Rust\s+tests,\s+\d+\s+ABI\s+tests?\s+and\s+\d+\s+Python\s+tests",
+                  keep_breaks, text)
     return text
 
 

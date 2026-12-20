@@ -79,6 +79,13 @@ Last updated with the addendum of 20 December 2026.
 
 ## Next, in order
 
+The ordering below is the project's earlier plan. [`docs/progress.md`](docs/progress.md)
+measures what is built against the specification and lists the amendments the
+specification needs; the next pieces, by risk, are: crypto for the signing path
+in Rust (constant time), simulation before broadcast with fee and amount caps,
+PSBT and Taproot, a read-only `watch(address, nodes)` without a mnemonic, the
+quorum exposed to programs (issue #4), and localised messages.
+
 1. Addendum increment 2: `@secret` with the two dependency rules, and an honest
    statement in docs of what is enforced statically and what is not.
 2. ~~Increment 3: explicit `EntropySource`~~ done: `entropy hardware |

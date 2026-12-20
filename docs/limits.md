@@ -81,6 +81,12 @@ Read this before believing anything above.
   methods are the ones real nodes serve, so pointing at a real node is a config
   change, but for those chains it is unproven here and this page will not pretend
   otherwise.
+- **Addresses are checked, but a Solana typo cannot be.** Every address is
+  decoded in full before it is signed or read (`UOL-ADDR-001` to `-006`,
+  `docs/deviations.md` section 40): Bech32 and Bech32m checksums, the network's
+  prefix or version byte, EIP-55 on EVM destinations, 32 bytes for Solana.
+  Solana addresses carry no checksum, so a changed character that still decodes
+  to 32 bytes is a different valid key, and nothing here can tell.
 - **The sidecar's crypto is pure Python.** It is correct against published
   vectors and it is not constant-time. Do not sign real funds with it.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
@@ -93,7 +99,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 72 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 75 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -103,7 +109,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 277 Python tests: the demo in three languages, the chain table, the
+- 294 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -171,5 +177,9 @@ source settles; a division whose sides it cannot type is refused with
 guessing would make the answer depend on the target.
 
 The addresses in the demo are checked against published vectors: the Bitcoin
-address is the BIP-84 test vector for that mnemonic, and the Ethereum address is
-the well-known first account of the `test ... junk` mnemonic.
+address is the BIP-84 test vector for that mnemonic, encoded for regtest
+(`bcrt1...`; the mainnet form is `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu`),
+and the Ethereum address is the well-known first account of the `test ... junk`
+mnemonic. Testnet and regtest derivations use the mainnet coin type in their
+paths (`m/84'/0'/...`), not SLIP-44's `1'`; that keeps one address set per seed
+across networks and is a choice, not a standard.

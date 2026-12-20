@@ -94,11 +94,13 @@ def derive(mnemonic: str, chain: str, path: str | None = None, passphrase: str =
     """Derive one account through hd-wallet-lab, or return None if unavailable."""
     if hdw is None:
         return None
-    lab_chain = _LAB_CHAIN.get(chain)
+    # chains are family-network keys ("btc-regtest"); the lab knows families
+    family = chain.split("-", 1)[0]
+    lab_chain = _LAB_CHAIN.get(family)
     if lab_chain is None:
         return None
     # a caller-supplied legacy path must use the legacy chain entry
-    if chain == "btc" and path and path.lstrip("m/").startswith("44'"):
+    if family == "btc" and path and path.lstrip("m/").startswith("44'"):
         lab_chain = "btc"
     wallet = hdw.Wallet(mnemonic, passphrase)
     key = wallet.derived(lab_chain, path) if path else wallet.derived(lab_chain)

@@ -4,6 +4,7 @@
 //! interpreter. Anything that needs a secret or a socket goes through the
 //! sidecar (`sidecar::Backend`), so this crate never touches key material.
 
+pub mod address;
 pub mod ast;
 pub mod codegen_c;
 pub mod codegen_js;

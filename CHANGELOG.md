@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Bitcoin addresses are decoded in full before anything is paid.** The Bech32
+  checksum was never verified, the address's network was never compared with the
+  chain's, and every Base58 address was paid with a P2PKH script, which burns
+  funds sent to a P2SH address. A typo could become a valid-looking output. The
+  output script is now derived from the decoded address type (P2PKH, P2SH,
+  P2WPKH, P2WSH, P2TR). `examples/send.btc.uol` carried an address with a bad
+  checksum; it is corrected.
+- **An EVM transaction without `to` is no longer a contract creation by
+  accident** (`UOL-ADDR-006`); creation needs `"create": true` and init code.
+- **Bitcoin finality is judged by the outputs read**, six confirmations each,
+  not by the height of the chain, and it says `finalized` rather than Solana's
+  `rooted`.
+- **Dogecoin testnet and regtest addresses** use their own version bytes.
+- **The hd-wallet-lab cross-check runs again.** It had silently stopped when chain
+  keys became a family plus a network.
+- `docs/status.md` quoted 149 refusals and 262 Python tests; the checks that
+  should have caught it could not see a sentence that wraps. Both tools now check it.
+- `docs/phase0-spec.md` had a section dropped into the middle of the keyword
+  table; `docs/deviations.md` sections 2, 3, 4 and 30 described the past as the
+  present. Both are corrected, and the stale sections say what replaced them.
+
+### Added
+
+- `UOL-ADDR-001` to `-006`: address refusals, checked statically for literals
+  (`crates/uol-core/src/address.rs`) and at run time for everything
+  (`sidecar/uol_address.py`), against BIP-84, BIP-173, BIP-350 and EIP-55 vectors.
+- [`docs/progress.md`](docs/progress.md): how much of the specification is built,
+  phase by phase and requirement by requirement, and the amendments the
+  specification needs.
+
 ## 0.2.0 (20 December 2026)
 
 Everything below landed after v0.1.0, which was Phases 0 and 1 only. v0.1.0 had

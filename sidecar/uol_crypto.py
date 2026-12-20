@@ -668,6 +668,10 @@ NETWORK_SPEC = {
     ("ltc", "mainnet"): {"hrp": "ltc"},
     ("ltc", "testnet"): {"hrp": "tltc"},
     ("ltc", "regtest"): {"hrp": "rltc"},
+    # Dogecoin has no segwit: the network is in the Base58 version byte
+    ("doge", "mainnet"): {"p2pkh_version": 0x1E},
+    ("doge", "testnet"): {"p2pkh_version": 0x71},
+    ("doge", "regtest"): {"p2pkh_version": 0x6F},
 }
 
 
@@ -759,7 +763,13 @@ def derive_account(mnemonic: str, chain: str, path: str | None = None, passphras
         pk = pk.lower()
         return pk[2:] if pk.startswith("04") and len(pk) == 130 else pk
 
-    if lab["address"].lower() != builtin["address"].lower() or _norm_pk(lab["public_key"]) != _norm_pk(builtin["public_key"]):
+    # hd-wallet-lab encodes Bitcoin-family addresses for mainnet only, so off
+    # mainnet the public key is what both must agree on; the address encoding
+    # for the network is checked by uol_address against the published vectors
+    family, _, network = c.partition("-")
+    compare_address = family not in ("btc", "ltc", "doge") or network == "mainnet"
+    if (compare_address and lab["address"].lower() != builtin["address"].lower()) \
+            or _norm_pk(lab["public_key"]) != _norm_pk(builtin["public_key"]):
         raise ValueError(
             "derivation disagreement on %s %s: hd-wallet-lab says %s / %s, the built-in says %s / %s"
             % (c, path, lab["address"], lab["public_key"][:16], builtin["address"], builtin["public_key"][:16])

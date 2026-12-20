@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::address;
 use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 
@@ -97,6 +98,9 @@ struct Ctx {
     in_agent: bool,
     /// secrets that exist outside the agent being checked
     outer_secrets: HashSet<String>,
+    /// names bound to a map literal, so a transaction written as
+    /// `let tx = {"to": "..."}` has its recipient checked where it is signed
+    map_literals: HashMap<String, Vec<(String, Expr)>>,
     report: Report,
 }
 
@@ -132,6 +136,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         agents: HashMap::new(),
         in_agent: false,
         outer_secrets: HashSet::new(),
+        map_literals: HashMap::new(),
         report: Report::default(),
     };
     // pre-pass: nodes and function signatures are visible before use
@@ -325,6 +330,7 @@ impl Ctx {
                     }
                 }
                 self.expr(value)?;
+                self.remember_map(name, value);
                 if is_signed_expr(value) {
                     self.signed.insert(name.clone());
                 }
@@ -354,6 +360,7 @@ impl Ctx {
                     ));
                 }
                 self.expr(value)?;
+                self.remember_map(name, value);
                 if is_signed_expr(value) {
                     self.signed.insert(name.clone());
                 } else {
@@ -717,6 +724,60 @@ impl Ctx {
         Ok(())
     }
 
+    fn remember_map(&mut self, name: &str, value: &Expr) {
+        match value {
+            Expr::Map(entries) => {
+                self.map_literals.insert(name.to_string(), entries.clone());
+            }
+            _ => {
+                self.map_literals.remove(name);
+            }
+        }
+    }
+
+    /// Addresses written as literals are checked here, before the program runs:
+    /// the recipient of `sign(..., chain, tx)` strictly (an EVM destination must
+    /// carry its EIP-55 checksum), the address of `balance` and `history`
+    /// against the chain of the node they read. Computed addresses are checked
+    /// at run time by the interpreter and the sidecar with the same codes.
+    fn check_addresses(&self, name: &str, args: &[Expr]) -> Result<()> {
+        let check = |chain: &str, addr: &str, strict: bool| -> Result<()> {
+            match address::validate(chain, addr, strict) {
+                Ok(_) => Ok(()),
+                Err(r) => Err(Diagnostic::new(r.code, r.message, 1, 1).with_hint(
+                    "addresses are decoded in full before anything is signed or read: checksum, network and type",
+                )),
+            }
+        };
+        match name {
+            "SIGN" => {
+                let chain = match &args[1] {
+                    Expr::Str(c) => c.as_str(),
+                    _ => return Ok(()),
+                };
+                let entries = match &args[2] {
+                    Expr::Map(entries) => Some(entries),
+                    Expr::Var(v) => self.map_literals.get(v),
+                    _ => None,
+                };
+                if let Some(entries) = entries {
+                    if let Some((_, Expr::Str(to))) = entries.iter().find(|(k, _)| k == "to") {
+                        check(chain, to, true)?;
+                    }
+                }
+            }
+            "BALANCE" | "HISTORY" => {
+                if let (Expr::Var(node), Expr::Str(addr)) = (&args[0], &args[1]) {
+                    if let Some(chain) = self.nodes.get(node) {
+                        check(chain, addr, false)?;
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Result<()> {
         let (min, max) = match name {
             "MNEMONIC" => (0, 1),
@@ -834,6 +895,7 @@ impl Ctx {
                 }
             }
         }
+        self.check_addresses(name, args)?;
         Ok(())
     }
 }
