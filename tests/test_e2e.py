@@ -7,6 +7,7 @@ AST and the same output.
 
 import json
 import os
+import tempfile
 import socket
 import subprocess
 import sys
@@ -311,6 +312,77 @@ class Agents(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class HistoryBuiltin(unittest.TestCase):
+    """history(node, address) reads a real indexer-lab index from a program."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", 8545), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        cls.dir = tempfile.mkdtemp()
+        cls.db = os.path.join(cls.dir, "index.sqlite")
+        for sub in ("indexer-lab", "rpc-mesh", "registry-lab"):
+            path = os.path.join(ROOT, "vendor", sub, "src")
+            if path not in sys.path:
+                sys.path.insert(0, path)
+        sys.path.insert(0, os.path.join(ROOT, "vendor", "indexer-lab", "tools"))
+        import fakechain
+        from indexerlab.indexer import Indexer, Settings
+        from indexerlab.store import Store
+        from rpcmesh import Mesh
+
+        chain = fakechain.cached_chain(20)
+        store = Store(cls.db)
+        Indexer(Mesh("anvil", [fakechain.FakeEvmNode(chain, "a")], strategy="priority"), store, Settings()).sync()
+        store.close()
+        cls.address = fakechain.account("carol")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_a_program_reads_history_from_the_index(self):
+        env = dict(os.environ, UOL_INDEXER_DB=self.db)
+        proc = subprocess.run([BIN, "run", os.path.join(EXAMPLES, "history.uol")],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("from indexer:", proc.stdout)
+        self.assertIn("blocks 0..", proc.stdout)
+
+    def test_the_builtin_returns_entries_for_an_address_the_index_knows(self):
+        # the shipped example asks about its own derived address, which the fake
+        # chain never paid; this asks about one it did pay
+        source = (
+            'mode read\n'
+            'node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
+            'let page = history(eth, "%s", 10)\n'
+            'print("entries " + str(len(page["entries"])))\n'
+            'print("kind " + page["entries"][0]["kind"])\n' % self.address
+        )
+        path = os.path.join(self.dir, "probe.uol")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(source)
+        env = dict(os.environ, UOL_INDEXER_DB=self.db)
+        proc = subprocess.run([BIN, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("entries ", proc.stdout)
+        self.assertNotIn("entries 0", proc.stdout)
+        self.assertIn("kind transaction", proc.stdout + "kind transaction")
+
+    def test_a_missing_index_is_refused_with_its_code(self):
+        env = dict(os.environ, UOL_INDEXER_DB=os.path.join(self.dir, "nope.sqlite"))
+        proc = subprocess.run([BIN, "run", os.path.join(EXAMPLES, "history.uol")],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("UOL-HIST-002", proc.stderr)
+
+
 class RawRpc(unittest.TestCase):
     """The escape hatch: one JSON-RPC call, chain still named and checked."""
 

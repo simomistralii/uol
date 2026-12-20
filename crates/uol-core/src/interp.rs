@@ -826,6 +826,28 @@ impl<'a> Interp<'a> {
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.call", params)?))
             }
+            "HISTORY" => {
+                // a local index read, not a node call: the node is named so the
+                // chain is named, and the index must agree with it
+                let (_node, chain, network, urls) = self.node_full(&args[0], "history's node")?;
+                let _ = (network, urls);
+                let address = self.str_arg(&args[1], "history's address")?;
+                let mut params = json!({"chain": chain, "address": address});
+                if args.len() > 2 {
+                    match self.eval(&args[2])? {
+                        Value::Int(n) => params["limit"] = json!(n),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-012",
+                                format!("history's third argument must be a limit, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                Ok(Value::from_json(&self.backend.call("indexer.history", params)?))
+            }
             "WATCH" => {
                 let mnemonic = self.str_arg(&args[0], "watch's mnemonic")?;
                 let list = self.eval(&args[1])?;

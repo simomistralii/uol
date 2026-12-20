@@ -388,6 +388,20 @@ fn mode_is_enforced() {
 }
 
 #[test]
+fn history_names_its_chain_and_takes_a_limit() {
+    let base = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let ok = analyze(&format!("{}print(history(eth, \"0xabc\", 10))", base));
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    let ok = analyze(&format!("{}print(history(eth, \"0xabc\"))", base));
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    expect_refusal("mode read\nprint(history(1, \"0xabc\"))", "UOL-NODE-001");
+    expect_refusal(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(history(eth))",
+        "UOL-ARITY-001",
+    );
+}
+
+#[test]
 fn raw_rpc_names_its_chain_through_its_node() {
     // the escape hatch exists in read and sign, and its first argument is a
     // node: there is no way to call it without a chain

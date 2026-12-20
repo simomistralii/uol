@@ -726,6 +726,7 @@ impl Ctx {
             "AUDIT" => (1, 1),
             "BALANCE" => (2, 2),
             "RAW_RPC" => (2, 3),
+            "HISTORY" => (2, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -815,9 +816,9 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" {
+        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" || name == "HISTORY" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
-            if name == "BALANCE" || name == "RAW_RPC" {
+            if name == "BALANCE" || name == "RAW_RPC" || name == "HISTORY" {
                 let node_ok = match &args[0] {
                     Expr::Var(v) => self.nodes.contains_key(v),
                     _ => false,
@@ -825,7 +826,7 @@ impl Ctx {
                 if !node_ok {
                     return Err(Diagnostic::new(
                         "UOL-NODE-001",
-                        "balance's first argument must be a declared node name".to_string(),
+                        format!("{}'s first argument must be a declared node name", name.to_lowercase()),
                         1,
                         1,
                     ));

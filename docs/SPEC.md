@@ -122,3 +122,25 @@ What it does not give up:
 
 Spellings in the three shipped languages: `raw_rpc` (en), `rpc_brut` (fr),
 `استدعاء_خام` (ar).
+
+## 7. `history(node, address, limit?)` (designed-not-specified)
+
+`history` reads one address's history from a local indexer-lab database and
+returns `{entries, coverage, bound_to, source}`. It is a **file read, not a node
+call**: the node argument exists so the chain is named, and the index must be
+bound to that same chain, which is checked through the indexer's own API against
+registry-lab.
+
+The database comes from `UOL_INDEXER_DB` or from the sidecar's `database`
+argument; there is no guessing. `coverage` is always returned, so a window the
+index does not hold is visible rather than implied. Kinds are per family, from
+indexer-lab's own constants: EVM transactions and transfers, Bitcoin-family
+received/spent, Solana transactions, SOL, fees, SPL and rewards.
+
+Refusals: `UOL-HIST-001` a family indexer-lab does not index (the message names
+the ones it does), `UOL-HIST-002` no database, `UOL-HIST-003` the index holds a
+different chain or family, `UOL-HIST-004` mainnet, `UOL-HIST-005` indexer-lab
+missing from the build, `UOL-HIST-006` an unknown kind, `UOL-HIST-007` a
+malformed cursor, `UOL-HIST-008` the store rejected the query.
+
+Spellings: `history` (en), `historique` (fr), `سجل` (ar).

@@ -1,0 +1,18 @@
+// history(node, address) reads an address's history from a local indexer-lab
+// database. It is not a node call: the answer comes from a file the indexer
+// wrote, so it carries that index's coverage window instead of node provenance,
+// and the index must be bound to the chain the node names.
+//
+// Point UOL_INDEXER_DB at the SQLite file indexer-lab wrote.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let who = derive(phrase, "eth-devnet")["address"]
+  let page = history(eth, who, 10)
+  print("entries " + str(len(page["entries"])))
+  print("from " + page["source"])
+  print("blocks " + str(page["coverage"]["first_block"]) + ".." + str(page["coverage"]["last_block"]))
+}
