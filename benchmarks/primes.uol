@@ -1,0 +1,28 @@
+// primes.uol - count primes below N by trial division.
+// Integer division and modulus, which is where a compiled target shows its cost.
+mode audit
+
+fn is_prime(n: int) -> bool
+  if n < 2 then
+    return false
+  end
+  let d = 2
+  while d * d <= n do
+    if n % d == 0 then
+      return false
+    end
+    d = d + 1
+  end
+  return true
+end
+
+let limit = 2000000
+let count = 0
+let i = 2
+while i < limit do
+  if is_prime(i) then
+    count = count + 1
+  end
+  i = i + 1
+end
+print(count)

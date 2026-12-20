@@ -222,13 +222,6 @@ static inline long long __uol_len_str(const char *s) {
     return n;
 }
 
-static inline long long __uol_int_of_double(double v) {
-    if (v != v) return 0;
-    if (v >= 9223372036854775807.0) return 9223372036854775807LL;
-    if (v <= -9223372036854775808.0) return (-9223372036854775807LL - 1);
-    return (long long)v;
-}
-
 "#;
 
 /// Lists, in the arena, with the element type carried in the type.
@@ -341,6 +334,19 @@ static inline const char *__uol_display_list_int(__uol_list *l) { return __uol_j
 static inline const char *__uol_display_list_float(__uol_list *l) { return __uol_join(l, __uol_elem_float); }
 static inline const char *__uol_display_list_str(__uol_list *l) { return __uol_join(l, __uol_elem_str); }
 static inline const char *__uol_display_list_bool(__uol_list *l) { return __uol_join(l, __uol_elem_bool); }
+
+"#;
+
+/// `int(2.9)`: truncation toward zero, saturating where the interpreter saturates,
+/// and NaN to zero. Its own block because it needs neither the arena nor the
+/// formatter, and a program that only converts a float must not have to pull the
+/// arena in to get it.
+const INT_OF_DOUBLE: &str = r#"static inline long long __uol_int_of_double(double v) {
+    if (v != v) return 0;
+    if (v >= 9223372036854775807.0) return 9223372036854775807LL;
+    if (v <= -9223372036854775808.0) return (-9223372036854775807LL - 1);
+    return (long long)v;
+}
 
 "#;
 
@@ -564,6 +570,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     }
     if emitter.uses_int_of_str {
         out.push_str(INT_OF_STR);
+    }
+    if emitter.uses_int_of_double {
+        out.push_str(INT_OF_DOUBLE);
     }
     if emitter.uses_div {
         out.push_str(DIV_HELPER);

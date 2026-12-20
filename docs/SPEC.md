@@ -125,6 +125,21 @@ target decides integer versus float division from the inferred type of each side
 refuses with `UOL-CODEGEN-027` rather than guessing. WebAssembly compiles
 integers only, so a float is refused there by code.
 
+## 5c. Performance: within 2x of hand-written code (measured)
+
+The requirement, in the owner's words: **native output stays within 2x of
+hand-written code**. It is now measured rather than asserted:
+[`benchmarks.md`](benchmarks.md) has the workloads, the source of every variant,
+the numbers and the command to re-run them.
+
+On the machine that wrote this page, three workloads (integer branches, integer
+division, float arithmetic) compiled through the C target run at **1.00x to 1.01x**
+of hand-written C, and through the JavaScript target at **1.02x to 1.07x** of
+hand-written JavaScript. The worst case is 1.07x against a 2x ceiling.
+
+What the measurement covers and what it does not is written on that page rather
+than summarised here, because a benchmark summarised is a benchmark overstated.
+
 ## 6. The escape hatch: `raw_rpc(node, method, params)` (designed-not-specified)
 
 `raw_rpc` sends one JSON-RPC call to a node and returns `{result, source,
