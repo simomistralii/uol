@@ -24,6 +24,7 @@ import uol_auditlog
 import uol_btc
 import uol_crypto
 import uol_rpc
+import uol_sol
 import uol_tx
 
 VERSION = "0.1.0"
@@ -119,7 +120,9 @@ def _m_node_watch(params):
 def _m_tx_build(params):
     chain = uol_crypto.normalize_chain(params["chain"])
     urls = params.get("urls") or []
-    if chain.startswith("btc"):
+    if chain == "sol":
+        out = uol_sol.build(params["mnemonic"], chain, params["tx"], urls)
+    elif chain.startswith("btc"):
         out = uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
     else:
         out = uol_tx.build(chain, params["mnemonic"], params["tx"], urls)
@@ -133,6 +136,10 @@ def _m_node_send_raw(params):
     chain = (params.get("chain") or "").lower()
     LOG.append("broadcast", {"chain": chain, "raw_sha256": __import__("hashlib").sha256(
         params["raw_tx"].encode()).hexdigest()})
+    if chain == "sol":
+        return uol_sol.send_raw(
+            params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 20.0))
+        )
     if chain.startswith("btc"):
         return uol_btc.send_raw(
             params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 15.0))

@@ -232,3 +232,22 @@ call (`UOL-AIRGAP-001`). `--strict-pqc`, `--fuzz`, `--locale` and
 saying it is not a feature of this build. A flag that silently does nothing
 would be worse than one that says no. `--lang` is implemented as a report of the
 source language.
+
+## 18. Solana: proven on a real validator
+
+`sidecar/uol_sol.py` compiles a single-signer System Program transfer, signs the
+message with ed25519 locally, submits it base64-encoded and waits for a
+confirmed status. Mainnet is refused by genesis hash, which is the only honest
+way to know which cluster a node is on; an unknown genesis is treated as devnet.
+
+**Proof:** `solana-test-validator` 4.4.2 accepted the transfer, the signature
+reached `confirmed`, and the recipient's balance went up by exactly the
+transferred lamports. A transaction from an unfunded payer is refused by the
+validator and the refusal is surfaced with the validator's own message.
+
+One bug worth recording: the first version treated any confirmed status as
+success, so a *failed* transaction could have been reported as mined. The error
+field is now checked before the status, and a test covers it.
+
+**Scope:** one instruction, one signer, no versioned messages, no address lookup
+tables, no SPL tokens.

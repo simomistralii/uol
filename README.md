@@ -184,8 +184,8 @@ Read this before believing anything above.
   P2WPKH spends are built with BIP-143 signatures and proven the same way
   against `bitcoind -regtest`: the node accepts the transaction, mines it, and
   the locally computed txid matches the node's. Solana construction is **not
-  implemented**, and `sign` refuses it by name instead of returning something
-  that cannot be sent. Mainnet is refused by chain id (EVM) and by the node's
+  implemented** for Solana as well: a single-signer transfer, proven on
+  `solana-test-validator` (accepted, confirmed, recipient balance checked). Mainnet is refused by chain id (EVM) and by the node's
   own `chain` field (Bitcoin) inside the sidecar.
 - **No real chain has been touched by this repository's tests.** The end-to-end
   demo runs against `scripts/mocknode.py`. The RPC methods are the ones real

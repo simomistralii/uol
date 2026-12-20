@@ -1,0 +1,113 @@
+"""Solana construction against a real validator.
+
+solana-test-validator (Agave) is the only proof that counts here: the transfer is
+built, signed locally, submitted, and the recipient's balance is read back. When
+the binary is missing the test skips and says so.
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "sidecar"))
+
+import uol_crypto  # noqa: E402
+import uol_rpc  # noqa: E402
+import uol_sol  # noqa: E402
+
+MNEMONIC = "test test test test test test test test test test test junk"
+OTHER = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+
+def find_validator():
+    candidate = os.path.expanduser("~/.local/share/solana/install/active_release/bin/solana-test-validator")
+    return candidate if os.path.exists(candidate) else shutil.which("solana-test-validator")
+
+
+class Encoding(unittest.TestCase):
+    def test_shortvec(self):
+        self.assertEqual(uol_sol.shortvec(0).hex(), "00")
+        self.assertEqual(uol_sol.shortvec(127).hex(), "7f")
+        self.assertEqual(uol_sol.shortvec(128).hex(), "8001")
+        self.assertEqual(uol_sol.shortvec(300).hex(), "ac02")
+
+    def test_message_layout(self):
+        payer = bytes(range(32))
+        recipient = bytes(range(32, 64))
+        blockhash = bytes(range(32))
+        msg = uol_sol.compile_transfer(payer, recipient, 1000, blockhash)
+        self.assertEqual(msg[0:3], bytes([1, 0, 1]), "header")
+        self.assertEqual(msg[3], 3, "three account keys")
+        self.assertEqual(msg[3 + 1: 3 + 33], payer)
+        self.assertEqual(msg[3 + 33: 3 + 65], recipient)
+        self.assertEqual(msg[-8:], (1000).to_bytes(8, "little"), "lamports end the instruction data")
+
+    def test_mainnet_genesis_is_refused_before_any_socket(self):
+        self.assertEqual(uol_sol.GENESIS["5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"], "mainnet")
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: {"result": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"}
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                uol_sol.build(MNEMONIC, "sol", {"to": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", "amount": 1},
+                              ["http://127.0.0.1:8899"])
+            self.assertIn("mainnet", str(ctx.exception))
+        finally:
+            uol_rpc.call_with_fallback = original
+
+
+@unittest.skipUnless(find_validator(), "solana-test-validator not installed")
+class Validator(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ledger = "/tmp/uol-sol-ledger"
+        shutil.rmtree(cls.ledger, ignore_errors=True)
+        cls.proc = subprocess.Popen(
+            [find_validator(), "--ledger", cls.ledger, "--reset", "--quiet"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        cls.urls = ["http://127.0.0.1:8899"]
+        for _ in range(120):
+            try:
+                with socket.create_connection(("127.0.0.1", 8899), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.25)
+        cls.payer = uol_crypto.derive_account(MNEMONIC, "sol")["address"]
+        uol_rpc.call_with_fallback(cls.urls, "requestAirdrop", [cls.payer, 2_000_000_000])
+        for _ in range(20):
+            bal = uol_rpc.call_with_fallback(cls.urls, "getBalance", [cls.payer, {"commitment": "confirmed"}])["result"]["value"]
+            if bal:
+                break
+            time.sleep(0.5)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=20)
+
+    def test_transfer_is_accepted_and_the_recipient_is_credited(self):
+        recipient = uol_crypto.derive_account(OTHER, "sol")["address"]
+        before = uol_rpc.call_with_fallback(self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
+        signed = uol_sol.build(MNEMONIC, "sol", {"to": recipient, "amount": 1_000_000}, self.urls)
+        result = uol_sol.send_raw(self.urls, signed["raw_tx"], "devnet")
+        self.assertTrue(result["mined"], "the validator did not confirm the transfer")
+        after = uol_rpc.call_with_fallback(self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
+        self.assertEqual(after - before, 1_000_000)
+
+    def test_unfunded_payer_is_refused_by_the_validator_not_hidden(self):
+        broke = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        recipient = uol_crypto.derive_account(MNEMONIC, "sol")["address"]
+        signed = uol_sol.build(broke, "sol", {"to": recipient, "amount": 1_000_000}, self.urls)
+        with self.assertRaises(Exception) as ctx:
+            uol_sol.send_raw(self.urls, signed["raw_tx"], "devnet")
+        self.assertIn("rejected", str(ctx.exception).lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

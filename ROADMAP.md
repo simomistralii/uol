@@ -19,6 +19,7 @@ Last updated with the addendum of 20 December 2026.
   error. `curvecheck` is not published on PyPI, so the curve audit stays local.
 - **Phase 2, EVM**: EIP-1559 construction and broadcast, proven against anvil
   (accepted, mined, receipt read back). Mainnet refused by chain id.
+- **Phase 2, Solana**: single-signer transfer, proven on a real validator.
 - **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
   against `bitcoind -regtest` (accepted, mined, txid matches the node's).
 - **Addendum, increment 7**: reproducible build (verified by hashing two builds)
@@ -52,7 +53,8 @@ Last updated with the addendum of 20 December 2026.
    checks it independently.
 6. ~~Increment 7: reproducible build and SBOM~~ done: two builds hash
    identically, `uol sbom` is deterministic and CI diffs it.
-7. Phase 2 remainder: Solana construction.
+7. ~~Phase 2 remainder: Solana construction~~ done: proven on
+   solana-test-validator 4.4.2, recipient balance verified.
 8. Phase 3: PCC integration through `pcc-lab`; `--require-proof` that genuinely
    refuses an uncertified program.
 9. Phase 4: agents, sandboxed.
