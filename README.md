@@ -146,6 +146,7 @@ it is enforced again on every call, not only at compile time.
 | `sidecar/uol_rpc.py` | node client: egress allowlist, sequential fallback, provenance |
 | `sidecar/uol_audit.py` | the `audit(curve)` report: parameters, primality, embedding degree, rho cost |
 | `sidecar/uol_tx.py` | RLP, EIP-1559 construction, local signing, broadcast with the mainnet guard |
+| `sidecar/uol_btc.py` | Bitcoin P2WPKH construction, BIP-143 signatures, regtest broadcast |
 | `sidecar/uol_labs.py` | adapters to the published labs, with the disagreement check |
 | `sidecar/uol_sidecar.py` | JSON-RPC server over stdio (also `--http 127.0.0.1:PORT`) |
 | `scripts/mocknode.py` | deterministic stub nodes for the demo and the tests |
@@ -161,12 +162,15 @@ Read this before believing anything above.
 - **No PCC.** There is no `certify` and no `verify`. The specification's Phase 3
   is a demonstration-grade proof system, not Coq or Lean, and it does not exist
   in this repository at all.
-- **Transaction assembly is EVM only.** `sign` with a transaction map builds and
-  signs a real EIP-1559 transaction, and `broadcast` sends it: a test starts
-  anvil, sends the transaction and requires a mined receipt. Bitcoin and Solana
-  construction are **not implemented**, and `sign` refuses them by name instead
-  of returning something that cannot be sent. Mainnet is refused by chain id
-  (1, 56, 137) inside the sidecar.
+- **Transaction assembly covers EVM and Bitcoin.** `sign` with a transaction map
+  builds and signs a real EIP-1559 transaction, and `broadcast` sends it: a test
+  starts anvil, sends the transaction and requires a mined receipt. Bitcoin
+  P2WPKH spends are built with BIP-143 signatures and proven the same way
+  against `bitcoind -regtest`: the node accepts the transaction, mines it, and
+  the locally computed txid matches the node's. Solana construction is **not
+  implemented**, and `sign` refuses it by name instead of returning something
+  that cannot be sent. Mainnet is refused by chain id (EVM) and by the node's
+  own `chain` field (Bitcoin) inside the sidecar.
 - **No real chain has been touched by this repository's tests.** The end-to-end
   demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
   nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a

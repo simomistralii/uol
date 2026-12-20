@@ -1,0 +1,246 @@
+"""Bitcoin transaction construction (P2WPKH spends, BIP-143 signatures).
+
+Scope: spending native segwit outputs that the wallet controls, with change
+back to the same address. Legacy inputs, multisig and Taproot are not
+implemented, and `build` says so rather than producing something unsignable.
+
+Testnet and regtest only. Mainnet is refused by the node's chain field, which
+Bitcoin Core reports through getblockchaininfo.
+"""
+
+from __future__ import annotations
+
+import hashlib
+
+import uol_crypto
+import uol_rpc
+
+REGTEST_HRP = "bcrt"
+TESTNET_HRP = "tb"
+MAINNET_HRP = "bc"
+
+
+def _dsha(data: bytes) -> bytes:
+    return hashlib.sha256(hashlib.sha256(data).digest()).digest()
+
+
+def _varint(n: int) -> bytes:
+    if n < 0xFD:
+        return bytes([n])
+    if n <= 0xFFFF:
+        return b"\xfd" + n.to_bytes(2, "little")
+    if n <= 0xFFFFFFFF:
+        return b"\xfe" + n.to_bytes(4, "little")
+    return b"\xff" + n.to_bytes(8, "little")
+
+
+def _der_int(value: int) -> bytes:
+    raw = value.to_bytes((value.bit_length() + 7) // 8 or 1, "big")
+    if raw[0] & 0x80:
+        raw = b"\x00" + raw
+    return raw
+
+
+def der_signature(r: int, s: int, sighash: int = 1) -> bytes:
+    r_bytes = _der_int(r)
+    s_bytes = _der_int(s)
+    body = b"\x02" + bytes([len(r_bytes)]) + r_bytes + b"\x02" + bytes([len(s_bytes)]) + s_bytes
+    return b"\x30" + bytes([len(body)]) + body + bytes([sighash])
+
+
+def p2wpkh_script(pubkey: bytes) -> bytes:
+    return b"\x00\x14" + uol_crypto.hash160(pubkey)
+
+
+def _decode_bech32(address: str):
+    hrp, _, data = address.rpartition("1")
+    if not hrp:
+        raise ValueError("not a bech32 address: %r" % address)
+    values = [uol_crypto._BECH32_CHARSET.index(c) for c in data]
+    if len(values) < 7:
+        raise ValueError("bech32 payload too short")
+    payload = values[:-6]
+    witver = payload[0]
+    program = bytes(uol_crypto._convertbits(payload[1:], 5, 8, False))
+    return hrp, witver, program
+
+
+def output_script(address: str, network: str = "regtest") -> bytes:
+    low = address.lower()
+    if low.startswith("bcrt1") or low.startswith("bc1") or low.startswith("tb1"):
+        hrp, witver, program = _decode_bech32(low)
+        if witver != 0 or len(program) != 20:
+            raise ValueError("only v0 P2WPKH outputs are supported here, got witver %d len %d" % (witver, len(program)))
+        return b"\x00\x14" + program
+    raw = uol_crypto.b58decode(address)
+    payload, checksum = raw[:-4], raw[-4:]
+    if _dsha(payload)[:4] != checksum:
+        raise ValueError("bad base58 checksum in %r" % address)
+    return b"\x76\xa9\x14" + payload[1:] + b"\x88\xac"
+
+
+def _sighash_bip143(inputs, index, script_code, amount, outputs, locktime) -> bytes:
+    hash_prevouts = _dsha(b"".join(i["txid_le"] + i["vout"].to_bytes(4, "little") for i in inputs))
+    hash_sequence = _dsha(b"".join(i["sequence"].to_bytes(4, "little") for i in inputs))
+    hash_outputs = _dsha(b"".join(o["value"].to_bytes(8, "little") + _varint(len(o["script"])) + o["script"] for o in outputs))
+    this = inputs[index]
+    preimage = (
+        (2).to_bytes(4, "little")
+        + hash_prevouts
+        + hash_sequence
+        + this["txid_le"]
+        + this["vout"].to_bytes(4, "little")
+        + _varint(len(script_code))
+        + script_code
+        + amount.to_bytes(8, "little")
+        + this["sequence"].to_bytes(4, "little")
+        + hash_outputs
+        + locktime.to_bytes(4, "little")
+        + (1).to_bytes(4, "little")
+    )
+    return _dsha(preimage)
+
+
+def serialize(inputs, outputs, witnesses=None, locktime=0) -> bytes:
+    """Serialize a transaction. With no witnesses, the legacy (witness-free)
+    form is produced, which is what the txid is computed over: the txid excludes
+    witness data, the wtxid includes it."""
+    out = (2).to_bytes(4, "little")
+    if witnesses is not None:
+        out += b"\x00\x01"  # segwit marker + flag
+    out += _varint(len(inputs))
+    for i in inputs:
+        out += i["txid_le"] + i["vout"].to_bytes(4, "little") + _varint(len(i.get("script_sig", b""))) + i.get("script_sig", b"") + i["sequence"].to_bytes(4, "little")
+    out += _varint(len(outputs))
+    for o in outputs:
+        out += o["value"].to_bytes(8, "little") + _varint(len(o["script"])) + o["script"]
+    if witnesses is not None:
+        for w in witnesses:
+            out += _varint(len(w))
+            for item in w:
+                out += _varint(len(item)) + item
+    out += locktime.to_bytes(4, "little")
+    return out
+
+
+def _network_of(chain: str) -> str:
+    if chain == "btc-regtest":
+        return "regtest"
+    if chain == "btc-testnet":
+        return "testnet"
+    return "mainnet"
+
+
+def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
+    network = _network_of(chain)
+    if network == "mainnet":
+        raise ValueError("refusing to build a Bitcoin mainnet transaction: UOL is testnet and regtest only")
+    if not urls:
+        raise ValueError("building a Bitcoin transaction needs the node it is meant for, to read its UTXOs")
+    info = uol_rpc.call_with_fallback(urls, "getblockchaininfo", [])["result"]
+    if info.get("chain") == "main":
+        raise ValueError("the node reports chain 'main': UOL refuses to build a mainnet transaction")
+    if info.get("chain") != network:
+        raise ValueError("node is on %r but the program asked for %r" % (info.get("chain"), network))
+
+    acct = uol_crypto.derive_account(mnemonic, chain)
+    address = acct["address"]
+    priv = bytes.fromhex(acct["private_key"])
+    pub = bytes.fromhex(acct["public_key"])
+    script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
+
+    to = tx.get("to")
+    if not to:
+        raise ValueError("a Bitcoin transaction needs a recipient")
+    amount = int(tx.get("amount", 0))
+    fee = int(tx.get("fee", 2000))
+    if amount <= 0:
+        raise ValueError("amount must be positive satoshis")
+
+    scan = uol_rpc.call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]])["result"]
+    utxos = sorted(scan.get("unspents", []), key=lambda u: u["amount"], reverse=True)
+    if not utxos:
+        raise ValueError("no spendable output for %s on this node" % address)
+    selected, total = [], 0
+    for u in utxos:
+        selected.append(u)
+        total += int(round(u["amount"] * 10 ** 8))
+        if total >= amount + fee:
+            break
+    if total < amount + fee:
+        raise ValueError("insufficient funds: %d sats available, %d needed" % (total, amount + fee))
+
+    inputs = [
+        {
+            "txid_le": bytes.fromhex(u["txid"])[::-1],
+            "vout": int(u["vout"]),
+            "sequence": 0xFFFFFFFD,
+            "amount": int(round(u["amount"] * 10 ** 8)),
+        }
+        for u in selected
+    ]
+    outputs = [{"value": amount, "script": output_script(to, network)}]
+    change = total - amount - fee
+    if change > 546:
+        outputs.append({"value": change, "script": p2wpkh_script(pub)})
+
+    witnesses = []
+    for index, inp in enumerate(inputs):
+        digest = _sighash_bip143(inputs, index, script_code, inp["amount"], outputs, 0)
+        r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
+        witnesses.append([der_signature(r, s), pub])
+
+    raw = serialize(inputs, outputs, witnesses)
+    txid = _dsha(serialize(inputs, outputs, None))[::-1].hex()
+    return {
+        "raw_tx": raw.hex(),
+        "hash": txid,
+        "from": address,
+        "to": to,
+        "value": str(amount),
+        "fee": str(fee),
+        "inputs": len(inputs),
+        "outputs": len(outputs),
+        "network": network,
+        "type": "p2wpkh",
+        "signed_locally": True,
+    }
+
+
+def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: float = 15.0) -> dict:
+    info = uol_rpc.call_with_fallback(urls, "getblockchaininfo", [], timeout=timeout)["result"]
+    chain_name = info.get("chain")
+    if chain_name == "main":
+        raise ValueError("refusing to broadcast to Bitcoin mainnet")
+    if expect_chain and chain_name != expect_chain:
+        raise ValueError("node is on %r but the transaction was built for %r" % (chain_name, expect_chain))
+    out = uol_rpc.call_with_fallback(urls, "sendrawtransaction", [raw_tx], timeout=timeout)
+    txid = out["result"]
+    mined = False
+    block = None
+    for _ in range(6):
+        try:
+            entry = uol_rpc.call_with_fallback(urls, "getmempoolentry", [txid], timeout=timeout)["result"]
+            if entry:
+                break
+        except Exception:  # noqa: BLE001 - not in mempool yet is not an error here
+            pass
+        import time as _t
+
+        _t.sleep(0.5)
+    try:
+        raw = uol_rpc.call_with_fallback(urls, "getrawtransaction", [txid, True], timeout=timeout)["result"]
+        if raw.get("blockhash"):
+            mined = True
+            block = uol_rpc.call_with_fallback(urls, "getblock", [raw["blockhash"]], timeout=timeout)["result"].get("height")
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "tx_hash": txid,
+        "source": out["source"],
+        "provenance": out["provenance"],
+        "network": chain_name,
+        "mined": mined,
+        "block": block,
+        "status": 1 if mined else None,
+    }

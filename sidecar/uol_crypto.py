@@ -526,8 +526,11 @@ CHAINS = {
     "bnb": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "BNB", "decimals": 18},
     "polygon": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "POL", "decimals": 18},
     "sol": {"family": "ed25519", "path": "m/44'/501'/0'/0'", "unit": "SOL", "decimals": 9},
+    # test networks: same keys and paths, different address encoding
+    "btc-regtest": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "bcrt", "unit": "BTC", "decimals": 8},
+    "btc-testnet": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "tb", "unit": "BTC", "decimals": 8},
 }
-CHAIN_ALIASES = {"bitcoin": "btc", "ethereum": "eth", "binance": "bnb", "matic": "polygon",
+CHAIN_ALIASES = {"bitcoin": "btc", "regtest": "btc-regtest", "testnet": "btc-testnet", "ethereum": "eth", "binance": "bnb", "matic": "polygon",
                  "solana": "sol", "poly": "polygon"}
 
 
@@ -544,7 +547,7 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
     seed = mnemonic_to_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
         priv, _chain_code = bip32_derive(seed, path)
-        if c == "btc":
+        if c.startswith("btc"):
             pub = pubkey_compressed(priv)
             addr = bech32_encode(spec["hrp"], 0, hash160(pub))
         else:

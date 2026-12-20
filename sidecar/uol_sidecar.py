@@ -18,6 +18,7 @@ import sys
 import traceback
 
 import uol_audit
+import uol_btc
 import uol_crypto
 import uol_rpc
 import uol_tx
@@ -90,10 +91,19 @@ def _m_node_watch(params):
 
 
 def _m_tx_build(params):
-    return uol_tx.build(params["chain"], params["mnemonic"], params["tx"], params.get("urls") or [])
+    chain = uol_crypto.normalize_chain(params["chain"])
+    urls = params.get("urls") or []
+    if chain.startswith("btc"):
+        return uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
+    return uol_tx.build(chain, params["mnemonic"], params["tx"], urls)
 
 
 def _m_node_send_raw(params):
+    chain = (params.get("chain") or "").lower()
+    if chain.startswith("btc"):
+        return uol_btc.send_raw(
+            params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 15.0))
+        )
     return uol_tx.send_raw(
         params["urls"], params["raw_tx"], params.get("expect_chain_id"), float(params.get("timeout", 10.0))
     )

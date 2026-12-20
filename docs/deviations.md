@@ -37,7 +37,7 @@ swap happens, and the README says so. The vectors that guard the swap are
 published ones (BIP-39, BIP-32, BIP-84, SLIP-0010, RFC 8032), so a replacement
 can be checked against the same tests.
 
-## 2. `broadcast` sends EVM transactions and refuses the other chains
+## 2. `broadcast` sends EVM and Bitcoin transactions; Solana still refuses
 
 The specification lists `broadcast(node, tx)` as a Phase 1 primitive. This build
 parses it, type-checks it, requires the argument to be a local signature, and
@@ -52,9 +52,16 @@ EIP-1559 is now real: `sign(phrase, "eth", {to, value, data})` builds and signs
 a transaction locally, `broadcast` sends it, and a test requires anvil to mine
 it. Mainnet is refused by chain id inside the sidecar.
 
-Bitcoin and Solana construction are still **not implemented**. `sign` raises
-`not implemented in this release (EVM EIP-1559 only)` rather than returning a
-transaction that cannot be sent, and a test asserts that refusal.
+Bitcoin P2WPKH spends are implemented (`sidecar/uol_btc.py`): BIP-143
+signatures, change back to the same address, and a regtest test that requires
+`bitcoind` to accept and mine the transaction and the local txid to match the
+node's. Two things were learned the hard way and are worth writing down: a DER
+signature needs its length byte after each `0x02` tag, and the txid is computed
+over the witness-free serialization while the wtxid includes the witness.
+
+Solana construction is **not implemented**. `sign` raises
+`not implemented in this release` rather than returning a transaction that
+cannot be sent, and a test asserts that refusal.
 
 ## 3. No PCC at all
 

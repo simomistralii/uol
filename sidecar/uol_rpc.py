@@ -7,8 +7,10 @@ addresses. Hosted providers are refused before a socket opens.
 
 from __future__ import annotations
 
+import base64
 import ipaddress
 import json
+import os
 import socket
 import time
 import urllib.error
@@ -55,12 +57,51 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
+def _auth_for(url: str):
+    """Optional per-endpoint credentials, from UOL_RPC_AUTH.
+
+    A Bitcoin Core node needs a user and password. Keeping them in an
+    environment variable instead of the program or nodes.toml means a .uol file
+    never carries a credential and stays safe to share.
+    """
+    raw = os.environ.get("UOL_RPC_AUTH")
+    if not raw:
+        return None
+    try:
+        table = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    value = table.get(url)
+    if not value or ":" not in value:
+        return None
+    user, password = value.split(":", 1)
+    token = base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+    return "Basic " + token
+
+
 def rpc_call(url: str, method: str, params: list, timeout: float = 5.0, rpc_id: int = 1) -> object:
     check_url(url)
     body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params}).encode()
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with _OPENER.open(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode())
+    headers = {"Content-Type": "application/json"}
+    auth = _auth_for(url)
+    if auth:
+        headers["Authorization"] = auth
+    req = urllib.request.Request(url, data=body, headers=headers)
+    try:
+        with _OPENER.open(req, timeout=timeout) as resp:
+            body = resp.read().decode()
+    except urllib.error.HTTPError as exc:
+        # Bitcoin Core answers a rejected RPC with HTTP 500 and the reason in the
+        # body. Losing that body would turn "non-mandatory-script-verify-flag"
+        # into "HTTP 500", which tells nobody anything.
+        raw = exc.read().decode(errors="replace")
+        try:
+            parsed = json.loads(raw)
+            message = parsed.get("error", {}).get("message") if isinstance(parsed.get("error"), dict) else parsed.get("error")
+            raise RuntimeError("node rejected %s: %s" % (method, message or raw[:300])) from None
+        except json.JSONDecodeError:
+            raise RuntimeError("node rejected %s: HTTP %s %s" % (method, exc.code, raw[:300])) from None
+    payload = json.loads(body)
     if isinstance(payload, dict) and payload.get("error"):
         raise RuntimeError("node error: %s" % json.dumps(payload["error"])[:300])
     return payload.get("result") if isinstance(payload, dict) else payload

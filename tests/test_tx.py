@@ -107,3 +107,106 @@ class Devnet(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BitcoinEncoding(unittest.TestCase):
+    def test_der_is_canonical(self):
+        import uol_btc
+        # a high-bit r must get the 0x00 pad, a low one must not
+        sig = uol_btc.der_signature(0x80, 0x7F)
+        # 0x80 needs the 0x00 pad (4 bytes), 0x7F does not (3 bytes): body is 7 bytes
+        self.assertEqual(sig[:2].hex(), "3007")
+        self.assertEqual(sig[2:].hex(), "0202008002017f01")
+        small = uol_btc.der_signature(1, 2)
+        self.assertEqual(small.hex(), "300602010102010201")
+
+    def test_varint_boundaries(self):
+        import uol_btc
+        self.assertEqual(uol_btc._varint(0xFC).hex(), "fc")
+        self.assertEqual(uol_btc._varint(0xFD).hex(), "fdfd00")
+        self.assertEqual(uol_btc._varint(0x10000).hex(), "fe00000100")
+
+    def test_mainnet_is_refused_before_a_socket(self):
+        import uol_btc
+        with self.assertRaises(ValueError) as ctx:
+            uol_btc.build(MNEMONIC, "btc", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:8332"])
+        self.assertIn("mainnet", str(ctx.exception))
+
+
+def find_bitcoind():
+    candidate = "/tmp/bitcoin-27.1/bin/bitcoind"
+    return candidate if os.path.exists(candidate) else shutil.which("bitcoind")
+
+
+@unittest.skipUnless(find_bitcoind() and shutil.which("bitcoin-cli") or os.path.exists("/tmp/bitcoin-27.1/bin/bitcoin-cli"),
+                     "bitcoind (Bitcoin Core) not installed")
+class Regtest(unittest.TestCase):
+    """A transaction that bitcoind accepts and mines is the only proof that counts."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.datadir = "/tmp/uol-btcdata"
+        shutil.rmtree(cls.datadir, ignore_errors=True)
+        os.makedirs(cls.datadir, exist_ok=True)
+        cls.bitcoind = find_bitcoind()
+        cls.cli = os.path.join(os.path.dirname(cls.bitcoind), "bitcoin-cli")
+        cls.proc = subprocess.Popen(
+            [cls.bitcoind, "-regtest", "-datadir=" + cls.datadir, "-rpcuser=u", "-rpcpassword=p",
+             "-rpcport=18444", "-fallbackfee=0.0002", "-txindex", "-listen=0"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        cls.urls = ["http://127.0.0.1:18444"]
+        os.environ["UOL_RPC_AUTH"] = '{"http://127.0.0.1:18444":"u:p"}'
+        for _ in range(100):
+            try:
+                with socket.create_connection(("127.0.0.1", 18444), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        cls.rpc("createwallet", "test")
+        cls.miner = cls.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
+        cls.cli_call("-rpcwallet=test", "generatetoaddress", "101", cls.miner)
+
+    @classmethod
+    def rpc(cls, *args):
+        return cls.cli_call(*args)
+
+    @classmethod
+    def cli_call(cls, *args):
+        out = subprocess.run([cls.cli, "-regtest", "-datadir=" + cls.datadir, "-rpcuser=u", "-rpcpassword=p",
+                              "-rpcport=18444", *args], capture_output=True, text=True, check=True)
+        return out.stdout.strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait(timeout=10)
+
+    def test_transaction_is_accepted_and_mined(self):
+        import uol_btc
+        import uol_crypto
+        our = uol_crypto.derive_account(MNEMONIC, "btc-regtest")["address"]
+        self.cli_call("-rpcwallet=test", "sendtoaddress", our, "1.0")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+
+        signed = uol_btc.build(MNEMONIC, "btc-regtest",
+                               {"to": self.miner, "amount": 100000, "fee": 2000}, self.urls)
+        result = uol_btc.send_raw(self.urls, signed["raw_tx"], "regtest")
+        self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower(),
+                         "the locally computed txid must match the node's")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        raw = json.loads(self.cli_call("-rpcwallet=test", "getrawtransaction", result["tx_hash"], "true"))
+        self.assertEqual(raw["confirmations"], 1)
+        self.assertEqual(raw["vout"][0]["value"], 0.001)
+
+    def test_tampered_signature_is_rejected_by_the_node(self):
+        import uol_btc
+        import uol_crypto
+        our = uol_crypto.derive_account(MNEMONIC, "btc-regtest")["address"]
+        self.cli_call("-rpcwallet=test", "sendtoaddress", our, "0.5")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        signed = uol_btc.build(MNEMONIC, "btc-regtest",
+                               {"to": self.miner, "amount": 50000, "fee": 2000}, self.urls)
+        raw = signed["raw_tx"][:-10] + ("0" * 10 if signed["raw_tx"][-10:] != "0" * 10 else "1" * 10)
+        with self.assertRaises(Exception):
+            uol_btc.send_raw(self.urls, raw, "regtest")

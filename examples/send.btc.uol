@@ -1,0 +1,19 @@
+// send.btc.uol - build, sign and broadcast a real Bitcoin transaction on regtest.
+//
+// Requires bitcoind in regtest with a funded wallet for the address below.
+// Credentials come from the environment (UOL_RPC_AUTH), never from this file:
+//   export UOL_RPC_AUTH='{"http://127.0.0.1:18443":"user:password"}'
+// Mainnet is refused by the node's own chain field inside the sidecar.
+
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest"
+
+secure {
+  let phrase = "test test test test test test test test test test test junk"
+  let tx = {"to": "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8z9j0n0m", "amount": 100000, "fee": 2000}
+  let signed = sign(phrase, "btc-regtest", tx)
+  print("from " + signed["from"] + " inputs " + signed["inputs"] + " network " + signed["network"])
+  print("txid " + signed["hash"])
+
+  let result = broadcast(btc, signed)
+  print("accepted " + result["tx_hash"] + " network " + result["network"])
+}

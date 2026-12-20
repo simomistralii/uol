@@ -10,7 +10,7 @@ use crate::nodes::NodeConfig;
 use crate::sidecar::Backend;
 use crate::value::Value;
 
-pub const CHAINS: &[&str] = &["btc", "eth", "bnb", "polygon", "sol"];
+pub const CHAINS: &[&str] = &["btc", "btc-regtest", "btc-testnet", "eth", "bnb", "polygon", "sol"];
 
 pub fn known_chain(chain: &str) -> bool {
     let c = chain.to_lowercase();
@@ -20,6 +20,8 @@ pub fn known_chain(chain: &str) -> bool {
         "binance" => "bnb",
         "matic" | "poly" => "polygon",
         "solana" => "sol",
+        "regtest" => "btc-regtest",
+        "testnet" => "btc-testnet",
         other => other,
     };
     CHAINS.contains(&c)
@@ -471,14 +473,28 @@ impl<'a> Interp<'a> {
                 }
             }
             "BROADCAST" => {
-                let (node, _chain, urls) = self.node_of(&args[0], "broadcast's node")?;
+                let (node, node_chain, urls) = self.node_of(&args[0], "broadcast's node")?;
                 let signed = self.eval(&args[1])?;
                 if let Some(Value::Str(raw_tx)) = signed.get("raw_tx") {
                     let expect = match signed.get("chain_id") {
                         Some(Value::Int(id)) => Some(*id),
                         _ => None,
                     };
-                    let params = json!({"urls": urls, "raw_tx": raw_tx, "expect_chain_id": expect});
+                    let expect_chain = if node_chain.to_lowercase().starts_with("btc") {
+                        Some(signed.get("network").and_then(|v| match v {
+                            Value::Str(s) => Some(s.clone()),
+                            _ => None,
+                        }))
+                    } else {
+                        None
+                    };
+                    let params = json!({
+                        "urls": urls,
+                        "raw_tx": raw_tx,
+                        "chain": node_chain,
+                        "expect_chain_id": expect,
+                        "expect_chain": expect_chain.flatten(),
+                    });
                     let out = self.backend.call("node.send_raw", params)?;
                     return Ok(Value::from_json(&out));
                 }

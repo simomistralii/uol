@@ -62,7 +62,9 @@ class SidecarProtocol(unittest.TestCase):
         r = self.sc.call("health")
         self.assertTrue(r["result"]["ok"])
         self.assertIn("wallet.derive", r["result"]["methods"])
-        self.assertEqual(sorted(r["result"]["chains"]), ["bnb", "btc", "eth", "polygon", "sol"])
+        self.assertEqual(
+            sorted(r["result"]["chains"]), ["bnb", "btc", "btc-regtest", "btc-testnet", "eth", "polygon", "sol"]
+        )
 
     def test_mnemonic_and_validate(self):
         r = self.sc.call("crypto.mnemonic", {"words": 24})
