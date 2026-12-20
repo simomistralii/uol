@@ -138,6 +138,7 @@ Builtin names are localized by the same mechanism:
 | WATCH | watch | surveiller | راقب |
 | QUORUM | quorum | quorum | إجماع |
 | PSBT | psbt | psbt | معاملة_جزئية |
+| LOOKALIKE | lookalike | ressemblante | مشابه |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

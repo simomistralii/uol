@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-176 codes in 30 groups.
+177 codes in 31 groups.
 
 ## ADDR
 
@@ -303,9 +303,15 @@ raises, both fail the build.
 | `UOL-RUN-010` | cannot convert a {} to Int | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-011` | raw_rpc's third argument must be a list of parameters, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-012` | history's third argument must be a limit, got a {} | `crates/uol-core/src/interp.rs` |
-| `UOL-RUN-013` | division by zero | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-013` | lookalike's second argument must be a list of addresses, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-014` | operator {:?} does not apply to {} and {} | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-RUN-020` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
+
+## SCAM
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SCAM-001` | {} is not in the known addresses, and it resembles {} (same first {} and last {} characters, {} edits apart) | `crates/uol-core/src/interp.rs` |
 
 ## SEC
 

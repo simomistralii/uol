@@ -975,6 +975,7 @@ impl<'a> Interp<'a> {
                         if let Some(Value::Str(to)) = payload.get("to") {
                             check_address(&chain, to, true)?;
                         }
+                        check_known(&payload)?;
                         let urls = self.urls_for_chain(&chain)?;
                         let params = json!({
                             "mnemonic": mnemonic,
@@ -1151,6 +1152,7 @@ impl<'a> Interp<'a> {
                 if let Some(Value::Str(to)) = tx.get("to") {
                     check_address(&chain, to, true)?;
                 }
+                check_known(&tx)?;
                 let params = json!({"chain": chain, "from": from, "tx": tx.to_json(), "urls": urls});
                 Ok(Value::from_json(&self.backend.call("psbt.create", params)?))
             }
@@ -1256,6 +1258,49 @@ impl<'a> Interp<'a> {
                         1,
                     )),
                 }
+            }
+            "LOOKALIKE" => {
+                // lookalike(address, known): pure, local, no node, any mode
+                let addr = self.str_arg(&args[0], "lookalike's address")?;
+                let known: Vec<String> = match self.eval(&args[1])? {
+                    Value::List(items) => items
+                        .into_iter()
+                        .map(|v| match v {
+                            Value::Str(s) => Ok(s),
+                            other => Err(Diagnostic::new(
+                                "UOL-RUN-013",
+                                format!("lookalike's known addresses must be strings, got a {}", other.type_name()),
+                                1,
+                                1,
+                            )),
+                        })
+                        .collect::<Result<_>>()?,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-013",
+                            format!("lookalike's second argument must be a list of addresses, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let (exact, matches) = address::lookalikes(&addr, &known);
+                let list = matches
+                    .into_iter()
+                    .map(|m| {
+                        Value::Map(vec![
+                            ("known".to_string(), Value::Str(m.known)),
+                            ("prefix".to_string(), Value::Int(m.prefix as i64)),
+                            ("suffix".to_string(), Value::Int(m.suffix as i64)),
+                            ("distance".to_string(), Value::Int(m.distance as i64)),
+                        ])
+                    })
+                    .collect::<Vec<_>>();
+                Ok(Value::Map(vec![
+                    ("exact".to_string(), Value::Bool(exact)),
+                    ("suspicious".to_string(), Value::Bool(!exact && !list.is_empty())),
+                    ("matches".to_string(), Value::List(list)),
+                ]))
             }
             "LEN" => {
                 let v = self.eval(&args[0])?;
@@ -1428,7 +1473,7 @@ fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
 /// read, because a closed boundary is one that does not need updating to stay
 /// closed.
 fn is_read_builtin(name: &str) -> bool {
-    matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE")
+    matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE" | "LOOKALIKE")
 }
 
 /// The methods `--read-only` permits: one table, per family, as RFC 0001 lists
@@ -1475,6 +1520,45 @@ fn expr_source(e: &Expr) -> String {
 
 /// The run-time side of `address::validate`: a computed address gets the same
 /// codes a literal gets at check time, before the sidecar is called.
+/// The address book check: when a transaction lists the addresses the user
+/// knows ("known"), a recipient that is none of them but resembles one is
+/// refused, because that is what address poisoning looks like.
+fn check_known(tx: &Value) -> Result<()> {
+    let to = match tx.get("to") {
+        Some(Value::Str(to)) => to.clone(),
+        _ => return Ok(()),
+    };
+    let known: Vec<String> = match tx.get("known") {
+        Some(Value::List(items)) => items
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => return Ok(()),
+    };
+    if matches!(tx.get("allow_lookalike"), Some(Value::Bool(true))) {
+        return Ok(());
+    }
+    let (exact, matches) = address::lookalikes(&to, &known);
+    if !exact {
+        if let Some(m) = matches.first() {
+            return Err(Diagnostic::new(
+                "UOL-SCAM-001",
+                format!(
+                    "{} is not in the known addresses, and it resembles {} (same first {} and last {} characters, {} edits apart)",
+                    to, m.known, m.prefix, m.suffix, m.distance
+                ),
+                1,
+                1,
+            )
+            .with_hint("address poisoning copies the ends of an address you use; compare it in full, or say \"allow_lookalike\": true"));
+        }
+    }
+    Ok(())
+}
+
 fn check_address(chain: &str, addr: &str, strict: bool) -> Result<()> {
     address::validate(chain, addr, strict)
         .map(|_| ())

@@ -64,6 +64,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "استدعاء عقدة مرفوض: نقطة اتصال غير متاحة أو طريقة غير مسموحة أو رد غير صالح."),
     ("RUN", "Erreur à l'exécution : assertion fausse, division par zéro, index hors limites ou conversion impossible.",
      "خطأ أثناء التنفيذ: تأكيد خاطئ أو قسمة على صفر أو فهرس خارج الحدود أو تحويل مستحيل."),
+    ("SCAM", "Destinataire suspect : l'adresse ressemble à une adresse connue sans être elle (empoisonnement d'adresse). Comparez-la en entier.",
+     "مستلم مشبوه: العنوان يشبه عنواناً معروفاً دون أن يكونه (تسميم العناوين). قارنه كاملاً."),
     ("SEC", "Règle de sécurité : point d'accès tiers, transaction non signée localement, ou clé hors d'un bloc secure.",
      "قاعدة أمان: نقطة اتصال خارجية، أو معاملة غير موقّعة محليًا، أو مفتاح خارج كتلة آمنة."),
     ("SECRET", "Une valeur @secret ne peut décider d'une branche ni servir d'index, et doit être annotée.",

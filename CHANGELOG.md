@@ -27,6 +27,10 @@
 
 ### Added
 
+- **`lookalike(address, known)` and the address book.** Address poisoning is
+  caught locally against the user's own list, and a transaction that carries
+  `"known"` is refused (`UOL-SCAM-001`) when its recipient resembles one of them
+  without being it (`docs/deviations.md` section 49, `examples/lookalike.uol`).
 - **Taproot (BIP-86).** A path with purpose 86' is a Taproot account: bech32m
   address, key-path spends signed with BIP-340 Schnorr by `uol-signer`, directly
   or through a PSBT. Held to the BIP-340 and BIP-86 vectors, and proven on

@@ -1,0 +1,24 @@
+// lookalike.uol - address poisoning, caught before anything is signed.
+//
+// Poisoning sends a tiny transfer from an address that shares the first and
+// last characters of one you use, hoping you copy it from your history later.
+// lookalike(address, known) compares an address with your own list, locally:
+// no node, no third-party list. A transaction that carries "known" is refused
+// (UOL-SCAM-001) when its recipient resembles one of them without being it.
+mode audit
+
+let book = ["0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"]
+
+for candidate in ["0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "0x70997a11b2C3D4E5f60718293A4B5C6D7E8f79C8", "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc"] do
+  let r = lookalike(candidate, book)
+  if r["exact"] then
+    print(candidate + " known")
+  else
+    if r["suspicious"] then
+      let m = r["matches"][0]
+      print(candidate + " SUSPICIOUS: resembles " + m["known"] + " (" + m["prefix"] + " + " + m["suffix"] + " characters)")
+    else
+      print(candidate + " new, resembles nothing known")
+    end
+  end
+end

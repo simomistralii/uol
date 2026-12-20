@@ -1487,3 +1487,29 @@ finalises and accepts a Taproot PSBT that UOL signed.
 MuSig2. A Taproot account and a segwit v0 account are different keys of the
 same mnemonic; a PSBT is signed by one of them per call.
 
+## 49. `lookalike` and the address book: address poisoning refused
+
+**What the specification asks.** Local scam heuristics (requirement 22):
+look-alike addresses by Hamming distance and shared prefixes and suffixes, and
+a list of addresses the user has verified, never an external API; an agent
+`scam_detector` that identifies a look-alike address (Phase 4).
+
+**What this build does.** `lookalike(address, known)` (`ressemblante`,
+`مشابه`) compares an address with the user's own list, in the process, with no
+node and in any mode, `audit` included. Hex is compared without `0x` and in one
+case, a Bech32 address by its data part, a Base58 address as written (its case
+is part of it). An address resembles a known one when it is not that address and
+either shares at least three characters at each end and seven or more in all
+(the shape of address poisoning, which copies the ends people check), or is
+within two edits of it (a typo, or a poison that changes one character). A
+transaction map, or a `psbt(...)` request, that carries `"known": [...]` is
+refused with `UOL-SCAM-001` before anything is built when its recipient is not
+on the list but resembles an address on it; `"allow_lookalike": true` overrides.
+
+**What it is not.** No bytecode analysis of contracts yet (self-destruct,
+unprotected upgrades, EIP-7702 delegation), and no agent runs it on its own.
+A recipient that resembles nothing on the list passes: the check finds copies of
+known addresses, not every bad address. The thresholds are a judgement; the
+chance that two unrelated hex addresses share three characters at each end is
+about one in sixteen million.
+

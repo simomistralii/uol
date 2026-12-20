@@ -103,6 +103,10 @@ Read this before believing anything above.
   the amount, or more than 0.1 of the native unit in EVM fees is refused unless
   the program says so (`docs/deviations.md` section 41). A simulation is only
   true for the state the node saw at that moment.
+- **Scam detection is look-alike addresses only.** `lookalike(address, known)`
+  and a transaction's `"known"` list catch address poisoning against the user's
+  own list; contract bytecode is not analysed yet (`docs/deviations.md`
+  section 49).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
@@ -124,7 +128,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 86 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 89 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -138,7 +142,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 336 Python tests: the demo in three languages, the chain table, the
+- 337 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
