@@ -95,6 +95,20 @@ Read this before believing anything above.
   condition) and none at all (refused with the syntax to add), pure-call
   inlining, and each refusal.
 
+## What a compiled target adds to the limits
+
+The C target allocates built strings from a fixed one-megabyte arena. A program
+that concatenates more than that stops with `UOL-RUN-020` and a non-zero exit;
+the interpreter has no such ceiling, so a program that runs there can stop here.
+That is a resource limit, not a language difference, and it fails loudly rather
+than writing past the end. Everything else the C target cannot compile is refused
+when it is built, with a code, before any binary exists.
+
+The JavaScript target decides integer versus float division from the types the
+source settles; a division whose sides it cannot type is refused with
+`UOL-CODEGEN-027` rather than guessed, because JavaScript has one number type and
+guessing would make the answer depend on the target.
+
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the BIP-84 test vector for that mnemonic, and the Ethereum address is
 the well-known first account of the `test ... junk` mnemonic.
