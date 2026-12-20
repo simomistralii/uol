@@ -1,0 +1,92 @@
+//! The keyword table: every surface form in every supported language maps to one
+//! canonical token. This is what makes EN/FR/AR one language rather than three
+//! dialects with a translator in front.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+/// (canonical, surface forms). A program may mix forms freely: the table is
+/// global, not per-file, so code-switching needs no marker.
+const TABLE: &[(&str, &[&str])] = &[
+    ("LET", &["let", "soit", "var", "ليكن", "دع"]),
+    ("IF", &["if", "si", "إذا", "اذا"]),
+    ("THEN", &["then", "alors", "فإن", "فان"]),
+    ("ELSE", &["else", "sinon", "وإلا", "والا"]),
+    ("END", &["end", "fin", "نهاية", "انتهى"]),
+    ("WHILE", &["while", "tantque", "طالما"]),
+    ("DO", &["do", "faire", "افعل"]),
+    ("FOR", &["for", "pour", "لكل"]),
+    ("IN", &["in", "dans", "في"]),
+    ("FN", &["fn", "fonction", "func", "دالة"]),
+    ("RETURN", &["return", "retourner", "أرجع", "ارجع"]),
+    ("PRINT", &["print", "afficher", "اطبع"]),
+    ("AND", &["and", "et", "و"]),
+    ("OR", &["or", "ou", "أو", "او"]),
+    ("NOT", &["not", "non", "ليس"]),
+    ("TRUE", &["true", "vrai", "صحيح"]),
+    ("FALSE", &["false", "faux", "خطأ", "خطا"]),
+    ("NODE", &["node", "nœud", "noeud", "عقدة"]),
+    ("RPC", &["rpc"]),
+    ("FALLBACK", &["fallback", "secours", "احتياطي"]),
+    ("CHAIN", &["chain", "chaine", "chaîne", "سلسلة"]),
+    ("SECURE", &["secure", "securise", "sécurisé", "آمن"]),
+    ("BREAK", &["break", "interrompre", "توقف"]),
+    ("CONTINUE", &["continue", "continuer", "تابع"]),
+    ("ASSERT", &["assert", "verifier", "vérifier", "تحقق"]),
+];
+
+/// Builtin functions are localized too, so `solde(adresse)` and
+/// `balance(address)` reach the same canonical call.
+const BUILTINS: &[(&str, &[&str])] = &[
+    ("BALANCE", &["balance", "solde", "رصيد"]),
+    ("DERIVE", &["derive", "dériver", "deriver", "اشتق"]),
+    ("SIGN", &["sign", "signer", "وقّع", "وقع"]),
+    ("BROADCAST", &["broadcast", "diffuser", "بثّ", "بث"]),
+    ("WATCH", &["watch", "surveiller", "راقب"]),
+    ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
+    ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
+    ("ADDRESS", &["address", "adresse", "عنوان"]),
+    ("LEN", &["len", "longueur", "طول"]),
+    ("STR", &["str", "texte", "نص"]),
+    ("INT", &["int", "entier", "عدد"]),
+    ("RANGE", &["range", "intervalle", "مدى"]),
+    ("KEYS", &["keys", "cles", "clés", "مفاتيح"]),
+    ("TYPE", &["type", "نوع"]),
+];
+
+fn index() -> &'static (HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>) {
+    static IDX: OnceLock<(HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>)> =
+        OnceLock::new();
+    IDX.get_or_init(|| {
+        let mut kw = HashMap::new();
+        for (canon, forms) in TABLE {
+            for f in *forms {
+                kw.insert(*f, *canon);
+            }
+        }
+        let mut bi = HashMap::new();
+        for (canon, forms) in BUILTINS {
+            for f in *forms {
+                bi.insert(*f, *canon);
+            }
+        }
+        (kw, bi)
+    })
+}
+
+pub fn canonical_keyword(word: &str) -> Option<&'static str> {
+    index().0.get(word).copied()
+}
+
+pub fn canonical_builtin(word: &str) -> Option<&'static str> {
+    index().1.get(word).copied()
+}
+
+/// Every surface form, for docs and for the `uol keywords` listing.
+pub fn keyword_table() -> Vec<(&'static str, Vec<&'static str>)> {
+    TABLE.iter().map(|(c, f)| (*c, f.to_vec())).collect()
+}
+
+pub fn builtin_table() -> Vec<(&'static str, Vec<&'static str>)> {
+    BUILTINS.iter().map(|(c, f)| (*c, f.to_vec())).collect()
+}

@@ -1,0 +1,193 @@
+"""Protocol and policy tests for the sidecar, plus the node fallback path.
+
+The node tests run against scripts/mocknode.py, which answers the exact RPC
+methods UOL calls. They prove the fallback and the provenance log; they do not
+prove anything about a real chain, and the README says so.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SIDECAR = os.path.join(ROOT, "sidecar", "uol_sidecar.py")
+MOCKNODE = os.path.join(ROOT, "scripts", "mocknode.py")
+
+sys.path.insert(0, os.path.join(ROOT, "sidecar"))
+import uol_crypto  # noqa: E402
+
+
+class SidecarClient:
+    def __init__(self):
+        self.proc = subprocess.Popen(
+            [sys.executable, SIDECAR], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, cwd=os.path.join(ROOT, "sidecar"),
+        )
+        self.next_id = 1
+
+    def call(self, method, params=None):
+        rid = self.next_id
+        self.next_id += 1
+        req = {"jsonrpc": "2.0", "id": rid, "method": method, "params": params or {}}
+        self.proc.stdin.write(json.dumps(req) + "\n")
+        self.proc.stdin.flush()
+        line = self.proc.stdout.readline()
+        if not line:
+            raise RuntimeError("sidecar died: " + self.proc.stderr.read())
+        return json.loads(line)
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=5)
+        finally:
+            for stream in (self.proc.stdout, self.proc.stderr):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+
+
+class SidecarProtocol(unittest.TestCase):
+    def setUp(self):
+        self.sc = SidecarClient()
+
+    def tearDown(self):
+        self.sc.close()
+
+    def test_health(self):
+        r = self.sc.call("health")
+        self.assertTrue(r["result"]["ok"])
+        self.assertIn("wallet.derive", r["result"]["methods"])
+        self.assertEqual(sorted(r["result"]["chains"]), ["bnb", "btc", "eth", "polygon", "sol"])
+
+    def test_mnemonic_and_validate(self):
+        r = self.sc.call("crypto.mnemonic", {"words": 24})
+        phrase = r["result"]["mnemonic"]
+        self.assertEqual(len(phrase.split()), 24)
+        self.assertTrue(self.sc.call("crypto.validate", {"mnemonic": phrase})["result"]["valid"])
+        self.assertFalse(self.sc.call("crypto.validate", {"mnemonic": "not a mnemonic at all"})["result"]["valid"])
+
+    def test_derive_does_not_return_the_private_key(self):
+        phrase = "test test test test test test test test test test test junk"
+        r = self.sc.call("wallet.derive", {"mnemonic": phrase, "chain": "sol"})
+        self.assertEqual(r["result"]["address"], "oeYf6KAJkLYhBuR8CiGc6L4D4Xtfepr85fuDgA9kq96")
+        self.assertNotIn("private_key", r["result"])
+
+    def test_unknown_method_is_an_error(self):
+        r = self.sc.call("wallet.steal", {})
+        self.assertEqual(r["error"]["code"], -32601)
+
+    def test_bad_arguments_are_an_error_not_a_crash(self):
+        r = self.sc.call("wallet.derive", {"mnemonic": "x", "chain": "eth"})
+        self.assertIn("error", r)
+        self.assertTrue(self.sc.call("health")["result"]["ok"], "sidecar must survive a bad call")
+
+    def test_audit_curve(self):
+        r = self.sc.call("audit.curve", {"curve": "secp256k1"})
+        self.assertEqual(r["result"]["cofactor"], 1)
+        self.assertEqual(r["result"]["security_bits_rho"], 128.0)
+
+
+class EgressPolicy(unittest.TestCase):
+    def setUp(self):
+        self.sc = SidecarClient()
+
+    def tearDown(self):
+        self.sc.close()
+
+    def test_refuses_hosted_provider(self):
+        r = self.sc.call("node.call", {"urls": ["https://mainnet.infura.io/v3/x"], "method": "eth_blockNumber"})
+        self.assertIn("error", r)
+        self.assertIn("not loopback or private", r["error"]["message"])
+
+    def test_refuses_public_ip(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0x0", "urls": ["http://8.8.8.8:8545"]})
+        self.assertIn("error", r)
+
+    def test_refuses_credentials_in_url(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0x0", "urls": ["http://u:p@127.0.0.1:8545"]})
+        self.assertIn("error", r)
+        self.assertIn("credentials", r["error"]["message"])
+
+    def test_check_url_directly(self):
+        import uol_rpc
+        for url in ("http://127.0.0.1:8545", "http://localhost:8332", "http://10.0.0.2:1", "http://192.168.0.5:1"):
+            self.assertEqual(uol_rpc.check_url(url), url)
+        for url in ("https://api.etherscan.io/api", "http://1.1.1.1:8545", "ftp://127.0.0.1:21"):
+            with self.assertRaises(uol_rpc.EgressRefused):
+                uol_rpc.check_url(url)
+
+
+class NodeReads(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            import socket
+            try:
+                with socket.create_connection(("127.0.0.1", 8545), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        cls.sc = SidecarClient()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sc.close()
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_eth_balance_with_provenance(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0xabc", "urls": ["http://127.0.0.1:8545"]})
+        res = r["result"]
+        self.assertEqual(res["chain"], "eth")
+        self.assertEqual(res["unit"], "ETH")
+        self.assertEqual(res["source"], "http://127.0.0.1:8545")
+        self.assertTrue(res["provenance"][0]["ok"])
+
+    def test_fallback_records_the_failure_then_the_success(self):
+        r = self.sc.call(
+            "node.balance",
+            {"chain": "eth", "address": "0xabc",
+             "urls": ["http://127.0.0.1:8549", "http://127.0.0.1:8545"]},
+        )
+        res = r["result"]
+        self.assertEqual(res["source"], "http://127.0.0.1:8545")
+        self.assertEqual(len(res["provenance"]), 2)
+        self.assertFalse(res["provenance"][0]["ok"])
+        self.assertIsNotNone(res["provenance"][0]["error"])
+        self.assertTrue(res["provenance"][1]["ok"])
+
+    def test_all_endpoints_down_is_a_clear_error(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0xabc", "urls": ["http://127.0.0.1:8549"]})
+        self.assertIn("error", r)
+        self.assertIn("all endpoints failed", r["error"]["message"])
+
+    def test_bitcoin_and_solana_reads(self):
+        btc = self.sc.call("node.balance", {"chain": "btc", "address": "bc1qtest", "urls": ["http://127.0.0.1:8332"]})
+        self.assertEqual(btc["result"]["unit"], "BTC")
+        sol = self.sc.call("node.balance", {"chain": "sol", "address": "SoLtest", "urls": ["http://127.0.0.1:8899"]})
+        self.assertEqual(sol["result"]["unit"], "SOL")
+
+    def test_watch_derives_per_chain_addresses(self):
+        phrase = "test test test test test test test test test test test junk"
+        r = self.sc.call(
+            "node.watch",
+            {"mnemonic": phrase,
+             "targets": [
+                 {"chain": "btc", "urls": ["http://127.0.0.1:8332"]},
+                 {"chain": "sol", "urls": ["http://127.0.0.1:8899"]},
+             ]},
+        )
+        rows = r["result"]["balances"]
+        self.assertEqual([row["chain"] for row in rows], ["btc", "sol"])
+        self.assertEqual(rows[0]["address"], uol_crypto.derive_account(phrase, "btc")["address"])
+        self.assertEqual(rows[1]["address"], uol_crypto.derive_account(phrase, "sol")["address"])
+
+
+if __name__ == "__main__":
+    unittest.main()

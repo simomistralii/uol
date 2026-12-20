@@ -1,0 +1,271 @@
+# UOL Phase 0: canonical specification
+
+Status: **adopted for Phase 1**. Sections marked *(designed)* are not
+implemented in this release; everything else is what `crates/uol-core` does
+today, and the test suite pins it.
+
+## 1. What UOL is
+
+UOL is one language with several human surfaces. A source file may be written in
+English, French, Arabic, or any mixture of them, and it is not translated: the
+keyword table maps each surface form to one canonical token before the parser
+sees it. Consequently there is exactly one grammar, one AST and one meaning.
+
+The language is for programs that hold keys, talk to nodes and read chains. Its
+design follows three rules:
+
+1. **A wrong guess about a chain is a loss, not a bug.** Anything that decides
+   what to sign, where to send it, or which node to trust is explicit in the
+   source and visible in the output.
+2. **Refusal beats a plausible default.** No hosted provider, no unsigned
+   broadcast, no key outside a `secure` block. Each refusal has a code.
+3. **The tool says what it cannot do.** Provenance is printed with the result;
+   limits are in the README and in the diagnostics.
+
+## 2. Canonical grammar (Phase 1 subset)
+
+EBNF. Terminals in capitals are canonical tokens from the keyword table in
+section 3; `PUNCT` are the literal symbols listed in section 2.1.
+
+```
+program     = { statement } EOF ;
+
+statement   = let | assign | if | while | for | fn | return | print
+            | assert | break | continue | secure | node | expr-stmt ;
+
+let         = LET IDENT [ ":" type ] "=" expr [ ";" ] ;
+assign      = IDENT "=" expr [ ";" ] ;
+if          = IF expr THEN { statement } [ ELSE { statement } ] END ;
+while       = WHILE expr DO { statement } END ;
+for         = FOR IDENT IN expr DO { statement } END ;
+fn          = FN IDENT "(" [ param { "," param } ] ")" [ ( ":" | "->" ) type ]
+              { statement } END ;
+param       = IDENT [ ":" type ] ;
+return      = RETURN [ expr ] [ ";" ] ;
+print       = PRINT expr [ ";" ] ;
+assert      = ASSERT expr [ ";" ] ;
+secure      = SECURE "{" { statement } "}" ;
+node        = NODE IDENT "=" RPC "(" STRING ")" [ CHAIN STRING ]
+              [ FALLBACK "[" [ STRING { "," STRING } ] "]" ] [ ";" ] ;
+expr-stmt   = expr [ ";" ] ;
+
+expr        = or ;
+or          = and { OR and } ;
+and         = equality { AND equality } ;
+equality    = comparison { ( "==" | "!=" ) comparison } ;
+comparison  = additive { ( "<" | ">" | "<=" | ">=" ) additive } ;
+additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
+multiplicative = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = ( "-" | NOT ) unary | postfix ;
+postfix     = primary { call | index | field } ;
+call        = "(" [ expr { "," expr } ] ")" ;
+index       = "[" expr "]" ;
+field       = "." IDENT ;
+primary     = INT | FLOAT | STRING | TRUE | FALSE | IDENT
+            | "(" expr ")" | list | map ;
+list        = "[" [ expr { "," expr } ] "]" ;
+map         = "{" [ key ":" expr { "," key ":" expr } ] "}" ;
+key         = IDENT | STRING ;
+type        = IDENT ;
+```
+
+### 2.1 Lexical rules
+
+- Identifiers start with a Unicode alphabetic character or `_`, and continue
+  with alphanumerics or `_`. Arabic, Latin, and mixed-script identifiers are all
+  valid.
+- Bidi control characters (U+200E, U+200F, U+061C, U+202A to U+202E, U+2066 to
+  U+2069) are ignored, so source pasted out of a right-to-left editor lexes.
+- Strings are double quoted, with `\n`, `\t`, `\r`, `\"`, `\\` and `\0`.
+- Comments are `//`, `#` to end of line, and `/* ... */`.
+- Numbers are 64-bit integers or decimal floats. There is no exponent notation.
+- Punctuation: `( ) { } [ ] , : ; = == != < <= > >= + - * / % .`
+
+### 2.2 Deliberate lexical consequences
+
+- Keywords are reserved in every language at once. `chain` cannot be a variable
+  name in an English file, and neither can `chaîne` in a French one. This is the
+  price of code-switching without markers, and the parser reports it as
+  `UOL-PARSE-003` with the token that collided.
+- `rpc` stays `rpc` in every language: it is an acronym, not a word.
+
+## 3. The keyword table
+
+| canonical | English | French | Arabic |
+| --- | --- | --- | --- |
+| LET | let | soit | ليكن |
+| IF | if | si | إذا |
+| THEN | then | alors | فإن |
+| ELSE | else | sinon | وإلا |
+| END | end | fin | نهاية |
+| WHILE | while | tantque | طالما |
+| DO | do | faire | افعل |
+| FOR | for | pour | لكل |
+| IN | in | dans | في |
+| FN | fn | fonction | دالة |
+| RETURN | return | retourner | أرجع |
+| PRINT | print | afficher | اطبع |
+| AND | and | et | و |
+| OR | or | ou | أو |
+| NOT | not | non | ليس |
+| TRUE | true | vrai | صحيح |
+| FALSE | false | faux | خطأ |
+| NODE | node | nœud | عقدة |
+| RPC | rpc | rpc | rpc |
+| CHAIN | chain | chaîne | سلسلة |
+| FALLBACK | fallback | secours | احتياطي |
+| SECURE | secure | sécurisé | آمن |
+| BREAK | break | interrompre | توقف |
+| CONTINUE | continue | continuer | تابع |
+| ASSERT | assert | vérifier | تحقق |
+
+Builtin names are localized by the same mechanism:
+
+| canonical | English | French | Arabic |
+| --- | --- | --- | --- |
+| BALANCE | balance | solde | رصيد |
+| DERIVE | derive | dériver | اشتق |
+| SIGN | sign | signer | وقّع |
+| BROADCAST | broadcast | diffuser | بثّ |
+| WATCH | watch | surveiller | راقب |
+| AUDIT | audit | auditer | دقّق |
+| MNEMONIC | mnemonic | mnémonique | عبارة |
+| ADDRESS | address | adresse | عنوان |
+| LEN | len | longueur | طول |
+| STR | str | texte | نص |
+| INT | int | entier | عدد |
+| RANGE | range | intervalle | مدى |
+| KEYS | keys | clés | مفاتيح |
+| TYPE | type | type | نوع |
+
+`uol keywords` prints the live table, which is the authority.
+
+## 4. Type model
+
+Typing is gradual: annotations are optional and checked where they are given.
+Phase 1 enforces annotations for the primitive types (`Int`, `Float`, `Str`,
+`Bool`, `List`, `Map`) at binding time and accepts the nominal crypto types as
+annotations without runtime enforcement, because a nominal type is a claim about
+provenance, not about representation.
+
+| type | meaning | runtime representation |
+| --- | --- | --- |
+| `Mnemonic` | a BIP-39 phrase | string, validated at use |
+| `PrivateKey` | a scalar | never crosses the sidecar boundary |
+| `PublicKey` | a compressed point | hex string |
+| `Address` | a chain address | string, format per chain |
+| `Signature` | a signature | map: `signature`, `scheme`, `address` |
+| `CurvePoint` | an elliptic-curve point | hex string *(designed)* |
+| `Transaction` | a transaction | map *(designed: assembly is Phase 2)* |
+| `Block`, `Receipt`, `Log`, `Event` | chain reads | maps |
+| `Proof`, `Certificate` | PCC artefacts | *(designed, Phase 3)* |
+| `AuditReport` | output of `audit` | map |
+| `Node` | an RPC endpoint set with a chain | interpreter value |
+| `Chain` | `btc`, `eth`, `bnb`, `polygon`, `sol` | string, validated |
+| `Balance` | amount plus provenance | map |
+
+A `Node` is a value the compiler knows about, not a string: `balance(eth, addr)`
+type-checks because `eth` is a declared node, and fails with `UOL-NODE-001` if it
+is not.
+
+## 5. Chain semantics
+
+| chain | family | derivation path | address | balance call |
+| --- | --- | --- | --- | --- |
+| `btc` | secp256k1 | `m/84'/0'/0'/0/0` | bech32 P2WPKH (`bc1...`) | `scantxoutset start ["addr(...)"]` |
+| `eth` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
+| `bnb` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
+| `polygon` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
+| `sol` | ed25519 | `m/44'/501'/0'/0'` | base58 public key | `getBalance` |
+
+Ethereum, BNB and Polygon share one account by design: same seed, same path,
+same key, different network. The demo shows that, and a reader who expects three
+different addresses learns something true.
+
+Testnet support is a chain string extension (`btc` with a `tb` hrp, EVM chain
+ids), not a separate language feature. *(designed: Phase 2)*
+
+## 6. Direct-to-node model
+
+**Rule.** A program talks only to endpoints it names explicitly, and only to
+loopback or private addresses.
+
+**Allowlist.** At check time and again at call time, an endpoint is refused
+unless its host is `localhost`, `*.local`, `::1`, `127.0.0.0/8`, `10/8`,
+`172.16/12`, `192.168/16` or `169.254/16`. URLs carrying credentials are
+refused. Redirects are refused. A denylist of hosted providers (Infura, Alchemy,
+Etherscan, QuickNode, Blockstream, Solscan, Moralis, Ankr, Chainstack, GetBlock,
+PublicNode, LlamaRPC, dRPC, Helius, Covalent) catches the case where the host is
+resolvable but the intent is still a third party.
+
+**Fallback.** `rpc(url) fallback [url, ...]` is tried in order. Every attempt is
+recorded as `{url, ok, ms, error}` and returned with the result, so a printed
+balance names the endpoint that answered and how many were tried.
+
+**Quorum.** *(designed)* Ask every endpoint the same read-only call in parallel
+and compare digests; report agree, split or inconclusive. The explorer already
+does this shape; the language primitive is Phase 2.
+
+**No implicit network access.** There is no other way to reach the network from
+a UOL program. `raw_rpc` *(designed)* is the only escape hatch and it is subject
+to the same allowlist.
+
+## 7. Security model
+
+| rule | code | when |
+| --- | --- | --- |
+| third-party or non-private endpoint | `UOL-SEC-001` | check time, and again per call |
+| broadcast of a value not signed locally in this program | `UOL-SEC-002` | check time |
+| key material outside `secure { ... }` | `UOL-SEC-003` | check time |
+| unknown chain on a node | `UOL-NODE-003` | check time |
+| node argument that is not a declared node | `UOL-NODE-001` | check time |
+
+`secure { ... }` is a lexical scope with a depth counter. `mnemonic`, `sign` and
+`watch` are legal only inside it. The block is a static marker, not a sandbox:
+it does not restrict what a program can do with a string it already holds. The
+README says so.
+
+Keys never cross the sidecar boundary: `wallet.derive` returns an address and a
+public key, never a private key, and a test asserts the field is absent.
+
+## 8. Agent model *(designed, Phase 4)*
+
+```
+agent watch(address, chains)      read-only monitoring, one wake per change
+agent detect_attack(target)       ECDLP weakness, replay, malleability
+agent audit_curve(curve)          continuous audit via curvecheck
+agent propose_patch(program)      self-repair, never self-deploy
+```
+
+Agents are values with a lifecycle (`plan`, `act`, `memory`), they run under the
+same egress rules as ordinary code, and any code they generate is checked by the
+same semantic pass before it runs. Nothing in this section exists yet.
+
+## 9. Certificate model *(designed, Phase 3)*
+
+`certify(source) -> Proof` and `verify(Proof) -> Bool`, with `--require-proof`
+making an uncertified program a compile error. The intended proof system is
+demonstration-grade: a machine-checkable derivation of the program's typing and
+its security obligations (egress, signing, secure scopes), not a general-purpose
+theorem prover. It is not Coq, it is not Lean, and the README will keep saying
+that when it exists.
+
+## 10. Host language
+
+The core is Rust, the crypto and node layer is Python behind JSON-RPC.
+
+Rust gives a single static binary, a real type system for the AST, and a
+credible artifact for review. Python gives the sidecar access to the existing
+labs without reimplementing them, and keeps key material in a process that can
+be audited on its own.
+
+The cost is a process boundary and a slower path for pure-Python ECDSA. That is
+accepted for Phase 1: correctness first, and the sidecar is where Phase 2 swaps
+in the lab implementations.
+
+## 11. Conformance
+
+A file conforms if it parses and passes the semantic checks. Two files are the
+same program if `uol ast` prints the same JSON for both. The test suite enforces
+this for the English, French and Arabic demo files, and for a single file that
+mixes all three languages.

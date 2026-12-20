@@ -1,0 +1,23 @@
+// wallet.fr.uol - surface française du même programme.
+// Mêmes identifiants, mêmes littéraux ; seuls les mots-clés changent.
+
+nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc"
+nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth" secours ["http://127.0.0.1:8546"]
+nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb"
+nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon"
+nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol"
+
+sécurisé {
+  soit phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  afficher("UOL wallet demo: one mnemonic, five chains")
+
+  pour net dans ["btc", "eth", "bnb", "polygon", "sol"] faire
+    soit account = dériver(phrase, net)
+    afficher(net + " " + account["address"] + " " + account["path"])
+  fin
+
+  soit report = surveiller(phrase, [btc, eth, bnb, polygon, sol])
+  pour row dans report faire
+    afficher(row["chain"] + " " + row["amount"] + " " + row["unit"] + " via " + row["source"])
+  fin
+}

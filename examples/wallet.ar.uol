@@ -1,0 +1,23 @@
+// wallet.ar.uol - السطح العربي للبرنامج نفسه.
+// نفس المعرّفات ونفس النصوص؛ الكلمات المفتاحية فقط هي التي تتغيّر.
+
+عقدة btc = rpc("http://127.0.0.1:8332") سلسلة "btc"
+عقدة eth = rpc("http://127.0.0.1:8545") سلسلة "eth" احتياطي ["http://127.0.0.1:8546"]
+عقدة bnb = rpc("http://127.0.0.1:8547") سلسلة "bnb"
+عقدة polygon = rpc("http://127.0.0.1:8548") سلسلة "polygon"
+عقدة sol = rpc("http://127.0.0.1:8899") سلسلة "sol"
+
+آمن {
+  ليكن phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  اطبع("UOL wallet demo: one mnemonic, five chains")
+
+  لكل net في ["btc", "eth", "bnb", "polygon", "sol"] افعل
+    ليكن account = اشتق(phrase, net)
+    اطبع(net + " " + account["address"] + " " + account["path"])
+  نهاية
+
+  ليكن report = راقب(phrase, [btc, eth, bnb, polygon, sol])
+  لكل row في report افعل
+    اطبع(row["chain"] + " " + row["amount"] + " " + row["unit"] + " via " + row["source"])
+  نهاية
+}

@@ -1,0 +1,3 @@
+// Must be refused: key material outside a secure block.
+let phrase = mnemonic(12)
+print(phrase)

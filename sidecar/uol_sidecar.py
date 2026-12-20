@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""UOL crypto/node sidecar.
+
+The Rust core owns the language: lexing, parsing, the canonical AST, the
+semantic checks and the interpreter. Everything that touches a secret or a
+socket lives here, behind a JSON-RPC 2.0 boundary, so the compiler core never
+holds key material and the node policy is enforced in one place.
+
+Transport: one JSON object per line on stdin/stdout (stdout carries protocol
+only; diagnostics go to stderr). `--http 127.0.0.1:PORT` serves the same
+methods over HTTP for debugging.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import traceback
+
+import uol_audit
+import uol_crypto
+import uol_rpc
+
+VERSION = "0.1.0"
+
+
+def _m_health(params):
+    return {"ok": True, "version": VERSION, "chains": sorted(uol_crypto.CHAINS), "methods": sorted(METHODS)}
+
+
+def _m_crypto_mnemonic(params):
+    words = int(params.get("words", 12))
+    m = uol_crypto.generate_mnemonic(words)
+    return {"mnemonic": m, "words": len(m.split()), "language": "english"}
+
+
+def _m_crypto_validate(params):
+    m = params.get("mnemonic", "")
+    ok = uol_crypto.validate_mnemonic(m)
+    return {"valid": ok, "words": len(m.split())}
+
+
+def _m_wallet_derive(params):
+    acct = uol_crypto.derive_account(
+        params["mnemonic"], params["chain"], params.get("path"), params.get("passphrase", "")
+    )
+    # the private key is deliberately not returned across the boundary
+    acct.pop("private_key", None)
+    return acct
+
+
+def _m_wallet_derive_many(params):
+    out = []
+    for target in params["targets"]:
+        acct = uol_crypto.derive_account(
+            params["mnemonic"], target["chain"], target.get("path"), params.get("passphrase", "")
+        )
+        acct.pop("private_key", None)
+        out.append(acct)
+    return {"accounts": out}
+
+
+def _m_crypto_sign(params):
+    return uol_crypto.sign_payload(
+        params["mnemonic"], params["chain"], params["payload_hex"], params.get("path")
+    )
+
+
+def _m_node_call(params):
+    return uol_rpc.call_with_fallback(
+        params["urls"], params["method"], params.get("params", []), float(params.get("timeout", 5.0))
+    )
+
+
+def _m_node_balance(params):
+    return uol_rpc.balance(
+        params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0))
+    )
+
+
+def _m_node_watch(params):
+    rows = []
+    for target in params["targets"]:
+        acct = uol_crypto.derive_account(params["mnemonic"], target["chain"], target.get("path"))
+        bal = uol_rpc.balance(target["chain"], acct["address"], target["urls"], float(params.get("timeout", 5.0)))
+        bal["path"] = acct["path"]
+        rows.append(bal)
+    return {"balances": rows}
+
+
+def _m_node_probe(params):
+    return uol_rpc.probe(params["urls"], float(params.get("timeout", 3.0)))
+
+
+def _m_audit_curve(params):
+    return uol_audit.audit(params["curve"])
+
+
+METHODS = {
+    "health": _m_health,
+    "crypto.mnemonic": _m_crypto_mnemonic,
+    "crypto.validate": _m_crypto_validate,
+    "crypto.sign": _m_crypto_sign,
+    "wallet.derive": _m_wallet_derive,
+    "wallet.derive_many": _m_wallet_derive_many,
+    "node.call": _m_node_call,
+    "node.balance": _m_node_balance,
+    "node.watch": _m_node_watch,
+    "node.probe": _m_node_probe,
+    "audit.curve": _m_audit_curve,
+}
+
+
+def handle(request):
+    rid = request.get("id")
+    method = request.get("method")
+    params = request.get("params") or {}
+    fn = METHODS.get(method)
+    if fn is None:
+        return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "unknown method %r" % method}}
+    try:
+        return {"jsonrpc": "2.0", "id": rid, "result": fn(params)}
+    except Exception as exc:  # noqa: BLE001 - the error text is the program's diagnostic
+        print("sidecar: %s failed: %s" % (method, exc), file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
+        return {"jsonrpc": "2.0", "id": rid,
+                "error": {"code": -32000, "message": "%s: %s" % (type(exc).__name__, exc)}}
+
+
+def serve_stdio():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            request = json.loads(line)
+        except json.JSONDecodeError as exc:
+            print("sidecar: bad request line: %s" % exc, file=sys.stderr)
+            continue
+        response = handle(request)
+        sys.stdout.write(json.dumps(response) + "\n")
+        sys.stdout.flush()
+
+
+def serve_http(addr: str):
+    import http.server
+    from urllib.parse import urlsplit
+
+    host, _, port = addr.rpartition(":")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit("sidecar --http must bind loopback, got %r" % host)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
+            response = handle(json.loads(body or b"{}"))
+            payload = json.dumps(response).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    http.server.HTTPServer((host, int(port)), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--http":
+        serve_http(sys.argv[2])
+    else:
+        serve_stdio()

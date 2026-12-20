@@ -1,0 +1,146 @@
+"""End-to-end tests through the real `uol` binary and the mock nodes.
+
+These are the demo, asserted: one mnemonic, five chains, balances read from
+nodes, and the same program in English, French and Arabic producing the same
+AST and the same output.
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = os.path.join(ROOT, "target", "debug", "uol")
+MOCKNODE = os.path.join(ROOT, "scripts", "mocknode.py")
+NODES = os.path.join(ROOT, "nodes.toml")
+EXAMPLES = os.path.join(ROOT, "examples")
+
+
+def run_uol(*args, expect_ok=True):
+    proc = subprocess.run([BIN, *args], capture_output=True, text=True, cwd=ROOT, timeout=120)
+    if expect_ok and proc.returncode != 0:
+        raise AssertionError("uol %s failed: %s" % (" ".join(args), proc.stderr))
+    return proc
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class EndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", 8899), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_same_program_three_languages(self):
+        outputs = {}
+        for lang in ("en", "fr", "ar"):
+            proc = run_uol("run", os.path.join(EXAMPLES, "wallet.%s.uol" % lang), "--nodes", NODES)
+            outputs[lang] = proc.stdout
+        self.assertEqual(outputs["en"], outputs["fr"])
+        self.assertEqual(outputs["en"], outputs["ar"])
+        self.assertIn("UOL wallet demo", outputs["en"])
+
+    def test_demo_derives_five_addresses_and_reads_five_balances(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--nodes", NODES).stdout
+        lines = out.strip().splitlines()
+        self.assertEqual(len(lines), 11)  # header + 5 addresses + 5 balances
+        # the Bitcoin address is the published BIP-84 test vector for this mnemonic
+        self.assertIn("btc bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu m/84'/0'/0'/0/0", out)
+        for chain in ("btc", "eth", "bnb", "polygon", "sol"):
+            self.assertTrue(any(line.startswith(chain + " ") for line in lines[6:]), chain)
+            self.assertTrue(any("via http://127.0.0.1" in line for line in lines[6:]), chain)
+
+    def test_fallback_is_visible_in_the_output(self):
+        # eth's first endpoint is 8545 (alive). Point it at a dead port and the
+        # fallback must answer, with the failed attempt recorded.
+        src = os.path.join(ROOT, "target", "fallback.uol")
+        with open(src, "w") as fh:
+            fh.write(
+                'node eth = rpc("http://127.0.0.1:8549") chain "eth" fallback ["http://127.0.0.1:8546"]\n'
+                'secure {\n'
+                '  let phrase = "test test test test test test test test test test test junk"\n'
+                '  let acct = derive(phrase, "eth")\n'
+                '  let bal = balance(eth, acct["address"])\n'
+                '  print(bal["source"])\n'
+                '  print(len(bal["provenance"]))\n'
+                '}\n'
+            )
+        out = run_uol("run", src, "--nodes", NODES).stdout.split()
+        self.assertEqual(out[0], "http://127.0.0.1:8546")
+        self.assertEqual(out[1], "2")
+
+    def test_ast_is_identical_across_languages(self):
+        asts = {}
+        for lang in ("en", "fr", "ar"):
+            asts[lang] = run_uol("ast", os.path.join(EXAMPLES, "wallet.%s.uol" % lang)).stdout
+        self.assertEqual(asts["en"], asts["fr"])
+        self.assertEqual(asts["en"], asts["ar"])
+        parsed = json.loads(asts["en"])
+        self.assertEqual(parsed["kind"], "program")
+
+    def test_refusals(self):
+        cases = {
+            "third-party-endpoint.uol": "UOL-SEC-001",
+            "public-host.uol": "UOL-SEC-001",
+            "unsigned-broadcast.uol": "UOL-SEC-002",
+            "key-outside-secure.uol": "UOL-SEC-003",
+        }
+        for name, code in cases.items():
+            proc = run_uol("run", os.path.join(EXAMPLES, "refused", name), expect_ok=False)
+            self.assertEqual(proc.returncode, 1, name)
+            self.assertIn(code, proc.stderr, name)
+
+    def test_check_describe_tokens_keywords(self):
+        check = json.loads(run_uol("check", os.path.join(EXAMPLES, "wallet.en.uol"), "--json").stdout)
+        self.assertTrue(check["ok"])
+        self.assertEqual(len(check["nodes"]), 5)
+        self.assertEqual(check["language"], "en")
+
+        describe = run_uol("describe", os.path.join(EXAMPLES, "wallet.ar.uol")).stdout
+        self.assertIn("canonical AST", describe)
+        self.assertIn('"kind":"program"', describe.replace(" ", ""))
+
+        tokens = run_uol("tokens", os.path.join(EXAMPLES, "wallet.fr.uol")).stdout
+        self.assertIn('Kw("NODE")', tokens, "French keywords must reach the same canonical token")
+        self.assertNotIn("nœud", tokens, "surface forms must not survive lexing")
+
+        keywords = run_uol("keywords").stdout
+        self.assertIn("LET", keywords)
+        self.assertIn("ليكن", keywords)
+
+    def test_sign_example(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "sign.en.uol"), "--nodes", NODES).stdout
+        self.assertIn("signature scheme: ecdsa-secp256k1-rfc6979", out)
+        self.assertIn("signing address: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", out)
+        self.assertIn("broadcast: false", out)
+        self.assertIn("sum 1..4 = 10", out)
+
+    def test_doctor_reports_each_endpoint(self):
+        out = run_uol("doctor", "--nodes", NODES).stdout
+        for node in ("btc", "eth", "bnb", "polygon", "sol"):
+            self.assertIn(node + " [", out)
+
+    def test_run_json_mode(self):
+        payload = json.loads(
+            run_uol("run", os.path.join(EXAMPLES, "wallet.ar.uol"), "--nodes", NODES, "--json").stdout
+        )
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["language"], "ar")
+        self.assertEqual(len(payload["output"]), 11)
+
+
+if __name__ == "__main__":
+    unittest.main()

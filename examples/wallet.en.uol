@@ -1,0 +1,30 @@
+// wallet.en.uol - English surface.
+//
+// One mnemonic, five chains, balances read straight from local nodes.
+// The mnemonic below is the published BIP-39 test vector: it is public, it is
+// in every test suite on earth, and it must never hold funds.
+//
+// The French and Arabic files next to this one are the same program: same
+// identifiers, same literals, only the keywords and builtin names differ, so
+// `uol ast` prints byte-identical JSON for all three.
+
+node btc = rpc("http://127.0.0.1:8332") chain "btc"
+node eth = rpc("http://127.0.0.1:8545") chain "eth" fallback ["http://127.0.0.1:8546"]
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb"
+node polygon = rpc("http://127.0.0.1:8548") chain "polygon"
+node sol = rpc("http://127.0.0.1:8899") chain "sol"
+
+secure {
+  let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  print("UOL wallet demo: one mnemonic, five chains")
+
+  for net in ["btc", "eth", "bnb", "polygon", "sol"] do
+    let account = derive(phrase, net)
+    print(net + " " + account["address"] + " " + account["path"])
+  end
+
+  let report = watch(phrase, [btc, eth, bnb, polygon, sol])
+  for row in report do
+    print(row["chain"] + " " + row["amount"] + " " + row["unit"] + " via " + row["source"])
+  end
+}

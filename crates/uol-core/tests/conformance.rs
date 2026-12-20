@@ -1,0 +1,312 @@
+//! Conformance and behaviour tests for the core.
+//!
+//! The headline test is `identical_ast_across_languages`: the same program
+//! written in English, French and Arabic must produce the same canonical AST.
+//! Everything else pins the refusals the spec requires and the interpreter's
+//! ordinary behaviour, using a fake sidecar so no node or key is involved.
+
+use serde_json::{json, Value as J};
+use uol_core::ast::Program;
+use uol_core::diag::Diagnostic;
+use uol_core::interp::Interp;
+use uol_core::sidecar::Backend;
+use uol_core::{analyze, parser};
+
+struct Fake {
+    calls: Vec<(String, J)>,
+}
+
+impl Fake {
+    fn new() -> Self {
+        Fake { calls: Vec::new() }
+    }
+}
+
+impl Backend for Fake {
+    fn call(&mut self, method: &str, params: J) -> Result<J, Diagnostic> {
+        self.calls.push((method.to_string(), params.clone()));
+        let result = match method {
+            "crypto.mnemonic" => json!({"mnemonic": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"}),
+            "wallet.derive" => json!({
+                "chain": params["chain"],
+                "path": params.get("path").cloned().unwrap_or(json!("m/44'/60'/0'/0/0")),
+                "public_key": "02aa",
+                "address": "0xAbCd000000000000000000000000000000001234"
+            }),
+            "node.balance" => json!({
+                "chain": params["chain"],
+                "address": params["address"],
+                "amount": "1.5",
+                "unit": "ETH",
+                "source": "http://127.0.0.1:8545",
+                "provenance": [{"url": "http://127.0.0.1:8545", "ok": true, "ms": 1.0, "error": null}]
+            }),
+            "node.watch" => json!({"balances": [
+                {"chain": "btc", "address": "bc1qtest", "amount": "0.5", "unit": "BTC",
+                 "source": "http://127.0.0.1:8332",
+                 "provenance": [{"url": "http://127.0.0.1:8332", "ok": true, "ms": 1.0, "error": null}]}
+            ]}),
+            "crypto.sign" => json!({
+                "signature": "00ff", "scheme": "ecdsa-secp256k1-rfc6979",
+                "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "path": "m/44'/60'/0'/0/0"
+            }),
+            "audit.curve" => json!({"curve": params["curve"], "security_bits_rho": 128.0}),
+            "health" => json!({"ok": true}),
+            other => return Err(Diagnostic::new("UOL-RPC-007", format!("unexpected method {}", other), 0, 0)),
+        };
+        Ok(result)
+    }
+}
+
+fn example(name: &str) -> String {
+    let path = format!("{}/../../examples/{}", env!("CARGO_MANIFEST_DIR"), name);
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e))
+}
+
+fn parse_ok(src: &str) -> Program {
+    parser::parse(src).unwrap_or_else(|d| panic!("expected a clean parse, got {}", d))
+}
+
+fn run(src: &str) -> Vec<String> {
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    interp.output
+}
+
+fn expect_refusal(src: &str, code: &str) {
+    match analyze(src) {
+        Ok(_) => panic!("expected refusal {}", code),
+        Err(d) => assert_eq!(d.code, code, "wrong refusal: {}", d),
+    }
+}
+
+#[test]
+fn identical_ast_across_languages() {
+    let en = parse_ok(&example("wallet.en.uol")).to_json();
+    let fr = parse_ok(&example("wallet.fr.uol")).to_json();
+    let ar = parse_ok(&example("wallet.ar.uol")).to_json();
+    assert_eq!(en, fr, "French surface produced a different AST");
+    assert_eq!(en, ar, "Arabic surface produced a different AST");
+    // and the serialised form is byte-identical, which is what a tool compares
+    assert_eq!(
+        serde_json::to_string(&en).unwrap(),
+        serde_json::to_string(&ar).unwrap()
+    );
+}
+
+#[test]
+fn code_switching_inside_one_file() {
+    // English, French and Arabic keywords in a single file.
+    let src = r#"
+soit x = 2
+if x > 1 then
+  اطبع("big")
+else
+  afficher("small")
+fin
+pour i dans range(3) faire
+  اطبع(i)
+نهاية
+"#;
+    let out = run(src);
+    assert_eq!(out, vec!["big".to_string(), "0".into(), "1".into(), "2".into()]);
+}
+
+#[test]
+fn bidi_control_characters_are_ignored() {
+    let src = "ليكن\u{200f} x = 1\nاطبع\u{200e}(x)\n";
+    let out = run(src);
+    assert_eq!(out, vec!["1".to_string()]);
+}
+
+#[test]
+fn every_canonical_keyword_has_three_surfaces() {
+    for (canon, forms) in uol_core::keyword::keyword_table() {
+        // RPC is a protocol acronym and stays "rpc" in every language.
+        if canon == "RPC" {
+            continue;
+        }
+        assert!(forms.len() >= 3, "{} has only {:?}", canon, forms);
+    }
+    for (canon, forms) in uol_core::keyword::builtin_table() {
+        assert!(forms.len() >= 2, "builtin {} has only {:?}", canon, forms);
+    }
+}
+
+#[test]
+fn refuses_hosted_provider() {
+    expect_refusal(
+        r#"node eth = rpc("https://mainnet.infura.io/v3/abc") chain "eth""#,
+        "UOL-SEC-001",
+    );
+    expect_refusal(
+        r#"node eth = rpc("https://api.etherscan.io/api") chain "eth""#,
+        "UOL-SEC-001",
+    );
+}
+
+#[test]
+fn refuses_public_ip_and_credentials() {
+    expect_refusal(r#"node eth = rpc("http://54.12.34.56:8545") chain "eth""#, "UOL-SEC-001");
+    expect_refusal(
+        r#"node eth = rpc("http://user:pw@127.0.0.1:8545") chain "eth""#,
+        "UOL-SEC-001",
+    );
+}
+
+#[test]
+fn accepts_private_and_loopback_endpoints() {
+    for url in [
+        "http://127.0.0.1:8545",
+        "http://localhost:8545",
+        "http://10.1.2.3:8545",
+        "http://192.168.1.9:8545",
+        "http://172.20.0.4:8545",
+        "http://[::1]:8545",
+        "http://node.local:8545",
+    ] {
+        let src = format!("node eth = rpc(\"{}\") chain \"eth\"\nprint(1)", url);
+        parser::parse(&src).unwrap_or_else(|d| panic!("{} should parse: {}", url, d));
+        analyze(&src).unwrap_or_else(|d| panic!("{} should be accepted: {}", url, d));
+    }
+}
+
+#[test]
+fn refuses_unsigned_broadcast() {
+    expect_refusal(
+        r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+let tx = {"to": "0x00"}
+broadcast(eth, tx)"#,
+        "UOL-SEC-002",
+    );
+}
+
+#[test]
+fn accepts_broadcast_of_a_local_signature() {
+    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+secure {
+  let phrase = "test test test test test test test test test test test junk"
+  let signed = sign(phrase, "eth", "deadbeef")
+  let result = broadcast(eth, signed)
+  print(result["broadcast"])
+}"#;
+    let out = run(src);
+    assert_eq!(out, vec!["false".to_string()]);
+}
+
+#[test]
+fn refuses_key_material_outside_secure() {
+    expect_refusal(r#"let phrase = mnemonic(12)"#, "UOL-SEC-003");
+    expect_refusal(
+        r#"let phrase = "test test test test test test test test test test test junk"
+sign(phrase, "eth", "00")"#,
+        "UOL-SEC-003",
+    );
+}
+
+#[test]
+fn refuses_unknown_chain_and_missing_chain() {
+    expect_refusal(r#"node x = rpc("http://127.0.0.1:1") chain "doge""#, "UOL-NODE-003");
+    expect_refusal(r#"node x = rpc("http://127.0.0.1:1")"#, "UOL-NODE-002");
+}
+
+#[test]
+fn refuses_unknown_name_and_arity() {
+    expect_refusal("print(nope)", "UOL-NAME-003");
+    expect_refusal("print(len([1], 2))", "UOL-ARITY-001");
+    expect_refusal("print(audit())", "UOL-ARITY-001");
+}
+
+#[test]
+fn arithmetic_loops_functions_and_strings() {
+    let src = r#"
+fn fib(n: int) -> int
+  if n < 2 then
+    return n
+  end
+  return fib(n - 1) + fib(n - 2)
+end
+
+let total = 0
+let i = 0
+while i < 5 do
+  total = total + i
+  i = i + 1
+end
+print(total)
+print(fib(10))
+print("a" + 1 + "b")
+print(len("hello"))
+let m = {"k": [1, 2, 3]}
+print(m["k"][2])
+print(7 % 3)
+print(2 * 3 + 4 / 2)
+print(not false and true)
+assert total == 10
+print("done")
+"#;
+    let out = run(src);
+    assert_eq!(
+        out,
+        vec!["10", "55", "a1b", "5", "3", "1", "8", "true", "done"]
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn derive_and_watch_go_through_the_backend() {
+    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+secure {
+  let phrase = "test test test test test test test test test test test junk"
+  let acct = derive(phrase, "eth")
+  print(acct["address"])
+  let rows = watch(phrase, [eth])
+  for row in rows do
+    print(row["chain"] + " " + row["amount"])
+  end
+}"#;
+    let out = run(src);
+    assert_eq!(
+        out,
+        vec!["0xAbCd000000000000000000000000000000001234", "btc 0.5"]
+            .into_iter()
+            .map(String::from)
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn assertion_failure_is_an_error_not_a_silent_pass() {
+    let src = "assert 1 == 2";
+    let (program, _) = analyze(src).unwrap();
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).unwrap_err();
+    assert_eq!(err.code, "UOL-RUN-001");
+}
+
+#[test]
+fn parse_errors_carry_position_and_code() {
+    let err = parser::parse("let = 3").unwrap_err();
+    assert_eq!(err.code, "UOL-PARSE-003");
+    let err = parser::parse("if true then").unwrap_err();
+    assert!(err.code.starts_with("UOL-PARSE"));
+    let err = parser::parse("print(\"unterminated)").unwrap_err();
+    assert_eq!(err.code, "UOL-LEX-001");
+}
+
+#[test]
+fn describe_is_available_for_ai_consumers() {
+    let (program, report) = analyze(&example("wallet.en.uol")).unwrap();
+    let json = program.to_json();
+    assert_eq!(json["kind"], "program");
+    assert_eq!(report.nodes.len(), 5);
+    // the canonical AST must not leak spans or source-language details
+    let text = serde_json::to_string(&json).unwrap();
+    assert!(!text.contains("line"));
+    assert!(!text.contains("soit"));
+}

@@ -1,0 +1,154 @@
+"""Direct-to-node RPC client with an egress allowlist and sequential fallback.
+
+Rule enforced here and again in the compiler: a UOL program may only talk to
+nodes the operator configured explicitly, and those must be loopback or private
+addresses. Hosted providers are refused before a socket opens.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import socket
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+ALLOWED_HOSTS = {"localhost", "localhost.localdomain", "ip6-localhost"}
+
+
+class EgressRefused(Exception):
+    pass
+
+
+def check_url(url: str) -> str:
+    """Return the URL if it is an operator-local endpoint, else raise."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https"):
+        raise EgressRefused("endpoint %r: only http/https are allowed" % url)
+    if parts.username or parts.password:
+        raise EgressRefused("endpoint %r: credentials in the URL are refused (use the node's own config)" % url)
+    host = (parts.hostname or "").strip().lower()
+    if not host:
+        raise EgressRefused("endpoint %r: no host" % url)
+    if host in ALLOWED_HOSTS or host.endswith(".local"):
+        return url
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        raise EgressRefused(
+            "endpoint %r: host %r is not loopback or private - UOL refuses third-party RPC providers" % (url, host)
+        )
+    if ip.is_loopback or ip.is_private or ip.is_link_local:
+        return url
+    raise EgressRefused(
+        "endpoint %r: %s is a public address - UOL refuses third-party RPC providers" % (url, host)
+    )
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise EgressRefused("endpoint redirected to %r; redirects are refused" % newurl)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def rpc_call(url: str, method: str, params: list, timeout: float = 5.0, rpc_id: int = 1) -> object:
+    check_url(url)
+    body = json.dumps({"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params}).encode()
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with _OPENER.open(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode())
+    if isinstance(payload, dict) and payload.get("error"):
+        raise RuntimeError("node error: %s" % json.dumps(payload["error"])[:300])
+    return payload.get("result") if isinstance(payload, dict) else payload
+
+
+def call_with_fallback(urls: list, method: str, params: list, timeout: float = 5.0) -> dict:
+    """Try each endpoint in order; return the first result plus full provenance."""
+    provenance = []
+    for i, url in enumerate(urls):
+        started = time.time()
+        entry = {"url": url, "ok": False, "ms": 0.0, "error": None}
+        try:
+            result = rpc_call(url, method, params, timeout=timeout, rpc_id=i + 1)
+            entry["ok"] = True
+            entry["ms"] = round((time.time() - started) * 1000, 2)
+            provenance.append(entry)
+            return {"result": result, "source": url, "provenance": provenance}
+        except Exception as exc:  # noqa: BLE001 - every failure must be reported, not hidden
+            entry["ms"] = round((time.time() - started) * 1000, 2)
+            entry["error"] = "%s: %s" % (type(exc).__name__, exc)
+            provenance.append(entry)
+    raise RuntimeError(
+        "all endpoints failed for %s: %s" % (method, "; ".join("%s -> %s" % (p["url"], p["error"]) for p in provenance))
+    )
+
+
+def _fmt_units(amount: int, decimals: int) -> str:
+    sign = "-" if amount < 0 else ""
+    amount = abs(amount)
+    base = 10 ** decimals
+    whole, frac = divmod(amount, base)
+    frac_s = str(frac).rjust(decimals, "0").rstrip("0")
+    return sign + str(whole) + ("." + frac_s if frac_s else "")
+
+
+CHAIN_UNITS = {"btc": ("BTC", 8), "eth": ("ETH", 18), "bnb": ("BNB", 18), "polygon": ("POL", 18), "sol": ("SOL", 9)}
+EVM_CHAIN_IDS = {"eth": 1, "bnb": 56, "polygon": 137}
+
+
+def balance(chain: str, address: str, urls: list, timeout: float = 5.0) -> dict:
+    chain = chain.lower()
+    if chain in EVM_CHAIN_IDS:
+        out = call_with_fallback(urls, "eth_getBalance", [address, "latest"], timeout=timeout)
+        wei = int(out["result"], 16)
+        unit, decimals = CHAIN_UNITS[chain]
+        return {"chain": chain, "address": address, "amount": _fmt_units(wei, decimals), "raw": str(wei),
+                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+    if chain == "btc":
+        out = call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout)
+        res = out["result"]
+        total = res.get("total_amount", 0)
+        sats = int(round(float(total) * 10 ** 8))
+        unit, _ = CHAIN_UNITS[chain]
+        return {"chain": chain, "address": address, "amount": _fmt_units(sats, 8), "raw": str(sats),
+                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+    if chain == "sol":
+        out = call_with_fallback(urls, "getBalance", [address], timeout=timeout)
+        lamports = int(out["result"]["value"])
+        unit, _ = CHAIN_UNITS[chain]
+        return {"chain": chain, "address": address, "amount": _fmt_units(lamports, 9), "raw": str(lamports),
+                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+    raise ValueError("unknown chain %r" % chain)
+
+
+def probe(urls: list, timeout: float = 3.0) -> dict:
+    """What a node answers about itself, with provenance. Used by `uol doctor`."""
+    report = []
+    for url in urls:
+        entry = {"url": url}
+        try:
+            check_url(url)
+            try:
+                entry["chain_id"] = int(rpc_call(url, "eth_chainId", [], timeout, 1), 16)
+                entry["height"] = int(rpc_call(url, "eth_blockNumber", [], timeout, 2), 16)
+                entry["kind"] = "evm"
+            except Exception:
+                entry["height"] = rpc_call(url, "getblockcount", [], timeout, 3)
+                entry["kind"] = "bitcoin"
+        except Exception as exc:
+            entry["error"] = "%s: %s" % (type(exc).__name__, exc)
+        report.append(entry)
+    return {"endpoints": report}
+
+
+def tcp_reachable(url: str, timeout: float = 1.0) -> bool:
+    parts = urlsplit(url)
+    try:
+        with socket.create_connection((parts.hostname, parts.port or 80), timeout=timeout):
+            return True
+    except OSError:
+        return False

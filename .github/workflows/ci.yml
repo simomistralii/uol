@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: cargo build --release
+      - name: test core
+        run: cargo test
+      - name: test sidecar, crypto and end to end
+        run: python3 -m unittest discover -s tests -v
+      - name: demo in three languages must agree
+        run: |
+          python3 scripts/mocknode.py &
+          sleep 2
+          for lang in en fr ar; do
+            ./target/release/uol run examples/wallet.$lang.uol --nodes nodes.toml > /tmp/$lang.txt
+          done
+          diff /tmp/en.txt /tmp/fr.txt
+          diff /tmp/en.txt /tmp/ar.txt

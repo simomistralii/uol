@@ -1,0 +1,3 @@
+// Must be refused: a hosted RPC provider is not a node you run.
+node eth = rpc("https://mainnet.infura.io/v3/00000000000000000000000000000000") chain "eth"
+print("this program never runs")

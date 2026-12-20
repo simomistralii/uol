@@ -1,0 +1,633 @@
+//! Tree-walking interpreter for the Phase 1 subset.
+
+use std::collections::HashMap;
+
+use serde_json::json;
+
+use crate::ast::*;
+use crate::diag::{Diagnostic, Result};
+use crate::nodes::NodeConfig;
+use crate::sidecar::Backend;
+use crate::value::Value;
+
+pub const CHAINS: &[&str] = &["btc", "eth", "bnb", "polygon", "sol"];
+
+pub fn known_chain(chain: &str) -> bool {
+    let c = chain.to_lowercase();
+    let c = match c.as_str() {
+        "bitcoin" => "btc",
+        "ethereum" => "eth",
+        "binance" => "bnb",
+        "matic" | "poly" => "polygon",
+        "solana" => "sol",
+        other => other,
+    };
+    CHAINS.contains(&c)
+}
+
+#[derive(Debug)]
+pub enum Flow {
+    Normal,
+    Return(Value),
+    Break,
+    Continue,
+}
+
+struct FnDef {
+    params: Vec<String>,
+    body: Vec<Stmt>,
+}
+
+pub struct Interp<'a> {
+    backend: &'a mut dyn Backend,
+    nodes: HashMap<String, Value>,
+    functions: HashMap<String, FnDef>,
+    scopes: Vec<HashMap<String, Value>>,
+    pub output: Vec<String>,
+}
+
+impl<'a> Interp<'a> {
+    pub fn new(backend: &'a mut dyn Backend, config: &[NodeConfig]) -> Self {
+        let mut nodes = HashMap::new();
+        for n in config {
+            let mut urls = n.urls.clone();
+            urls.extend(n.fallback.iter().cloned());
+            nodes.insert(
+                n.name.clone(),
+                Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), urls },
+            );
+        }
+        Interp { backend, nodes, functions: HashMap::new(), scopes: vec![HashMap::new()], output: Vec::new() }
+    }
+
+    pub fn run(&mut self, prog: &Program) -> Result<()> {
+        self.exec_block(&prog.body)?;
+        Ok(())
+    }
+
+    fn push_scope(&mut self) {
+        self.scopes.push(HashMap::new());
+    }
+
+    fn pop_scope(&mut self) {
+        self.scopes.pop();
+    }
+
+    fn lookup(&self, name: &str) -> Option<Value> {
+        for scope in self.scopes.iter().rev() {
+            if let Some(v) = scope.get(name) {
+                return Some(v.clone());
+            }
+        }
+        None
+    }
+
+    fn assign(&mut self, name: &str, value: Value, line: usize) -> Result<()> {
+        for scope in self.scopes.iter_mut().rev() {
+            if scope.contains_key(name) {
+                scope.insert(name.to_string(), value);
+                return Ok(());
+            }
+        }
+        Err(Diagnostic::new("UOL-NAME-002", format!("assignment to undeclared name {:?}", name), line, 1))
+    }
+
+    fn declare(&mut self, name: &str, value: Value) {
+        self.scopes.last_mut().unwrap().insert(name.to_string(), value);
+    }
+
+    fn exec_block(&mut self, stmts: &[Stmt]) -> Result<Flow> {
+        for stmt in stmts {
+            match self.exec_stmt(stmt)? {
+                Flow::Normal => {}
+                other => return Ok(other),
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    fn exec_stmt(&mut self, stmt: &Stmt) -> Result<Flow> {
+        match stmt {
+            Stmt::Let { name, value, .. } => {
+                let v = self.eval(value)?;
+                self.declare(name, v);
+                Ok(Flow::Normal)
+            }
+            Stmt::Assign { name, value, line } => {
+                let v = self.eval(value)?;
+                self.assign(name, v, *line)?;
+                Ok(Flow::Normal)
+            }
+            Stmt::Print(e, _) => {
+                let v = self.eval(e)?;
+                self.output.push(v.display());
+                Ok(Flow::Normal)
+            }
+            Stmt::Assert(e, line) => {
+                let v = self.eval(e)?;
+                if !v.truthy() {
+                    return Err(Diagnostic::new(
+                        "UOL-RUN-001",
+                        format!("assertion failed: {}", expr_source(e)),
+                        *line,
+                        1,
+                    ));
+                }
+                Ok(Flow::Normal)
+            }
+            Stmt::ExprStmt(e, _) => {
+                self.eval(e)?;
+                Ok(Flow::Normal)
+            }
+            Stmt::If { cond, then_body, else_body, .. } => {
+                let c = self.eval(cond)?;
+                self.push_scope();
+                let flow = if c.truthy() {
+                    self.exec_block(then_body)
+                } else {
+                    self.exec_block(else_body)
+                };
+                self.pop_scope();
+                flow
+            }
+            Stmt::While { cond, body, .. } => {
+                loop {
+                    let c = self.eval(cond)?;
+                    if !c.truthy() {
+                        break;
+                    }
+                    self.push_scope();
+                    let flow = self.exec_block(body);
+                    self.pop_scope();
+                    match flow? {
+                        Flow::Break => break,
+                        Flow::Return(v) => return Ok(Flow::Return(v)),
+                        _ => {}
+                    }
+                }
+                Ok(Flow::Normal)
+            }
+            Stmt::For { var, iter, body, .. } => {
+                let it = self.eval(iter)?;
+                let items = match it {
+                    Value::List(items) => items,
+                    Value::Map(entries) => entries.into_iter().map(|(k, _)| Value::Str(k)).collect(),
+                    Value::Str(s) => s.chars().map(|c| Value::Str(c.to_string())).collect(),
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-002",
+                            format!("cannot loop over a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                for item in items {
+                    self.push_scope();
+                    self.declare(var, item);
+                    let flow = self.exec_block(body);
+                    self.pop_scope();
+                    match flow? {
+                        Flow::Break => break,
+                        Flow::Return(v) => return Ok(Flow::Return(v)),
+                        _ => {}
+                    }
+                }
+                Ok(Flow::Normal)
+            }
+            Stmt::Fn { name, params, body, .. } => {
+                self.functions.insert(
+                    name.clone(),
+                    FnDef { params: params.iter().map(|(n, _)| n.clone()).collect(), body: body.clone() },
+                );
+                Ok(Flow::Normal)
+            }
+            Stmt::Return(e, _) => {
+                let v = match e {
+                    Some(e) => self.eval(e)?,
+                    None => Value::Null,
+                };
+                Ok(Flow::Return(v))
+            }
+            Stmt::Break(_) => Ok(Flow::Break),
+            Stmt::Continue(_) => Ok(Flow::Continue),
+            Stmt::Secure(body, _) => {
+                self.push_scope();
+                let flow = self.exec_block(body);
+                self.pop_scope();
+                flow
+            }
+            Stmt::Node(n) => {
+                let mut urls = n.urls.clone();
+                urls.extend(n.fallback.iter().cloned());
+                self.nodes.insert(
+                    n.name.clone(),
+                    Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), urls },
+                );
+                Ok(Flow::Normal)
+            }
+        }
+    }
+
+    fn eval(&mut self, e: &Expr) -> Result<Value> {
+        match e {
+            Expr::Int(v) => Ok(Value::Int(*v)),
+            Expr::Float(v) => Ok(Value::Float(*v)),
+            Expr::Str(s) => Ok(Value::Str(s.clone())),
+            Expr::Bool(b) => Ok(Value::Bool(*b)),
+            Expr::List(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for i in items {
+                    out.push(self.eval(i)?);
+                }
+                Ok(Value::List(out))
+            }
+            Expr::Map(entries) => {
+                let mut out = Vec::with_capacity(entries.len());
+                for (k, v) in entries {
+                    out.push((k.clone(), self.eval(v)?));
+                }
+                Ok(Value::Map(out))
+            }
+            Expr::Var(name) => {
+                if let Some(v) = self.lookup(name) {
+                    return Ok(v);
+                }
+                if let Some(v) = self.nodes.get(name) {
+                    return Ok(v.clone());
+                }
+                Err(Diagnostic::new("UOL-NAME-003", format!("unknown name {:?}", name), 1, 1))
+            }
+            Expr::Unary(op, inner) => {
+                let v = self.eval(inner)?;
+                match op {
+                    UnOp::Neg => match v {
+                        Value::Int(i) => Ok(Value::Int(-i)),
+                        Value::Float(f) => Ok(Value::Float(-f)),
+                        other => Err(Diagnostic::new(
+                            "UOL-RUN-003",
+                            format!("cannot negate a {}", other.type_name()),
+                            1,
+                            1,
+                        )),
+                    },
+                    UnOp::Not => Ok(Value::Bool(!v.truthy())),
+                }
+            }
+            Expr::Binary(op, l, r) => {
+                // short circuit
+                if matches!(op, BinOp::And) {
+                    let lv = self.eval(l)?;
+                    if !lv.truthy() {
+                        return Ok(Value::Bool(false));
+                    }
+                    let rv = self.eval(r)?;
+                    return Ok(Value::Bool(rv.truthy()));
+                }
+                if matches!(op, BinOp::Or) {
+                    let lv = self.eval(l)?;
+                    if lv.truthy() {
+                        return Ok(Value::Bool(true));
+                    }
+                    let rv = self.eval(r)?;
+                    return Ok(Value::Bool(rv.truthy()));
+                }
+                let lv = self.eval(l)?;
+                let rv = self.eval(r)?;
+                binary(op, lv, rv)
+            }
+            Expr::Index(base, idx) => {
+                let b = self.eval(base)?;
+                let i = self.eval(idx)?;
+                match (&b, &i) {
+                    (Value::List(items), Value::Int(n)) => {
+                        let n = *n;
+                        if n < 0 || n as usize >= items.len() {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-004",
+                                format!("index {} out of range for a list of {}", n, items.len()),
+                                1,
+                                1,
+                            ));
+                        }
+                        Ok(items[n as usize].clone())
+                    }
+                    (Value::Map(_), Value::Str(k)) => Ok(b.get(k).cloned().unwrap_or(Value::Null)),
+                    (Value::Str(s), Value::Int(n)) => s
+                        .chars()
+                        .nth(*n as usize)
+                        .map(|c| Value::Str(c.to_string()))
+                        .ok_or_else(|| Diagnostic::new("UOL-RUN-004", format!("index {} out of range", n), 1, 1)),
+                    (b, i) => Err(Diagnostic::new(
+                        "UOL-RUN-005",
+                        format!("cannot index a {} with a {}", b.type_name(), i.type_name()),
+                        1,
+                        1,
+                    )),
+                }
+            }
+            Expr::Field(base, name) => {
+                let b = self.eval(base)?;
+                Ok(b.get(name).cloned().unwrap_or(Value::Null))
+            }
+            Expr::Call(callee, args) => match callee {
+                Callee::Fn(name) => self.call_fn(name, args),
+                Callee::Builtin(name) => self.call_builtin(name, args),
+            },
+        }
+    }
+
+    fn call_fn(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+        let def = match self.functions.get(name) {
+            Some(d) => FnDef { params: d.params.clone(), body: d.body.clone() },
+            None => {
+                return Err(Diagnostic::new("UOL-NAME-004", format!("call to unknown function {:?}", name), 1, 1))
+            }
+        };
+        if def.params.len() != args.len() {
+            return Err(Diagnostic::new(
+                "UOL-ARITY-001",
+                format!("{} takes {} argument(s), got {}", name, def.params.len(), args.len()),
+                1,
+                1,
+            ));
+        }
+        let mut values = Vec::with_capacity(args.len());
+        for a in args {
+            values.push(self.eval(a)?);
+        }
+        self.push_scope();
+        for (p, v) in def.params.iter().zip(values) {
+            self.declare(p, v);
+        }
+        let flow = self.exec_block(&def.body);
+        self.pop_scope();
+        match flow? {
+            Flow::Return(v) => Ok(v),
+            _ => Ok(Value::Null),
+        }
+    }
+
+    fn node_of(&self, e: &Expr, argname: &str) -> Result<(String, String, Vec<String>)> {
+        let v = match e {
+            Expr::Var(name) => self
+                .lookup(name)
+                .or_else(|| self.nodes.get(name).cloned())
+                .ok_or_else(|| Diagnostic::new("UOL-NODE-001", format!("unknown node {:?}", name), 1, 1))?,
+            _ => return Err(Diagnostic::new("UOL-NODE-001", format!("{} must be a node name", argname), 1, 1)),
+        };
+        match v {
+            Value::NodeRef { name, chain, urls } => Ok((name, chain, urls)),
+            other => Err(Diagnostic::new(
+                "UOL-NODE-001",
+                format!("{} must be a node, got a {}", argname, other.type_name()),
+                1,
+                1,
+            )),
+        }
+    }
+
+    fn str_arg(&mut self, e: &Expr, what: &str) -> Result<String> {
+        let v = self.eval(e)?;
+        match v {
+            Value::Str(s) => Ok(s),
+            other => Err(Diagnostic::new(
+                "UOL-RUN-006",
+                format!("{} must be a string, got a {}", what, other.type_name()),
+                1,
+                1,
+            )),
+        }
+    }
+
+    fn call_builtin(&mut self, name: &'static str, args: &[Expr]) -> Result<Value> {
+        match name {
+            "MNEMONIC" => {
+                let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
+                let r = self.backend.call("crypto.mnemonic", json!({"words": words}))?;
+                Ok(Value::from_json(r.get("mnemonic").unwrap_or(&json!(""))))
+            }
+            "DERIVE" => {
+                let mnemonic = self.str_arg(&args[0], "derive's mnemonic")?;
+                let chain = self.str_arg(&args[1], "derive's chain")?;
+                let mut params = json!({"mnemonic": mnemonic, "chain": chain});
+                if args.len() == 3 {
+                    params["path"] = json!(self.str_arg(&args[2], "derive's path")?);
+                }
+                Ok(Value::from_json(&self.backend.call("wallet.derive", params)?))
+            }
+            "SIGN" => {
+                let mnemonic = self.str_arg(&args[0], "sign's mnemonic")?;
+                let chain = self.str_arg(&args[1], "sign's chain")?;
+                let payload = self.str_arg(&args[2], "sign's payload")?;
+                let mut params = json!({"mnemonic": mnemonic, "chain": chain, "payload_hex": payload});
+                if args.len() == 4 {
+                    params["path"] = json!(self.str_arg(&args[3], "sign's path")?);
+                }
+                Ok(Value::from_json(&self.backend.call("crypto.sign", params)?))
+            }
+            "BROADCAST" => {
+                let (node, _chain, _urls) = self.node_of(&args[0], "broadcast's node")?;
+                let signed = self.eval(&args[1])?;
+                if signed.get("signature").is_none() {
+                    return Err(Diagnostic::new(
+                        "UOL-SEC-002",
+                        "broadcast refuses a value that carries no local signature".to_string(),
+                        1,
+                        1,
+                    ));
+                }
+                // Phase 1 signs locally and stops there: assembling and sending a
+                // raw transaction is Phase 2 work. Saying so beats a stub that
+                // pretends to have sent something.
+                Ok(Value::Map(vec![
+                    ("broadcast".to_string(), Value::Bool(false)),
+                    ("node".to_string(), Value::Str(node)),
+                    (
+                        "reason".to_string(),
+                        Value::Str(
+                            "Phase 1 signs locally and does not assemble or transmit raw transactions; transmission is Phase 2".to_string(),
+                        ),
+                    ),
+                ]))
+            }
+            "BALANCE" => {
+                let (_node, chain, urls) = self.node_of(&args[0], "balance's node")?;
+                let address = self.str_arg(&args[1], "balance's address")?;
+                let params = json!({"chain": chain, "address": address, "urls": urls});
+                Ok(Value::from_json(&self.backend.call("node.balance", params)?))
+            }
+            "WATCH" => {
+                let mnemonic = self.str_arg(&args[0], "watch's mnemonic")?;
+                let list = self.eval(&args[1])?;
+                let nodes = match list {
+                    Value::List(items) => items,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-007",
+                            format!("watch's second argument must be a list of nodes, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let mut targets = Vec::new();
+                for n in nodes {
+                    match n {
+                        Value::NodeRef { chain, urls, .. } => {
+                            targets.push(json!({"chain": chain, "urls": urls}));
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-NODE-001",
+                                format!("watch takes nodes, found a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                let params = json!({"mnemonic": mnemonic, "targets": targets});
+                let r = self.backend.call("node.watch", params)?;
+                Ok(Value::from_json(r.get("balances").unwrap_or(&json!([]))))
+            }
+            "AUDIT" => {
+                let curve = self.str_arg(&args[0], "audit's curve")?;
+                Ok(Value::from_json(&self.backend.call("audit.curve", json!({"curve": curve}))?))
+            }
+            "ADDRESS" => {
+                let v = self.eval(&args[0])?;
+                match &v {
+                    Value::Str(s) => Ok(Value::Str(s.clone())),
+                    Value::Map(_) => Ok(v.get("address").cloned().unwrap_or(Value::Null)),
+                    other => Err(Diagnostic::new(
+                        "UOL-RUN-008",
+                        format!("address() expects a string or a derived account, got a {}", other.type_name()),
+                        1,
+                        1,
+                    )),
+                }
+            }
+            "LEN" => {
+                let v = self.eval(&args[0])?;
+                let n = match &v {
+                    Value::List(l) => l.len(),
+                    Value::Str(s) => s.chars().count(),
+                    Value::Map(m) => m.len(),
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-009",
+                            format!("len() does not apply to a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                Ok(Value::Int(n as i64))
+            }
+            "STR" => Ok(Value::Str(self.eval(&args[0])?.display())),
+            "INT" => {
+                let v = self.eval(&args[0])?;
+                match v {
+                    Value::Int(i) => Ok(Value::Int(i)),
+                    Value::Float(f) => Ok(Value::Int(f as i64)),
+                    Value::Str(s) => s
+                        .trim()
+                        .parse::<i64>()
+                        .map(Value::Int)
+                        .map_err(|_| Diagnostic::new("UOL-RUN-010", format!("{:?} is not an integer", s), 1, 1)),
+                    other => Err(Diagnostic::new(
+                        "UOL-RUN-010",
+                        format!("cannot convert a {} to Int", other.type_name()),
+                        1,
+                        1,
+                    )),
+                }
+            }
+            "RANGE" => {
+                let a = self.eval(&args[0])?.as_int()?;
+                let (start, end) = if args.len() == 2 { (a, self.eval(&args[1])?.as_int()?) } else { (0, a) };
+                Ok(Value::List((start..end).map(Value::Int).collect()))
+            }
+            "KEYS" => {
+                let v = self.eval(&args[0])?;
+                match v {
+                    Value::Map(entries) => Ok(Value::List(entries.into_iter().map(|(k, _)| Value::Str(k)).collect())),
+                    other => Err(Diagnostic::new(
+                        "UOL-RUN-011",
+                        format!("keys() expects a map, got a {}", other.type_name()),
+                        1,
+                        1,
+                    )),
+                }
+            }
+            "TYPE" => Ok(Value::Str(self.eval(&args[0])?.type_name().to_string())),
+            other => Err(Diagnostic::new("UOL-NAME-005", format!("unknown builtin {:?}", other), 1, 1)),
+        }
+    }
+}
+
+impl Value {
+    fn as_int(&self) -> Result<i64> {
+        match self {
+            Value::Int(i) => Ok(*i),
+            Value::Float(f) => Ok(*f as i64),
+            other => Err(Diagnostic::new(
+                "UOL-RUN-012",
+                format!("expected an integer, got a {}", other.type_name()),
+                1,
+                1,
+            )),
+        }
+    }
+}
+
+fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
+    use BinOp::*;
+    match (op, &l, &r) {
+        (Add, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a + b)),
+        (Sub, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a - b)),
+        (Mul, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a * b)),
+        (Div, Value::Int(a), Value::Int(b)) => {
+            if *b == 0 {
+                return Err(Diagnostic::new("UOL-RUN-013", "division by zero", 1, 1));
+            }
+            Ok(Value::Int(a / b))
+        }
+        (Mod, Value::Int(a), Value::Int(b)) => {
+            if *b == 0 {
+                return Err(Diagnostic::new("UOL-RUN-013", "modulo by zero", 1, 1));
+            }
+            Ok(Value::Int(a % b))
+        }
+        (Add, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
+        (Sub, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a - b)),
+        (Mul, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
+        (Add, Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{}{}", a, b))),
+        (Add, Value::Str(a), other) => Ok(Value::Str(format!("{}{}", a, other.display()))),
+        (Add, other, Value::Str(b)) => Ok(Value::Str(format!("{}{}", other.display(), b))),
+        (Eq, a, b) => Ok(Value::Bool(a == b)),
+        (Ne, a, b) => Ok(Value::Bool(a != b)),
+        (Lt, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a < b)),
+        (Gt, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a > b)),
+        (Le, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a <= b)),
+        (Ge, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a >= b)),
+        (Lt, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a < b)),
+        (Gt, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a > b)),
+        (op, a, b) => Err(Diagnostic::new(
+            "UOL-RUN-014",
+            format!("operator {:?} does not apply to {} and {}", op, a.type_name(), b.type_name()),
+            1,
+            1,
+        )),
+    }
+}
+
+fn expr_source(e: &Expr) -> String {
+    match e {
+        Expr::Var(n) => n.clone(),
+        Expr::Call(Callee::Builtin(b), _) => format!("{}()", b),
+        Expr::Binary(op, _, _) => format!("expression ({})", op.name()),
+        _ => "expression".to_string(),
+    }
+}

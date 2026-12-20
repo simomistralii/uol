@@ -1,0 +1,9 @@
+[package]
+name = "uol-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "UOL core: multilingual lexer, canonical AST, semantic checks and interpreter"
+
+[dependencies]
+serde_json = "1"

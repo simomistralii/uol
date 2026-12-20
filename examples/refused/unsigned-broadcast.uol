@@ -1,0 +1,4 @@
+// Must be refused: the transaction was never signed in this program.
+node eth = rpc("http://127.0.0.1:8545") chain "eth"
+let tx = {"to": "0x0000000000000000000000000000000000000000", "value": 1}
+broadcast(eth, tx)

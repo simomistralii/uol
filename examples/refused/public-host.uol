@@ -1,0 +1,3 @@
+// Must be refused: a public IP is still a third party.
+node eth = rpc("http://54.12.34.56:8545") chain "eth"
+print("this program never runs")

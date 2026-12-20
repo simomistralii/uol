@@ -1,0 +1,24 @@
+# Local nodes only. The ports below are the standard ones; point them at your
+# own Bitcoin Core, Geth/Anvil, BSC and Polygon nodes and a Solana validator.
+# Nothing else is accepted: a public host in this file is refused at load time.
+
+[node.btc]
+chain = "btc"
+urls = ["http://127.0.0.1:8332"]
+
+[node.eth]
+chain = "eth"
+urls = ["http://127.0.0.1:8545"]
+fallback = ["http://127.0.0.1:8546"]
+
+[node.bnb]
+chain = "bnb"
+urls = ["http://127.0.0.1:8547"]
+
+[node.polygon]
+chain = "polygon"
+urls = ["http://127.0.0.1:8548"]
+
+[node.sol]
+chain = "sol"
+urls = ["http://127.0.0.1:8899"]
