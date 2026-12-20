@@ -126,7 +126,7 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     sim_value = (sim or {}).get("value") or {}
     if sim_value.get("err") is not None:
         logs = "; ".join((sim_value.get("logs") or [])[-3:])
-        raise ValueError("UOL-SIM-002: the validator's simulation fails (%s)%s; nothing was sent"
+        raise ValueError("UOL-SIM-002: the validator rejected the transaction in simulation (%s)%s; nothing was sent"
                          % (sim_value["err"], (": " + logs) if logs else ""))
     try:
         out = uol_rpc.send_with_mesh(expect_chain or "sol-devnet", urls, "sendTransaction", [raw_tx, {"encoding": "base64", "preflightCommitment": "confirmed"}],
