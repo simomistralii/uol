@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-179 codes in 32 groups.
+180 codes in 32 groups.
 
 ## ADDR
 
@@ -319,6 +319,7 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-SCAM-001` | {} is not in the known addresses, and it resembles {} (same first {} and last {} characters, {} edits apart) | `crates/uol-core/src/interp.rs` |
+| `UOL-SCAM-002` | inspect reads EVM contract code, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
 
 ## SEC
 

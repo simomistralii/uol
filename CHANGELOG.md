@@ -27,6 +27,10 @@
 
 ### Added
 
+- **`inspect(node, address)`.** The code at an EVM address, read on the user's
+  node and analysed locally: account, contract or EIP-7702 delegation, and
+  flags for selfdestruct, delegatecall, upgradeability and owner controls.
+  Proven on anvil (`docs/deviations.md` section 50, `examples/inspect.uol`).
 - **`tip`, `reorg` and `health`.** A chain's tip with the hashes below it; the
   depth of a reorganisation since an earlier tip; each endpoint of a node called
   healthy, lagging, forked or unreachable. Proven on regtest with a 3-block and

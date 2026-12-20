@@ -922,6 +922,14 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "chainstate.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out, ["btc tip 870000", "reorged false, depth 0",
                                "http://127.0.0.1:8545 healthy", "http://127.0.0.1:8546 healthy"], out)
+    def test_inspect_reads_code_on_the_node(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "inspect.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, [
+            "0x70997970C51812dc3A010C7d01b50e0d17dc79C8 account",
+            "0x000000000000000000000000000000000000c0de contract owner_controls selfdestruct",
+            "0x0000000000000000000000000000000000007702 delegated eip7702_delegation",
+        ], out)
+
     def test_lookalike_flags_a_poisoned_address(self):
         out = run_uol("run", os.path.join(EXAMPLES, "lookalike.uol")).stdout.strip().splitlines()
         self.assertEqual(out[0], "0x70997970C51812dc3A010C7d01b50e0d17dc79C8 known")
