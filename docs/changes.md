@@ -18,8 +18,16 @@ anything that signs or broadcasts goes through an RFC there before it lands here
 
 ## The honest state of that process
 
-There are **zero RFCs** in the governance repository as of v0.2.0, so the process
-has never been exercised. Every language decision recorded in
-[`deviations.md`](deviations.md) was made before it existed and is documented
-rather than proposed. The next change to the language's surface will be filed as
-the first RFC, through the process as written, and this page will link it.
+Every language decision recorded in [`deviations.md`](deviations.md) before
+2026-12-20 was made before this process existed and is documented rather than
+proposed. The process had its first real use on 2026-12-20:
+
+| RFC | what it proposes | status |
+| --- | --- | --- |
+| [0001](https://github.com/simomistralii/governance/blob/main/rfcs/0001-node-method-allowlist.md) | a per-node method allowlist, and a read-only run | Discussion |
+
+It proposes a new clause on the node declaration, which is a change to the
+language's surface and to what a program may contact, so it is exactly the kind
+of change that has to go through this process before it lands here. The
+implementation in UOL waits for the RFC to be accepted, and this page will say so
+when it is.

@@ -20,6 +20,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "crates/uol-abi/src", "sidecar")
 TARGET = os.path.join(ROOT, "docs", "refusals.md")
+#: the README quotes the count, and a hand-typed number drifts; this keeps it true
+README = os.path.join(ROOT, "README.md")
+COUNT = re.compile(r"all \d+ refusal codes")
 
 CODE = re.compile(r"UOL-[A-Z]+-\d{3}")
 #: "CODE", "message"  in Rust, and the same pair as arguments in Python
@@ -72,21 +75,38 @@ def render(entries: list[tuple[str, str, str]]) -> str:
     return "\n".join(out)
 
 
+def readme_with_count(text: str, count: int) -> str:
+    return COUNT.sub("all %d refusal codes" % count, text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="exit 1 if the document is stale")
     args = parser.parse_args(argv)
-    document = render(rows())
+    entries = rows()
+    document = render(entries)
+    readme_now = open(README, encoding="utf-8").read()
+    readme_want = readme_with_count(readme_now, len(entries))
     if args.check:
+        stale = False
         current = open(TARGET, encoding="utf-8").read() if os.path.exists(TARGET) else ""
         if current != document:
             print("docs/refusals.md is stale; run python tools/refusals.py", file=sys.stderr)
+            stale = True
+        if readme_now != readme_want:
+            print("README.md quotes a refusal count that is not the index's; run python tools/refusals.py",
+                  file=sys.stderr)
+            stale = True
+        if stale:
             return 1
-        print("docs/refusals.md is current")
+        print("docs/refusals.md is current, and the README count matches it")
         return 0
     with open(TARGET, "w", encoding="utf-8") as handle:
         handle.write(document)
-    print(f"wrote {TARGET}")
+    if readme_now != readme_want:
+        with open(README, "w", encoding="utf-8") as handle:
+            handle.write(readme_want)
+    print(f"wrote {TARGET} ({len(entries)} codes)")
     return 0
 
 
