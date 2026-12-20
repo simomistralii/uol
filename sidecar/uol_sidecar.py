@@ -17,13 +17,17 @@ import json
 import sys
 import traceback
 
+import os
+
 import uol_audit
+import uol_auditlog
 import uol_btc
 import uol_crypto
 import uol_rpc
 import uol_tx
 
 VERSION = "0.1.0"
+LOG = uol_auditlog.AuditLog(os.environ.get("UOL_AUDIT_LOG"))
 
 
 def _m_health(params):
@@ -33,6 +37,8 @@ def _m_health(params):
 def _m_crypto_mnemonic(params):
     words = int(params.get("words", 12))
     m = uol_crypto.generate_mnemonic(words, params.get("source"))
+    LOG.append("key_access", {"what": "mnemonic.generate", "words": words,
+                              "source": (params.get("source") or {}).get("kind")})
     return {"mnemonic": m, "words": len(m.split()), "language": "english"}
 
 
@@ -46,6 +52,8 @@ def _m_wallet_derive(params):
     acct = uol_crypto.derive_account(
         params["mnemonic"], params["chain"], params.get("path"), params.get("passphrase", "")
     )
+    LOG.append("key_access", {"what": "derive", "chain": acct["chain"], "path": acct["path"],
+                              "address": acct["address"]})
     # the private key is deliberately not returned across the boundary
     acct.pop("private_key", None)
     return acct
@@ -63,18 +71,24 @@ def _m_wallet_derive_many(params):
 
 
 def _m_crypto_sign(params):
-    return uol_crypto.sign_payload(
+    out = uol_crypto.sign_payload(
         params["mnemonic"], params["chain"], params["payload_hex"], params.get("path")
     )
+    LOG.append("sign", {"chain": params["chain"], "scheme": out["scheme"], "address": out["address"],
+                        "payload_sha256": __import__("hashlib").sha256(
+                            bytes.fromhex(params["payload_hex"])).hexdigest()})
+    return out
 
 
 def _m_node_call(params):
+    LOG.append("rpc", {"method": params["method"], "urls": params["urls"]})
     return uol_rpc.call_with_fallback(
         params["urls"], params["method"], params.get("params", []), float(params.get("timeout", 5.0))
     )
 
 
 def _m_node_balance(params):
+    LOG.append("rpc", {"method": "balance", "chain": params["chain"], "urls": params["urls"]})
     return uol_rpc.balance(
         params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0)),
         params.get("network"),
@@ -98,12 +112,18 @@ def _m_tx_build(params):
     chain = uol_crypto.normalize_chain(params["chain"])
     urls = params.get("urls") or []
     if chain.startswith("btc"):
-        return uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
-    return uol_tx.build(chain, params["mnemonic"], params["tx"], urls)
+        out = uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
+    else:
+        out = uol_tx.build(chain, params["mnemonic"], params["tx"], urls)
+    LOG.append("sign", {"what": "transaction", "chain": chain, "hash": out.get("hash"),
+                        "to": out.get("to"), "value": out.get("value"), "network": out.get("network")})
+    return out
 
 
 def _m_node_send_raw(params):
     chain = (params.get("chain") or "").lower()
+    LOG.append("broadcast", {"chain": chain, "raw_sha256": __import__("hashlib").sha256(
+        params["raw_tx"].encode()).hexdigest()})
     if chain.startswith("btc"):
         return uol_btc.send_raw(
             params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 15.0))
@@ -135,6 +155,8 @@ METHODS = {
     "tx.build": _m_tx_build,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
+    "audit.summary": lambda params: LOG.summary(),
+    "audit.export": lambda params: {"path": LOG.write(params.get("path")), **LOG.summary()},
 }
 
 

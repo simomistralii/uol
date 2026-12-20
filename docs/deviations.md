@@ -191,3 +191,25 @@ so the message is useful rather than generic.
 That is the honest shape of it: a program can be written for a hardware key
 today, and it will fail at the one call that needs the device, with a code that
 says so. The type graduated out of `UOL-TYPE-002`; the adapters have not.
+
+## 16. Audit log: what is chained, and what it cannot tell you
+
+Every key access (mnemonic generation, derivation), every signature, every
+broadcast and every RPC call appends an entry to a hash-chained log:
+`seq`, `ts`, `kind`, `detail`, `prev`, `hash`, where `hash` is
+`sha256(prev || canonical_json(entry without hash))`. With `--audit-log PATH`
+(or `UOL_AUDIT_LOG`) each entry is written as it happens, so a crash does not
+lose the record of what the process had already done, and the file is created
+`0600`.
+
+`uol audit verify <file>` recomputes the chain in Rust, independently of the
+sidecar that wrote it, and names the first line that does not add up. A tampered
+entry is reported as a hash mismatch, a reordered or removed entry as a broken
+chain.
+
+**What it cannot tell you:** it records what this process did, not what the
+machine did. It cannot prove the log was not truncated at the end (only that
+what is present is intact), it does not include a witness or a signature, and it
+does not yet record the program's hash or the mode. Those are the next things to
+add, and until they exist the log is evidence of activity, not proof of
+completeness.

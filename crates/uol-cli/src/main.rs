@@ -15,6 +15,7 @@ uol - Universal One Language (Phase 1)
   uol tokens <file.uol>   print the token stream (proves the lexer is language-blind)
   uol keywords            print the keyword table in every supported language
   uol doctor              [--nodes nodes.toml] ask each configured node what it is
+  uol audit verify <file> recompute a hash-chained audit log and report the first break
   uol version
 
 Exit codes: 0 ok, 1 program error, 2 usage error.";
@@ -35,6 +36,7 @@ fn main() -> ExitCode {
         "tokens" => cmd_tokens(rest),
         "keywords" => cmd_keywords(),
         "doctor" => cmd_doctor(rest),
+        "audit" => cmd_audit(rest),
         "version" | "--version" | "-V" => {
             println!("uol {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -136,6 +138,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     let language = flag_value(args, "--lang").unwrap_or_else(|| "auto".to_string());
     let detected = if language == "auto" { detect_language(&src) } else { language.as_str() };
     let path = sidecar_path(args)?;
+    if let Some(log) = flag_value(args, "--audit-log") {
+        std::env::set_var("UOL_AUDIT_LOG", log);
+    }
     let mut backend = Sidecar::spawn(&path).map_err(|d| d.to_string())?;
     let script = backend.script().to_string();
     let mut interp = Interp::new(&mut backend, &config);
@@ -232,6 +237,62 @@ fn cmd_keywords() -> Result<(), String> {
     println!("canonical builtin   surface forms");
     for (canon, forms) in uol_core::keyword::builtin_table() {
         println!("{:<18}  {}", canon, forms.join("  "));
+    }
+    Ok(())
+}
+
+fn cmd_audit(args: &[String]) -> Result<(), String> {
+    let sub = args.first().cloned().unwrap_or_default();
+    if sub != "verify" {
+        return Err("usage: uol audit verify <file.jsonl>".to_string());
+    }
+    let path = args.get(1).cloned().ok_or_else(|| "usage: uol audit verify <file.jsonl>".to_string())?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
+    let mut prev = "0".repeat(64);
+    let mut count = 0usize;
+    let mut kinds: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let mut value: serde_json::Value =
+            serde_json::from_str(line).map_err(|e| format!("line {}: not JSON: {}", index + 1, e))?;
+        let claimed = value
+            .get("hash")
+            .and_then(|h| h.as_str())
+            .ok_or_else(|| format!("line {}: no hash", index + 1))?
+            .to_string();
+        let entry_prev = value.get("prev").and_then(|p| p.as_str()).unwrap_or("").to_string();
+        if entry_prev != prev {
+            return Err(format!(
+                "line {}: chain broken - entry points at {} but the previous entry hashes to {}",
+                index + 1,
+                &entry_prev[..16.min(entry_prev.len())],
+                &prev[..16]
+            ));
+        }
+        if let Some(obj) = value.as_object_mut() {
+            obj.remove("hash");
+        }
+        // serde_json's default map is sorted by key and compact, which is the
+        // same canonical form the writer used
+        let canonical = serde_json::to_string(&value).map_err(|e| e.to_string())?;
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(prev.as_bytes());
+        hasher.update(canonical.as_bytes());
+        let computed = hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>();
+        if computed != claimed {
+            return Err(format!("line {}: entry was modified (hash mismatch)", index + 1));
+        }
+        let kind = value.get("kind").and_then(|k| k.as_str()).unwrap_or("?").to_string();
+        *kinds.entry(kind).or_insert(0) += 1;
+        prev = claimed;
+        count += 1;
+    }
+    println!("ok: {} entries, chain intact, head {}", count, &prev[..16]);
+    for (kind, n) in kinds {
+        println!("  {}: {}", kind, n);
     }
     Ok(())
 }

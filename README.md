@@ -112,6 +112,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol tokens <file>` | the token stream, which is how you see the lexer is language-blind |
 | `uol keywords` | the keyword table in every supported language |
 | `uol doctor --nodes nodes.toml` | ask each configured node what it is |
+| `uol audit verify <file>` | recompute a hash-chained audit log written by `--audit-log` |
 
 ## What the language has (Phase 1 subset)
 
