@@ -1196,3 +1196,32 @@ scheduler: there is no clock, no queue and no concurrency, and the docs say so.
 number of spawns can depend on data. Making the cap an error that ends the program
 was rejected for the reason above. A silent no-op was rejected outright - that is
 the failure mode this project exists to refuse.
+
+## 39. No clock in the scheduler: a boundary, not a gap
+
+**The question.** The run-wide budget stops a program from spending unlimited agent
+steps. Should the runtime also schedule agents - run them later, in the background,
+on a timer, or concurrently?
+
+**What was decided.** No. There is no clock, no queue and no concurrency, and this
+is a deliberate boundary rather than an item waiting for time.
+
+**Why.** A program runs to completion in one process. A "later" inside that process
+can only mean one of two things, and both would be dishonest: a wall-clock wait,
+which makes the same program produce different results on a loaded machine, or a
+background thread, which this interpreter does not have and cannot pretend to have.
+Either would be a promise about time the runtime cannot keep, and a scheduled agent
+that "did not run yet" when the program exits is a lie about what happened. The
+honest version of scheduling is a different execution model - a durable process with
+a queue - and that is a separate program, not a flag on this one.
+
+**What the boundary still gives you.** Agents run in the order the program spawns
+them; each has its own budget; the run has a budget; every run leaves a terminal
+record that can be written to a file and read back after the process is gone; and a
+spawn past the run budget is `skipped` with `UOL-AGENT-009` and a reason. That is
+enough for an operator to see what happened and why, which is what the scheduling
+request was actually about.
+
+**What would change this.** A durable runtime: a queue, a clock, and a record that
+can be resumed. That is not a language-surface change, but it is a different program
+with its own failure modes, and it would need its own RFC before it was built here.
