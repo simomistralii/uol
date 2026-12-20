@@ -383,6 +383,36 @@ class HistoryBuiltin(unittest.TestCase):
         self.assertIn("UOL-HIST-002", proc.stderr)
 
 
+class Codegen(unittest.TestCase):
+    """`uol build --target js` emits a module that runs and prints the same lines."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def test_the_javascript_build_prints_what_the_interpreter_prints(self):
+        source = os.path.join(EXAMPLES, "pure.uol")
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "pure.mjs")
+        build = subprocess.run([BIN, "build", source, "--target", "js", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        node = subprocess.run(["node", target], capture_output=True, text=True, timeout=60)
+        self.assertEqual(node.returncode, 0, node.stderr)
+        self.assertEqual(node.stdout, interpreted)
+
+    def test_wasm_is_refused_by_code_not_silently_skipped(self):
+        proc = subprocess.run([BIN, "build", os.path.join(EXAMPLES, "pure.uol"), "--target", "wasm"],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("UOL-CODEGEN-010", proc.stderr)
+
+    def test_a_program_with_a_node_is_refused(self):
+        proc = subprocess.run([BIN, "build", os.path.join(EXAMPLES, "wallet.en.uol"), "--target", "js"],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("UOL-CODEGEN-", proc.stderr)
+
+
 class RawRpc(unittest.TestCase):
     """The escape hatch: one JSON-RPC call, chain still named and checked."""
 

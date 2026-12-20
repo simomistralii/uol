@@ -769,3 +769,33 @@ the builtin outright (`UOL-MODE-003`).
 **Not built:** a per-method allowlist, a read-only variant, and any way to
 declare a raw call's expected shape. Those are the obvious next steps and none
 of them is claimed here.
+
+## 30. Code generation: JavaScript works for the pure subset, WebAssembly does not exist
+
+`uol build --target js` emits an ES module for a program with no chain, no key
+and no network. That subset is the honest one for a backend written in an
+afternoon: ints, floats, strings, booleans, lists, maps, functions (including
+recursion), `if`/`while`/`for`, `return`, `break`/`continue`, `assert`, `print`,
+and the pure builtins `len`, `str`, `int`, `keys`, `type`, `range`.
+
+Everything else refuses with a code (`UOL-CODEGEN-001` to `-005`), which is the
+same rule the rest of the project follows: an unimplemented thing says so.
+
+**WebAssembly is refused, by name, with `UOL-CODEGEN-010`.** It is not "planned"
+in a way that implies work in progress. What it would need, in order:
+
+1. a memory model for strings and lists, including allocation and a calling
+   convention for them, since the emitted module owns its linear memory;
+2. a host import for `print` and for the value formatting the interpreter does,
+   or an in-module formatter that reproduces it byte for byte;
+3. the same refusal list as the JavaScript backend, so a program that reaches the
+   sidecar cannot compile to a module that quietly does nothing;
+4. a way to run the emitted module in CI without a JavaScript runtime, which
+   means a WebAssembly engine in the test environment.
+
+Until those exist, `--target js` is the only target, and `--target wasm` exits
+non-zero with the reason.
+
+**Not built:** a type checker for the emitted JavaScript (the program is already
+checked by `uol check`, but the module is not), source maps, tree shaking,
+`--target` for any other platform, and any form of linking against the sidecar.

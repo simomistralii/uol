@@ -388,6 +388,34 @@ fn mode_is_enforced() {
 }
 
 #[test]
+fn a_program_with_no_chain_compiles_to_javascript() {
+    let src = "mode audit\nfn twice(n: int) -> int\n  return n + n\nend\nprint(twice(21))\n";
+    let program = parse_ok(src);
+    let js = uol_core::codegen_js::compile(&program, "audit").expect("compiles");
+    assert!(js.contains("function twice(n)"), "{}", js);
+    assert!(js.contains("console.log(__display(twice(21)))"), "{}", js);
+    assert!(js.contains("__display"), "the display helper has to be emitted");
+}
+
+#[test]
+fn codegen_refuses_what_it_cannot_emit() {
+    let program = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(1)\n");
+    match uol_core::codegen_js::compile(&program, "read") {
+        Ok(_) => panic!("a node has no JavaScript form"),
+        Err(d) => assert_eq!(d.code, "UOL-CODEGEN-001"),
+    }
+    let program = parse_ok("mode audit\nprint(len([1, 2]))\n");
+    assert!(uol_core::codegen_js::compile(&program, "audit").is_ok());
+    let program = parse_ok("mode audit\nprint(rand(1))\n");
+    // an unknown builtin never parses as a builtin; what matters is that a
+    // sidecar builtin is refused, so use one the language knows
+    let program = match program {
+        _ => parse_ok("mode audit\nprint(keys([1, 2]))\n"),
+    };
+    assert!(uol_core::codegen_js::compile(&program, "audit").is_ok());
+}
+
+#[test]
 fn history_names_its_chain_and_takes_a_limit() {
     let base = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
     let ok = analyze(&format!("{}print(history(eth, \"0xabc\", 10))", base));

@@ -144,3 +144,29 @@ missing from the build, `UOL-HIST-006` an unknown kind, `UOL-HIST-007` a
 malformed cursor, `UOL-HIST-008` the store rejected the query.
 
 Spellings: `history` (en), `historique` (fr), `سجل` (ar).
+
+## 8. Code generation: `uol build --target js|wasm` (designed-not-specified)
+
+`uol build <file.uol> --target js` compiles a program to an ES module that runs
+under `node`. The only programs it accepts are ones with **no chain, no key and
+no network**: no node declaration, no secure zone, no entropy, no agent, and no
+builtin that reaches the sidecar. Everything else is refused by code, because a
+backend that silently dropped a `balance(...)` call would be worse than no
+backend:
+
+| refusal | meaning |
+| --- | --- |
+| `UOL-CODEGEN-001` | the program declares a node: this backend has no chain |
+| `UOL-CODEGEN-002` | a builtin needs the sidecar, a node or a key |
+| `UOL-CODEGEN-003` | an agent or `spawn`: the sandbox is not emitted |
+| `UOL-CODEGEN-004` | a secure zone or entropy: key material never reaches this backend |
+| `UOL-CODEGEN-005` | `mode sign`: signing and broadcasting are not compiled |
+| `UOL-CODEGEN-010` | `--target wasm` is not implemented in this build |
+| `UOL-CODEGEN-000` | an unknown target |
+
+The emitted module carries its own `__display`, `__truthy`, `__len` and
+`__range` helpers so that `print` renders exactly as the interpreter renders it;
+a test runs both and compares the output line for line.
+
+`--target wasm` is a **documented refusal**, not a feature: see
+`docs/deviations.md` entry 30 for what a WebAssembly backend would need.

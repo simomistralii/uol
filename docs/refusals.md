@@ -4,7 +4,7 @@ Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
 code (`python tools/refusals.py`) and a test fails if it is stale.
 
-115 codes in 24 groups.
+123 codes in 25 groups.
 
 ## AGENT
 
@@ -54,6 +54,20 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CHAIN-004` | rpc-mesh has no chain identity for %s on %s; add it to the registry rather than guessing | `sidecar/uol_mesh.py` |
 | `UOL-CHAIN-005` | chain %r names no network; a chain is a family plus a network (for example %s-regtest) | `sidecar/uol_mesh.py` |
 | `UOL-CHAIN-006` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
+
+## CODEGEN
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-CODEGEN-000` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-CODEGEN-001` | node {:?} needs a chain: this backend compiles programs with no node and no network | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-002` | {} needs the sidecar, a node or a key, so it has no JavaScript form | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-003` | agent {:?} runs in a sandbox this backend does not emit | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-004` | a secure zone holds key material, which this backend never sees | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-005` | mode sign programs sign and broadcast, which this backend cannot do; \
+             compile a mode read or mode audit program instead | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-006` | this statement has no JavaScript form yet: {:?} | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-010` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 
 ## ENTROPY
 

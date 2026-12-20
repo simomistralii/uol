@@ -1,0 +1,23 @@
+// pure.uol - a program with no chain, no key and no network, which is the only
+// kind this build can compile to a target other than the interpreter.
+//
+//   uol run examples/pure.uol
+//   uol build examples/pure.uol --target js --out /tmp/pure.mjs && node /tmp/pure.mjs
+//
+// Both print the same four lines. A program that names a node, opens a secure
+// zone or calls the sidecar is refused by code, not silently compiled.
+mode audit
+
+fn fact(n: int) -> int
+  if n <= 1 then
+    return 1
+  end
+  return n * fact(n - 1)
+end
+
+print(fact(5))
+print("hello" + " " + "world")
+let xs = [1, 2, 3]
+for x in xs do
+  print(x * 2)
+end

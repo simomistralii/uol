@@ -20,6 +20,8 @@ uol - Universal One Language (Phase 1)
   uol audit verify <file> recompute a hash-chained audit log and report the first break
   uol certify <file.uol> [--out proof.json]   certify the arithmetic fragment with pcc-lab
   uol verify <proof.json> [--source file.uol] re-check a certificate independently
+  uol build <file.uol> --target js [--out PATH]   compile a program with no chain to JavaScript
+  uol build <file.uol> --target wasm              refused by name: UOL-CODEGEN-010
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
@@ -45,6 +47,7 @@ fn main() -> ExitCode {
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
         "sbom" => cmd_sbom(rest),
+        "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
         "pkg" => cmd_pkg(rest),
         "lsp" => cmd_lsp(),
@@ -273,6 +276,43 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
 /// text is parsed again and must produce the same canonical AST (line numbers
 /// aside, since formatting moves code). A formatter that changes meaning is a
 /// bug, and this refuses to write the file when it happens.
+/// `uol build`: a program with no chain and no key, compiled to a target you can
+/// run. What it cannot compile it refuses by code; it never drops a call.
+fn cmd_build(args: &[String]) -> Result<(), String> {
+    let source = positional(args).ok_or_else(|| {
+        "usage: uol build <file.uol> --target js|wasm [--out PATH]".to_string()
+    })?;
+    let target = flag_value(args, "--target").unwrap_or_else(|| "js".to_string());
+    if target != "js" && target != "wasm" {
+        return Err(format!(
+            "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm",
+            target
+        ));
+    }
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let (program, report) = analyze(&src).map_err(|d| d.to_string())?;
+    if target == "wasm" {
+        // Not a silent no-op: the WebAssembly backend is not written, and the
+        // message says what would have to exist for it to be honest.
+        return Err(
+            "UOL-CODEGEN-010: the WebAssembly backend is not implemented in this build. It \
+needs a memory model for strings and lists, a host import for print, and a refusal for \
+every builtin that reaches the sidecar - the same list the JavaScript backend refuses with \
+UOL-CODEGEN-002. Use --target js for now; docs/deviations.md entry 30 records this."
+                .to_string(),
+        );
+    }
+    let module = uol_core::codegen_js::compile(&program, &report.mode).map_err(|d| d.to_string())?;
+    match flag_value(args, "--out") {
+        Some(path) => {
+            std::fs::write(&path, &module).map_err(|e| format!("{}: {}", path, e))?;
+            eprintln!("wrote {}", path);
+        }
+        None => print!("{}", module),
+    }
+    Ok(())
+}
+
 fn cmd_fmt(args: &[String]) -> Result<(), String> {
     refuse_unimplemented_flags(args)?;
     let source = positional(args).ok_or_else(|| "usage: uol fmt <file.uol> [--check | --write]".to_string())?;
