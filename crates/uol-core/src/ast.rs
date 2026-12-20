@@ -224,6 +224,7 @@ pub struct EntropyDecl {
     pub test_only: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub body: Vec<Stmt>,
     /// read | sign | audit, declared by the program. None means the program did

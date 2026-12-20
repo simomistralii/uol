@@ -425,7 +425,7 @@ fn secret_rules_are_enforced() {
 
 #[test]
 fn annotated_secret_is_accepted_and_still_usable() {
-    let src = "mode sign\nsecure {\n @secret let p = mnemonic(12)\n let acct = derive(p, \"eth\")\n print(acct[\"address\"])\n}";
+    let src = "mode sign\n@test-only entropy deterministic(\"t\")\nsecure {\n @secret let p = mnemonic(12)\n let acct = derive(p, \"eth\")\n print(acct[\"address\"])\n}";
     let out = run(src);
     assert_eq!(out.len(), 1);
 }

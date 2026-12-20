@@ -220,7 +220,9 @@ impl Parser {
                     let kind = self.expect_ident()?;
                     let mut arg = None;
                     if self.eat_punct("(") {
-                        arg = Some(self.expect_string()?);
+                        if !self.check_punct(")") {
+                            arg = Some(self.expect_string()?);
+                        }
                         self.expect_punct(")")?;
                     }
                     self.eat_punct(";");
@@ -370,7 +372,9 @@ impl Parser {
                 let kind = self.expect_ident()?;
                 let mut arg = None;
                 if self.eat_punct("(") {
-                    arg = Some(self.expect_string()?);
+                    if !self.check_punct(")") {
+                        arg = Some(self.expect_string()?);
+                    }
                     self.expect_punct(")")?;
                 }
                 self.eat_punct(";");
