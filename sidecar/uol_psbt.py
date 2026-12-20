@@ -464,7 +464,7 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
             # BIP-174/371 finaliser: keep the UTXOs, the final fields and what is unknown
             spent_only = (IN_PARTIAL_SIG, IN_SIGHASH_TYPE, 0x04, 0x05, 0x06) + tuple(range(0x13, 0x19))
             psbt["inputs"][n] = _drop(entries, spent_only) + [
-                (bytes([IN_FINAL_SCRIPTWITNESS]), _varint(2) + b"".join(_varint(len(i)) + i for i in witness))]
+                (bytes([IN_FINAL_SCRIPTWITNESS]), _varint(len(witness)) + b"".join(_varint(len(i)) + i for i in witness))]
             witnesses.append(witness)
         elif final is not None:
             r = _Reader(final)

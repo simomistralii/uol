@@ -162,6 +162,9 @@ class Taproot(unittest.TestCase):
         witness = raw["witnesses"][0]
         self.assertEqual(len(witness), 1)
         self.assertEqual(len(witness[0]), 64)
+        # the final witness in the PSBT is the same one-item witness
+        final = uol_psbt._get(uol_psbt.decode(signed["psbt"])["inputs"][0], uol_psbt.IN_FINAL_SCRIPTWITNESS)
+        self.assertEqual(final, b"\x01\x40" + witness[0])
         out_key = bytes.fromhex(uol_crypto.derive_account(M, CHAIN, TAPROOT)["output_key"])
         script = uol_btc.output_script(fx.address, "regtest")
         digest = uol_btc.sighash_taproot(2, 0, raw["inputs"], [(fx.sats, script)], raw["outputs"], 0)
