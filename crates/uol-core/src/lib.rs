@@ -13,6 +13,7 @@ pub mod diag;
 pub mod interp;
 pub mod keyword;
 pub mod lexer;
+pub mod locale;
 pub mod nodes;
 pub mod parser;
 pub mod print;

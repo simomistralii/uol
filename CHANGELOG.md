@@ -27,6 +27,8 @@
 
 ### Added
 
+- **`--locale fr|ar`**: under each refusal, what it means in French or Arabic,
+  for every refusal group, held complete by a test. It was a documented refusal.
 - **`watch(address, nodes)`**: the read-only watch the specification names, with
   no key and no `secure` block; it runs under `--read-only`
   (`examples/watch.uol`).

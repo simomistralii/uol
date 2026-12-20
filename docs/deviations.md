@@ -1335,3 +1335,22 @@ literal phrase, a `mnemonic()` call or a name marked `@secret` is key material
 and needs `secure`. A name the checker cannot see into is checked again when the
 program runs: a value with spaces outside `secure` is refused with `UOL-SEC-003`
 before anything is sent.
+
+## 44. `--locale fr|ar`: what a refusal means, in the reader's language
+
+**What the specification asks.** Compiler and runtime messages localised in
+English, French and Arabic, chosen with `--locale`.
+
+**What this build does.** `--locale fr` or `--locale ar` keeps every refusal
+exactly as it was (code, English detail, hint) and adds one line under it: what
+that family of refusals means and what to do, in French or Arabic. The line is
+written for each refusal group (address, fee, mode, secret, network, ...), and a
+test fails if a group appears in `docs/refusals.md` without its two translations.
+An unknown locale is a usage error (exit 2).
+
+**Why not the whole message.** The detail of a refusal is generated: it names
+the variable, the value, the chain, the line. Translating it means a template
+per code with its arguments in place, for 160-odd codes in two languages, and a
+second source of truth that can drift from the English. The code and the group
+explanation are what a reader acts on; the per-code templates are the next step,
+and they belong in the same table so the same test can hold them complete.

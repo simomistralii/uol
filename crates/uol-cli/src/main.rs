@@ -27,12 +27,23 @@ uol - Universal One Language (Phase 1)
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
-Flags that exist as refusals, not features: --strict-pqc, --fuzz, --locale,
---require-proof. --airgap is real: it refuses every node call.
+Flags that exist as refusals, not features: --strict-pqc, --fuzz.
+--locale en|fr|ar adds, under a refusal, what it means in French or Arabic.
+--require-proof refuses a program without a current certificate.
+--airgap is real: it refuses every node call.
 Exit codes: 0 ok, 1 program error, 2 usage error.";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    // --locale en|fr|ar can stand anywhere: it changes how a refusal is
+    // explained, never what the program does, so it is taken out here
+    let (args, locale) = match take_locale(raw) {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("{}", e);
+            return ExitCode::from(2);
+        }
+    };
     if args.is_empty() {
         eprintln!("{}", USAGE);
         return ExitCode::from(2);
@@ -74,9 +85,36 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("{}", err);
+            if let Some(line) = uol_core::locale::annotate(&err, &locale) {
+                eprintln!("{}", line);
+            }
             ExitCode::from(1)
         }
     }
+}
+
+/// Remove `--locale X` or `--locale=X` from the arguments and return the locale.
+fn take_locale(raw: Vec<String>) -> Result<(Vec<String>, String), String> {
+    let mut out = Vec::with_capacity(raw.len());
+    let mut locale = "en".to_string();
+    let mut it = raw.into_iter();
+    while let Some(a) = it.next() {
+        let value = if a == "--locale" {
+            Some(it.next().ok_or("--locale needs a value: en, fr or ar")?)
+        } else {
+            a.strip_prefix("--locale=").map(|v| v.to_string())
+        };
+        match value {
+            Some(v) => {
+                if !uol_core::locale::LOCALES.contains(&v.as_str()) {
+                    return Err(format!("--locale {:?} is not one of: {}", v, uol_core::locale::LOCALES.join(", ")));
+                }
+                locale = v;
+            }
+            None => out.push(a),
+        }
+    }
+    Ok((out, locale))
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -174,7 +212,6 @@ fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
     for (flag, why) in [
         ("--strict-pqc", "post-quantum checks are not implemented"),
         ("--fuzz", "the fuzzer is not implemented"),
-        ("--locale", "locale selection is not implemented; --lang reports the source language"),
         ("--require-proof", "PCC certificates are not implemented yet (Phase 3)"),
     ] {
         if args.iter().any(|a| a == flag || a.starts_with(&format!("{}=", flag))) {
