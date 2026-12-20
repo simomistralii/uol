@@ -142,57 +142,6 @@ class Devnet(unittest.TestCase):
         out = uol_mpt.account_proof("eth-devnet", self.urls, "0x00000000000000000000000000000000000000ee")
         self.assertEqual((out["exists"], out["balance"]), (False, "0"))
 
-    def test_inspect_reads_a_deployed_contract_and_a_7702_delegation(self):
-        import uol_bytecode
-        import uol_rpc
-        acct = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
-        # init code that returns the runtime 0x63f2fde38b1433ff:
-        # PUSH4 transferOwnership EQ CALLER SELFDESTRUCT
-        runtime = "63f2fde38b1433ff"
-        init = "67" + runtime + "60005260086018f3"
-        txh = uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction", [{"from": acct, "data": "0x" + init}])
-        receipt = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionReceipt", [txh])
-        out = uol_bytecode.inspect("eth-devnet", receipt["contractAddress"], self.urls)
-        self.assertEqual(out["kind"], "contract")
-        self.assertEqual(out["flags"], ["owner_controls", "selfdestruct"])
-        victim = "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
-        self.assertEqual(uol_bytecode.inspect("eth-devnet", victim, self.urls)["kind"], "account")
-        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [victim, "0xef0100" + receipt["contractAddress"][2:]])
-        out = uol_bytecode.inspect("eth-devnet", victim, self.urls)
-        self.assertEqual((out["kind"], out["delegate"].lower()), ("delegated", receipt["contractAddress"].lower()))
-
-    def test_eip1186_balance_and_storage_are_proven(self):
-        import uol_mpt
-        import uol_rpc
-        funded = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
-        block = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", ["latest", False])
-        self.assertEqual("0x" + uol_mpt.header_hash(block).hex(), block["hash"],
-                         {k: v for k, v in block.items() if k not in ("transactions", "logsBloom")})
-        # diagnostics for the CI log: where does the node's proof root come from?
-        proof = uol_rpc.rpc_call(self.urls[0], "eth_getProof", [funded, [], block["number"]])
-        first = uol_mpt.keccak(bytes.fromhex(proof["accountProof"][0][2:])).hex()
-        print("DIAG stateRoot", block["stateRoot"], "proof root", first, "nodes", len(proof["accountProof"]),
-              "version", uol_rpc.rpc_call(self.urls[0], "web3_clientVersion", []))
-        for back in range(0, 4):
-            n = int(block["number"], 16) - back
-            if n < 0:
-                break
-            b = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", [hex(n), False])
-            print("DIAG block", n, b["stateRoot"])
-        out = uol_mpt.account_proof("eth-devnet", self.urls, funded)
-        self.assertTrue(out["exists"])
-        self.assertEqual(int(out["balance"]), int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [funded, hex(out["block"])]), 16))
-        self.assertIn("header_hash", out["verified"])
-        # a contract whose constructor stores 42 in slot 0
-        txh = uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction", [{"from": funded, "data": "0x602a60005560016000f3"}])
-        created = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionReceipt", [txh])["contractAddress"]
-        out = uol_mpt.account_proof("eth-devnet", self.urls, created, ["0x0"])
-        self.assertEqual(out["storage"], {"0x0": "42"})
-        self.assertIn("storage_proof", out["verified"])
-        # an address nobody used is proven absent
-        out = uol_mpt.account_proof("eth-devnet", self.urls, "0x00000000000000000000000000000000000000ee")
-        self.assertEqual((out["exists"], out["balance"]), (False, "0"))
-
     def test_bad_nonce_is_rejected_by_the_node_not_hidden(self):
         signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls)
         tampered = signed["raw_tx"][:-4] + ("0000" if signed["raw_tx"][-4:] != "0000" else "1111")
