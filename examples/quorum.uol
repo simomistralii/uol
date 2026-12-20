@@ -1,0 +1,14 @@
+// quorum.uol - ask two of your own nodes the same question, and believe the majority.
+//
+// Each endpoint's identity is checked against the registry first; then the read
+// goes to all of them, and the answer says how many agreed. A node that lags or
+// lies is outvoted rather than believed. Reads only: quorum refuses any method
+// that is not on the read table (UOL-RPC-023), and a node with one endpoint
+// (UOL-RPC-024).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet" fallback ["http://127.0.0.1:8546"]
+
+let answer = quorum(eth, "eth_chainId", [])
+print("chain id " + answer["result"])
+print("agreed " + answer["quorum"]["agreed"] + " of " + answer["quorum"]["asked"])

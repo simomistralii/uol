@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, and `watch` by address.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, and `quorum` in the language.
 
 ## The answer
 
@@ -40,7 +40,7 @@ hardening).
 | 2 | human and AI execution | 15 % |
 | 3 | crypto types and operators | 35 % |
 | 4 | native multi-chain | 55 % |
-| 5 | direct-to-node | 70 % |
+| 5 | direct-to-node | 80 % |
 | 6 | multi-target | 15 % |
 | 7 | formal verification and audit | 45 % |
 | 8 | declarative and imperative | 50 % |
