@@ -34,7 +34,8 @@ def program(rng: random.Random) -> str:
         lines.append("let %s = %s" % (name, rng.choice(INTS)))
         ints.append(name)
     for _ in range(rng.randint(1, 3)):
-        shape = rng.choice(["print", "assign", "if", "while", "list", "str", "float", "unused"])
+        shape = rng.choice(["print", "assign", "if", "while", "list", "str", "float", "unused",
+                            "fn", "for", "fdiv"])
         if shape == "print":
             lines.append("print(%s)" % int_expr(rng, ints))
         elif shape == "assign":
@@ -71,7 +72,32 @@ def program(rng: random.Random) -> str:
             word = rng.choice(WORDS)
             lines.append('print("%s: " + %s)' % (word, rng.choice(STRS)))
             lines.append('print(len("%s"))' % word)
-        else:
+        elif shape == "float":
             lines.append("print(%s + %s)" % (rng.choice(FLOATS), rng.choice(FLOATS)))
             lines.append("print(%s * %s)" % (rng.choice(FLOATS), rng.choice(INTS)))
+        elif shape == "fdiv":
+            lines.append("print(%s / %s)" % (rng.choice(FLOATS), rng.choice(["2.0", "3.0", "0.5"])))
+        elif shape == "fn":
+            # a function with a parameter and an early return, called from the body
+            name = "f%d" % rng.randint(0, 99)
+            lines.append("fn %s(x: int) -> int" % name)
+            lines.append("  if x < 0 then")
+            lines.append("    return 0")
+            lines.append("  end")
+            lines.append("  return x * %s" % rng.choice(["2", "3", "1"]))
+            lines.append("end")
+            lines.append("print(%s(%s))" % (name, rng.choice(INTS + ints if ints else INTS)))
+        elif shape == "for":
+            name = "ys%d" % rng.randint(0, 99)
+            items = ", ".join(rng.choice(INTS) for _ in range(rng.randint(1, 4)))
+            lines.append("let %s = [%s]" % (name, items))
+            lines.append("for item in %s do" % name)
+            lines.append("  print(item)")
+            if rng.random() < 0.4:
+                lines.append("  if item == 0 then")
+                lines.append("    break")
+                lines.append("  end")
+            lines.append("end")
+        else:
+            lines.append("print(%s + %s)" % (rng.choice(FLOATS), rng.choice(FLOATS)))
     return "\n".join(lines) + "\n"
