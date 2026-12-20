@@ -4,12 +4,15 @@ One source file, readable by a person and executable by a machine, for wallets,
 nodes and chains. Written in English, French, Arabic or any mix of them, it
 parses to **one canonical AST** and runs the same way.
 
-This repository is **Phase 1**: a working lexer, parser, canonical AST,
-semantic checker and interpreter in Rust, with a Python sidecar for everything
-that touches a key or a socket. Phases 2 to 5 of the specification (codegen
-backends, PCC certificates, agents, tooling) are designed in
-[`docs/phase0-spec.md`](docs/phase0-spec.md) and **not built**. The section
-[What does not work yet](#what-does-not-work-yet) lists the gaps in detail.
+This is **v0.2.0**. All five phases of the specification are implemented to the
+depth [`docs/deviations.md`](docs/deviations.md) records, which is where the gaps
+are written down one by one: a Rust lexer, parser, canonical AST, semantic
+checker and interpreter, real raw transactions on regtest, anvil and a Solana
+validator, PCC certificates, agents, and the `fmt`/`dbg`/`pkg` tooling, with a
+Python sidecar for everything that touches a key or a socket. What is *not* built
+is listed in [What does not work yet](#what-does-not-work-yet), and nothing here
+claims mainnet readiness: mainnet is refused by chain ID, network name and
+genesis hash.
 
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml
@@ -154,7 +157,7 @@ let report = spawn double(21)   // {agent, steps, output, value}
 print(report["value"])          // 42
 ```
 
-## What the language has (Phase 1 subset)
+## What the language has
 
 Variables with optional type annotations, `if`/`then`/`else`, `while`, `for ...
 in`, functions with `return`, lists, maps, string concatenation, comparison and
@@ -223,18 +226,19 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **History comes from a local indexer, and only for EVM.** `UOL_INDEXER_DB`
-  points at the SQLite file indexer-lab wrote from your own nodes; UOL reads it,
-  read-only, and never runs a sync. A non-EVM family is refused with
-  `UOL-HIST-001` rather than answered with an empty list, because "no
-  transactions" and "not indexed" must never look the same, and mainnet history
-  is refused like everything else.
+- **History comes from a local indexer.** `UOL_INDEXER_DB` points at the SQLite
+  file indexer-lab wrote from your own nodes; UOL reads it, read-only, and never
+  runs a sync. It covers the EVM chains, the Bitcoin family and Solana; a family
+  indexer-lab does not index is refused with `UOL-HIST-001` naming the ones it
+  does, an index bound to a different chain or family is `UOL-HIST-003`, and
+  mainnet history is refused like everything else. "No transactions" and "not
+  indexed" never look the same.
 - **`uol pkg` has no registry.** It signs, verifies and installs from a local
   directory into a local store. There is no fetch, no dependency resolution and
   no version solver: those are refused with `UOL-PKG-011/012`, not silently
   skipped. A signature is only accepted from a key listed in the trust file you
   pass; a key carried inside the package proves nothing and is refused.
-- **Phase 5 is barely started.** `uol fmt`, `uol dbg` and `uol pkg` exist. `uol dbg` is a
+- **The tooling is thin.** `uol fmt`, `uol dbg` and `uol pkg` exist. `uol dbg` is a
   trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
   or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
 - **The formatter keeps your language, and your comments.** Comments are kept
