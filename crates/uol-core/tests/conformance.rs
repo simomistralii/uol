@@ -503,7 +503,7 @@ fn nodes_must_declare_a_known_network() {
     }
     // mainnet parses: it is refused at runtime, not by the parser
     let ok = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"mainnet\"\nprint(1)");
-    assert_eq!(ok.body.len(), 2);
+    assert_eq!(ok.body.len(), 3, "mode, node and print");
 }
 
 #[test]
