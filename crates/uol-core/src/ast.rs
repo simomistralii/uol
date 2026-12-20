@@ -117,12 +117,19 @@ pub struct NodeDecl {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stmt {
-    Let { name: String, ty: Option<String>, value: Expr, line: usize },
+    Let { name: String, ty: Option<String>, value: Expr, annotations: Vec<String>, line: usize },
     Assign { name: String, value: Expr, line: usize },
     If { cond: Expr, then_body: Vec<Stmt>, else_body: Vec<Stmt>, line: usize },
     While { cond: Expr, body: Vec<Stmt>, line: usize },
     For { var: String, iter: Expr, body: Vec<Stmt>, line: usize },
-    Fn { name: String, params: Vec<(String, Option<String>)>, ret: Option<String>, body: Vec<Stmt>, line: usize },
+    Fn {
+        name: String,
+        params: Vec<(String, Option<String>)>,
+        ret: Option<String>,
+        body: Vec<Stmt>,
+        annotations: Vec<String>,
+        line: usize,
+    },
     Return(Option<Expr>, usize),
     Print(Expr, usize),
     ExprStmt(Expr, usize),
@@ -155,8 +162,8 @@ impl Stmt {
 
     pub fn to_json(&self) -> J {
         match self {
-            Stmt::Let { name, ty, value, .. } => {
-                json!({"kind": "let", "name": name, "type": ty, "value": value.to_json()})
+            Stmt::Let { name, ty, value, annotations, .. } => {
+                json!({"kind": "let", "name": name, "type": ty, "annotations": annotations, "value": value.to_json()})
             }
             Stmt::Assign { name, value, .. } => json!({"kind": "assign", "name": name, "value": value.to_json()}),
             Stmt::If { cond, then_body, else_body, .. } => json!({
@@ -176,11 +183,12 @@ impl Stmt {
                 "iter": iter.to_json(),
                 "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
             }),
-            Stmt::Fn { name, params, ret, body, .. } => json!({
+            Stmt::Fn { name, params, ret, body, annotations, .. } => json!({
                 "kind": "fn",
                 "name": name,
                 "params": params.iter().map(|(n, t)| json!({"name": n, "type": t})).collect::<Vec<_>>(),
                 "ret": ret,
+                "annotations": annotations,
                 "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
             }),
             Stmt::Return(e, _) => json!({"kind": "return", "value": e.as_ref().map(|e| e.to_json())}),

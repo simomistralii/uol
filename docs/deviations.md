@@ -124,3 +124,20 @@ tested. Every example declares one, including the deliberately broken ones.
 list are recognised by the type checker and refused with `UOL-TYPE-002` rather
 than failing to parse. That is a documented refusal, not an implementation: the
 README and ROADMAP say which of them do anything yet (none, at this commit).
+
+## 12. `@secret`: what is enforced, and what is not
+
+**Enforced, with tests:** binding the result of `mnemonic()` without `@secret`
+is refused (`UOL-SECRET-003`); a `@secret` name in an `if`, `while` or `assert`
+condition is refused (`UOL-SECRET-001`); a `@secret` name used as an index is
+refused (`UOL-SECRET-002`); `@capability(wallet.sign)` in a program that is not
+`mode sign` is refused (`UOL-CAP-001`).
+
+**Not enforced, and said plainly:** there is no optimiser in this build, so
+there is no constant folding or dead-code elimination that could run across a
+secret path. That is a structural property, not a pass that can be switched off,
+and it will stop being free the day an optimiser exists. Secret-dependent
+control flow is caught only when the secret name appears syntactically in the
+condition: a secret passed into a function that branches on it is not caught.
+Timing is not modelled, and the sidecar is not constant-time. `@zone(secure)` is
+parsed and recorded but not enforced beyond the existing `secure { ... }` block.

@@ -143,8 +143,105 @@ impl Parser {
         Ok(out)
     }
 
+    /// `@secret`, `@capability(wallet.sign)`, `@zone(secure)`, `@test-only`.
+    fn parse_annotations(&mut self) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        while self.check_punct("@") {
+            self.advance();
+            let name = self.expect_ident()?;
+            let mut text = name.clone();
+            if self.eat_punct("(") {
+                let mut args = Vec::new();
+                while !self.check_punct(")") {
+                    match self.peek().clone() {
+                        Tok::Ident(v) => {
+                            self.advance();
+                            args.push(v);
+                        }
+                        Tok::Str(v) => {
+                            self.advance();
+                            args.push(format!("{:?}", v));
+                        }
+                        Tok::Punct(".") => {
+                            self.advance();
+                            args.push(".".to_string());
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-PARSE-010",
+                                format!("unexpected {} in an annotation argument", describe(&other)),
+                                self.line(),
+                                self.col(),
+                            ))
+                        }
+                    }
+                }
+                self.expect_punct(")")?;
+                text = format!("{}({})", name, args.join(""));
+            }
+            if name == "test" && self.check_punct("-") {
+                // @test-only
+                self.advance();
+                let rest = self.expect_ident()?;
+                text = format!("test-{}", rest);
+            }
+            out.push(text);
+        }
+        Ok(out)
+    }
+
     fn parse_stmt(&mut self) -> Result<Stmt> {
         let line = self.line();
+        if self.check_punct("@") {
+            let annotations = self.parse_annotations()?;
+            return match self.peek().clone() {
+                Tok::Kw("LET") => {
+                    self.advance();
+                    let name = self.expect_ident()?;
+                    let mut ty = None;
+                    if self.eat_punct(":") {
+                        ty = Some(self.expect_ident()?);
+                    }
+                    self.expect_punct("=")?;
+                    let value = self.parse_expr()?;
+                    self.eat_punct(";");
+                    Ok(Stmt::Let { name, ty, value, annotations, line })
+                }
+                Tok::Kw("FN") => {
+                    self.advance();
+                    let name = self.expect_ident()?;
+                    self.expect_punct("(")?;
+                    let mut params = Vec::new();
+                    if !self.check_punct(")") {
+                        loop {
+                            let pname = self.expect_ident()?;
+                            let mut pty = None;
+                            if self.eat_punct(":") {
+                                pty = Some(self.expect_ident()?);
+                            }
+                            params.push((pname, pty));
+                            if !self.eat_punct(",") {
+                                break;
+                            }
+                        }
+                    }
+                    self.expect_punct(")")?;
+                    let mut ret = None;
+                    if self.eat_punct(":") {
+                        ret = Some(self.expect_ident()?);
+                    }
+                    let body = self.parse_block()?;
+                    self.expect_kw("END")?;
+                    Ok(Stmt::Fn { name, params, ret, body, annotations, line })
+                }
+                other => Err(Diagnostic::new(
+                    "UOL-PARSE-011",
+                    format!("an annotation must precede let or fn, found {}", describe(&other)),
+                    line,
+                    self.col(),
+                )),
+            };
+        }
         match self.peek().clone() {
             Tok::Kw("LET") => {
                 self.advance();
@@ -156,7 +253,7 @@ impl Parser {
                 self.expect_punct("=")?;
                 let value = self.parse_expr()?;
                 self.eat_punct(";");
-                Ok(Stmt::Let { name, ty, value, line })
+                Ok(Stmt::Let { name, ty, value, annotations: Vec::new(), line })
             }
             Tok::Kw("IF") => {
                 self.advance();
@@ -216,7 +313,7 @@ impl Parser {
                 }
                 let body = self.parse_block()?;
                 self.expect_kw("END")?;
-                Ok(Stmt::Fn { name, params, ret, body, line })
+                Ok(Stmt::Fn { name, params, ret, body, annotations: Vec::new(), line })
             }
             Tok::Kw("RETURN") => {
                 self.advance();

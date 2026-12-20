@@ -80,6 +80,7 @@ pub struct Report {
 
 struct Ctx {
     mode: Mode,
+    secrets: HashSet<String>,
     scopes: Vec<HashSet<String>>,
     signed: HashSet<String>,
     nodes: HashMap<String, String>,
@@ -110,6 +111,7 @@ pub fn check(prog: &Program) -> Result<Report> {
     };
     let mut ctx = Ctx {
         mode,
+        secrets: HashSet::new(),
         scopes: vec![HashSet::new()],
         signed: HashSet::new(),
         nodes: HashMap::new(),
@@ -218,6 +220,36 @@ pub fn check_endpoint_literal(s: &str, line: usize, col: usize) -> Result<()> {
 }
 
 impl Ctx {
+    /// `@secret` and friends. `@capability(wallet.sign)` needs sign mode;
+    /// anything else is recorded and reported as accepted-but-not-enforced.
+    fn annotations(&mut self, annotations: &[String]) -> Result<()> {
+        for a in annotations {
+            if a.starts_with("capability(") && a.contains("wallet.sign") && self.mode != Mode::Sign {
+                return Err(Diagnostic::new(
+                    "UOL-CAP-001",
+                    format!("{} is declared but this program is mode {}", a, self.mode.name()),
+                    1,
+                    1,
+                )
+                .with_hint("a capability that signs needs `mode sign`"));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_no_secret(&self, e: &Expr, code: &'static str, where_: &str) -> Result<()> {
+        if let Some(name) = secret_in(e, &self.secrets) {
+            return Err(Diagnostic::new(
+                code,
+                format!("{:?} is @secret and may not be used in {}", name, where_),
+                1,
+                1,
+            )
+            .with_hint("branch on a public value, or move the secret-dependent work out of the branch"));
+        }
+        Ok(())
+    }
+
     fn declare(&mut self, name: &str, line: usize) -> Result<()> {
         if self.scopes.last().unwrap().contains(name) {
             return Err(Diagnostic::new(
@@ -237,7 +269,8 @@ impl Ctx {
 
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
         match stmt {
-            Stmt::Let { name, ty, value, line } => {
+            Stmt::Let { name, ty, value, annotations, line } => {
+                self.annotations(annotations)?;
                 if let Some(t) = ty {
                     let lower = t.to_lowercase();
                     if SPEC_ONLY_TYPES.contains(&lower.as_str()) {
@@ -263,6 +296,20 @@ impl Ctx {
                 if is_signed_expr(value) {
                     self.signed.insert(name.clone());
                 }
+                // A mnemonic is key material: binding one without @secret is a
+                // refusal, not a warning.
+                if is_sensitive_expr(value) && !annotations.iter().any(|a| a == "secret") {
+                    return Err(Diagnostic::new(
+                        "UOL-SECRET-003",
+                        format!("{:?} receives key material and must be annotated @secret", name),
+                        *line,
+                        1,
+                    )
+                    .with_hint("write: @secret let phrase = mnemonic(...)"));
+                }
+                if annotations.iter().any(|a| a == "secret") {
+                    self.secrets.insert(name.clone());
+                }
                 self.declare(name, *line)?;
             }
             Stmt::Assign { name, value, line } => {
@@ -282,6 +329,7 @@ impl Ctx {
                 }
             }
             Stmt::If { cond, then_body, else_body, .. } => {
+                self.check_no_secret(cond, "UOL-SECRET-001", "a conditional branch")?;
                 self.expr(cond)?;
                 self.scopes.push(HashSet::new());
                 for s in then_body {
@@ -295,6 +343,7 @@ impl Ctx {
                 self.scopes.pop();
             }
             Stmt::While { cond, body, .. } => {
+                self.check_no_secret(cond, "UOL-SECRET-001", "a loop condition")?;
                 self.expr(cond)?;
                 self.scopes.push(HashSet::new());
                 for s in body {
@@ -311,7 +360,8 @@ impl Ctx {
                 }
                 self.scopes.pop();
             }
-            Stmt::Fn { params, body, .. } => {
+            Stmt::Fn { params, body, annotations, .. } => {
+                self.annotations(annotations)?;
                 self.scopes.push(HashSet::new());
                 for (p, _) in params {
                     self.declare(p, 1)?;
@@ -326,7 +376,12 @@ impl Ctx {
                     self.expr(e)?;
                 }
             }
-            Stmt::Print(e, _) | Stmt::Assert(e, _) | Stmt::ExprStmt(e, _) => self.expr(e)?,
+            Stmt::Assert(e, line) => {
+                self.check_no_secret(e, "UOL-SECRET-001", "an assertion")?;
+                self.expr(e)?;
+                let _ = line;
+            }
+            Stmt::Print(e, _) | Stmt::ExprStmt(e, _) => self.expr(e)?,
             Stmt::Node(n) => {
                 for url in n.urls.iter().chain(n.fallback.iter()) {
                     check_endpoint_literal(url, n.line, 1)?;
@@ -383,6 +438,7 @@ impl Ctx {
                 self.expr(r)?;
             }
             Expr::Index(base, idx) => {
+                self.check_no_secret(idx, "UOL-SECRET-002", "an array index")?;
                 self.expr(base)?;
                 self.expr(idx)?;
             }
@@ -522,4 +578,30 @@ impl Ctx {
 
 fn is_signed_expr(e: &Expr) -> bool {
     matches!(e, Expr::Call(Callee::Builtin("SIGN"), _))
+}
+
+/// Values that carry key material.
+fn is_sensitive_expr(e: &Expr) -> bool {
+    matches!(e, Expr::Call(Callee::Builtin("MNEMONIC"), _))
+}
+
+/// The first @secret name an expression mentions, if any.
+fn secret_in(e: &Expr, secrets: &HashSet<String>) -> Option<String> {
+    match e {
+        Expr::Var(n) => {
+            if secrets.contains(n) {
+                Some(n.clone())
+            } else {
+                None
+            }
+        }
+        Expr::Unary(_, inner) => secret_in(inner, secrets),
+        Expr::Binary(_, l, r) => secret_in(l, secrets).or_else(|| secret_in(r, secrets)),
+        Expr::Index(b, i) => secret_in(b, secrets).or_else(|| secret_in(i, secrets)),
+        Expr::Field(b, _) => secret_in(b, secrets),
+        Expr::List(items) => items.iter().find_map(|i| secret_in(i, secrets)),
+        Expr::Map(entries) => entries.iter().find_map(|(_, v)| secret_in(v, secrets)),
+        Expr::Call(_, args) => args.iter().find_map(|a| secret_in(a, secrets)),
+        _ => None,
+    }
 }

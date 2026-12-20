@@ -18,7 +18,7 @@ fn describe(n: int) -> str
 end
 
 secure {
-  let phrase = "test test test test test test test test test test test junk"
+  @secret let phrase = "test test test test test test test test test test test junk"
   let payload = "deadbeef"
   let signed = sign(phrase, "eth", payload)
   print("signature scheme: " + signed["scheme"])

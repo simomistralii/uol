@@ -102,6 +102,9 @@ class EndToEnd(unittest.TestCase):
             "audit-mode-network.uol": "UOL-MODE-003",
             "no-mode.uol": "UOL-MODE-001",
             "unimplemented-type.uol": "UOL-TYPE-002",
+            "secret-in-branch.uol": "UOL-SECRET-001",
+            "secret-as-index.uol": "UOL-SECRET-002",
+            "unannotated-key-material.uol": "UOL-SECRET-003",
         }
         for name, code in cases.items():
             proc = run_uol("run", os.path.join(EXAMPLES, "refused", name), expect_ok=False)

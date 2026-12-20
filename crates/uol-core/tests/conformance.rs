@@ -398,3 +398,51 @@ fn canonical_ast_carries_the_mode() {
     let program = parse_ok(&example("send.evm.uol"));
     assert_eq!(program.to_json()["mode"], "sign");
 }
+
+#[test]
+fn secret_rules_are_enforced() {
+    // key material without @secret
+    expect_refusal(
+        "mode sign\nsecure {\n let p = mnemonic(12)\n print(len(p))\n}",
+        "UOL-SECRET-003",
+    );
+    // secret in a branch
+    expect_refusal(
+        "mode sign\nsecure {\n @secret let p = mnemonic(12)\n if len(p) > 0 then\n  print(1)\n end\n}",
+        "UOL-SECRET-001",
+    );
+    // secret in a loop condition
+    expect_refusal(
+        "mode sign\nsecure {\n @secret let p = mnemonic(12)\n while len(p) > 0 do\n  print(1)\n end\n}",
+        "UOL-SECRET-001",
+    );
+    // secret as an index
+    expect_refusal(
+        "mode sign\nsecure {\n @secret let p = mnemonic(12)\n let w = [1, 2]\n print(w[len(p)])\n}",
+        "UOL-SECRET-002",
+    );
+}
+
+#[test]
+fn annotated_secret_is_accepted_and_still_usable() {
+    let src = "mode sign\nsecure {\n @secret let p = mnemonic(12)\n let acct = derive(p, \"eth\")\n print(acct[\"address\"])\n}";
+    let out = run(src);
+    assert_eq!(out.len(), 1);
+}
+
+#[test]
+fn capability_annotation_needs_sign_mode() {
+    expect_refusal(
+        "mode read\n@capability(wallet.sign) let x = 1\nprint(x)",
+        "UOL-CAP-001",
+    );
+    let src = "mode sign\n@capability(wallet.sign) let x = 1\nprint(x)";
+    assert_eq!(run(src), vec!["1".to_string()]);
+}
+
+#[test]
+fn annotations_survive_into_the_canonical_ast() {
+    let program = parse_ok(&example("wallet.en.uol"));
+    let text = serde_json::to_string(&program.to_json()).unwrap();
+    assert!(text.contains("\"annotations\":[\"secret\"]"), "{}", text);
+}

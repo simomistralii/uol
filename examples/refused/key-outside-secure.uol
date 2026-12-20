@@ -1,5 +1,5 @@
 // Must be refused: key material outside a secure block.
 mode sign
 
-let phrase = mnemonic(12)
+@secret let phrase = mnemonic(12)
 print(phrase)

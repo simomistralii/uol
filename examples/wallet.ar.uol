@@ -10,7 +10,7 @@ mode read
 عقدة sol = rpc("http://127.0.0.1:8899") سلسلة "sol"
 
 آمن {
-  ليكن phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  @secret ليكن phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   اطبع("UOL wallet demo: one mnemonic, five chains")
 
   لكل net في ["btc", "eth", "bnb", "polygon", "sol"] افعل

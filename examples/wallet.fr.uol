@@ -10,7 +10,7 @@ nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon"
 nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol"
 
 sécurisé {
-  soit phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  @secret soit phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   afficher("UOL wallet demo: one mnemonic, five chains")
 
   pour net dans ["btc", "eth", "bnb", "polygon", "sol"] faire

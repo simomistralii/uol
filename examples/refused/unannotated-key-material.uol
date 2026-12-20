@@ -1,0 +1,7 @@
+// Must be refused: key material bound without @secret.
+mode sign
+
+secure {
+  let phrase = mnemonic(12)
+  print(len(phrase))
+}

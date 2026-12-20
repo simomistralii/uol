@@ -17,7 +17,7 @@ node polygon = rpc("http://127.0.0.1:8548") chain "polygon"
 node sol = rpc("http://127.0.0.1:8899") chain "sol"
 
 secure {
-  let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   print("UOL wallet demo: one mnemonic, five chains")
 
   for net in ["btc", "eth", "bnb", "polygon", "sol"] do

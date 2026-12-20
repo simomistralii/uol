@@ -68,7 +68,7 @@ can be argued with rather than discovered.
 | requirement | spelling in this build | status |
 | --- | --- | --- |
 | execution mode | `mode read` / `mode sign` / `mode audit` as the first statement | implemented |
-| annotation | `@secret let x = ...` and `@secret fn f(...)` | implemented (see `docs/deviations.md` for exactly what is enforced) |
+| annotation | `@secret let x = ...` and `@secret fn f(...)` | implemented; scope of enforcement in `docs/deviations.md` |
 | entropy source | `entropy hardware` / `entropy seed_file("...")` / `@test-only entropy deterministic("...")` | in progress |
 | network selector | `network testnet` on a node, and a `Network` type on results | in progress |
 | finality | `Finality` value on every returned block, header and transaction | in progress |
