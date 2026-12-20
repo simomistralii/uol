@@ -236,7 +236,8 @@ assertion writes to stderr and exits 1) and `print`. It compiles the pure builti
 one element type with indexing and `len`. Built strings and lists live in a fixed
 arena of one megabyte and a program that fills it stops with `UOL-RUN-020` rather
 than writing past the end. A map, a list with no single element type
-(`UOL-CODEGEN-029`), a map, looping over a string, a node, a key, an agent and a
+(`UOL-CODEGEN-029`), a map (a lookup answers `Null`, and C has no value that is
+either a value or null), looping over a string, a node, a key, an agent and a
 `mode sign` program are refused by code (`UOL-CODEGEN-022`, `-002`, `-003`,
 `-004`, `-005`).
 

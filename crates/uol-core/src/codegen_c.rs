@@ -1211,9 +1211,14 @@ impl Emitter {
                 )
             }
             Expr::Map(_) => {
+                // not a memory-model problem: `m["missing"]` is Null in the
+                // interpreter, and C has no value that is either an int or null
+                // without a tagged value model this backend does not emit.
                 return Err(refuse(
                     "UOL-CODEGEN-022",
-                    "a map needs a memory model this backend does not have".to_string(),
+                    "a map lookup answers Null for a missing key, and this backend has no value that \
+                     is either a value or null; a tagged value model is what would unlock maps"
+                        .to_string(),
                     1,
                 ))
             }

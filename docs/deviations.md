@@ -850,7 +850,16 @@ hidden: the interpreter trims Unicode whitespace and the emitted code trims ASCI
 whitespace, so a string padded with a non-breaking space refuses here instead of
 parsing there.
 
-Maps and looping over a string still refuse with `UOL-CODEGEN-022`.
+Maps are the one construct left, and the reason is not the memory model. In the
+interpreter `m["missing"]` is `Null`, so a map's value type is "a value or null",
+and C has no such type without a tagged value model. A map that returned `0` for a
+missing key would be a lie, and a map that returned an error where the interpreter
+returns `null` would be a divergence, so the C target refuses maps with
+`UOL-CODEGEN-022` and says why. The honest way to add them later is a tagged value
+model, which would also make heterogeneous lists possible; that is a redesign of
+this backend's representation, not an increment. Looping over a string refuses for
+the same family of reasons: a string's characters are not a list of one element
+type.
 
 Concatenation itself follows the interpreter, which displays the other side: `"a"
 + 1` is `"a1"`, `1.5 + "!"` is `"1.5!"`. The pure builtins `len`, `str`, `int`
