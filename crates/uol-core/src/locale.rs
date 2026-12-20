@@ -66,6 +66,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "استدعاء عقدة مرفوض: نقطة اتصال غير متاحة أو طريقة غير مسموحة أو رد غير صالح."),
     ("RUN", "Erreur à l'exécution : assertion fausse, division par zéro, index hors limites ou conversion impossible.",
      "خطأ أثناء التنفيذ: تأكيد خاطئ أو قسمة على صفر أو فهرس خارج الحدود أو تحويل مستحيل."),
+    ("SPV", "Preuve SPV refusée : arbre de Merkle incohérent, preuve de travail insuffisante, en-têtes non chaînés, ou transaction absente de la preuve.",
+     "إثبات SPV مرفوض: شجرة ميركل غير متسقة، أو إثبات عمل غير كافٍ، أو رؤوس غير متسلسلة، أو معاملة غائبة عن الإثبات."),
     ("SCAM", "Destinataire suspect : l'adresse ressemble à une adresse connue sans être elle (empoisonnement d'adresse). Comparez-la en entier.",
      "مستلم مشبوه: العنوان يشبه عنواناً معروفاً دون أن يكونه (تسميم العناوين). قارنه كاملاً."),
     ("SEC", "Règle de sécurité : point d'accès tiers, transaction non signée localement, ou clé hors d'un bloc secure.",

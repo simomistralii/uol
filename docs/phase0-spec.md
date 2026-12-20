@@ -143,6 +143,7 @@ Builtin names are localized by the same mechanism:
 | HEALTH | health | santé | صحة |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
 | INSPECT | inspect | inspecter | افحص |
+| INCLUSION | inclusion | inclusion | إثبات_إدراج |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

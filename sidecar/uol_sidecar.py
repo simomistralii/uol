@@ -32,6 +32,7 @@ import uol_psbt
 import uol_crypto
 import uol_rpc
 import uol_sol
+import uol_spv
 import uol_tx
 
 VERSION = "0.1.0"
@@ -160,6 +161,15 @@ def _m_node_inspect(params):
                                 float(params.get("timeout", 5.0)), params.get("network"))
 
 
+def _m_node_inclusion(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "inclusion", "chain": params["chain"], "txid": params["txid"]})
+    return uol_spv.inclusion(params["chain"], params["urls"], params["txid"],
+                             float(params.get("timeout", 10.0)), params.get("network"))
+
+
 def _m_node_watch(params):
     _airgap()
     rows = []
@@ -262,6 +272,7 @@ METHODS = {
     "node.reorg": _m_node_reorg,
     "node.health": _m_node_health,
     "node.inspect": _m_node_inspect,
+    "node.inclusion": _m_node_inclusion,
     "psbt.sign": _m_psbt_sign,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,

@@ -61,6 +61,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("HEALTH", &["health", "santé", "sante", "صحة"]),
     ("LOOKALIKE", &["lookalike", "ressemblante", "مشابه"]),
     ("INSPECT", &["inspect", "inspecter", "افحص"]),
+    ("INCLUSION", &["inclusion", "إثبات_إدراج"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

@@ -1,0 +1,16 @@
+// spv.uol - a Bitcoin transaction's inclusion, proven rather than reported.
+//
+// inclusion(node, txid) asks the node for a merkle block and the headers above
+// it, then checks everything here: the merkle tree's root against the block
+// header, the proof of work of every header against the network's limit, and
+// that each header builds on the one before. The confirmations are the headers
+// that passed. Needs a Bitcoin Core node that can find the transaction's block
+// (-txindex, or an unspent output). Run it against regtest:
+//   uol run examples/spv.uol --nodes nodes.toml
+mode read
+
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
+
+let proof = inclusion(btc, "0000000000000000000000000000000000000000000000000000000000000000")
+print("included in block " + proof["block"] + " at height " + proof["height"])
+print("confirmations proven: " + proof["confirmations"])

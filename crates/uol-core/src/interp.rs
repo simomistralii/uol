@@ -904,6 +904,7 @@ impl<'a> Interp<'a> {
             && !matches!(
                 name,
                 "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "BALANCE" | "HISTORY"
+                    | "INCLUSION"
             )
         {
             return Err(Diagnostic::new(
@@ -1138,6 +1139,24 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
+            }
+            "INCLUSION" => {
+                // inclusion(node, txid): SPV. The merkle proof, the work and the
+                // header chain are checked here; the node is believed on nothing.
+                let (_node, chain, network, urls) = self.node_full(&args[0], "inclusion's node")?;
+                let txid = self.str_arg(&args[1], "inclusion's txid")?;
+                let family = chain.split('-').next().unwrap_or("").to_lowercase();
+                if family != "btc" {
+                    return Err(Diagnostic::new(
+                        "UOL-SPV-006",
+                        format!("inclusion proves Bitcoin transactions, and {} is not Bitcoin", chain),
+                        1,
+                        1,
+                    )
+                    .with_hint("EVM state is proven with eth_getProof (EIP-1186), which is a separate step"));
+                }
+                let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
+                Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
             }
             "INSPECT" => {
                 // inspect(node, address): the code at an EVM address, read on the

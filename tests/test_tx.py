@@ -386,6 +386,24 @@ class Regtest(unittest.TestCase):
         out = uol_rpc.balance("btc-regtest", addr, self.urls)
         self.assertEqual((out["finality"], out["finality_detail"], out["confirmations"]), ("finalized", "finalized", 6))
 
+    def test_spv_proves_a_mined_transaction(self):
+        import uol_spv
+        import uol_crypto
+        addr = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/84'/1'/0'/0/11")["address"]
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.02")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "3", self.miner)
+        out = uol_spv.inclusion("btc-regtest", self.urls, txid)
+        self.assertTrue(out["included"])
+        self.assertEqual(out["confirmations"], 3)
+        self.assertEqual(out["confirmations"], json.loads(self.cli_call("-rpcwallet=test", "gettransaction", txid))["confirmations"])
+        # a proof for another transaction does not prove this one
+        other = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.01")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        raw = bytes.fromhex(self.cli_call("gettxoutproof", json.dumps([other])))
+        with self.assertRaises(ValueError) as ctx:
+            uol_spv.verify_merkle_block(raw, txid, "regtest")
+        self.assertIn("UOL-SPV-004", str(ctx.exception))
+
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc
         import uol_crypto
