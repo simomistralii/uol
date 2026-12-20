@@ -438,6 +438,73 @@ class Codegen(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, interpreted)
 
+    def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
+        """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        values = ["1.5", "4.0", "0.1 + 0.2", "2.5 - 1.25", "2.0 * 3.0", "-1.5",
+                  "100000000000000000000.0", "0.0000001", "0.1", "1234567890123456789.0"]
+        body = "mode audit\n" + "".join("print(%s)\n" % v for v in values)
+        source = os.path.join(self.dir, "floats.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "floats.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "floats")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, interpreted)
+
+    def test_what_the_interpreter_refuses_c_refuses_with_the_same_code(self):
+        """A mixed or float expression is UOL-RUN-014 on both sides, not a widened number."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        cases = ["print(1 + 2.5)", "print(7.0 / 2.0)", "print(2.0 * 3)",
+                 "print(1.5 > 1.5)", "print(1.0 % 2.0)"]
+        for index, expression in enumerate(cases):
+            source = os.path.join(self.dir, "mixed%d.uol" % index)
+            with open(source, "w", encoding="utf-8") as handle:
+                handle.write("mode audit\n" + expression + "\n")
+            interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+            self.assertNotEqual(interpreted.returncode, 0, expression)
+            self.assertIn("UOL-RUN-014", interpreted.stderr, expression)
+            built = subprocess.run([BIN, "build", source, "--target", "c",
+                                    "--out", os.path.join(self.dir, "mixed%d.c" % index)],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(built.returncode, 0, expression)
+            self.assertIn("UOL-RUN-014", built.stderr, expression)
+
+    def test_division_by_zero_keeps_the_interpreters_code_in_c(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "zero.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\nlet d = 0\nprint(7 / d)\n")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertNotEqual(interpreted.returncode, 0)
+        self.assertIn("UOL-RUN-013", interpreted.stderr)
+        target = os.path.join(self.dir, "zero.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "zero")
+        subprocess.run([compiler, "-std=c11", "-o", binary, target], check=True,
+                       capture_output=True, text=True, timeout=120)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("UOL-RUN-013", ran.stderr)
+
     def test_a_c_program_that_fails_an_assertion_exits_nonzero(self):
         compiler = shutil.which("cc") or shutil.which("gcc")
         if compiler is None:
@@ -469,7 +536,7 @@ class Codegen(unittest.TestCase):
         cases = {
             "node": ('mode audit\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
                      'print(1)\n', "UOL-CODEGEN-001"),
-            "float": ("mode audit\nlet x = 1.5\nprint(x)\n", "UOL-CODEGEN-022"),
+            "map": ('mode audit\nlet m = {"a": 1}\nprint(1)\n', "UOL-CODEGEN-022"),
             "list": ("mode audit\nlet xs = [1, 2]\nprint(1)\n", "UOL-CODEGEN-022"),
             "concat": ('mode audit\nlet a = "x" + "y"\nprint(a)\n', "UOL-CODEGEN-022"),
             "builtin": ("mode audit\nprint(len([1, 2]))\n", "UOL-CODEGEN-002"),

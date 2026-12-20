@@ -19,7 +19,7 @@
 use std::ffi::{c_char, CStr, CString};
 
 use serde_json::{json, Value as J};
-use uol_core::ast::{Expr, Program, Stmt};
+use uol_core::ast::{Program, Stmt};
 use uol_core::diag::{Diagnostic, Result};
 use uol_core::interp::Interp;
 use uol_core::sidecar::Backend;

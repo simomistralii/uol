@@ -23,6 +23,7 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Ty {
     Int,
+    Float,
     Str,
     Bool,
 }
@@ -31,6 +32,7 @@ impl Ty {
     fn c(self) -> &'static str {
         match self {
             Ty::Int => "long long",
+            Ty::Float => "double",
             Ty::Str => "const char *",
             Ty::Bool => "bool",
         }
@@ -39,6 +41,7 @@ impl Ty {
     fn named(name: &str) -> Option<Ty> {
         match name {
             "int" => Some(Ty::Int),
+            "float" => Some(Ty::Float),
             "str" => Some(Ty::Str),
             "bool" => Some(Ty::Bool),
             _ => None,
@@ -64,6 +67,106 @@ fn c_string(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+
+/// The C formatter for a float, which reproduces the interpreter's rule (spec 7b)
+/// rather than C's `%g`: shortest round-trip digits, positional notation with no
+/// exponent, and an integral float printed without a fractional part.
+///
+/// C has no shortest-round-trip printer in the standard library, so this searches
+/// for the smallest number of digits whose `strtod` gives back the same bits, then
+/// lays those digits out positionally. The buffer is static and the caller copies
+/// nothing, so a print is not reentrant; a program is single-threaded.
+const FLOAT_FORMATTER: &str = r#"static const char *__uol_fmt_double(double x) {
+    static char buf[1100];
+    if (x != x) return "NaN";
+    if (x == 1.0 / 0.0) return "inf";
+    if (x == -1.0 / 0.0) return "-inf";
+    int neg = (x < 0.0) || (x == 0.0 && 1.0 / x < 0.0);
+    double a = neg ? -x : x;
+    char sci[64];
+    int p = 1;
+    for (; p <= 17; p++) {
+        snprintf(sci, sizeof sci, "%.*e", p - 1, a);
+        if (strtod(sci, NULL) == a) break;
+    }
+    char digits[32];
+    int nd = 0;
+    int i = 0;
+    while (sci[i] && sci[i] != 'e' && sci[i] != 'E') {
+        if (sci[i] >= '0' && sci[i] <= '9') digits[nd++] = sci[i];
+        i++;
+    }
+    while (nd > 1 && digits[nd - 1] == '0') nd--;
+    digits[nd] = 0;
+    int exp10 = atoi(sci + i + 1);
+    int point = exp10 + 1;
+    char *o = buf;
+    if (neg) *o++ = '-';
+    if (point <= 0) {
+        *o++ = '0';
+        *o++ = '.';
+        for (int k = 0; k < -point; k++) *o++ = '0';
+        for (int k = 0; k < nd; k++) *o++ = digits[k];
+    } else if (point >= nd) {
+        for (int k = 0; k < nd; k++) *o++ = digits[k];
+        for (int k = 0; k < point - nd; k++) *o++ = '0';
+    } else {
+        for (int k = 0; k < point; k++) *o++ = digits[k];
+        *o++ = '.';
+        for (int k = point; k < nd; k++) *o++ = digits[k];
+    }
+    *o = 0;
+    return buf;
+}
+
+"#;
+
+/// Division and remainder with the interpreter's zero check: C's `/` by zero is
+/// undefined, and the interpreter raises `UOL-RUN-013`. A compiled program has no
+/// line table, so the message carries the code without a line.
+const DIV_HELPER: &str = r#"static long long __uol_div(long long a, long long b) {
+    if (b == 0) { fprintf(stderr, "UOL-RUN-013: division by zero\n"); exit(1); }
+    return a / b;
+}
+
+"#;
+
+const MOD_HELPER: &str = r#"static long long __uol_mod(long long a, long long b) {
+    if (b == 0) { fprintf(stderr, "UOL-RUN-013: modulo by zero\n"); exit(1); }
+    return a % b;
+}
+
+"#;
+
+/// A C `double` literal that means exactly this number.
+///
+/// Rust's `{:?}` for `f64` is shortest-round-trip, and C's `strtod` reads it
+/// back to the same bits. A literal without a `.` or an exponent is widened to
+/// `1.0`-style so the compiler does not read it as an integer.
+fn c_double(v: f64) -> String {
+    if v.is_nan() {
+        return "(0.0/0.0)".to_string();
+    }
+    if v.is_infinite() {
+        return if v > 0.0 { "(1.0/0.0)".to_string() } else { "(-1.0/0.0)".to_string() };
+    }
+    let text = format!("{:?}", v);
+    if text.contains('.') || text.contains('e') || text.contains('E') {
+        text
+    } else {
+        format!("{}.0", text)
+    }
+}
+
+/// An expression widened to `double` when it is an integer, so a mixed
+/// expression compiles without C's implicit conversions doing the talking.
+fn widen(text: String, ty: Ty) -> String {
+    match ty {
+        Ty::Int => format!("((double)({}))", text),
+        _ => text,
+    }
 }
 
 /// A C identifier fragment for a UOL name.
@@ -97,6 +200,11 @@ struct Emitter {
     fns: HashMap<String, FnSig>,
     loops: usize,
     in_main: bool,
+    /// helpers are emitted only when the program uses them, so the output
+    /// compiles under -Wall -Wextra -Werror without unused-function warnings
+    uses_float: bool,
+    uses_div: bool,
+    uses_mod: bool,
 }
 
 /// Compile a whole program to one C translation unit.
@@ -118,6 +226,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         fns: HashMap::new(),
         loops: 0,
         in_main: false,
+        uses_float: false,
+        uses_div: false,
+        uses_mod: false,
     };
 
     // A pre-pass, so a call can be typed from its declaration and a bad
@@ -155,8 +266,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         }
     }
 
-    emitter.out.push_str("/* Generated by `uol build --target c`. Do not edit. */\n");
-    emitter.out.push_str("#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n");
+
 
     // functions first, so a call can appear before the definition
     for stmt in &program.body {
@@ -174,7 +284,21 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     }
     emitter.line("return 0;");
     emitter.out.push_str("}\n");
-    Ok(emitter.out)
+
+    let mut out = String::new();
+    out.push_str("/* Generated by `uol build --target c`. Do not edit. */\n");
+    out.push_str("#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
+    if emitter.uses_float {
+        out.push_str(FLOAT_FORMATTER);
+    }
+    if emitter.uses_div {
+        out.push_str(DIV_HELPER);
+    }
+    if emitter.uses_mod {
+        out.push_str(MOD_HELPER);
+    }
+    out.push_str(&emitter.out);
+    Ok(out)
 }
 
 impl Emitter {
@@ -234,6 +358,7 @@ impl Emitter {
         if !matches!(body.last(), Some(Stmt::Return(..))) {
             match sig.ret {
                 Ty::Int => self.line("return 0;"),
+                Ty::Float => self.line("return 0.0;"),
                 Ty::Str => self.line("return \"\";"),
                 Ty::Bool => self.line("return false;"),
             }
@@ -300,6 +425,9 @@ impl Emitter {
                 let (text, ty) = self.expr(expr)?;
                 match ty {
                     Ty::Int => self.line(&format!("printf(\"%lld\\n\", (long long)({}));", text)),
+                    Ty::Float => {
+                        self.line(&format!("printf(\"%s\\n\", __uol_fmt_double({}));", text))
+                    }
                     Ty::Str => self.line(&format!("printf(\"%s\\n\", {});", text)),
                     Ty::Bool => {
                         self.line(&format!("printf(\"%s\\n\", ({}) ? \"true\" : \"false\");", text))
@@ -426,13 +554,9 @@ impl Emitter {
             Expr::Int(v) => (format!("{}LL", v), Ty::Int),
             Expr::Bool(v) => (v.to_string(), Ty::Bool),
             Expr::Str(s) => (c_string(s), Ty::Str),
-            Expr::Float(_) => {
-                return Err(refuse(
-                    "UOL-CODEGEN-022",
-                    "a float's formatting has to match the interpreter exactly; this backend does not do that yet"
-                        .to_string(),
-                    1,
-                ))
+            Expr::Float(v) => {
+                self.uses_float = true;
+                (c_double(*v), Ty::Float)
             }
             Expr::Var(name) => {
                 let (c, ty) = self
@@ -445,10 +569,16 @@ impl Emitter {
             }
             Expr::Unary(UnOp::Neg, inner) => {
                 let (text, ty) = self.expr(inner)?;
-                if ty != Ty::Int {
-                    return Err(refuse("UOL-CODEGEN-022", "only an integer can be negated here".to_string(), 1));
+                match ty {
+                    Ty::Int | Ty::Float => (format!("(-({}))", text), ty),
+                    _ => {
+                        return Err(refuse(
+                            "UOL-CODEGEN-022",
+                            "only a number can be negated here".to_string(),
+                            1,
+                        ))
+                    }
                 }
-                (format!("(-({}))", text), Ty::Int)
             }
             Expr::Unary(UnOp::Not, inner) => {
                 let (text, _) = self.expr(inner)?;
@@ -457,45 +587,103 @@ impl Emitter {
             Expr::Binary(op, left, right) => {
                 let (l, lt) = self.expr(left)?;
                 let (r, rt) = self.expr(right)?;
+                // The interpreter's table, not C's: it applies + - * to two
+                // floats, / and % only to two ints, and refuses a mixed
+                // expression with UOL-RUN-014. Widening here would compute a
+                // value the interpreter refuses, which is a divergence.
+                let names = (lt.c(), rt.c());
                 match op {
-                    BinOp::Add if lt == Ty::Str || rt == Ty::Str => {
-                        return Err(refuse(
-                            "UOL-CODEGEN-022",
-                            "string concatenation needs an allocator, which this backend does not emit"
-                                .to_string(),
-                            1,
-                        ))
-                    }
+                    BinOp::And => (format!("({} && {})", l, r), Ty::Bool),
+                    BinOp::Or => (format!("({} || {})", l, r), Ty::Bool),
                     BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
-                        if lt != Ty::Int || rt != Ty::Int {
+                        if lt == Ty::Str || rt == Ty::Str {
                             return Err(refuse(
                                 "UOL-CODEGEN-022",
-                                format!("arithmetic on {} and {} has no C form here", lt.c(), rt.c()),
+                                "string concatenation needs an allocator, which this backend does not emit"
+                                    .to_string(),
                                 1,
                             ));
                         }
-                        let c = match op {
-                            BinOp::Add => "+",
-                            BinOp::Sub => "-",
-                            BinOp::Mul => "*",
-                            BinOp::Div => "/",
-                            _ => "%",
-                        };
-                        (format!("({} {} {})", l, c, r), Ty::Int)
+                        match (op, lt, rt) {
+                            (BinOp::Add | BinOp::Sub | BinOp::Mul, Ty::Int, Ty::Int) => {
+                                let c = match op {
+                                    BinOp::Add => "+",
+                                    BinOp::Sub => "-",
+                                    _ => "*",
+                                };
+                                (format!("({} {} {})", l, c, r), Ty::Int)
+                            }
+                            (BinOp::Div | BinOp::Mod, Ty::Int, Ty::Int) => {
+                                let helper = if *op == BinOp::Div {
+                                    self.uses_div = true;
+                                    "__uol_div"
+                                } else {
+                                    self.uses_mod = true;
+                                    "__uol_mod"
+                                };
+                                (format!("{}({}, {})", helper, l, r), Ty::Int)
+                            }
+                            (BinOp::Add | BinOp::Sub | BinOp::Mul, Ty::Float, Ty::Float) => {
+                                let c = match op {
+                                    BinOp::Add => "+",
+                                    BinOp::Sub => "-",
+                                    _ => "*",
+                                };
+                                (format!("({} {} {})", l, c, r), Ty::Float)
+                            }
+                            _ => {
+                                return Err(refuse(
+                                    "UOL-RUN-014",
+                                    format!(
+                                        "operator {:?} does not apply to {} and {}",
+                                        op, names.0, names.1
+                                    ),
+                                    1,
+                                ))
+                            }
+                        }
                     }
-                    BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
+                    BinOp::Eq | BinOp::Ne => {
+                        let negate = *op == BinOp::Ne;
+                        if lt == rt {
+                            let test = if lt == Ty::Str {
+                                format!("strcmp({}, {}) == 0", l, r)
+                            } else {
+                                format!("{} == {}", l, r)
+                            };
+                            let text = if negate { format!("(!({}))", test) } else { test };
+                            (format!("({})", text), Ty::Bool)
+                        } else {
+                            // the interpreter compares values structurally, so a
+                            // value of one type is never equal to another type
+                            (if negate { "true".to_string() } else { "false".to_string() }, Ty::Bool)
+                        }
+                    }
+                    BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
                         let c = match op {
-                            BinOp::Eq => "==",
-                            BinOp::Ne => "!=",
                             BinOp::Lt => "<",
                             BinOp::Gt => ">",
                             BinOp::Le => "<=",
                             _ => ">=",
                         };
-                        (format!("({} {} {})", l, c, r), Ty::Bool)
+                        match (op, lt, rt) {
+                            (BinOp::Lt | BinOp::Gt, Ty::Str, Ty::Str) => (
+                                format!("(strcmp({}, {}) {} 0)", l, r, c),
+                                Ty::Bool,
+                            ),
+                            (_, Ty::Int, Ty::Int) => (format!("({} {} {})", l, c, r), Ty::Bool),
+                            _ => {
+                                return Err(refuse(
+                                    "UOL-RUN-014",
+                                    format!(
+                                        "operator {:?} does not apply to {} and {}",
+                                        op, names.0, names.1
+                                    ),
+                                    1,
+                                ))
+                            }
+                        }
                     }
-                    BinOp::And => (format!("({} && {})", l, r), Ty::Bool),
-                    BinOp::Or => (format!("({} || {})", l, r), Ty::Bool),
                 }
             }
             Expr::Call(Callee::Fn(name), args) => {

@@ -834,10 +834,26 @@ against the interpreter's, so this is a target that runs rather than a claim.
 **It has no allocator.** A string is `const char *`, so a string that comes from
 a literal or from a parameter is fine and a string that would have to be built is
 not: concatenation refuses with `UOL-CODEGEN-022`, and so do lists, maps,
-indexing and `for`, which all need a memory model. A float refuses for the same
-family of reasons: C's `printf("%g")` and UOL's formatting rule (spec 7b) do not
-agree in general, and a formatter that agrees in general needs code this backend
-does not have. The refusal is the honest form of "not yet".
+indexing and `for`, which all need a memory model.
+
+**Floats compile, and they print the way the interpreter prints them.** C has no
+shortest-round-trip printer, so the generated file carries a formatter that
+searches for the fewest digits whose `strtod` gives back the same bits and then
+lays them out positionally, which is exactly what spec 7b asks for: `4.0` prints
+`4`, `0.1 + 0.2` prints `0.30000000000000004`, `1e20` prints
+`100000000000000000000`. The test prints the same values through the interpreter
+and through the compiled binary and diffs them.
+
+**The operators are the interpreter's, not C's.** This is the part that would
+have been a silent divergence. UOL's interpreter applies `+ - *` to two floats,
+`/` and `%` only to two ints, and refuses everything else with `UOL-RUN-014`:
+`7.0 / 2.0`, `1 + 2.5` and `1.5 > 1.5` are all errors in UOL. C would have
+happily widened them, so the backend refuses them with the interpreter's code
+instead, and a test asserts that both sides refuse the same five expressions with
+`UOL-RUN-014`. Integer division by zero is `UOL-RUN-013` in both: C's `/` by zero
+is undefined, so the emitted code checks first. Equality is structural, as in the
+interpreter: `1 == 1.0` is `false` on both sides, and two strings compare with
+`strcmp` rather than by pointer.
 
 **Type inference, not a type checker.** C needs a type for every name. The
 backend infers one per expression: an integer literal is `long long`, a string
@@ -872,7 +888,8 @@ exit non-zero.
 | an agent, `spawn` | `UOL-CODEGEN-003`: no sandbox is emitted |
 | a secure zone, entropy | `UOL-CODEGEN-004`: key material never reaches this backend |
 | `mode sign` | `UOL-CODEGEN-005`: signing and broadcasting are not compiled |
-| a float, list, map, concatenation, `for`, indexing | `UOL-CODEGEN-022` |
+| a list, map, concatenation, `for`, indexing | `UOL-CODEGEN-022` |
+| a mixed or unsupported operator combination | `UOL-RUN-014`, the interpreter's own code |
 | an untyped parameter or return | `UOL-CODEGEN-021` |
 | a type mismatch | `UOL-CODEGEN-025` |
 | a call to an undeclared function, or with the wrong arguments | `UOL-CODEGEN-026` |
@@ -880,8 +897,8 @@ exit non-zero.
 | `break` or `continue` outside a loop | `UOL-CODEGEN-023` |
 
 **Not built:** linking against the sidecar, a runtime with an allocator (which is
-what would unlock strings, collections and floats), structs, and any use of C's
-preprocessor or headers beyond `stdbool`, `stdio` and `stdlib`. The generated
+what would unlock concatenation and collections), structs, and any use of C's
+preprocessor or headers beyond `stdbool`, `stdio`, `stdlib` and `string`. The generated
 file is a single unit with no build system; the caller runs `cc` on it, which is
 what the test and `examples/c.uol` show.
 

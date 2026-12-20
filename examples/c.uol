@@ -1,13 +1,14 @@
-// c.uol - the subset the C backend compiles: integers, strings, booleans,
-// functions with declared types, if, while, break, assert and print.
+// c.uol - the subset the C backend compiles: integers, floats, strings,
+// booleans, functions with declared types, if, while, break, assert and print.
 //
 //   uol run examples/c.uol
 //   uol build examples/c.uol --target c --out /tmp/c.uol.c
 //   cc -std=c11 -o /tmp/c.uol /tmp/c.uol.c && /tmp/c.uol
 //
-// All three print the same lines. A list, a map, a float, string concatenation,
-// a node or a key is refused by code: this backend emits no allocator and never
-// sees a chain.
+// All three print the same lines, floats included: a float prints the way the
+// interpreter prints it, because both follow one formatting rule (spec 7b). A
+// list, a map, string concatenation, a node or a key is refused by code: this
+// backend emits no allocator and never sees a chain.
 mode audit
 
 fn add(a: int, b: int) -> int
@@ -36,3 +37,14 @@ print(total)
 print(total > 2)
 
 assert add(1, 1) == 2
+
+// Floats: + - * and == only, which is what the interpreter allows, and the
+// printing rule is the same on both sides.
+let half = 1.5
+let third = 0.1 + 0.2
+print(half * 2.0)
+print(third)
+print(2.5 - 1.25)
+print(4.0)
+print(half == 1.5)
+print(1 == 1.0)

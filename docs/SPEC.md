@@ -199,12 +199,22 @@ not exist yet. A test instantiates the module under node and diffs its output
 against the interpreter's, so the target is executed rather than described.
 
 `--target c` emits one C11 translation unit for a larger subset, because a C
-compiler runs on the machine that builds UOL: integers (`long long`), strings
-(`const char *`), booleans, functions with declared parameter and return types,
-`if`, `while`, `break`, `continue`, `return`, `assert` (a failed assertion writes
-to stderr and exits 1) and `print`. It emits no allocator, so a float, a list, a
-map and string concatenation are refused by code (`UOL-CODEGEN-022`), and it has
-no chain, so a node, a key, an agent or a `mode sign` program is refused too.
+compiler runs on the machine that builds UOL: integers (`long long`), floats
+(`double`), strings (`const char *`), booleans, functions with declared parameter
+and return types, `if`, `while`, `break`, `continue`, `return`, `assert` (a failed
+assertion writes to stderr and exits 1) and `print`. It emits no allocator, so a
+list, a map and string concatenation are refused by code (`UOL-CODEGEN-022`), and
+it has no chain, so a node, a key, an agent or a `mode sign` program is refused
+too.
+
+The operators are the interpreter's table, not C's: `+ - *` on two floats,
+`/ %` on two ints with the interpreter's zero check (`UOL-RUN-013`), comparisons
+on two ints, and `==`/`!=` on any two values of the same type. A mixed or
+unsupported combination is refused with the interpreter's own code
+(`UOL-RUN-014`) rather than widened, because widening would compute a value the
+interpreter refuses. A float prints through a generated formatter that reproduces
+spec 7b exactly: shortest round-trip digits, positional notation, and an integral
+float without a fractional part.
 
 Two rules make the C output safe to compile rather than merely plausible. Every
 UOL name is mangled (`uol_fn_add`, `n_2`), so a UOL function called `main` is not

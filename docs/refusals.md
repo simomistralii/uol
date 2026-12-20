@@ -84,7 +84,7 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CODEGEN-013` | {} is assigned but never declared here | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-014` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-021` | fn {:?} parameter {:?} has no C type; C needs one declared | `crates/uol-core/src/codegen_c.rs` |
-| `UOL-CODEGEN-022` | a float's formatting has to match the interpreter exactly; this backend does not do that yet | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-022` | indexing and field access need a collection, which this backend does not have | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-023` | continue outside a loop has no C form | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-024` | fn {:?} is declared twice, and C has one definition per name | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-025` | let {:?} is declared {:?} but its value is {:?}; C cannot widen that silently | `crates/uol-core/src/codegen_c.rs` |
@@ -253,7 +253,7 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-RUN-011` | raw_rpc's third argument must be a list of parameters, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-012` | history's third argument must be a limit, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-013` | division by zero | `crates/uol-core/src/interp.rs` |
-| `UOL-RUN-014` | operator {:?} does not apply to {} and {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-014` | operator {:?} does not apply to {} and {} | `crates/uol-core/src/codegen_c.rs` |
 
 ## SEC
 
