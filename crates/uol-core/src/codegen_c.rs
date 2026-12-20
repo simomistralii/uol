@@ -729,6 +729,10 @@ impl Emitter {
                 };
                 let c = self.declare(name, ty);
                 self.line(&format!("{} {} = {};", ty.c(), c, text));
+                // A UOL program may bind a value it never reads, and -Werror
+                // rejects the C that would come out of that; the cast says the
+                // variable is deliberate, which it is.
+                self.line(&format!("(void){};", c));
                 Ok(())
             }
             Stmt::Assign { name, value, line } => {

@@ -1099,3 +1099,30 @@ class RuntimeRefusalsAcrossTargets(unittest.TestCase):
             ran = self.build_and_run(source, "nonfinite", "js")
             self.assertEqual(ran.returncode, 0, ran.stderr)
             self.assertEqual(ran.stdout, interpreted.stdout)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class UnusedBindings(unittest.TestCase):
+    """A binding a program never reads is legal in UOL, so the C target compiles it."""
+
+    def test_an_unused_binding_still_compiles_in_c(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        workdir = tempfile.mkdtemp()
+        source = os.path.join(workdir, "unused.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nlet unused = 1\nlet xs = [1, 2]\nprint(2)\n')
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertEqual(interpreted.returncode, 0, interpreted.stderr)
+        target = os.path.join(workdir, "unused.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(workdir, "unused")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.stdout, interpreted.stdout)
