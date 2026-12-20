@@ -80,7 +80,11 @@ Notes:
   `anvil` or `solana-test-validator` and runs the named test: a proof on a clock
   rather than a proof that depends on one afternoon when somebody had the binaries.
   "no: needs X" would mean the claim was established by hand and is not re-checked
-  at all, and no row says that today. Every chain whose row says "stub" has never
+  at all, and no row says that today. The `bitcoind` and `anvil` jobs have run and
+  passed on a manual dispatch on 2026-12-20
+  ([run](https://github.com/simomistralii/uol/actions/runs/50630474676)); the
+  Solana job has been dispatched but has not yet completed a run, so its row's
+  "weekly" is the schedule it is on and not a claim that the job is known to work. Every chain whose row says "stub" has never
   been exercised end to end against a real node of its own family, and the row says
   that rather than leaving it to be inferred from a green table.
 
