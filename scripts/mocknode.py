@@ -26,7 +26,7 @@ PORTS = {
     8546: ("evm", 31337),
     8547: ("evm", 31338),
     8548: ("evm", 31339),
-    8332: ("btc", None),
+    8332: ("btc", "regtest"),
     8899: ("sol", None),
     # the rest of the explorerlab chain set, on testnet chain ids so the stub is
     # never mistaken for mainnet
@@ -34,8 +34,8 @@ PORTS = {
     8553: ("evm", 11155420),  # op sepolia
     8554: ("evm", 84532),     # base sepolia
     8555: ("evm", 43113),     # avalanche fuji
-    9332: ("btc", None),      # litecoin-shaped stub
-    22555: ("btc", None),     # dogecoin-shaped stub
+    9332: ("btc", "ltc-regtest"),   # litecoin-shaped stub
+    22555: ("btc", "doge-regtest"), # dogecoin-shaped stub
 }
 
 
@@ -97,6 +97,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "getblockcount":
                 return 870_000
             if method == "getblockhash":
+                # the stub answers the identity of the network it claims: block 0
+                # is the real genesis hash of that network, not a hash of "0"
+                if int(params[0]) == 0:
+                    return GENESIS.get(self.chain) or GENESIS["regtest"]
                 return hashlib.sha256(str(params[0]).encode()).hexdigest()
             if method == "scantxoutset":
                 descriptor = params[1][0]
@@ -104,6 +108,12 @@ class Handler(BaseHTTPRequestHandler):
                 return {"success": True, "total_amount": sats / 10 ** 8, "unspents": [],
                         "txouts": 1, "height": 870_000}
         if self.kind == "sol":
+            if method == "getGenesisHash":
+                return SOLANA_DEVNET_GENESIS
+            if method == "getBlockHeight":
+                return 290_000_000
+            if method in ("getBlockcount", "getblockcount"):
+                return 290_000_000
             if method == "getBalance":
                 lamports = _balance_units(params[0], 10 ** 7, 10 ** 10)
                 return {"context": {"slot": 290_000_000}, "value": lamports}
@@ -122,8 +132,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+#: block 0 of each Bitcoin-family network this stub can pretend to be. A stub
+#: that cannot answer its own identity is not allowed to be called a chain.
+GENESIS = {
+    "regtest": "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206",
+    "testnet": "000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943",
+    "mainnet": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f",
+    # the other families' regtest genesis, so their stubs answer their own identity
+    "ltc-regtest": "530827f38f93b43ed12af0b3ad25a288dc02ed74d6d7857862df51fc56c416f9",
+    "doge-regtest": "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691",
+}
+SOLANA_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+
+
 def make_handler(kind, chain_id):
-    return type("Handler_%s_%s" % (kind, chain_id), (Handler,), {"kind": kind, "chain_id": chain_id})
+    # chain_id doubles as the network name for the Bitcoin-family stubs, which is
+    # how each stub answers the genesis hash of the network it claims
+    attrs = {"kind": kind, "chain_id": chain_id}
+    if kind == "btc":
+        attrs["chain"] = chain_id
+    return type("Handler_%s_%s" % (kind, chain_id), (Handler,), attrs)
 
 
 def main():

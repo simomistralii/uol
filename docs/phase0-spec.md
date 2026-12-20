@@ -104,6 +104,24 @@ type        = IDENT ;
 | ELSE | else | sinon | وإلا |
 | END | end | fin | نهاية |
 | WHILE | while | tantque | طالما |
+
+### A chain is a family plus a network
+
+`chain` never names a bare family. `btc`, `eth`, `sol` are refused with
+`UOL-CHAIN-005`, because "bitcoin" with no network is exactly how someone signs
+on mainnet by accident. The accepted keys are:
+
+`btc-mainnet|testnet|regtest`, `ltc-mainnet|testnet|regtest`,
+`doge-mainnet|testnet|regtest`, `eth-mainnet|sepolia|devnet`,
+`bnb-mainnet|testnet|devnet`, `polygon-mainnet|amoy|devnet`,
+`arbitrum-mainnet|testnet|devnet`, `optimism-mainnet|testnet|devnet`,
+`base-mainnet|testnet|devnet`, `avalanche-mainnet|fuji|testnet|devnet`,
+`sol-mainnet|testnet|devnet`.
+
+A node's `network` clause must agree with the network in its chain key
+(`UOL-NET-004`); the key is the authority. `*-mainnet` is a valid key that the
+runtime refuses, so mainnet is a thing a program can name and still not do.
+
 | INVARIANT | invariant | invariant | ثابت / باقٍ |
 | VARIANT | variant | variant | متناقص / متغيّر |
 | DO | do | faire | افعل |

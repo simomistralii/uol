@@ -554,3 +554,28 @@ a directory copy of the verified files; it is not a content-addressed cache.
 that lists a key it should not, and the fact that the sidecar's crypto is pure
 Python and not constant-time. Those are stated here because a package manager
 that overstates its guarantees is worse than one with a small honest one.
+
+## 26. A chain is a family plus a network
+
+Decided by the owner, taken fully. A bare family name is not a chain:
+`chain "btc"` is refused with `UOL-CHAIN-005` and a hint naming the networks it
+could have meant. The reason is in the code comment and in the spec: "bitcoin"
+with no network is exactly how someone signs on mainnet by accident, so the
+phrase should not exist.
+
+- The accepted keys are family-network pairs; `uol keywords` and `uol health`
+  list them from one table, so the compiler and the sidecar cannot disagree.
+- A node whose chain key disagrees with its own `network` clause is `UOL-NET-004`.
+  Two places naming the network is how they drift apart; the key is the
+  authority.
+- The sidecar derives by family plus network: the family carries the derivation
+  path, the network carries the encoding (`bc`/`tb`/`bcrt` for Bitcoin,
+  `ltc`/`tltc`/`rltc` for Litecoin), so a regtest address is `bcrt1q...` and the
+  published BIP-84 mainnet vector is checked on `btc-mainnet`.
+- The mock nodes now answer the identity of the network they claim: block 0 of
+  `btc-regtest` is the real regtest genesis `0f9188f1...`, the Litecoin and
+  Dogecoin stubs answer their own regtest genesis, and the Solana stub answers
+  the devnet genesis hash. A stub that cannot answer its own identity does not
+  get to be called a chain.
+- `*-mainnet` keys exist and are refused at runtime, by chain id for EVM, by the
+  node's own chain field for Bitcoin, by genesis hash for Solana.
