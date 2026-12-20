@@ -178,7 +178,8 @@ EVM_NETWORK_BY_ID = {
 NETWORKS = ("mainnet", "testnet", "regtest", "devnet")
 #: the language names some testnets by their own name (polygon-amoy,
 #: avalanche-fuji); they are testnets, and the node says "testnet"
-NETWORK_ALIASES = {"amoy": "testnet", "fuji": "testnet", "sepolia": "testnet", "holesky": "testnet"}
+NETWORK_ALIASES = {"amoy": "testnet", "fuji": "testnet", "sepolia": "testnet", "holesky": "testnet",
+                   "gethdev": "devnet", "local": "devnet"}
 #: the only genesis hash that means mainnet, read from registry-lab; any other
 #: Solana genesis is a cluster UOL may touch (a local validator has one)
 SOLANA_MAINNET_GENESIS = uol_mesh.mainnet_genesis("solana") or "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"

@@ -30,6 +30,7 @@ ethereum, bnb, polygon, arbitrum, optimism, base, avalanche, solana.
 | `doge-mainnet` | bitcoin | mainnet | genesis block hash; network name | rpc-mesh | refused (mainnet guard) |
 | `doge-testnet` | bitcoin | testnet | genesis block hash; network name | rpc-mesh | stub only |
 | `eth-devnet` | evm | devnet | chain ID (EIP-155) | rpc-mesh | real node |
+| `eth-gethdev` | evm | gethdev | chain ID (EIP-155) | rpc-mesh | stub only |
 | `eth-holesky` | evm | holesky | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub only |
 | `eth-mainnet` | evm | mainnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | refused (mainnet guard) |
 | `eth-testnet` | evm | testnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub only |
@@ -41,6 +42,7 @@ ethereum, bnb, polygon, arbitrum, optimism, base, avalanche, solana.
 | `polygon-mainnet` | evm | mainnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | refused (mainnet guard) |
 | `polygon-testnet` | evm | testnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub only |
 | `sol-devnet` | solana | devnet | genesis hash | rpc-mesh | real node |
+| `sol-local` | solana | local | genesis hash | rpc-mesh | stub only |
 | `sol-mainnet` | solana | mainnet | genesis hash | rpc-mesh | refused (mainnet guard) |
 | `sol-testnet` | solana | testnet | genesis hash | rpc-mesh | stub only |
 

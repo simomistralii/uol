@@ -437,6 +437,7 @@ impl Ctx {
                 // avalanche-fuji); those are testnets, and the clause may say either
                 let canonical = |net: &str| match net.to_lowercase().as_str() {
                     "amoy" | "fuji" | "sepolia" | "holesky" => "testnet".to_string(),
+                    "gethdev" | "local" => "devnet".to_string(),
                     other => other.to_string(),
                 };
                 let networks = ["mainnet", "testnet", "regtest", "devnet"];

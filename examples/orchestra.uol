@@ -1,0 +1,20 @@
+// orchestra.uol - reads against the stack orchestra-lab starts with one command.
+//
+// orchestra-lab runs Bitcoin Core (regtest), geth (--dev), a Solana validator,
+// rpc-mesh in front of all three and indexer-lab indexing geth. It publishes
+// only the mesh (127.0.0.1:8645) and the index API (127.0.0.1:8700), so UOL
+// points at the mesh, one path per chain. The chain keys are UOL's own: the
+// geth dev chain is eth-gethdev (chain ID 1337) and the validator is sol-local.
+// See docs/orchestra.md.
+mode read
+
+node btc = rpc("http://127.0.0.1:8645/bitcoin-regtest") chain "btc-regtest" network "regtest"
+node eth = rpc("http://127.0.0.1:8645/geth-dev") chain "eth-gethdev" network "devnet"
+node sol = rpc("http://127.0.0.1:8645/solana-local") chain "sol-local" network "devnet"
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  for row in watch(phrase, [btc, eth, sol]) do
+    print(row["chain"] + " " + row["address"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"])
+  end
+}

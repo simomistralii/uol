@@ -291,6 +291,7 @@ class AllChainsRead(unittest.TestCase):
     PROVEN = {
         "btc-regtest": 8332,
         "eth-devnet": 8545,
+        "eth-gethdev": 8550,
         "bnb-testnet": 8547,
         "polygon-amoy": 8548,
         "avalanche-fuji": 8555,

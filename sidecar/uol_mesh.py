@@ -96,6 +96,7 @@ _MAP = {
     ("eth", "testnet"): "ethereum-sepolia",
     ("eth", "holesky"): "ethereum-hoodi",
     ("eth", "devnet"): "anvil",
+    ("eth", "gethdev"): "geth-dev",
     ("bnb", "mainnet"): "bnb",
     ("bnb", "testnet"): "bnb-testnet",
     ("polygon", "mainnet"): "polygon",
@@ -113,6 +114,9 @@ _MAP = {
     ("sol", "mainnet"): "solana",
     ("sol", "testnet"): "solana-testnet",
     ("sol", "devnet"): "solana-devnet",
+    # a local validator's genesis is created on first start, so it has no entry
+    # of its own; the Solana identity check is UOL's own (genesis != mainnet)
+    ("sol", "local"): "solana-devnet",
 }
 
 # networks UOL treats as the same thing as "no network declared"

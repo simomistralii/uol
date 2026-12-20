@@ -1,0 +1,56 @@
+{
+  "key": "geth-dev",
+  "name": "geth --dev",
+  "family": "evm",
+  "network": "devnet",
+  "parent": null,
+  "aliases": [
+    "geth",
+    "geth-devnet"
+  ],
+  "caip2": "eip155:1337",
+  "chain_id": 1337,
+  "genesis": null,
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether (geth dev chain)",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 60,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:8545",
+      "kind": "local",
+      "label": "geth --dev on this machine"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "The dev chain geth starts with --dev: chain ID 1337, no genesis hash any two runs share. orchestra-lab starts this node, so UOL names it here rather than asking orchestra-lab to change its chain ID.",
+    "An overlay entry, which is registry-lab's own mechanism for a chain nothing upstream can cite."
+  ],
+  "unverified": [
+    {
+      "field": "chain_id",
+      "why": "geth's --dev default; the operator can set --dev.chainid, so there is no upstream source to cite"
+    },
+    {
+      "field": "native.symbol",
+      "why": "a local dev chain's native currency is whatever the operator configured"
+    },
+    {
+      "field": "native.decimals",
+      "why": "same: configured locally"
+    },
+    {
+      "field": "slip44",
+      "why": "no registered coin type for a local dev chain"
+    },
+    {
+      "field": "genesis.hash",
+      "why": "geth --dev has no genesis hash that any two runs share"
+    }
+  ],
+  "provenance": {}
+}

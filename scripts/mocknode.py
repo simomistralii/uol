@@ -24,6 +24,7 @@ PORTS = {
     # devnet chain ids on purpose: the stub must not claim to be mainnet, because
     # UOL refuses a mainnet node before it reads anything from it
     8545: ("evm", 31337),
+    8550: ("evm", 1337),      # geth --dev, the chain orchestra-lab starts
     8546: ("evm", 31337),
     8547: ("evm", 97),        # bnb testnet: the identity the registry knows
     8548: ("evm", 80002),     # polygon amoy

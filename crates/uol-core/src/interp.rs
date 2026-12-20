@@ -21,14 +21,14 @@ pub const CHAINS: &[&str] = &[
     "btc-mainnet", "btc-testnet", "btc-regtest",
     "ltc-mainnet", "ltc-testnet", "ltc-regtest",
     "doge-mainnet", "doge-testnet", "doge-regtest",
-    "eth-mainnet", "eth-sepolia", "eth-devnet",
+    "eth-mainnet", "eth-sepolia", "eth-devnet", "eth-gethdev",
     "bnb-mainnet", "bnb-testnet", "bnb-devnet",
     "polygon-mainnet", "polygon-amoy", "polygon-devnet",
     "arbitrum-mainnet", "arbitrum-testnet", "arbitrum-devnet",
     "optimism-mainnet", "optimism-testnet", "optimism-devnet",
     "base-mainnet", "base-testnet", "base-devnet",
     "avalanche-mainnet", "avalanche-fuji", "avalanche-testnet", "avalanche-devnet",
-    "sol-mainnet", "sol-testnet", "sol-devnet",
+    "sol-mainnet", "sol-testnet", "sol-devnet", "sol-local",
 ];
 
 /// The network part of a chain key: everything after the family.
