@@ -1730,3 +1730,28 @@ slips through about once in 2^n, where n is the number of letters in the address
 (libFuzzer, AFL); the Rust parser of the language is covered by the differential
 sweep (section 40 and `fuzz.md`), not by this one. Nothing here is a proof that
 a parser has no other crash.
+
+## 56. The licence: Apache-2.0 for the compiler, MIT for the standard library
+
+**What the specification asks.** Apache-2.0 for the compiler and MIT for the
+standard library (requirement 27).
+
+**What this build does.** The repository was MIT. On 20 December 2026 the owner
+agreed to follow the specification. The compiler, the CLI, the runtime and
+sidecar, `uol-signer`, the bindings, the tools and the documentation are now
+Apache-2.0 (`LICENSE`, `NOTICE`, and `license` in `Cargo.toml` and the Python
+binding). The standard library of the specification is the lab repositories
+used as backends; the three vendored under `vendor/` keep their own MIT
+licences. Every commit in the repository is the owner's, so no other
+contributor's consent was needed.
+
+**Why Apache-2.0 here.** It carries an explicit patent licence and a patent
+retaliation clause, which matters for a compiler of signing code that companies
+may build on; MIT says nothing about patents. MIT for the standard library keeps
+the code that programs link against as permissive and short as possible.
+
+**What it is not.** Releases up to and including 0.2.0 were published under MIT
+and stay under it; the change applies from the next release. Files carry no
+SPDX header each: `NOTICE` says which directory is under which licence. The
+BIP-327 test vectors keep their BSD-3-Clause licence.
+

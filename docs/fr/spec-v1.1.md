@@ -12,9 +12,10 @@ Chaque amendement dit ce que disait la 1.0, ce que dit la 1.1, et où en est le
 code. Là où la 1.1 ne dit rien, la 1.0 s'applique. La version anglaise de
 référence est [`../spec-v1.1.md`](../spec-v1.1.md).
 
-Une question reste ouverte pour le propriétaire : la licence. La 1.0 demande
-Apache-2.0 pour le compilateur et MIT pour la bibliothèque standard ; le dépôt
-est sous MIT aujourd'hui.
+La licence est décidée comme la 1.0 le demande : Apache-2.0 pour le compilateur
+et ses outils, MIT pour la bibliothèque standard (ses implémentations sont les
+dépôts « lab », sous MIT). Le propriétaire l'a accepté le 20 décembre 2026 ; les
+versions jusqu'à 0.2.0 restent sous MIT.
 
 ## L'objectif, reformulé
 
@@ -145,7 +146,7 @@ client léger du comité de synchronisation d'Ethereum. BNB et Polygon n'ont pas
 d'équivalent standard. Solana n'a pas de client léger qui vérifie les en-têtes ;
 le substitut honnête est un nœud à soi plus un quorum. *Fait :* le quorum.
 
-**§17, §19, §20 à §27.** Inchangés, sauf la question de licence ci-dessus.
+**§17, §19, §20 à §27.** Inchangés ; la licence est réglée comme la 1.0 le demande (voir plus haut).
 
 ## L'ordre du travail dans la 1.1
 
