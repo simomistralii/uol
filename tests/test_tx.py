@@ -293,6 +293,41 @@ class Regtest(unittest.TestCase):
         accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([final["hex"]])))
         self.assertTrue(accepted[0]["allowed"], accepted)
 
+    def test_taproot_address_and_spend_are_bitcoinds(self):
+        # BIP-86: bitcoind derives the same address from the internal key, and
+        # accepts and mines a key-path spend signed by uol-signer
+        import uol_btc
+        import uol_crypto
+        acct = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/86'/1'/0'/0/0")
+        desc = json.loads(self.cli_call("getdescriptorinfo", "tr(%s)" % acct["internal_key"]))["descriptor"]
+        self.assertEqual(json.loads(self.cli_call("deriveaddresses", desc)), [acct["address"]])
+        self.cli_call("-rpcwallet=test", "sendtoaddress", acct["address"], "0.4")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        signed = uol_btc.build(MNEMONIC, "btc-regtest",
+                               {"to": self.miner, "amount": 40000, "fee": 1500, "path": "m/86'/1'/0'/0/0"}, self.urls)
+        self.assertEqual(signed["type"], "p2tr")
+        result = uol_btc.send_raw(self.urls, signed["raw_tx"], "btc-regtest")
+        self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        raw = json.loads(self.cli_call("getrawtransaction", result["tx_hash"], "true"))
+        self.assertEqual(raw["confirmations"], 1)
+
+    def test_taproot_psbt_is_finalised_and_accepted_by_bitcoind(self):
+        import uol_crypto
+        import uol_psbt
+        path = "m/86'/1'/0'/0/1"
+        our = uol_crypto.derive_account(MNEMONIC, "btc-regtest", path)["address"]
+        self.cli_call("-rpcwallet=test", "sendtoaddress", our, "0.25")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        made = uol_psbt.create("btc-regtest", our, {"to": self.miner, "amount": 30000, "fee": 1500}, self.urls)
+        signed = uol_psbt.sign(MNEMONIC, "btc-regtest", made["psbt"], {"path": path})
+        self.assertTrue(signed["complete"])
+        final = json.loads(self.cli_call("finalizepsbt", signed["psbt"]))
+        self.assertTrue(final["complete"])
+        self.assertEqual(final["hex"], signed["raw_tx"])
+        accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([signed["raw_tx"]])))
+        self.assertTrue(accepted[0]["allowed"], accepted)
+
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc
         import uol_crypto

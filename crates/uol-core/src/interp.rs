@@ -961,7 +961,7 @@ impl<'a> Interp<'a> {
                             _ => {
                                 return Err(Diagnostic::new(
                                     "UOL-PSBT-008",
-                                    "sign's \"psbt\" must be the PSBT's base64 text".to_string(),
+                                    "the psbt field given to sign must be the PSBT's base64 text".to_string(),
                                     1,
                                     1,
                                 ))

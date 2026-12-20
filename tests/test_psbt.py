@@ -32,9 +32,12 @@ def code(fn, *args, **kwargs):
     raise AssertionError("expected a refusal")
 
 
+TAPROOT = "m/86'/1'/0'/0/0"
+
+
 class Fixture:
-    def __init__(self, sats=100_000_000, prev_available=True):
-        acct = uol_crypto.derive_account(M, CHAIN)
+    def __init__(self, sats=100_000_000, prev_available=True, path=None):
+        acct = uol_crypto.derive_account(M, CHAIN, path)
         self.address = acct["address"]
         script = uol_btc.output_script(self.address, "regtest")
         prev = {"version": 2,
@@ -143,6 +146,39 @@ class CreateAndSign(unittest.TestCase):
         except ValueError as exc:
             return exc
         raise AssertionError("expected a refusal")
+
+
+class Taproot(unittest.TestCase):
+    def test_taproot_psbt_is_signed_on_the_key_path(self):
+        fx = Fixture(path=TAPROOT)
+        self.assertTrue(fx.address.startswith("bcrt1p"))
+        made = create(fx)
+        psbt = uol_psbt.decode(made["psbt"])
+        self.assertIsNone(uol_psbt._get(psbt["inputs"][0], uol_psbt.IN_SIGHASH_TYPE))
+        with mock.patch.object(uol_rpc, "call_with_fallback", no_node):
+            signed = uol_psbt.sign(M, CHAIN, made["psbt"], {"path": TAPROOT})
+        self.assertTrue(signed["complete"])
+        raw = uol_psbt.parse_tx(bytes.fromhex(signed["raw_tx"]))
+        witness = raw["witnesses"][0]
+        self.assertEqual(len(witness), 1)
+        self.assertEqual(len(witness[0]), 64)
+        # the final witness in the PSBT is the same one-item witness
+        final = uol_psbt._get(uol_psbt.decode(signed["psbt"])["inputs"][0], uol_psbt.IN_FINAL_SCRIPTWITNESS)
+        self.assertEqual(final, b"\x01\x40" + witness[0])
+        out_key = bytes.fromhex(uol_crypto.derive_account(M, CHAIN, TAPROOT)["output_key"])
+        script = uol_btc.output_script(fx.address, "regtest")
+        digest = uol_btc.sighash_taproot(2, 0, raw["inputs"], [(fx.sats, script)], raw["outputs"], 0)
+        self.assertTrue(uol_crypto.schnorr_verify(out_key, digest, witness[0]))
+        # the direct send of the same payment is the same transaction (same txid)
+        with mock.patch.object(uol_rpc, "call_with_fallback", fx.call):
+            direct = uol_btc.build(M, CHAIN, {"to": TO, "amount": 25_000_000, "fee": 2000, "path": TAPROOT},
+                                   ["http://127.0.0.1:18443"])
+        self.assertEqual(direct["hash"], signed["hash"])
+        self.assertEqual(direct["type"], "p2tr")
+
+    def test_the_segwit_v0_key_has_nothing_to_sign_in_a_taproot_psbt(self):
+        made = create(Fixture(path=TAPROOT))
+        self.assertEqual(code(uol_psbt.sign, M, CHAIN, made["psbt"]), "UOL-PSBT-005")
 
 
 class Container(unittest.TestCase):

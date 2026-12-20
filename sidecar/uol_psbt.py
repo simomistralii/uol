@@ -8,7 +8,8 @@ fee, signs the inputs that are its own, and, when every input is signed,
 finalises the PSBT and extracts the raw transaction. The online machine then
 broadcasts that, after the node has accepted it in simulation.
 
-Scope: P2WPKH inputs, SIGHASH_ALL. A PSBT made by another wallet (Bitcoin Core's
+Scope: P2WPKH inputs (SIGHASH_ALL) and Taproot key-path inputs (BIP-86,
+SIGHASH_DEFAULT). A PSBT made by another wallet (Bitcoin Core's
 `createpsbt`, `walletcreatefundedpsbt`) is accepted: inputs that are not this
 key's are left alone, and the PSBT is returned partially signed. Unknown keys
 are kept as they are, as BIP-174 asks.
@@ -33,11 +34,13 @@ IN_PARTIAL_SIG = 0x02
 IN_SIGHASH_TYPE = 0x03
 IN_FINAL_SCRIPTSIG = 0x07
 IN_FINAL_SCRIPTWITNESS = 0x08
+IN_TAP_KEY_SIG = 0x13
 
 SIGHASH_ALL = 1
 
 # virtual sizes used to estimate a fee before anything is signed
 P2WPKH_INPUT_VBYTES = 68
+P2TR_INPUT_VBYTES = 58
 TX_OVERHEAD_VBYTES = 11  # 10.5, rounded up
 
 
@@ -266,8 +269,13 @@ def script_to_address(script: bytes, family: str, network: str) -> str:
     return "script " + script.hex()
 
 
-def estimate_vsize(n_inputs: int, output_scripts: list) -> int:
-    return TX_OVERHEAD_VBYTES + P2WPKH_INPUT_VBYTES * n_inputs + sum(9 + len(s) for s in output_scripts)
+def _is_p2tr(script: bytes) -> bool:
+    return len(script) == 34 and script[:2] == b"\x51\x20"
+
+
+def estimate_vsize(n_inputs: int, output_scripts: list, taproot_inputs: int = 0) -> int:
+    return (TX_OVERHEAD_VBYTES + P2WPKH_INPUT_VBYTES * (n_inputs - taproot_inputs)
+            + P2TR_INPUT_VBYTES * taproot_inputs + sum(9 + len(s) for s in output_scripts))
 
 
 # --------------------------------------------------------------------------
@@ -289,8 +297,9 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
         raise ValueError("a Bitcoin transaction needs a recipient")
     from_script = uol_btc.output_script(from_address, network)
     to_script = uol_btc.output_script(tx["to"], network)
-    if from_script[:2] != b"\x00\x14":
-        raise _err("UOL-PSBT-006", "the sending address must be P2WPKH (bc1q... with 20 bytes) for now")
+    taproot = _is_p2tr(from_script)
+    if from_script[:2] != b"\x00\x14" and not taproot:
+        raise _err("UOL-PSBT-006", "the sending address must be P2WPKH or Taproot (P2TR) for now")
     amount = int(tx.get("amount", 0))
     if amount <= 0:
         raise ValueError("amount must be positive satoshis")
@@ -312,7 +321,7 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
     for u in utxos:
         selected.append(u)
         total += int(round(u["amount"] * 10 ** 8))
-        vsize = estimate_vsize(len(selected), [to_script, from_script])
+        vsize = estimate_vsize(len(selected), [to_script, from_script], len(selected) if taproot else 0)
         fee = int(round(float(fee_rate) * vsize)) if fee_rate is not None else int(tx.get("fee", 2000))
         if total >= amount + fee:
             break
@@ -326,7 +335,7 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
         outputs.append({"value": change, "script": from_script})
     else:
         absorbed = change
-    vsize = estimate_vsize(len(selected), [o["script"] for o in outputs])
+    vsize = estimate_vsize(len(selected), [o["script"] for o in outputs], len(selected) if taproot else 0)
     uol_btc.check_fee(fee + absorbed, amount, vsize, tx)
 
     unsigned = {
@@ -351,7 +360,9 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
                 proven += 1
         except Exception:  # noqa: BLE001 - the witness UTXO is still enough to sign
             pass
-        entries.append((bytes([IN_SIGHASH_TYPE]), SIGHASH_ALL.to_bytes(4, "little")))
+        if not taproot:
+            # Taproot inputs sign SIGHASH_DEFAULT, which a PSBT says by saying nothing
+            entries.append((bytes([IN_SIGHASH_TYPE]), SIGHASH_ALL.to_bytes(4, "little")))
         psbt["inputs"].append(entries)
     return {
         "psbt": encode(psbt),
@@ -402,7 +413,8 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
     acct = uol_crypto.derive_account(mnemonic, chain, opts.get("path"))
     pub = bytes.fromhex(acct["public_key"])
     priv = bytes.fromhex(acct["private_key"])
-    mine = uol_btc.p2wpkh_script(pub)
+    taproot = acct.get("type") == "p2tr"
+    mine = uol_btc.output_script(acct["address"], network)
     script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
 
     spent = [spent_output(psbt, n) for n in range(len(tx["inputs"]))]
@@ -412,9 +424,10 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
                    % acct["address"])
     for n in owned:
         stype = _get(psbt["inputs"][n], IN_SIGHASH_TYPE)
-        if stype is not None and int.from_bytes(stype, "little") != SIGHASH_ALL:
-            raise _err("UOL-PSBT-007", "input %d asks for sighash type %d; UOL signs SIGHASH_ALL only"
-                       % (n, int.from_bytes(stype, "little")))
+        allowed = (0,) if taproot else (SIGHASH_ALL,)
+        if stype is not None and int.from_bytes(stype, "little") not in allowed:
+            raise _err("UOL-PSBT-007", "input %d asks for sighash type %d; UOL signs %s only"
+                       % (n, int.from_bytes(stype, "little"), "SIGHASH_DEFAULT" if taproot else "SIGHASH_ALL"))
 
     total_in = sum(v for v, _s, _p in spent)
     total_out = sum(o["value"] for o in tx["outputs"])
@@ -424,13 +437,19 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
     shown = [{"address": script_to_address(o["script"], family, network), "value": str(o["value"]),
               "change": o["script"] == mine} for o in tx["outputs"]]
     paid_out = sum(o["value"] for o in tx["outputs"] if o["script"] != mine)
-    vsize = estimate_vsize(len(tx["inputs"]), [o["script"] for o in tx["outputs"]])
+    n_taproot = sum(1 for _v, sc, _p in spent if _is_p2tr(sc))
+    vsize = estimate_vsize(len(tx["inputs"]), [o["script"] for o in tx["outputs"]], n_taproot)
     uol_btc.check_fee(fee, paid_out if paid_out else total_out, vsize, opts)
 
     for n in owned:
         value, _script, _p = spent[n]
-        r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, _sighash(tx, n, script_code, value))
-        _set(psbt["inputs"][n], IN_PARTIAL_SIG, uol_btc.der_signature(r, s), keydata=pub)
+        if taproot:
+            digest = uol_btc.sighash_taproot(tx["version"], tx["locktime"], tx["inputs"],
+                                             [(v, sc) for v, sc, _p in spent], tx["outputs"], n)
+            _set(psbt["inputs"][n], IN_TAP_KEY_SIG, uol_crypto.schnorr_sign_taproot(priv, digest))
+        else:
+            r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, _sighash(tx, n, script_code, value))
+            _set(psbt["inputs"][n], IN_PARTIAL_SIG, uol_btc.der_signature(r, s), keydata=pub)
 
     # finalise every input that is complete: ours now, or already final
     complete = True
@@ -438,10 +457,14 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
     for n, entries in enumerate(psbt["inputs"]):
         final = _get(entries, IN_FINAL_SCRIPTWITNESS)
         if n in owned:
-            sig = dict(entries)[bytes([IN_PARTIAL_SIG]) + pub]
-            witness = [sig, pub]
-            psbt["inputs"][n] = _drop(entries, (IN_PARTIAL_SIG, IN_SIGHASH_TYPE, 0x04, 0x05, 0x06)) + [
-                (bytes([IN_FINAL_SCRIPTWITNESS]), _varint(2) + b"".join(_varint(len(i)) + i for i in witness))]
+            if taproot:
+                witness = [_get(entries, IN_TAP_KEY_SIG)]
+            else:
+                witness = [dict(entries)[bytes([IN_PARTIAL_SIG]) + pub], pub]
+            # BIP-174/371 finaliser: keep the UTXOs, the final fields and what is unknown
+            spent_only = (IN_PARTIAL_SIG, IN_SIGHASH_TYPE, 0x04, 0x05, 0x06) + tuple(range(0x13, 0x19))
+            psbt["inputs"][n] = _drop(entries, spent_only) + [
+                (bytes([IN_FINAL_SCRIPTWITNESS]), _varint(len(witness)) + b"".join(_varint(len(i)) + i for i in witness))]
             witnesses.append(witness)
         elif final is not None:
             r = _Reader(final)

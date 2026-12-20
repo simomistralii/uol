@@ -918,6 +918,11 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "quorum.uol")).stdout.strip().splitlines()
         self.assertEqual(out, ["chain id 0x7a69", "agreed 2 of 2"], out)
 
+    def test_taproot_account_is_bip86(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "taproot.uol")).stdout.strip().splitlines()
+        self.assertEqual(out[1], "taproot    bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr", out)
+        self.assertEqual(out[2], "internal   cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115", out)
+
     def test_psbt_online_without_a_key_then_offline_without_a_node(self):
         online = run_uol("run", os.path.join(EXAMPLES, "psbt.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(online[0], "inputs 1, outputs 2, fee 1000 sats", online)

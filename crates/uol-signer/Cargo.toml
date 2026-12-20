@@ -6,7 +6,7 @@ license.workspace = true
 description = "UOL signer: BIP-39, BIP-32, SLIP-0010, ECDSA and Ed25519 in constant time, from audited RustCrypto and dalek crates"
 
 [dependencies]
-k256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+k256 = { version = "0.13", default-features = false, features = ["ecdsa", "schnorr", "std"] }
 ed25519-dalek = { version = "=2.1.1", default-features = false, features = ["std", "zeroize"] }
 hmac = "0.12"
 sha2 = "0.10"

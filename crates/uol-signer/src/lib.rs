@@ -200,6 +200,69 @@ pub fn sign_ed25519(secret: &[u8; 32], message: &[u8]) -> [u8; 64] {
     sk.sign(message).to_bytes()
 }
 
+// ------------------------------------------------------------------ Taproot
+
+fn tagged_hash(tag: &str, parts: &[&[u8]]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let t = Sha256::digest(tag.as_bytes());
+    let mut h = Sha256::new();
+    h.update(t);
+    h.update(t);
+    for p in parts {
+        h.update(p);
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&h.finalize());
+    out
+}
+
+/// The x-only internal key P of a secret, and the secret normalised so that P
+/// has an even y (BIP-340).
+fn even_secret(secret: &[u8; 32]) -> Result<(Scalar, [u8; 32]), String> {
+    use k256::elliptic_curve::sec1::ToEncodedPoint;
+    let d = Option::<Scalar>::from(Scalar::from_repr((*secret).into()))
+        .filter(|s| !bool::from(s.is_zero()))
+        .ok_or("invalid secp256k1 key")?;
+    let p = (k256::ProjectivePoint::GENERATOR * d).to_affine().to_encoded_point(true);
+    let odd = p.as_bytes()[0] == 0x03;
+    let mut x = [0u8; 32];
+    x.copy_from_slice(&p.as_bytes()[1..33]);
+    Ok((if odd { -d } else { d }, x))
+}
+
+/// BIP-86 key-path tweak with no script tree: Q = P + H_TapTweak(P)·G. Returns
+/// the internal key, the output key (both x-only) and the tweaked secret.
+pub fn taproot_tweak(secret: &[u8; 32]) -> Result<([u8; 32], [u8; 32], Zeroizing<[u8; 32]>), String> {
+    let (d, internal) = even_secret(secret)?;
+    let t = tagged_hash("TapTweak", &[&internal]);
+    let t = Option::<Scalar>::from(Scalar::from_repr(t.into())).ok_or("the taproot tweak is out of range")?;
+    let tweaked = d + t;
+    if bool::from(tweaked.is_zero()) {
+        return Err("the tweaked taproot key is zero".into());
+    }
+    let mut sec = Zeroizing::new([0u8; 32]);
+    sec.copy_from_slice(&tweaked.to_repr());
+    let (_, output) = even_secret(&sec)?;
+    Ok((internal, output, sec))
+}
+
+/// BIP-340 Schnorr signature over a 32-byte message.
+pub fn sign_schnorr(secret: &[u8; 32], msg: &[u8], aux: &[u8; 32]) -> Result<[u8; 64], String> {
+    if msg.len() != 32 {
+        return Err(format!("a BIP-340 message here is 32 bytes, not {}", msg.len()));
+    }
+    let sk = k256::schnorr::SigningKey::from_bytes(secret).map_err(|_| "invalid secp256k1 key".to_string())?;
+    let sig = sk.sign_raw(msg, aux).map_err(|e| format!("signing failed: {}", e))?;
+    let mut out = [0u8; 64];
+    out.copy_from_slice(&sig.to_bytes());
+    Ok(out)
+}
+
+/// The x-only public key of a BIP-340 secret.
+pub fn xonly_public_key(secret: &[u8; 32]) -> Result<[u8; 32], String> {
+    Ok(even_secret(secret)?.1)
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -291,6 +354,30 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let k = key32(field(req, "private_key")?)?;
                 let msg = unhex(field(req, "message")?)?;
                 Ok(json!({ "signature": hex(&sign_ed25519(&k, &msg)) }))
+            }
+            "taproot_key" => {
+                let k = key32(field(req, "private_key")?)?;
+                let (internal, output, _tweaked) = taproot_tweak(&k)?;
+                Ok(json!({ "internal_key": hex(&internal), "output_key": hex(&output) }))
+            }
+            "sign_schnorr" => {
+                // tweak: "taproot" signs with the BIP-86 key-path tweak applied
+                let k = key32(field(req, "private_key")?)?;
+                let digest = unhex(field(req, "digest")?)?;
+                let aux_v = unhex(req.get("aux").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let mut aux = [0u8; 32];
+                if !aux_v.is_empty() {
+                    if aux_v.len() != 32 {
+                        return Err("aux is 32 bytes".into());
+                    }
+                    aux.copy_from_slice(&aux_v);
+                }
+                let sig = match req.get("tweak").and_then(|v| v.as_str()) {
+                    Some("taproot") => sign_schnorr(&taproot_tweak(&k)?.2, &digest, &aux)?,
+                    None => sign_schnorr(&k, &digest, &aux)?,
+                    Some(other) => return Err(format!("unknown tweak {:?}", other)),
+                };
+                Ok(json!({ "signature": hex(&sig) }))
             }
             other => Err(format!("unknown op {:?}", other)),
         }

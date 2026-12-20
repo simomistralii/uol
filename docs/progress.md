@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), and PSBT for the air-gapped workflow.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, and Taproot (BIP-86).
 
 ## The answer
 
@@ -26,7 +26,7 @@ hardening).
 | --- | --- | --- | --- | --- |
 | 0. Specification | 5 % | 85 % | `phase0-spec.md`, `SPEC.md`, the EN/FR/AR keyword table, the security model | the corrections below; no PQC, ZK or threshold model |
 | 1. MVP | 15 % | 95 % | lexer, parser, AST, interpreter, identical AST in three languages, modes, declared entropy, five-chain demo, address validation, PSBT (BIP-174) built online and signed offline | `--locale` explains each refusal group, not yet each message |
-| 2. Multi-chain and UI | 25 % | 30 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH and Solana transfers proven on real nodes, each simulated before it is sent, with bounded fees | wallet UI and explorer generated from `.uol`, SPV, EIP-1186, a reorg on regtest |
+| 2. Multi-chain and UI | 25 % | 30 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH, Taproot and Solana transfers proven on real nodes, each simulated before it is sent, with bounded fees | wallet UI and explorer generated from `.uol`, SPV, EIP-1186, a reorg on regtest |
 | 3. Verification | 15 % | 45 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules, secrets handled by `k256` and `ed25519-dalek` | Z3/CVC5, TLA+, a real curvecheck call, dudect/ctgrind, a key handle that keeps the key out of Python |
 | 4. Agents | 10 % | 15 % | `agent` + `spawn` in a sandbox, budgets, a run record | none of the seven crypto agents, `plan`/`act`/`memory` |
 | 5. Tooling | 10 % | 45 % | `fmt`, `dbg` (a trace), `pkg` (signed, local), `lsp`, Python and JS bindings | a package registry, a real debugger, a localised LSP, Go bindings |
@@ -38,8 +38,8 @@ hardening).
 | --- | --- | --- |
 | 1 | multilingual syntax | 75 % |
 | 2 | human and AI execution | 15 % |
-| 3 | crypto types and operators | 35 % |
-| 4 | native multi-chain | 60 % |
+| 3 | crypto types and operators | 40 % |
+| 4 | native multi-chain | 65 % |
 | 5 | direct-to-node | 80 % |
 | 6 | multi-target | 15 % |
 | 7 | formal verification and audit | 45 % |
