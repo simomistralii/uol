@@ -1,0 +1,33 @@
+{
+  "key": "anvil",
+  "name": "Local devnet (anvil, hardhat)",
+  "family": "evm",
+  "network": "devnet",
+  "parent": null,
+  "aliases": ["foundry", "hardhat"],
+  "caip2": "eip155:31337",
+  "chain_id": 31337,
+  "genesis": null,
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether (local devnet)",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 60,
+  "rpc": [
+    {"url": "http://127.0.0.1:8545", "kind": "local", "label": "anvil on this machine"}
+  ],
+  "bitcoin": null,
+  "notes": [
+    "A devnet you started yourself: registry-lab's bundled data does not carry it, and it is added here as an overlay, which is the mechanism that repository documents for exactly this case. The identity is the chain ID anvil is started with, which is what the mesh checks."
+  ],
+  "unverified": [
+    {"field": "chain_id", "why": "anvil's default chain ID; the operator sets it on the command line, so there is no upstream source to cite"},
+    {"field": "native.symbol", "why": "a local devnet's native currency is whatever the operator configured"},
+    {"field": "native.decimals", "why": "same: configured locally"},
+    {"field": "slip44", "why": "no registered coin type for a local devnet"},
+    {"field": "genesis.hash", "why": "anvil has no genesis hash that any two runs share"}
+  ],
+  "provenance": {}
+}

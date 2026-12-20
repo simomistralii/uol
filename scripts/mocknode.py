@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,8 +35,8 @@ PORTS = {
     8553: ("evm", 11155420),  # op sepolia
     8554: ("evm", 84532),     # base sepolia
     8555: ("evm", 43113),     # avalanche fuji
-    9332: ("btc", "ltc-regtest"),   # litecoin-shaped stub
-    22555: ("btc", "doge-regtest"), # dogecoin-shaped stub
+    9332: ("btc", "litecoin-testnet"),  # litecoin testnet4 stub
+    22555: ("btc", "dogecoin-testnet"), # dogecoin testnet stub
 }
 
 
@@ -84,6 +85,11 @@ class Handler(BaseHTTPRequestHandler):
                 return hex(wei)
             if method == "eth_getBlockByNumber":
                 tag = params[0] if params else "latest"
+                if tag in ("0x0", "0"):
+                    # the stub answers the genesis hash the registry records for
+                    # the chain it claims: a stub that lies about its identity is
+                    # a broken stub
+                    return {"number": "0x0", "hash": GENESIS_BY_ID.get(self.chain_id, "0x" + "22" * 32)}
                 if tag == "finalized":
                     return {"number": hex(19_000_000 + self.chain_id - 64), "hash": "0x" + "11" * 32}
                 return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
@@ -93,7 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 return "uol-mocknode/0.1.0"
         if self.kind == "btc":
             if method == "getblockchaininfo":
-                return {"chain": "regtest", "blocks": 870_000, "bestblockhash": "0" * 64}
+                return {"chain": self.chain_name, "blocks": 870_000, "bestblockhash": "0" * 64}
             if method == "getblockcount":
                 return 870_000
             if method == "getblockhash":
@@ -136,13 +142,39 @@ class Handler(BaseHTTPRequestHandler):
 #: that cannot answer its own identity is not allowed to be called a chain.
 GENESIS = {
     "regtest": "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206",
+    "litecoin-testnet": "4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0",
+    "dogecoin-testnet": "bb0a78264637406b6360aad926284d544d7049f45189db5664f3c4d07350559e",
     "testnet": "000000000933ea01ad0ee984209779baaec3ced90fa3f408719526f8d77f4943",
     "mainnet": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f",
     # the other families' regtest genesis, so their stubs answer their own identity
-    "ltc-regtest": "530827f38f93b43ed12af0b3ad25a288dc02ed74d6d7857862df51fc56c416f9",
-    "doge-regtest": "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691",
 }
 SOLANA_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+
+
+def _genesis_by_chain_id() -> dict:
+    """chain id -> genesis hash, read from the vendored registry-lab data.
+
+    The stub does not invent an identity: it answers what the same registry UOL
+    checks against says about the chain it is pretending to be.
+    """
+    import glob
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    paths = glob.glob(os.path.join(here, "..", "vendor", "registry-lab", "src", "registrylab", "data", "chains", "*.json"))
+    out = {}
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        genesis = data.get("genesis") or {}
+        if data.get("chain_id") is not None and isinstance(genesis.get("hash"), str):
+            out[int(data["chain_id"])] = genesis["hash"]
+    return out
+
+
+GENESIS_BY_ID = _genesis_by_chain_id()
 
 
 def make_handler(kind, chain_id):
@@ -150,7 +182,11 @@ def make_handler(kind, chain_id):
     # how each stub answers the genesis hash of the network it claims
     attrs = {"kind": kind, "chain_id": chain_id}
     if kind == "btc":
+        # the stub answers the network name and the genesis hash of the network
+        # it claims; the registry checks both
         attrs["chain"] = chain_id
+        attrs["chain_name"] = {"regtest": "regtest", "litecoin-testnet": "test",
+                               "dogecoin-testnet": "test"}.get(chain_id, "regtest")
     return type("Handler_%s_%s" % (kind, chain_id), (Handler,), attrs)
 
 

@@ -1,28 +1,30 @@
-// chains.uol - reads on every chain UOL can prove the identity of, one mnemonic.
+// chains.uol - reads on the full explorerlab chain set, one mnemonic.
 //
 // Reads only: this program is mode read, so it cannot sign or broadcast even if
 // someone edits the body.
 //
-// The chain key is a family plus a network, and the node's identity is checked
-// against the vendored registry-lab: a Bitcoin node by genesis hash, an EVM node
-// by chain id, a Solana node by genesis hash. Six of the eleven chains in the
-// explorerlab set have a network identity in that registry and are read here.
-// The other five (litecoin, dogecoin, arbitrum, optimism, base) have no testnet
-// identity in it and their mainnet identities are refused by the guard, so UOL
-// refuses them with UOL-CHAIN-004 instead of trusting the port they answer on.
-// See docs/deviations.md, entry 28.
+// The chain key is a family plus a network, and each node's identity is checked
+// against the vendored registry-lab before anything is read: a Bitcoin-family
+// node by genesis hash and network name, an EVM node by chain ID, a Solana node
+// by genesis hash. Every one of the eleven chains below has an identity in the
+// registry, so every one of them is checked. See docs/deviations.md, entry 28.
 mode read
 
 node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
+node ltc = rpc("http://127.0.0.1:9332") chain "ltc-testnet" network "testnet"
+node doge = rpc("http://127.0.0.1:22555") chain "doge-testnet" network "testnet"
 node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
 node bnb = rpc("http://127.0.0.1:8547") chain "bnb-testnet" network "testnet"
 node polygon = rpc("http://127.0.0.1:8548") chain "polygon-amoy" network "amoy"
+node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum-testnet" network "testnet"
+node optimism = rpc("http://127.0.0.1:8553") chain "optimism-testnet" network "testnet"
+node base = rpc("http://127.0.0.1:8554") chain "base-testnet" network "testnet"
 node avalanche = rpc("http://127.0.0.1:8555") chain "avalanche-fuji" network "fuji"
 node sol = rpc("http://127.0.0.1:8899") chain "sol-devnet" network "devnet"
 
 secure {
   @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  let nodes = [btc, eth, bnb, polygon, avalanche, sol]
+  let nodes = [btc, ltc, doge, eth, bnb, polygon, arbitrum, optimism, base, avalanche, sol]
   for row in watch(phrase, nodes) do
     print(row["chain"] + " " + row["address"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"])
   end

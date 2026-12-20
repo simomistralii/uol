@@ -42,13 +42,13 @@ can be re-derived, the tests derive it again.
 
 | | |
 | --- | --- |
-| **Chains** | <!-- n:chains -->22<!-- /n --> (<!-- n:mainnets -->11<!-- /n --> mainnets): Bitcoin, Litecoin, Dogecoin, Ethereum, BNB Smart Chain, Polygon, Arbitrum, OP Mainnet, Base, Avalanche, Solana, and their test networks |
+| **Chains** | <!-- n:chains -->27<!-- /n --> (<!-- n:mainnets -->11<!-- /n --> mainnets): Bitcoin, Litecoin, Dogecoin, Ethereum, BNB Smart Chain, Polygon, Arbitrum, OP Mainnet, Base, Avalanche, Solana, and their test networks |
 | **Tokens** | <!-- n:tokens -->14<!-- /n --> deployments of USDC and USDT, addresses checksummed |
 | **ABIs** | <!-- n:abis -->4<!-- /n -->: ERC-20, ERC-165, ERC-721, ERC-1155, generated from the ERC documents |
 | **Live** | every public endpoint asked which chain it serves, every token's `decimals()` read from its contract, weekly in CI |
-| **Evidence** | <!-- n:citations -->260<!-- /n --> citations into <!-- n:sources -->45<!-- /n --> sources, <!-- n:pinned -->42<!-- /n --> of them pinned to a commit |
-| **Re-derived** | <!-- n:rederived -->7<!-- /n --> Bitcoin-family genesis hashes recomputed from their headers; every CAIP-2 id; every interface id |
-| **Admitted** | <!-- n:unverified -->6<!-- /n --> facts listed as unverified, with the reason, instead of guessed |
+| **Evidence** | <!-- n:citations -->300<!-- /n --> citations into <!-- n:sources -->48<!-- /n --> sources, <!-- n:pinned -->45<!-- /n --> of them pinned to a commit |
+| **Re-derived** | <!-- n:rederived -->9<!-- /n --> Bitcoin-family genesis hashes recomputed from their headers; every CAIP-2 id; every interface id |
+| **Admitted** | <!-- n:unverified -->11<!-- /n --> facts listed as unverified, with the reason, instead of guessed |
 | **Runs on** | Python 3.10 to 3.14, standard library only |
 
 ## Quick start
@@ -144,10 +144,15 @@ devnet) would have started a sixth table.
 | Bitcoin signet (default) ¹ | `bitcoin-signet` | `bip122:00000008819873e925422c1ff0f99f7c` | genesis 0000000881… | BTC | own node |
 | Bitcoin testnet3 ¹ | `bitcoin-testnet3` | `bip122:000000000933ea01ad0ee984209779ba` | genesis 0000000009… | BTC | own node |
 | Bitcoin testnet4 ¹ | `bitcoin-testnet4` | `bip122:00000000da84f2bafbbc53dee25a72ae` | genesis 00000000da… | BTC | own node |
+| Dogecoin testnet ¹ | `dogecoin-testnet` | `bip122:bb0a78264637406b6360aad926284d54` | genesis bb0a782646… | DOGE | own node |
+| Litecoin testnet4 ¹ | `litecoin-testnet` | `bip122:4966625a4b2851d9fdee139e56211a0d` | genesis 4966625a4b… | LTC | own node |
+| Arbitrum Sepolia ¹ | `arbitrum-sepolia` | `eip155:421614` | chain ID 421614 | ETH | own node |
 | Avalanche Fuji C-Chain | `avalanche-fuji` | `eip155:43113` | chain ID 43113 | AVAX | 2 |
+| Base Sepolia ¹ | `base-sepolia` | `eip155:84532` | chain ID 84532 | ETH | own node |
 | BNB Smart Chain testnet (Chapel) | `bnb-testnet` | `eip155:97` | chain ID 97 | tBNB | 2 |
 | Ethereum Hoodi | `ethereum-hoodi` | `eip155:560048` | chain ID 560048 | ETH | 1 |
 | Ethereum Sepolia | `ethereum-sepolia` | `eip155:11155111` | chain ID 11155111 | ETH | 1 |
+| OP Sepolia ¹ | `optimism-sepolia` | `eip155:11155420` | chain ID 11155420 | ETH | own node |
 | Polygon Amoy | `polygon-amoy` | `eip155:80002` | chain ID 80002 | POL | 2 |
 | Solana devnet | `solana-devnet` | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` | genesis EtWTRABZaY… | SOL | 1 |
 | Solana testnet | `solana-testnet` | `solana:4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z` | genesis 4uhcVJyU9p… | SOL | 1 |
@@ -249,6 +254,11 @@ Said plainly, generated from the data:
 - **bitcoin-signet** `native.symbol`: test coins use the mainnet unit name; no source gives them a symbol of their own.
 - **bitcoin-testnet3** `native.symbol`: test coins use the mainnet unit name; no source gives them a symbol of their own.
 - **bitcoin-testnet4** `native.symbol`: test coins use the mainnet unit name; no source gives them a symbol of their own.
+- **dogecoin-testnet** `native.base_unit`: 'koinu' is the community name; no pinned source states it.
+- **litecoin-testnet** `native.base_unit`: 'litoshi' is the community name; no pinned source states it.
+- **arbitrum-sepolia** `genesis.hash`: no node for this chain was reachable from the machine that pinned it, so its block 0 hash is not recorded.
+- **base-sepolia** `genesis.hash`: no node for this chain was reachable from the machine that pinned it, so its block 0 hash is not recorded.
+- **optimism-sepolia** `genesis.hash`: no node for this chain was reachable from the machine that pinned it, so its block 0 hash is not recorded.
 <!-- unverified:end -->
 
 The public endpoints are the ones the cited registries list. On 2026-12-20
@@ -279,14 +289,15 @@ Findings that matter for the other labs, from building this:
 | Source | Pinned at | Quotes |
 | --- | --- | --- |
 | [Bitcoin Core chain parameters](https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/kernel/chainparams.cpp) | `fa1cd87f22` | 43 |
-| [SLIP-44 registered coin types](https://github.com/satoshilabs/slips/blob/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md) | `c17ce8f8e7` | 28 |
+| [SLIP-44 registered coin types](https://github.com/satoshilabs/slips/blob/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md) | `c17ce8f8e7` | 35 |
+| [Litecoin Core chain parameters](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp) | `817a1574fa` | 17 |
+| [Dogecoin Core chain parameters](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp) | `13ab626ec4` | 16 |
 | [tools/live_check.py against public nodes (GitHub Actions)](https://github.com/simomistralii/registry-lab/actions/runs/50602245679) | read 2026-12-20 | 15 |
 | [Circle: USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) | read 2026-12-20 | 11 |
 | [Circle stablecoin-evm deployment defaults](https://github.com/circlefin/stablecoin-evm/blob/fc85788bc7c23cefe3df1a757133048bfddadeaa/.env.example) | `fc85788bc7` | 9 |
-| [Dogecoin Core chain parameters](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp) | `13ab626ec4` | 9 |
 | [Foundry `cast chain` genesis table](https://github.com/foundry-rs/foundry/blob/9096c7455d4fdc8353dcabad247b42da78794d5a/crates/cast/src/args.rs) | `9096c7455d` | 9 |
-| [Litecoin Core chain parameters](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp) | `817a1574fa` | 8 |
 | [Agave CLI cluster URLs](https://github.com/anza-xyz/agave/blob/a2d903634284021235b00e57da3e26633c6046ad/cli-config/src/config_input.rs) | `a2d9036342` | 6 |
+| [CAIP-2 for BIP-122 chains](https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md) | `30e7faf3b6` | 6 |
 | [Solana SDK: lamports per SOL](https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/native-token/src/lib.rs) | `c64de39828` | 6 |
 | [Solana Labs token list (archived)](https://github.com/solana-labs/token-list/blob/70844e3f4fa1c0e359ebefcd73fb6cc142b33476/src/tokens/solana.tokenlist.json) | `70844e3f4f` | 6 |
 | [Bitcoin Core: one coin in satoshis](https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/consensus/amount.h) | `fa1cd87f22` | 5 |
@@ -303,22 +314,24 @@ Findings that matter for the other labs, from building this:
 | [ethereum-lists/chains: eip155-8453](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-8453.json) | `9208aeeacc` | 5 |
 | [ethereum-lists/chains: eip155-97](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-97.json) | `9208aeeacc` | 5 |
 | [Polygon Bor genesis hashes](https://github.com/maticnetwork/bor/blob/e479c006fe3df826ab12d65f7b76050c31180cdb/params/config.go) | `e479c006fe` | 4 |
-| [CAIP-2 for BIP-122 chains](https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md) | `30e7faf3b6` | 4 |
 | [ethereum-lists/chains: eip155-11155111](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155111.json) | `9208aeeacc` | 4 |
 | [ethereum-lists/chains: eip155-560048](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-560048.json) | `9208aeeacc` | 4 |
+| [Litecoin Core RPC ports](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp) | `817a1574fa` | 4 |
 | [Avalanche Rosetta configuration](https://github.com/ava-labs/avalanche-rosetta/blob/cd994a4770e80de1ebe034953d41cebcabfba987/README.md) | `cd994a4770` | 3 |
 | [CAIP-2 for Solana](https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/solana/caip2.md) | `30e7faf3b6` | 3 |
+| [ethereum-lists/chains: eip155-11155420](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155420.json) | `9208aeeacc` | 3 |
+| [ethereum-lists/chains: eip155-421614](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-421614.json) | `9208aeeacc` | 3 |
+| [ethereum-lists/chains: eip155-84532](https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-84532.json) | `9208aeeacc` | 3 |
+| [Dogecoin Core RPC ports](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp) | `13ab626ec4` | 3 |
 | [go-ethereum genesis hashes](https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/params/config.go) | `07542c4ae3` | 3 |
 | [Solana SDK cluster genesis hashes](https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/cluster-type/src/lib.rs) | `c64de39828` | 3 |
 | [OP Superchain Registry: Base (last version before its removal in #1212)](https://github.com/ethereum-optimism/superchain-registry/blob/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml) | `720185c32b` | 3 |
 | [OP Superchain Registry: OP Mainnet](https://github.com/ethereum-optimism/superchain-registry/blob/f03068f75ce200dd39c6f77639015cc6fc413d34/superchain/configs/mainnet/op.toml) | `f03068f75c` | 3 |
 | [Tether: supported protocols](https://tether.to/en/supported-protocols/) | read 2026-12-20 | 3 |
 | [BNB Smart Chain client genesis hashes](https://github.com/bnb-chain/bsc/blob/51bc0a1158d93e30c02113d188dab676c4dd1c7f/params/config.go) | `51bc0a1158` | 2 |
-| [Litecoin Core RPC ports](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp) | `817a1574fa` | 2 |
-| [Dogecoin Core: one coin in base units](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h) | `13ab626ec4` | 1 |
-| [Dogecoin Core RPC ports](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp) | `13ab626ec4` | 1 |
+| [Dogecoin Core: one coin in base units](https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h) | `13ab626ec4` | 2 |
+| [Litecoin Core: one coin in base units](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h) | `817a1574fa` | 2 |
 | [go-ethereum default ports](https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/node/defaults.go) | `07542c4ae3` | 1 |
-| [Litecoin Core: one coin in base units](https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h) | `817a1574fa` | 1 |
 | [ERC-1155 multi token standard](https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-1155.md) | `1325d22d77` | ABIs |
 | [ERC-165 interface detection](https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-165.md) | `1325d22d77` | ABIs |
 | [ERC-20 token standard](https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-20.md) | `1325d22d77` | ABIs |

@@ -1,13 +1,13 @@
 // A chain key the vendored registry has no identity for is refused by code.
-// Nothing here trusts the port: a litecoin-shaped node is not a litecoin node
-// until something independent says it is, and registry-lab does not say so.
+// Nothing here trusts the port: a node is not a chain until something
+// independent says it is, and registry-lab has no entry for a BNB devnet.
 mode read
 
-node ltc = rpc("http://127.0.0.1:9332") chain "ltc-regtest" network "regtest"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb-devnet" network "devnet"
 
 secure {
   @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  for row in watch(phrase, [ltc]) do
+  for row in watch(phrase, [bnb]) do
     print(row["chain"])
   end
 }

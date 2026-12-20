@@ -293,7 +293,13 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None, err: Text
     overlays = getattr(args, "overlay", [])
     try:
         reg = load(*overlays)
-        return int(args.run(reg, args, out))
+        code = int(args.run(reg, args, out))
+        # Flush here, inside the try: on Python 3.14 a closed pipe surfaces on the
+        # flush the interpreter does after main() returns, where no handler of
+        # ours can catch it and the process exits 120. Flushing first turns that
+        # into the BrokenPipeError the handler below already knows how to end.
+        out.flush()
+        return code
     except RegistryError as exc:
         err.write("registry-lab: the data does not pass its checks:\n")
         for problem in exc.problems:

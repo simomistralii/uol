@@ -1,398 +1,425 @@
 {
-  "bitcoin-chainparams": {
+  "agave-monikers": {
+    "commit": "a2d903634284021235b00e57da3e26633c6046ad",
     "kind": "git",
-    "title": "Bitcoin Core chain parameters",
-    "repo": "bitcoin/bitcoin",
-    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
-    "path": "src/kernel/chainparams.cpp",
-    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/kernel/chainparams.cpp",
-    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/kernel/chainparams.cpp"
-  },
-  "bitcoin-chainparamsbase": {
-    "kind": "git",
-    "title": "Bitcoin Core RPC ports",
-    "repo": "bitcoin/bitcoin",
-    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
-    "path": "src/chainparamsbase.cpp",
-    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/chainparamsbase.cpp",
-    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/chainparamsbase.cpp"
-  },
-  "bitcoin-chaintype": {
-    "kind": "git",
-    "title": "Bitcoin Core chain names",
-    "repo": "bitcoin/bitcoin",
-    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
-    "path": "src/util/chaintype.cpp",
-    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/util/chaintype.cpp",
-    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/util/chaintype.cpp"
-  },
-  "litecoin-chainparams": {
-    "kind": "git",
-    "title": "Litecoin Core chain parameters",
-    "repo": "litecoin-project/litecoin",
-    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
-    "path": "src/chainparams.cpp",
-    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp",
-    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp"
-  },
-  "litecoin-chainparamsbase": {
-    "kind": "git",
-    "title": "Litecoin Core RPC ports",
-    "repo": "litecoin-project/litecoin",
-    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
-    "path": "src/chainparamsbase.cpp",
-    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp",
-    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp"
-  },
-  "dogecoin-chainparams": {
-    "kind": "git",
-    "title": "Dogecoin Core chain parameters",
-    "repo": "dogecoin/dogecoin",
-    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
-    "path": "src/chainparams.cpp",
-    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp",
-    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp"
-  },
-  "dogecoin-chainparamsbase": {
-    "kind": "git",
-    "title": "Dogecoin Core RPC ports",
-    "repo": "dogecoin/dogecoin",
-    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
-    "path": "src/chainparamsbase.cpp",
-    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp",
-    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp"
-  },
-  "bitcoin-amount": {
-    "kind": "git",
-    "title": "Bitcoin Core: one coin in satoshis",
-    "repo": "bitcoin/bitcoin",
-    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
-    "path": "src/consensus/amount.h",
-    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/consensus/amount.h",
-    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/consensus/amount.h"
-  },
-  "litecoin-amount": {
-    "kind": "git",
-    "title": "Litecoin Core: one coin in base units",
-    "repo": "litecoin-project/litecoin",
-    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
-    "path": "src/amount.h",
-    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h",
-    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h"
-  },
-  "dogecoin-amount": {
-    "kind": "git",
-    "title": "Dogecoin Core: one coin in base units",
-    "repo": "dogecoin/dogecoin",
-    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
-    "path": "src/amount.h",
-    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h",
-    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h"
-  },
-  "solana-native-token": {
-    "kind": "git",
-    "title": "Solana SDK: lamports per SOL",
-    "repo": "anza-xyz/solana-sdk",
-    "commit": "c64de3982894f2f52d21ce84d89b7eae54fb2424",
-    "path": "native-token/src/lib.rs",
-    "url": "https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/native-token/src/lib.rs",
-    "raw": "https://raw.githubusercontent.com/anza-xyz/solana-sdk/c64de3982894f2f52d21ce84d89b7eae54fb2424/native-token/src/lib.rs"
-  },
-  "geth-config": {
-    "kind": "git",
-    "title": "go-ethereum genesis hashes",
-    "repo": "ethereum/go-ethereum",
-    "commit": "07542c4ae37eb2f42d2dfc441df709d5010765f1",
-    "path": "params/config.go",
-    "url": "https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/params/config.go",
-    "raw": "https://raw.githubusercontent.com/ethereum/go-ethereum/07542c4ae37eb2f42d2dfc441df709d5010765f1/params/config.go"
-  },
-  "geth-defaults": {
-    "kind": "git",
-    "title": "go-ethereum default ports",
-    "repo": "ethereum/go-ethereum",
-    "commit": "07542c4ae37eb2f42d2dfc441df709d5010765f1",
-    "path": "node/defaults.go",
-    "url": "https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/node/defaults.go",
-    "raw": "https://raw.githubusercontent.com/ethereum/go-ethereum/07542c4ae37eb2f42d2dfc441df709d5010765f1/node/defaults.go"
-  },
-  "bsc-config": {
-    "kind": "git",
-    "title": "BNB Smart Chain client genesis hashes",
-    "repo": "bnb-chain/bsc",
-    "commit": "51bc0a1158d93e30c02113d188dab676c4dd1c7f",
-    "path": "params/config.go",
-    "url": "https://github.com/bnb-chain/bsc/blob/51bc0a1158d93e30c02113d188dab676c4dd1c7f/params/config.go",
-    "raw": "https://raw.githubusercontent.com/bnb-chain/bsc/51bc0a1158d93e30c02113d188dab676c4dd1c7f/params/config.go"
-  },
-  "bor-config": {
-    "kind": "git",
-    "title": "Polygon Bor genesis hashes",
-    "repo": "maticnetwork/bor",
-    "commit": "e479c006fe3df826ab12d65f7b76050c31180cdb",
-    "path": "params/config.go",
-    "url": "https://github.com/maticnetwork/bor/blob/e479c006fe3df826ab12d65f7b76050c31180cdb/params/config.go",
-    "raw": "https://raw.githubusercontent.com/maticnetwork/bor/e479c006fe3df826ab12d65f7b76050c31180cdb/params/config.go"
-  },
-  "foundry-cast": {
-    "kind": "git",
-    "title": "Foundry `cast chain` genesis table",
-    "repo": "foundry-rs/foundry",
-    "commit": "9096c7455d4fdc8353dcabad247b42da78794d5a",
-    "path": "crates/cast/src/args.rs",
-    "url": "https://github.com/foundry-rs/foundry/blob/9096c7455d4fdc8353dcabad247b42da78794d5a/crates/cast/src/args.rs",
-    "raw": "https://raw.githubusercontent.com/foundry-rs/foundry/9096c7455d4fdc8353dcabad247b42da78794d5a/crates/cast/src/args.rs"
-  },
-  "superchain-op": {
-    "kind": "git",
-    "title": "OP Superchain Registry: OP Mainnet",
-    "repo": "ethereum-optimism/superchain-registry",
-    "commit": "f03068f75ce200dd39c6f77639015cc6fc413d34",
-    "path": "superchain/configs/mainnet/op.toml",
-    "url": "https://github.com/ethereum-optimism/superchain-registry/blob/f03068f75ce200dd39c6f77639015cc6fc413d34/superchain/configs/mainnet/op.toml",
-    "raw": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/f03068f75ce200dd39c6f77639015cc6fc413d34/superchain/configs/mainnet/op.toml"
-  },
-  "superchain-base": {
-    "kind": "git",
-    "title": "OP Superchain Registry: Base (last version before its removal in #1212)",
-    "repo": "ethereum-optimism/superchain-registry",
-    "commit": "720185c32b0599fa31b14f101cbc990ec39c0a36",
-    "path": "superchain/configs/mainnet/base.toml",
-    "url": "https://github.com/ethereum-optimism/superchain-registry/blob/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml",
-    "raw": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml"
+    "path": "cli-config/src/config_input.rs",
+    "raw": "https://raw.githubusercontent.com/anza-xyz/agave/a2d903634284021235b00e57da3e26633c6046ad/cli-config/src/config_input.rs",
+    "repo": "anza-xyz/agave",
+    "title": "Agave CLI cluster URLs",
+    "url": "https://github.com/anza-xyz/agave/blob/a2d903634284021235b00e57da3e26633c6046ad/cli-config/src/config_input.rs"
   },
   "avalanche-rosetta": {
-    "kind": "git",
-    "title": "Avalanche Rosetta configuration",
-    "repo": "ava-labs/avalanche-rosetta",
     "commit": "cd994a4770e80de1ebe034953d41cebcabfba987",
+    "kind": "git",
     "path": "README.md",
-    "url": "https://github.com/ava-labs/avalanche-rosetta/blob/cd994a4770e80de1ebe034953d41cebcabfba987/README.md",
-    "raw": "https://raw.githubusercontent.com/ava-labs/avalanche-rosetta/cd994a4770e80de1ebe034953d41cebcabfba987/README.md"
+    "raw": "https://raw.githubusercontent.com/ava-labs/avalanche-rosetta/cd994a4770e80de1ebe034953d41cebcabfba987/README.md",
+    "repo": "ava-labs/avalanche-rosetta",
+    "title": "Avalanche Rosetta configuration",
+    "url": "https://github.com/ava-labs/avalanche-rosetta/blob/cd994a4770e80de1ebe034953d41cebcabfba987/README.md"
   },
-  "solana-cluster-type": {
+  "bitcoin-amount": {
+    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
     "kind": "git",
-    "title": "Solana SDK cluster genesis hashes",
-    "repo": "anza-xyz/solana-sdk",
-    "commit": "c64de3982894f2f52d21ce84d89b7eae54fb2424",
-    "path": "cluster-type/src/lib.rs",
-    "url": "https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/cluster-type/src/lib.rs",
-    "raw": "https://raw.githubusercontent.com/anza-xyz/solana-sdk/c64de3982894f2f52d21ce84d89b7eae54fb2424/cluster-type/src/lib.rs"
+    "path": "src/consensus/amount.h",
+    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/consensus/amount.h",
+    "repo": "bitcoin/bitcoin",
+    "title": "Bitcoin Core: one coin in satoshis",
+    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/consensus/amount.h"
   },
-  "agave-monikers": {
+  "bitcoin-chainparams": {
+    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
     "kind": "git",
-    "title": "Agave CLI cluster URLs",
-    "repo": "anza-xyz/agave",
-    "commit": "a2d903634284021235b00e57da3e26633c6046ad",
-    "path": "cli-config/src/config_input.rs",
-    "url": "https://github.com/anza-xyz/agave/blob/a2d903634284021235b00e57da3e26633c6046ad/cli-config/src/config_input.rs",
-    "raw": "https://raw.githubusercontent.com/anza-xyz/agave/a2d903634284021235b00e57da3e26633c6046ad/cli-config/src/config_input.rs"
+    "path": "src/kernel/chainparams.cpp",
+    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/kernel/chainparams.cpp",
+    "repo": "bitcoin/bitcoin",
+    "title": "Bitcoin Core chain parameters",
+    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/kernel/chainparams.cpp"
+  },
+  "bitcoin-chainparamsbase": {
+    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
+    "kind": "git",
+    "path": "src/chainparamsbase.cpp",
+    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/chainparamsbase.cpp",
+    "repo": "bitcoin/bitcoin",
+    "title": "Bitcoin Core RPC ports",
+    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/chainparamsbase.cpp"
+  },
+  "bitcoin-chaintype": {
+    "commit": "fa1cd87f2223bfa5617cb7c583c826ddf34a3a87",
+    "kind": "git",
+    "path": "src/util/chaintype.cpp",
+    "raw": "https://raw.githubusercontent.com/bitcoin/bitcoin/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/util/chaintype.cpp",
+    "repo": "bitcoin/bitcoin",
+    "title": "Bitcoin Core chain names",
+    "url": "https://github.com/bitcoin/bitcoin/blob/fa1cd87f2223bfa5617cb7c583c826ddf34a3a87/src/util/chaintype.cpp"
+  },
+  "bor-config": {
+    "commit": "e479c006fe3df826ab12d65f7b76050c31180cdb",
+    "kind": "git",
+    "path": "params/config.go",
+    "raw": "https://raw.githubusercontent.com/maticnetwork/bor/e479c006fe3df826ab12d65f7b76050c31180cdb/params/config.go",
+    "repo": "maticnetwork/bor",
+    "title": "Polygon Bor genesis hashes",
+    "url": "https://github.com/maticnetwork/bor/blob/e479c006fe3df826ab12d65f7b76050c31180cdb/params/config.go"
+  },
+  "bsc-config": {
+    "commit": "51bc0a1158d93e30c02113d188dab676c4dd1c7f",
+    "kind": "git",
+    "path": "params/config.go",
+    "raw": "https://raw.githubusercontent.com/bnb-chain/bsc/51bc0a1158d93e30c02113d188dab676c4dd1c7f/params/config.go",
+    "repo": "bnb-chain/bsc",
+    "title": "BNB Smart Chain client genesis hashes",
+    "url": "https://github.com/bnb-chain/bsc/blob/51bc0a1158d93e30c02113d188dab676c4dd1c7f/params/config.go"
   },
   "caip2-bip122": {
-    "kind": "git",
-    "title": "CAIP-2 for BIP-122 chains",
-    "repo": "ChainAgnostic/namespaces",
     "commit": "30e7faf3b61dc96fdf69117be91f330686859aaf",
+    "kind": "git",
     "path": "bip122/caip2.md",
-    "url": "https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md",
-    "raw": "https://raw.githubusercontent.com/ChainAgnostic/namespaces/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md"
+    "raw": "https://raw.githubusercontent.com/ChainAgnostic/namespaces/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md",
+    "repo": "ChainAgnostic/namespaces",
+    "title": "CAIP-2 for BIP-122 chains",
+    "url": "https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/bip122/caip2.md"
   },
   "caip2-solana": {
-    "kind": "git",
-    "title": "CAIP-2 for Solana",
-    "repo": "ChainAgnostic/namespaces",
     "commit": "30e7faf3b61dc96fdf69117be91f330686859aaf",
-    "path": "solana/caip2.md",
-    "url": "https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/solana/caip2.md",
-    "raw": "https://raw.githubusercontent.com/ChainAgnostic/namespaces/30e7faf3b61dc96fdf69117be91f330686859aaf/solana/caip2.md"
-  },
-  "slip44": {
     "kind": "git",
-    "title": "SLIP-44 registered coin types",
-    "repo": "satoshilabs/slips",
-    "commit": "c17ce8f8e7d9efd98817f39d75e35db644cd0d1f",
-    "path": "slip-0044.md",
-    "url": "https://github.com/satoshilabs/slips/blob/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md",
-    "raw": "https://raw.githubusercontent.com/satoshilabs/slips/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md"
+    "path": "solana/caip2.md",
+    "raw": "https://raw.githubusercontent.com/ChainAgnostic/namespaces/30e7faf3b61dc96fdf69117be91f330686859aaf/solana/caip2.md",
+    "repo": "ChainAgnostic/namespaces",
+    "title": "CAIP-2 for Solana",
+    "url": "https://github.com/ChainAgnostic/namespaces/blob/30e7faf3b61dc96fdf69117be91f330686859aaf/solana/caip2.md"
   },
   "chainlist-1": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-1",
-    "repo": "ethereum-lists/chains",
     "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
     "path": "_data/chains/eip155-1.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-1.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-1.json"
-  },
-  "chainlist-11155111": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-11155111",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-1.json",
     "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-11155111.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155111.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155111.json"
-  },
-  "chainlist-560048": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-560048",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-560048.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-560048.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-560048.json"
-  },
-  "chainlist-56": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-56",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-56.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-56.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-56.json"
-  },
-  "chainlist-97": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-97",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-97.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-97.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-97.json"
-  },
-  "chainlist-137": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-137",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-137.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-137.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-137.json"
-  },
-  "chainlist-80002": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-80002",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-80002.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-80002.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-80002.json"
-  },
-  "chainlist-42161": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-42161",
-    "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-42161.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-42161.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-42161.json"
+    "title": "ethereum-lists/chains: eip155-1",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-1.json"
   },
   "chainlist-10": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-10",
-    "repo": "ethereum-lists/chains",
     "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
     "path": "_data/chains/eip155-10.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-10.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-10.json"
-  },
-  "chainlist-8453": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-8453",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-10.json",
     "repo": "ethereum-lists/chains",
-    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-8453.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-8453.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-8453.json"
+    "title": "ethereum-lists/chains: eip155-10",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-10.json"
   },
-  "chainlist-43114": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-43114",
-    "repo": "ethereum-lists/chains",
+  "chainlist-11155111": {
     "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
-    "path": "_data/chains/eip155-43114.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43114.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43114.json"
+    "kind": "git",
+    "path": "_data/chains/eip155-11155111.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155111.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-11155111",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155111.json"
+  },
+  "chainlist-11155420": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-11155420.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155420.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-11155420",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-11155420.json"
+  },
+  "chainlist-137": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-137.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-137.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-137",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-137.json"
+  },
+  "chainlist-42161": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-42161.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-42161.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-42161",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-42161.json"
+  },
+  "chainlist-421614": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-421614.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-421614.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-421614",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-421614.json"
   },
   "chainlist-43113": {
-    "kind": "git",
-    "title": "ethereum-lists/chains: eip155-43113",
-    "repo": "ethereum-lists/chains",
     "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
     "path": "_data/chains/eip155-43113.json",
-    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43113.json",
-    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43113.json"
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43113.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-43113",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43113.json"
   },
-  "erc-20": {
+  "chainlist-43114": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
     "kind": "git",
-    "title": "ERC-20 token standard",
-    "repo": "ethereum/ERCs",
-    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
-    "path": "ERCS/erc-20.md",
-    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-20.md",
-    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-20.md"
+    "path": "_data/chains/eip155-43114.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43114.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-43114",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-43114.json"
   },
-  "erc-165": {
+  "chainlist-56": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
     "kind": "git",
-    "title": "ERC-165 interface detection",
-    "repo": "ethereum/ERCs",
-    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
-    "path": "ERCS/erc-165.md",
-    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-165.md",
-    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-165.md"
+    "path": "_data/chains/eip155-56.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-56.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-56",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-56.json"
   },
-  "erc-721": {
+  "chainlist-560048": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
     "kind": "git",
-    "title": "ERC-721 non-fungible token standard",
-    "repo": "ethereum/ERCs",
-    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
-    "path": "ERCS/erc-721.md",
-    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-721.md",
-    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-721.md"
+    "path": "_data/chains/eip155-560048.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-560048.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-560048",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-560048.json"
   },
-  "erc-1155": {
+  "chainlist-80002": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
     "kind": "git",
-    "title": "ERC-1155 multi token standard",
-    "repo": "ethereum/ERCs",
-    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
-    "path": "ERCS/erc-1155.md",
-    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-1155.md",
-    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-1155.md"
+    "path": "_data/chains/eip155-80002.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-80002.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-80002",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-80002.json"
   },
-  "solana-token-list": {
+  "chainlist-8453": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
     "kind": "git",
-    "title": "Solana Labs token list (archived)",
-    "repo": "solana-labs/token-list",
-    "commit": "70844e3f4fa1c0e359ebefcd73fb6cc142b33476",
-    "path": "src/tokens/solana.tokenlist.json",
-    "url": "https://github.com/solana-labs/token-list/blob/70844e3f4fa1c0e359ebefcd73fb6cc142b33476/src/tokens/solana.tokenlist.json",
-    "raw": "https://raw.githubusercontent.com/solana-labs/token-list/70844e3f4fa1c0e359ebefcd73fb6cc142b33476/src/tokens/solana.tokenlist.json"
+    "path": "_data/chains/eip155-8453.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-8453.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-8453",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-8453.json"
+  },
+  "chainlist-84532": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-84532.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-84532.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-84532",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-84532.json"
+  },
+  "chainlist-97": {
+    "commit": "9208aeeacc41ec990b8f156434000c4f1ddd95e6",
+    "kind": "git",
+    "path": "_data/chains/eip155-97.json",
+    "raw": "https://raw.githubusercontent.com/ethereum-lists/chains/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-97.json",
+    "repo": "ethereum-lists/chains",
+    "title": "ethereum-lists/chains: eip155-97",
+    "url": "https://github.com/ethereum-lists/chains/blob/9208aeeacc41ec990b8f156434000c4f1ddd95e6/_data/chains/eip155-97.json"
   },
   "circle-stablecoin-evm-env": {
-    "kind": "git",
-    "title": "Circle stablecoin-evm deployment defaults",
-    "repo": "circlefin/stablecoin-evm",
     "commit": "fc85788bc7c23cefe3df1a757133048bfddadeaa",
+    "kind": "git",
     "path": ".env.example",
-    "url": "https://github.com/circlefin/stablecoin-evm/blob/fc85788bc7c23cefe3df1a757133048bfddadeaa/.env.example",
-    "raw": "https://raw.githubusercontent.com/circlefin/stablecoin-evm/fc85788bc7c23cefe3df1a757133048bfddadeaa/.env.example"
-  },
-  "live-check": {
-    "kind": "live",
-    "title": "tools/live_check.py against public nodes (GitHub Actions)",
-    "url": "https://github.com/simomistralii/registry-lab/actions/runs/50602245679",
-    "retrieved": "2026-12-20"
+    "raw": "https://raw.githubusercontent.com/circlefin/stablecoin-evm/fc85788bc7c23cefe3df1a757133048bfddadeaa/.env.example",
+    "repo": "circlefin/stablecoin-evm",
+    "title": "Circle stablecoin-evm deployment defaults",
+    "url": "https://github.com/circlefin/stablecoin-evm/blob/fc85788bc7c23cefe3df1a757133048bfddadeaa/.env.example"
   },
   "circle-usdc": {
     "kind": "web",
+    "retrieved": "2026-12-20",
     "title": "Circle: USDC contract addresses",
-    "url": "https://developers.circle.com/stablecoins/usdc-contract-addresses",
-    "retrieved": "2026-12-20"
+    "url": "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  },
+  "dogecoin-amount": {
+    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
+    "kind": "git",
+    "path": "src/amount.h",
+    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h",
+    "repo": "dogecoin/dogecoin",
+    "title": "Dogecoin Core: one coin in base units",
+    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/amount.h"
+  },
+  "dogecoin-chainparams": {
+    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
+    "kind": "git",
+    "path": "src/chainparams.cpp",
+    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp",
+    "repo": "dogecoin/dogecoin",
+    "title": "Dogecoin Core chain parameters",
+    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparams.cpp"
+  },
+  "dogecoin-chainparamsbase": {
+    "commit": "13ab626ec4d18fdf4e6c82eac8b84e8831cbc667",
+    "kind": "git",
+    "path": "src/chainparamsbase.cpp",
+    "raw": "https://raw.githubusercontent.com/dogecoin/dogecoin/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp",
+    "repo": "dogecoin/dogecoin",
+    "title": "Dogecoin Core RPC ports",
+    "url": "https://github.com/dogecoin/dogecoin/blob/13ab626ec4d18fdf4e6c82eac8b84e8831cbc667/src/chainparamsbase.cpp"
+  },
+  "erc-1155": {
+    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
+    "kind": "git",
+    "path": "ERCS/erc-1155.md",
+    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-1155.md",
+    "repo": "ethereum/ERCs",
+    "title": "ERC-1155 multi token standard",
+    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-1155.md"
+  },
+  "erc-165": {
+    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
+    "kind": "git",
+    "path": "ERCS/erc-165.md",
+    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-165.md",
+    "repo": "ethereum/ERCs",
+    "title": "ERC-165 interface detection",
+    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-165.md"
+  },
+  "erc-20": {
+    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
+    "kind": "git",
+    "path": "ERCS/erc-20.md",
+    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-20.md",
+    "repo": "ethereum/ERCs",
+    "title": "ERC-20 token standard",
+    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-20.md"
+  },
+  "erc-721": {
+    "commit": "1325d22d77de61030c2a4b7fe26a7b74c286486a",
+    "kind": "git",
+    "path": "ERCS/erc-721.md",
+    "raw": "https://raw.githubusercontent.com/ethereum/ERCs/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-721.md",
+    "repo": "ethereum/ERCs",
+    "title": "ERC-721 non-fungible token standard",
+    "url": "https://github.com/ethereum/ERCs/blob/1325d22d77de61030c2a4b7fe26a7b74c286486a/ERCS/erc-721.md"
+  },
+  "foundry-cast": {
+    "commit": "9096c7455d4fdc8353dcabad247b42da78794d5a",
+    "kind": "git",
+    "path": "crates/cast/src/args.rs",
+    "raw": "https://raw.githubusercontent.com/foundry-rs/foundry/9096c7455d4fdc8353dcabad247b42da78794d5a/crates/cast/src/args.rs",
+    "repo": "foundry-rs/foundry",
+    "title": "Foundry `cast chain` genesis table",
+    "url": "https://github.com/foundry-rs/foundry/blob/9096c7455d4fdc8353dcabad247b42da78794d5a/crates/cast/src/args.rs"
+  },
+  "geth-config": {
+    "commit": "07542c4ae37eb2f42d2dfc441df709d5010765f1",
+    "kind": "git",
+    "path": "params/config.go",
+    "raw": "https://raw.githubusercontent.com/ethereum/go-ethereum/07542c4ae37eb2f42d2dfc441df709d5010765f1/params/config.go",
+    "repo": "ethereum/go-ethereum",
+    "title": "go-ethereum genesis hashes",
+    "url": "https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/params/config.go"
+  },
+  "geth-defaults": {
+    "commit": "07542c4ae37eb2f42d2dfc441df709d5010765f1",
+    "kind": "git",
+    "path": "node/defaults.go",
+    "raw": "https://raw.githubusercontent.com/ethereum/go-ethereum/07542c4ae37eb2f42d2dfc441df709d5010765f1/node/defaults.go",
+    "repo": "ethereum/go-ethereum",
+    "title": "go-ethereum default ports",
+    "url": "https://github.com/ethereum/go-ethereum/blob/07542c4ae37eb2f42d2dfc441df709d5010765f1/node/defaults.go"
+  },
+  "litecoin-amount": {
+    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
+    "kind": "git",
+    "path": "src/amount.h",
+    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h",
+    "repo": "litecoin-project/litecoin",
+    "title": "Litecoin Core: one coin in base units",
+    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/amount.h"
+  },
+  "litecoin-chainparams": {
+    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
+    "kind": "git",
+    "path": "src/chainparams.cpp",
+    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp",
+    "repo": "litecoin-project/litecoin",
+    "title": "Litecoin Core chain parameters",
+    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparams.cpp"
+  },
+  "litecoin-chainparamsbase": {
+    "commit": "817a1574fa96190d65247cf1d789f89fc96415db",
+    "kind": "git",
+    "path": "src/chainparamsbase.cpp",
+    "raw": "https://raw.githubusercontent.com/litecoin-project/litecoin/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp",
+    "repo": "litecoin-project/litecoin",
+    "title": "Litecoin Core RPC ports",
+    "url": "https://github.com/litecoin-project/litecoin/blob/817a1574fa96190d65247cf1d789f89fc96415db/src/chainparamsbase.cpp"
+  },
+  "live-check": {
+    "kind": "live",
+    "retrieved": "2026-12-20",
+    "title": "tools/live_check.py against public nodes (GitHub Actions)",
+    "url": "https://github.com/simomistralii/registry-lab/actions/runs/50602245679"
+  },
+  "slip44": {
+    "commit": "c17ce8f8e7d9efd98817f39d75e35db644cd0d1f",
+    "kind": "git",
+    "path": "slip-0044.md",
+    "raw": "https://raw.githubusercontent.com/satoshilabs/slips/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md",
+    "repo": "satoshilabs/slips",
+    "title": "SLIP-44 registered coin types",
+    "url": "https://github.com/satoshilabs/slips/blob/c17ce8f8e7d9efd98817f39d75e35db644cd0d1f/slip-0044.md"
+  },
+  "solana-cluster-type": {
+    "commit": "c64de3982894f2f52d21ce84d89b7eae54fb2424",
+    "kind": "git",
+    "path": "cluster-type/src/lib.rs",
+    "raw": "https://raw.githubusercontent.com/anza-xyz/solana-sdk/c64de3982894f2f52d21ce84d89b7eae54fb2424/cluster-type/src/lib.rs",
+    "repo": "anza-xyz/solana-sdk",
+    "title": "Solana SDK cluster genesis hashes",
+    "url": "https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/cluster-type/src/lib.rs"
+  },
+  "solana-native-token": {
+    "commit": "c64de3982894f2f52d21ce84d89b7eae54fb2424",
+    "kind": "git",
+    "path": "native-token/src/lib.rs",
+    "raw": "https://raw.githubusercontent.com/anza-xyz/solana-sdk/c64de3982894f2f52d21ce84d89b7eae54fb2424/native-token/src/lib.rs",
+    "repo": "anza-xyz/solana-sdk",
+    "title": "Solana SDK: lamports per SOL",
+    "url": "https://github.com/anza-xyz/solana-sdk/blob/c64de3982894f2f52d21ce84d89b7eae54fb2424/native-token/src/lib.rs"
+  },
+  "solana-token-list": {
+    "commit": "70844e3f4fa1c0e359ebefcd73fb6cc142b33476",
+    "kind": "git",
+    "path": "src/tokens/solana.tokenlist.json",
+    "raw": "https://raw.githubusercontent.com/solana-labs/token-list/70844e3f4fa1c0e359ebefcd73fb6cc142b33476/src/tokens/solana.tokenlist.json",
+    "repo": "solana-labs/token-list",
+    "title": "Solana Labs token list (archived)",
+    "url": "https://github.com/solana-labs/token-list/blob/70844e3f4fa1c0e359ebefcd73fb6cc142b33476/src/tokens/solana.tokenlist.json"
+  },
+  "superchain-base": {
+    "commit": "720185c32b0599fa31b14f101cbc990ec39c0a36",
+    "kind": "git",
+    "path": "superchain/configs/mainnet/base.toml",
+    "raw": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml",
+    "repo": "ethereum-optimism/superchain-registry",
+    "title": "OP Superchain Registry: Base (last version before its removal in #1212)",
+    "url": "https://github.com/ethereum-optimism/superchain-registry/blob/720185c32b0599fa31b14f101cbc990ec39c0a36/superchain/configs/mainnet/base.toml"
+  },
+  "superchain-op": {
+    "commit": "f03068f75ce200dd39c6f77639015cc6fc413d34",
+    "kind": "git",
+    "path": "superchain/configs/mainnet/op.toml",
+    "raw": "https://raw.githubusercontent.com/ethereum-optimism/superchain-registry/f03068f75ce200dd39c6f77639015cc6fc413d34/superchain/configs/mainnet/op.toml",
+    "repo": "ethereum-optimism/superchain-registry",
+    "title": "OP Superchain Registry: OP Mainnet",
+    "url": "https://github.com/ethereum-optimism/superchain-registry/blob/f03068f75ce200dd39c6f77639015cc6fc413d34/superchain/configs/mainnet/op.toml"
   },
   "tether-protocols": {
     "kind": "web",
+    "retrieved": "2026-12-20",
     "title": "Tether: supported protocols",
-    "url": "https://tether.to/en/supported-protocols/",
-    "retrieved": "2026-12-20"
+    "url": "https://tether.to/en/supported-protocols/"
   }
 }

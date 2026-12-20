@@ -1,0 +1,63 @@
+{
+  "key": "base-sepolia",
+  "name": "Base Sepolia",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "base",
+  "aliases": [
+    "base-testnet"
+  ],
+  "caip2": "eip155:84532",
+  "chain_id": 84532,
+  "genesis": null,
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 60,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:8554",
+      "kind": "local",
+      "label": "Base Sepolia on this machine"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "The L2 has no genesis of its own that a node reports: block 0 is the parent chain's, so identity is the chain ID alone."
+  ],
+  "unverified": [
+    {
+      "field": "genesis.hash",
+      "why": "no node for this chain was reachable from the machine that pinned it, so its block 0 hash is not recorded"
+    }
+  ],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-84532",
+        "quote": "\"chainId\": 84532,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-84532",
+        "quote": "\"symbol\": \"ETH\""
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-84532",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 60         | ETH     | Ether"
+      }
+    ]
+  }
+}

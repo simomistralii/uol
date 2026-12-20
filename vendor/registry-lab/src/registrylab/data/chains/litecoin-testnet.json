@@ -1,0 +1,140 @@
+{
+  "key": "litecoin-testnet",
+  "name": "Litecoin testnet4",
+  "family": "bitcoin",
+  "network": "testnet",
+  "parent": "litecoin",
+  "aliases": [
+    "ltc-testnet"
+  ],
+  "caip2": "bip122:4966625a4b2851d9fdee139e56211a0d",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0"
+  },
+  "native": {
+    "symbol": "LTC",
+    "name": "Litecoin (test coins)",
+    "decimals": 8,
+    "base_unit": "litoshi"
+  },
+  "slip44": 2,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:19332",
+      "kind": "local",
+      "label": "Litecoin testnet4 on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "test",
+    "p2pkh": 111,
+    "p2sh": 196,
+    "p2sh2": 58,
+    "wif": 239,
+    "xpub": "043587cf",
+    "xprv": "04358394",
+    "bech32_hrp": "tltc",
+    "rpc_port": 19332,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "97ddfbbae6be97fd6cdf3e7ca13232a3afff2353e29badfab7f73011edd4ced9",
+      "time": 1486949366,
+      "bits": 504365040,
+      "nonce": 293345
+    }
+  },
+  "notes": [
+    "Litecoin's testnet4 is what -testnet selects; its network id string is \"test\" and its bech32 hrp is \"tltc\", not Bitcoin's."
+  ],
+  "unverified": [
+    {
+      "field": "native.base_unit",
+      "why": "'litoshi' is the community name; no pinned source states it"
+    }
+  ],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256S(\"0x4966625a4b2851d9fdee139e56211a0d88575f59ed816ff5e6a63deb4e3e29a0\"));"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "CreateGenesisBlock(1486949366, 293345, 0x1e0ffff0, 1"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "assert(genesis.hashMerkleRoot == uint256S(\"0x97ddfbbae6be97fd6cdf3e7ca13232a3afff2353e29badfab7f73011edd4ced9\"));"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,111);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1,58);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);"
+      }
+    ],
+    "bitcoin.bech32_hrp": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "bech32_hrp = \"tltc\";"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "litecoin-chainparamsbase",
+        "quote": "return MakeUnique<CBaseChainParams>(\"\", 9332, 9333);"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "strNetworkID = CBaseChainParams::TESTNET;"
+      },
+      {
+        "source": "litecoin-chainparamsbase",
+        "quote": "const std::string CBaseChainParams::TESTNET = \"test\";"
+      }
+    ],
+    "caip2": [
+      {
+        "source": "caip2-bip122",
+        "quote": "bip122:4966625a4b2851d9fdee139e56211a0d"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 2          | LTC     | Litecoin"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "slip44",
+        "quote": "| 2          | LTC     | Litecoin"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "litecoin-amount",
+        "quote": "static const CAmount COIN = 100000000;"
+      }
+    ]
+  }
+}

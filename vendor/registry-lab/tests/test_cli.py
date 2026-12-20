@@ -23,7 +23,7 @@ def test_list_table_and_filters() -> None:
     code, out, _ = run("list")
     assert code == 0
     assert out.splitlines()[0].split() == ["KEY", "NAME", "FAMILY", "NETWORK", "CAIP-2", "NATIVE"]
-    assert len(out.splitlines()) == 23
+    assert len(out.splitlines()) == 28
     code, out, _ = run("list", "--family", "solana", "--network", "testnet")
     assert [line.split()[0] for line in out.splitlines()[1:]] == ["solana-devnet", "solana-testnet"]
     code, out, _ = run("list", "--family", "bitcoin", "--json")
@@ -126,13 +126,13 @@ def test_sources_prints_each_source_once_per_fact() -> None:
 
 
 def test_check_and_bad_overlay(tmp_path: Path) -> None:
-    assert run("check")[1].startswith("ok: 22 chains, 14 tokens, 4 ABIs")
+    assert run("check")[1].startswith("ok: 27 chains, 14 tokens, 4 ABIs")
     overlay = write_overlay(tmp_path, [dict(ANVIL, caip2="eip155:1")])
     code, out, err = run("check", "--overlay", str(overlay))
     assert code == 1 and out == ""
     assert "does not pass its checks" in err and "CAIP-2 gives 'eip155:31337'" in err
     code, out, _ = run("--overlay", str(write_overlay(tmp_path / "ok", [ANVIL])), "check")
-    assert out.startswith("ok: 23 chains")
+    assert out.startswith("ok: 28 chains")
 
 
 def test_export(tmp_path: Path) -> None:
@@ -140,7 +140,7 @@ def test_export(tmp_path: Path) -> None:
     assert json.loads(out)["format"] == "registry-lab/1"
     target = tmp_path / "registry.json"
     assert run("export", "--out", str(target)) == (0, f"wrote {target}\n", "")
-    assert len(json.loads(target.read_text(encoding="utf-8"))["chains"]) == 22
+    assert len(json.loads(target.read_text(encoding="utf-8"))["chains"]) == 27
     code, _, err = run("export", "--out", str(tmp_path / "no" / "dir" / "x.json"))
     assert code == 1 and "No such file or directory" in err
 

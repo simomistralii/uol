@@ -32,15 +32,44 @@ for _sub in ("rpc-mesh", "registry-lab"):
 try:  # pragma: no cover - exercised by the import guard test
     import rpcmesh
     from rpcmesh import Mesh
-    from rpcmesh.chains import builtin_registry
+    from rpcmesh.chains import chain_from
 
     AVAILABLE = True
     VERSION = getattr(rpcmesh, "__version__", "unknown")
 except Exception:  # noqa: BLE001
     Mesh = None
-    builtin_registry = None
+    chain_from = None
     AVAILABLE = False
     VERSION = None
+
+try:  # the identity data itself: registry-lab, not rpc-mesh's built-in list
+    import registrylab
+
+    REGISTRY_AVAILABLE = True
+except Exception:  # noqa: BLE001
+    registrylab = None
+    REGISTRY_AVAILABLE = False
+
+_REGISTRY = None
+
+
+def registry():
+    """registry-lab's checked data: the one place a chain identity comes from.
+
+    rpc-mesh ships its own short built-in list, and reading that instead would
+    mean two registries again. Every identity here is a cited fact in
+    registry-lab; a chain it does not carry is refused, never guessed.
+    """
+    global _REGISTRY
+    if not REGISTRY_AVAILABLE:
+        raise MeshRefused("UOL-RPC-014", "registry-lab is not available in this build")
+    if _REGISTRY is None:
+        # the bundled registry-lab data, plus UOL's overlay for the local devnet
+        # it proves against. An overlay is registry-lab's own mechanism for a
+        # chain that no upstream source can cite (a devnet you just started).
+        overlay = os.path.join(_HERE, "registry-overlay")
+        _REGISTRY = registrylab.load(overlay, strict=False)
+    return _REGISTRY
 
 
 class MeshRefused(Exception):
@@ -60,9 +89,12 @@ _MAP = {
     ("btc-regtest", None): "bitcoin-regtest",
     ("btc-testnet", None): "bitcoin-testnet4",
     ("ltc", "mainnet"): "litecoin",
+    ("ltc", "testnet"): "litecoin-testnet",
     ("doge", "mainnet"): "dogecoin",
+    ("doge", "testnet"): "dogecoin-testnet",
     ("eth", "mainnet"): "ethereum",
-    ("eth", "testnet"): "sepolia",
+    ("eth", "testnet"): "ethereum-sepolia",
+    ("eth", "holesky"): "ethereum-hoodi",
     ("eth", "devnet"): "anvil",
     ("bnb", "mainnet"): "bnb",
     ("bnb", "testnet"): "bnb-testnet",
@@ -70,8 +102,11 @@ _MAP = {
     ("polygon", "testnet"): "polygon-amoy",
     ("polygon", "amoy"): "polygon-amoy",
     ("arbitrum", "mainnet"): "arbitrum",
+    ("arbitrum", "testnet"): "arbitrum-sepolia",
     ("optimism", "mainnet"): "optimism",
+    ("optimism", "testnet"): "optimism-sepolia",
     ("base", "mainnet"): "base",
+    ("base", "testnet"): "base-sepolia",
     ("avalanche", "mainnet"): "avalanche",
     ("avalanche", "testnet"): "avalanche-fuji",
     ("avalanche", "fuji"): "avalanche-fuji",
@@ -184,7 +219,14 @@ def mesh_for(chain: str, network: str | None, urls: list, timeout: float = 5.0, 
         key = mesh_key(chain, network)
         cache_key = (key, tuple(urls), timeout, True)
         if cache_key not in _CACHE:
-            _CACHE[cache_key] = _build(builtin_registry().get(key), urls, timeout)
+            try:
+                entry = registry().chain(key)
+            except KeyError:
+                raise MeshRefused(
+                    "UOL-CHAIN-004",
+                    "registry-lab has no chain %r; add it there rather than guessing" % key,
+                ) from None
+            _CACHE[cache_key] = _build(chain_from(entry), urls, timeout)
         return _CACHE[cache_key]
     cache_key = (chain.lower(), network, tuple(urls), timeout, False)
     if cache_key not in _CACHE:

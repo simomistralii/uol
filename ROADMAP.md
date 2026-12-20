@@ -95,9 +95,10 @@ Last updated with the addendum of 20 December 2026.
     a registry client, dependency resolution and transitive trust are
     documented refusals. `uol-lsp` is not started.
 
-- **Chain set**: six chains whose identity the vendored registry pins (`btc-regtest`,
-  `eth-devnet`, `bnb-testnet`, `polygon-amoy`, `avalanche-fuji`, `sol-devnet`); the
-  other five in the explorerlab set refuse with `UOL-CHAIN-004`. Three families for
+- **Chain set**: all eleven explorerlab chains, each with an identity the vendored
+  registry-lab pins and the mesh checks (`btc-regtest`, `ltc-testnet`,
+  `doge-testnet`, `eth-devnet`, `bnb-testnet`, `polygon-amoy`, `arbitrum-testnet`,
+  `optimism-testnet`, `base-testnet`, `avalanche-fuji`, `sol-devnet`). Three families for
   writes (Ethereum on anvil, Bitcoin on regtest, Solana on a local validator).
   Per-chain table in `docs/deviations.md` section 19.
 

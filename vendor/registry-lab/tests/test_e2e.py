@@ -60,7 +60,7 @@ def test_version(outside: Path) -> None:
 
 
 def test_check_passes_on_the_shipped_data(outside: Path) -> None:
-    assert cli("check", cwd=outside).stdout.startswith("ok: 22 chains, 14 tokens, 4 ABIs")
+    assert cli("check", cwd=outside).stdout.startswith("ok: 27 chains, 14 tokens, 4 ABIs")
 
 
 def test_list_show_and_identify(outside: Path) -> None:
@@ -82,7 +82,7 @@ def test_export_round_trips_into_an_overlay(outside: Path) -> None:
     for key, body in document["tokens"].items():
         (overlay / "tokens" / f"{key}.json").write_text(json.dumps(body), encoding="utf-8")
     (overlay / "sources.json").write_text(json.dumps(document["sources"]), encoding="utf-8")
-    assert cli("check", "--overlay", str(overlay), cwd=outside).stdout.startswith("ok: 22 chains")
+    assert cli("check", "--overlay", str(overlay), cwd=outside).stdout.startswith("ok: 27 chains")
 
 
 def test_overlay_devnet_from_the_command_line(outside: Path) -> None:
@@ -133,7 +133,9 @@ def test_a_closed_pipe_is_not_an_error(outside: Path) -> None:
     stderr = process.stderr.read().decode()
     process.wait(timeout=60)
     assert "Traceback" not in stderr and "BrokenPipe" not in stderr
-    assert process.returncode == 0
+    # the exit code matters as much as the stderr: on Python 3.14 the closed pipe
+    # surfaced on the interpreter's final flush and exited 120 with a clean stderr
+    assert process.returncode == 0, f"exit {process.returncode} with stderr {stderr!r}"
 
 
 @pytest.mark.skipif(not INSTALLED and shutil.which("registry-lab") is None, reason="console script not installed")

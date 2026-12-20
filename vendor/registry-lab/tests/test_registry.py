@@ -168,7 +168,7 @@ def test_overlay_adds_a_devnet(tmp_path: Path) -> None:
     assert anvil.chain_id == 31337 and anvil.genesis is None
     assert [c.method for c in anvil.identity_checks()] == ["eth_chainId"]
     assert reg.by_chain_id(31337) is anvil
-    assert len(reg) == 23
+    assert len(reg) == 28
 
 
 def test_overlay_replaces_a_chain_whole(tmp_path: Path) -> None:

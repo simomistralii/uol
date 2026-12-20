@@ -208,6 +208,12 @@ def node_network(chain: str, urls: list, timeout: float = 5.0) -> str:
 
 def check_network(chain: str, declared: str | None, urls: list, timeout: float = 5.0) -> str:
     """Refuse mainnet, and refuse a node that is not the network the program named."""
+    # a chain the registry cannot identify is refused before a node is asked
+    # anything: there is no point reading a node for a chain we cannot name
+    try:
+        uol_mesh.mesh_key(chain)
+    except uol_mesh.MeshRefused as exc:
+        raise RuntimeError(str(exc)) from None
     declared = (declared or "").lower()
     declared = NETWORK_ALIASES.get(declared, declared)
     actual = node_network(chain, urls, timeout)

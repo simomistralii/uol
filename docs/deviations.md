@@ -629,7 +629,7 @@ otherwise.
 (the store is read directly), and any dependency resolution between an index and
 a transaction UOL is about to sign.
 
-## 28. One fallback implementation: rpc-mesh, and the chain identities it can check
+## 28. One fallback implementation: rpc-mesh, and registry-checked chain identities
 
 The sidecar used to carry its own sequential fallback, its own provenance list and
 its own health logic. Two fallback implementations can disagree about which node
@@ -650,51 +650,74 @@ racing under `fastest` made the printed source alternate between runs. `priority
 is the first healthy endpoint in the order the operator wrote it, which is what
 the sidecar's own fallback did, so this is not a behaviour change.
 
-**Chain identity now comes from registry-lab, and that shrinks the proven set.**
-The chain key is a family plus a network, and the mesh asks the vendored registry
-what that network's identity is: genesis hash for the Bitcoin family, chain id for
-EVM, genesis hash for Solana. Before this, UOL trusted the operator's port. The
-registry pins identities for six of the eleven chains in the explorerlab set:
+**Chain identity comes from registry-lab, not from rpc-mesh's built-in list.**
+rpc-mesh ships a short hard-coded chain list of its own; reading that would mean
+two registries again. `sidecar/uol_mesh.py` builds each `ChainInfo` from the
+vendored registry-lab entry through rpc-mesh's own `chain_from`, so the identity
+checks (genesis hash, chain ID, network name) are registry-lab's cited facts.
+rpc-mesh's list is not consulted at all.
 
-| proven against a local node | how the identity is checked |
-| --- | --- |
-| `btc-regtest` | genesis hash `0f9188f1…2206` |
-| `eth-devnet` | chain id 31337 |
-| `bnb-testnet` | chain id 97 |
-| `polygon-amoy` | chain id 80002 |
-| `avalanche-fuji` | chain id 43113 |
-| `sol-devnet` | UOL's own check, see below |
+**Eleven chains, every one of them checked.** The chain key is a family plus a
+network. For each, the identity that is checked against a local node:
 
-The other five (litecoin, dogecoin, arbitrum, optimism, base) have no testnet
-identity in the registry, and their mainnet identities are refused by the guard,
-so a call on them is refused with `UOL-CHAIN-004` instead of trusting the port.
-This is a reduction in what `examples/chains.uol` demonstrates, and it is the
-honest direction: the eleven-chain demo was reading nodes whose identity nothing
-had checked. `examples/refused/unverifiable-chain.uol` shows the refusal.
+| chain | identity checked | where the fact comes from |
+| --- | --- | --- |
+| `btc-regtest` | genesis hash `0f9188f1…2206`, network name `regtest` | bitcoin/bitcoin `fa1cd87f` |
+| `ltc-testnet` | genesis hash `4966625a…29a0`, network name `test` | litecoin-project/litecoin `817a1574` |
+| `doge-testnet` | genesis hash `bb0a7826…559e`, network name `test` | dogecoin/dogecoin `13ab626e` |
+| `eth-devnet` | chain ID 31337 | UOL's devnet overlay, see below |
+| `bnb-testnet` | chain ID 97, genesis hash | ethereum-lists/chains `9208aeea` |
+| `polygon-amoy` | chain ID 80002, genesis hash | ethereum-lists/chains `9208aeea` |
+| `arbitrum-testnet` | chain ID 421614 | ethereum-lists/chains `9208aeea` |
+| `optimism-testnet` | chain ID 11155420 | ethereum-lists/chains `9208aeea` |
+| `base-testnet` | chain ID 84532 | ethereum-lists/chains `9208aeea` |
+| `avalanche-fuji` | chain ID 43113, genesis hash | ethereum-lists/chains `9208aeea` |
+| `sol-devnet` | UOL's own check, see below | registry-lab solana-devnet |
+
+The five testnet entries (litecoin, dogecoin, arbitrum, optimism, base) were added
+to registry-lab for this, each with a pinned citation like every other entry: the
+Bitcoin-family ones from `chainparams.cpp` and `chainparamsbase.cpp` at the
+commits above (the validator re-hashes each genesis header and lands on the
+recorded hash), the three L2s from `ethereum-lists/chains` at `9208aeea`. The L2s
+report their parent's block 0, so `genesis.hash` is listed there as unverified
+rather than invented, and their identity check is the chain ID alone.
+
+**The local devnet is an overlay, not a silent exception.** registry-lab carries
+no anvil, and a devnet you started yourself has nothing to cite, which is exactly
+the case that repository documents an overlay for. UOL ships
+`sidecar/registry-overlay/chains/anvil.json` and loads it with
+`registrylab.load(overlay, strict=False)`; the identity is the chain ID anvil is
+started with, which is what the mesh checks.
 
 **Solana's identity check is UOL's, not the mesh's.** The registry identifies
 Solana by genesis hash, and a local `solana-test-validator` has a genesis of its
 own that no registry can pin. So for the sol family UOL asks the node for its
-genesis and refuses the one hash that means mainnet (`uol_rpc.SOLANA_MAINNET_GENESIS`);
-every other genesis is a cluster UOL may touch. This is a documented weakening
-relative to the registry check and it is the only family where it happens.
+genesis and refuses the one hash that means mainnet
+(`uol_rpc.SOLANA_MAINNET_GENESIS`); every other genesis is a cluster UOL may
+touch. This is a documented weakening relative to the registry check and it is
+the only family where it happens.
 
 **A chain key and the node must name the same network.** `UOL-NET-004` refuses a
-chain key whose network the node contradicts: a regtest node called `doge-mainnet`
-is refused by that check even where the registry has no genesis to compare. The
-language names some testnets by their own name (`polygon-amoy`, `avalanche-fuji`,
-`eth-sepolia`); those are testnets, and the network clause may say either.
+chain key whose network the node contradicts, and it runs before the node is
+asked anything else. The language names some testnets by their own name
+(`polygon-amoy`, `avalanche-fuji`, `eth-sepolia`); those are testnets, and the
+network clause may say either.
 
 **Refusals, each with a test:**
 
 | case | code |
 | --- | --- |
 | a bare family name (`btc`, `eth`, `sol`): a chain is a family plus a network | `UOL-CHAIN-005` |
-| a chain key the registry has no identity for | `UOL-CHAIN-004` |
+| a chain key registry-lab does not carry | `UOL-CHAIN-004` |
 | a node whose identity contradicts the chain key | `UOL-CHAIN-004` / `UOL-NET-004` |
 | a node call with no chain named | `UOL-RPC-011` |
 | rpc-mesh missing from the build | `UOL-RPC-012` |
+| registry-lab missing from the build | `UOL-RPC-014` |
 | no endpoint configured | `UOL-RPC-013` |
 
-**Not built:** a UOL-side registry of extra chain identities. Adding one would be
-UOL inventing identity data again, which is what this entry removes.
+**What the demo proves and what it does not.** `examples/chains.uol` reads all
+eleven chains from stub nodes whose identities the registry checks, and
+`tests/test_sidecar.py` asserts each one answers with the source it was
+configured with. A stub is still a stub: this proves the code path and the
+identity check, not that the chain works. Only three families have been run
+against a real node (bitcoind regtest, anvil, solana-test-validator).

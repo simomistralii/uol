@@ -20,7 +20,9 @@ CAIP2_DOCUMENTED = {
     "bitcoin": "bip122:000000000019d6689c085ae165831e93",
     "bitcoin-testnet3": "bip122:000000000933ea01ad0ee984209779ba",
     "litecoin": "bip122:12a765e31ffd4059bada1e25190f6e98",
+    "litecoin-testnet": "bip122:4966625a4b2851d9fdee139e56211a0d",
     "dogecoin": "bip122:1a91e3dace36e2be3bf030a65679fe82",
+    "dogecoin-testnet": "bip122:bb0a78264637406b6360aad926284d54",
     "solana": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
     "solana-devnet": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
     "solana-testnet": "solana:4uhcVJyU9pJkvQyS88uRDiswHXSCkY3z",
@@ -29,7 +31,7 @@ CAIP2_DOCUMENTED = {
 
 def test_bundled_registry_loads_in_strict_mode() -> None:
     reg = load()
-    assert len(reg) == 22
+    assert len(reg) == 27
     assert {c.family for c in reg.chains()} == {"bitcoin", "evm", "solana"}
 
 

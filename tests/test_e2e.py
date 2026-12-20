@@ -327,11 +327,12 @@ class ProvenChains(unittest.TestCase):
         cls.mock.terminate()
         cls.mock.wait(timeout=5)
 
-    def test_every_chain_the_registry_pins_reads_in_one_program(self):
+    def test_every_chain_in_the_set_reads_in_one_program(self):
         out = run_uol("run", os.path.join(EXAMPLES, "chains.uol")).stdout.strip().splitlines()
-        self.assertEqual(len(out), 6, out)
+        self.assertEqual(len(out), 11, out)
         seen = [line.split()[0] for line in out]
-        self.assertEqual(seen, ["btc-regtest", "eth-devnet", "bnb-testnet", "polygon-amoy",
+        self.assertEqual(seen, ["btc-regtest", "ltc-testnet", "doge-testnet", "eth-devnet", "bnb-testnet",
+                                "polygon-amoy", "arbitrum-testnet", "optimism-testnet", "base-testnet",
                                 "avalanche-fuji", "sol-devnet"])
         for line in out:
             self.assertIn("/", line, line)

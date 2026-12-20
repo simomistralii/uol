@@ -290,7 +290,7 @@ class AllChainsRead(unittest.TestCase):
         # a regtest stub asked to be bitcoin mainnet is refused by its genesis
         # hash, not trusted because the operator pointed at it
         for chain, port in [("btc-mainnet", 8332), ("ltc-mainnet", 9332), ("doge-mainnet", 22555),
-                            ("eth-mainnet", 8545), ("bnb-mainnet", 8547)]:
+                            ("eth-mainnet", 8545), ("bnb-mainnet", 8547), ("arbitrum-mainnet", 8552)]:
             r = self.sc.call("node.balance", {"chain": chain, "address": "x",
                                               "urls": ["http://127.0.0.1:%d" % port]})
             self.assertIn("error", r, chain)
@@ -301,18 +301,18 @@ class AllChainsRead(unittest.TestCase):
     def test_a_network_the_registry_does_not_know_is_refused_by_code(self):
         # the registry has no litecoin regtest, so UOL refuses rather than
         # guessing that a litecoin-shaped node is one
-        r = self.sc.call("node.balance", {"chain": "ltc-regtest", "address": "x",
-                                          "urls": ["http://127.0.0.1:9332"]})
+        r = self.sc.call("node.balance", {"chain": "bnb-devnet", "address": "x",
+                                          "urls": ["http://127.0.0.1:8547"]})
         self.assertIn("error", r)
         self.assertIn("UOL-CHAIN-004", r["error"]["message"])
 
     def test_every_mapped_chain_key_exists_in_the_registry(self):
         import uol_mesh
-        from rpcmesh.chains import builtin_registry
-        registry = builtin_registry()
+        registry = uol_mesh.registry()
+        known = {chain.key for chain in registry}
         for (family, network), mesh_chain in uol_mesh._MAP.items():
-            self.assertIn(mesh_chain, registry.keys(),
-                          "%s-%s maps to %r, which rpc-mesh does not know" % (family, network, mesh_chain))
+            self.assertIn(mesh_chain, known,
+                          "%s-%s maps to %r, which registry-lab does not carry" % (family, network, mesh_chain))
 
     def test_a_bare_family_name_is_refused(self):
         import uol_mesh
