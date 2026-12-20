@@ -17,6 +17,7 @@ pub mod parser;
 pub mod print;
 pub mod sema;
 pub mod sidecar;
+pub mod typing;
 pub mod value;
 
 use diag::Result;

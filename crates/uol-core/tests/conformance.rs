@@ -1018,3 +1018,46 @@ node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
         parser::parse(&out).expect("b").to_json()
     );
 }
+
+#[test]
+fn numbers_widen_the_way_the_spec_says() {
+    // spec 5b: arithmetic widens, two ints stay integers, comparisons compare
+    // numerically, and the printing rule (7b) still holds
+    let out = run(
+        "mode audit\n\
+         print(1 + 2.5)\n\
+         print(7.0 / 2)\n\
+         print(2.0 * 3)\n\
+         print(7 / 2)\n\
+         print(7 % 3)\n\
+         print(1 == 1.0)\n\
+         print(1.5 > 1)\n\
+         print(0.5 + 0.5)\n\
+         print(type(0.5 + 0.5))\n",
+    );
+    assert_eq!(out, vec!["3.5", "3.5", "6", "3", "1", "true", "true", "1", "Float"]);
+}
+
+#[test]
+fn what_has_no_meaning_is_still_refused() {
+    // a runtime refusal, not a compile-time one: the program checks, then fails
+    fn runtime_refusal(src: &str, code: &str) {
+        let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("check failed: {}", d));
+        let mut backend = Fake::new();
+        let mut interp = Interp::new(&mut backend, &[]);
+        match interp.run(&program) {
+            Ok(()) => panic!("expected {} at run time", code),
+            Err(d) => assert_eq!(d.code, code, "wrong refusal: {}", d),
+        }
+    }
+    for source in ["print(true + 1)", "print(\"a\" - 1)", "print(true < false)"] {
+        runtime_refusal(source, "UOL-RUN-014");
+    }
+    runtime_refusal("mode audit\nlet d = 0\nprint(7 / d)\n", "UOL-RUN-013");
+}
+
+#[test]
+fn a_string_is_never_equal_to_a_number() {
+    let out = run("mode audit\nprint(1 == \"1\")\nprint(1 != \"1\")\n");
+    assert_eq!(out, vec!["false", "true"]);
+}

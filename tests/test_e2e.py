@@ -462,15 +462,47 @@ class Codegen(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, interpreted)
 
-    def test_what_the_interpreter_refuses_c_refuses_with_the_same_code(self):
-        """A mixed or float expression is UOL-RUN-014 on both sides, not a widened number."""
+    def test_mixed_numbers_widen_the_same_way_in_every_target(self):
+        """Spec 5: int op float widens, int op int stays integer, comparisons compare numerically."""
         compiler = shutil.which("cc") or shutil.which("gcc")
         if compiler is None:
             self.skipTest("no C compiler on this machine")
-        cases = ["print(1 + 2.5)", "print(7.0 / 2.0)", "print(2.0 * 3)",
-                 "print(1.5 > 1.5)", "print(1.0 % 2.0)"]
+        lines = ["1 + 2.5", "7.0 / 2", "2.0 * 3", "7 / 2", "7 % 3", "1.5 > 1",
+                 "1 == 1.0", "1 != 1.0", "1.0 % 0.6", "2.5 - 1", "3.0 == 3", "0.5 + 0.5"]
+        source = os.path.join(self.dir, "numbers.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\n" + "".join("print(%s)\n" % line for line in lines))
+        interpreted = run_uol("run", source).stdout
+        # the same program through the C target
+        target = os.path.join(self.dir, "numbers.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "numbers")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, interpreted)
+        # and through the JavaScript target
+        node = shutil.which("node")
+        if node is not None:
+            module = os.path.join(self.dir, "numbers.mjs")
+            built = subprocess.run([BIN, "build", source, "--target", "js", "--out", module],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            ran_js = subprocess.run([node, module], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ran_js.returncode, 0, ran_js.stderr)
+            self.assertEqual(ran_js.stdout, interpreted)
+
+    def test_what_has_no_meaning_is_still_refused_with_the_interpreters_code(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        cases = ["print(true + 1)", 'print("a" - 1)', "print(true < false)"]
         for index, expression in enumerate(cases):
-            source = os.path.join(self.dir, "mixed%d.uol" % index)
+            source = os.path.join(self.dir, "nonsense%d.uol" % index)
             with open(source, "w", encoding="utf-8") as handle:
                 handle.write("mode audit\n" + expression + "\n")
             interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
@@ -478,7 +510,7 @@ class Codegen(unittest.TestCase):
             self.assertNotEqual(interpreted.returncode, 0, expression)
             self.assertIn("UOL-RUN-014", interpreted.stderr, expression)
             built = subprocess.run([BIN, "build", source, "--target", "c",
-                                    "--out", os.path.join(self.dir, "mixed%d.c" % index)],
+                                    "--out", os.path.join(self.dir, "nonsense%d.c" % index)],
                                    capture_output=True, text=True, cwd=ROOT, timeout=120)
             self.assertNotEqual(built.returncode, 0, expression)
             self.assertIn("UOL-RUN-014", built.stderr, expression)

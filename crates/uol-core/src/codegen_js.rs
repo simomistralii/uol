@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
+use crate::typing::{self, Ty};
 
 /// Builtins whose behaviour is pure arithmetic or string work, and which the
 /// emitted module implements directly.
@@ -29,6 +30,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         next: 0,
         exports: false,
         exported: Vec::new(),
+        types: typing::infer_all(program),
     };
     emitter.helpers();
     for stmt in &program.body {
@@ -72,6 +74,7 @@ pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
         next: 0,
         exports: true,
         exported: Vec::new(),
+        types: typing::infer_all(program),
     };
     emitter.helpers();
     for stmt in &program.body {
@@ -128,6 +131,16 @@ pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
     Ok(emitter.out)
 }
 
+fn describe_ty(ty: Ty) -> &'static str {
+    match ty {
+        Ty::Int => "an int",
+        Ty::Float => "a float",
+        Ty::Str => "a str",
+        Ty::Bool => "a bool",
+        Ty::Unknown => "an unknown type",
+    }
+}
+
 fn describe(stmt: &Stmt) -> &'static str {
     match stmt {
         Stmt::Print(..) => "print",
@@ -151,6 +164,9 @@ struct Emitter {
     exports: bool,
     /// (JavaScript name, UOL name, parameter count) for the export list
     exported: Vec<(String, String, usize)>,
+    /// every expression's inferred type, so a division can be decided from the
+    /// source rather than from the value (JavaScript has one number type)
+    types: typing::Types,
     /// UOL name -> the JavaScript name it was given. Every binding gets a unique
     /// name, because UOL's `let` shadows the way a block scope does and a bare
     /// `let i = i + 1` is a temporal-dead-zone error in JavaScript.
@@ -415,7 +431,28 @@ impl Emitter {
                     BinOp::Or => "||",
                 };
                 if js == "SPECIAL_DIV" {
-                    return Ok(format!("__div({}, {})", l, r));
+                    // Spec section 5: two ints divide as integers, anything else
+                    // numeric widens. JavaScript cannot tell 7.0 from 7 at
+                    // runtime, so the decision comes from the inferred types.
+                    let lt = self.types.get(&typing::key(left)).copied().unwrap_or(Ty::Unknown);
+                    let rt = self.types.get(&typing::key(right)).copied().unwrap_or(Ty::Unknown);
+                    if lt == Ty::Int && rt == Ty::Int {
+                        return Ok(format!("Math.trunc(({}) / ({}))", l, r));
+                    }
+                    if lt.is_numeric() && rt.is_numeric() {
+                        return Ok(format!("(({}) / ({}))", l, r));
+                    }
+                    return Err(refuse(
+                        "UOL-CODEGEN-027",
+                        format!(
+                            "this division is between values whose type the source does not settle ({} and {}), \
+                             and JavaScript has one number type, so integer and float division cannot be told \
+                             apart at run time; annotate the values with `let x: int` or pass literals",
+                            describe_ty(lt),
+                            describe_ty(rt)
+                        ),
+                        1,
+                    ));
                 }
                 if matches!(op, BinOp::And | BinOp::Or) {
                     format!("(__truthy({}) {} __truthy({}))", l, js, r)

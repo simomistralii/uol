@@ -1030,38 +1030,77 @@ impl Value {
     }
 }
 
+/// The numeric view of a value, for arithmetic that mixes ints and floats.
+fn as_number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Int(i) => Some(*i as f64),
+        Value::Float(f) => Some(*f),
+        _ => None,
+    }
+}
+
+/// Binary operators, with one deliberate rule for numbers (spec section 5):
+/// arithmetic that mixes an int and a float widens to float, comparisons across
+/// the two compare numerically, and `Int op Int` stays integer arithmetic, so
+/// `7 / 2` is `3` and `7.0 / 2` is `3.5`.
 fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
     use BinOp::*;
+    // Integer with integer keeps integer semantics for every arithmetic operator.
+    if let (Value::Int(a), Value::Int(b)) = (&l, &r) {
+        match op {
+            Add => return Ok(Value::Int(a + b)),
+            Sub => return Ok(Value::Int(a - b)),
+            Mul => return Ok(Value::Int(a * b)),
+            Div => {
+                if *b == 0 {
+                    return Err(Diagnostic::new("UOL-RUN-013", "division by zero", 1, 1));
+                }
+                return Ok(Value::Int(a / b));
+            }
+            Mod => {
+                if *b == 0 {
+                    return Err(Diagnostic::new("UOL-RUN-013", "modulo by zero", 1, 1));
+                }
+                return Ok(Value::Int(a % b));
+            }
+            Lt => return Ok(Value::Bool(a < b)),
+            Gt => return Ok(Value::Bool(a > b)),
+            Le => return Ok(Value::Bool(a <= b)),
+            Ge => return Ok(Value::Bool(a >= b)),
+            Eq => return Ok(Value::Bool(a == b)),
+            Ne => return Ok(Value::Bool(a != b)),
+            And | Or => {}
+        }
+    }
+    // Any other numeric pair widens to float.
+    if let (Some(a), Some(b)) = (as_number(&l), as_number(&r)) {
+        if !matches!(l, Value::Int(_)) || !matches!(r, Value::Int(_)) {
+            match op {
+                Add => return Ok(Value::Float(a + b)),
+                Sub => return Ok(Value::Float(a - b)),
+                Mul => return Ok(Value::Float(a * b)),
+                Div => return Ok(Value::Float(a / b)),
+                Mod => return Ok(Value::Float(a % b)),
+                Lt => return Ok(Value::Bool(a < b)),
+                Gt => return Ok(Value::Bool(a > b)),
+                Le => return Ok(Value::Bool(a <= b)),
+                Ge => return Ok(Value::Bool(a >= b)),
+                Eq => return Ok(Value::Bool(a == b)),
+                Ne => return Ok(Value::Bool(a != b)),
+                And | Or => {}
+            }
+        }
+    }
     match (op, &l, &r) {
-        (Add, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a + b)),
-        (Sub, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a - b)),
-        (Mul, Value::Int(a), Value::Int(b)) => Ok(Value::Int(a * b)),
-        (Div, Value::Int(a), Value::Int(b)) => {
-            if *b == 0 {
-                return Err(Diagnostic::new("UOL-RUN-013", "division by zero", 1, 1));
-            }
-            Ok(Value::Int(a / b))
-        }
-        (Mod, Value::Int(a), Value::Int(b)) => {
-            if *b == 0 {
-                return Err(Diagnostic::new("UOL-RUN-013", "modulo by zero", 1, 1));
-            }
-            Ok(Value::Int(a % b))
-        }
-        (Add, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
-        (Sub, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a - b)),
-        (Mul, Value::Float(a), Value::Float(b)) => Ok(Value::Float(a * b)),
         (Add, Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{}{}", a, b))),
         (Add, Value::Str(a), other) => Ok(Value::Str(format!("{}{}", a, other.display()))),
         (Add, other, Value::Str(b)) => Ok(Value::Str(format!("{}{}", other.display(), b))),
         (Eq, a, b) => Ok(Value::Bool(a == b)),
         (Ne, a, b) => Ok(Value::Bool(a != b)),
-        (Lt, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a < b)),
-        (Gt, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a > b)),
-        (Le, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a <= b)),
-        (Ge, Value::Int(a), Value::Int(b)) => Ok(Value::Bool(a >= b)),
         (Lt, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a < b)),
         (Gt, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a > b)),
+        (Le, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a <= b)),
+        (Ge, Value::Str(a), Value::Str(b)) => Ok(Value::Bool(a >= b)),
         (op, a, b) => Err(Diagnostic::new(
             "UOL-RUN-014",
             format!("operator {:?} does not apply to {} and {}", op, a.type_name(), b.type_name()),

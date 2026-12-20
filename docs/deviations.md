@@ -844,16 +844,15 @@ lays them out positionally, which is exactly what spec 7b asks for: `4.0` prints
 `100000000000000000000`. The test prints the same values through the interpreter
 and through the compiled binary and diffs them.
 
-**The operators are the interpreter's, not C's.** This is the part that would
-have been a silent divergence. UOL's interpreter applies `+ - *` to two floats,
-`/` and `%` only to two ints, and refuses everything else with `UOL-RUN-014`:
-`7.0 / 2.0`, `1 + 2.5` and `1.5 > 1.5` are all errors in UOL. C would have
-happily widened them, so the backend refuses them with the interpreter's code
-instead, and a test asserts that both sides refuse the same five expressions with
-`UOL-RUN-014`. Integer division by zero is `UOL-RUN-013` in both: C's `/` by zero
-is undefined, so the emitted code checks first. Equality is structural, as in the
-interpreter: `1 == 1.0` is `false` on both sides, and two strings compare with
-`strcmp` rather than by pointer.
+**The operators follow the language, and the language changed.** The first
+interpreter refused `1 + 2.5` with `UOL-RUN-014`, and the C backend matched it.
+That rule was an accident of the first interpreter, not a decision, so it was
+replaced (section 33): mixed arithmetic widens, comparisons compare numerically,
+two ints stay integers, and only what has no meaning is refused. The C backend
+follows section 5b, including `UOL-RUN-013` for integer division by zero, which
+is undefined behaviour in C and so is checked in the emitted code. Equality
+across types is structural as everywhere else: `1 == "1"` is `false`, and two
+strings compare with `strcmp` rather than by pointer.
 
 **Type inference, not a type checker.** C needs a type for every name. The
 backend infers one per expression: an integer literal is `long long`, a string
@@ -889,7 +888,7 @@ exit non-zero.
 | a secure zone, entropy | `UOL-CODEGEN-004`: key material never reaches this backend |
 | `mode sign` | `UOL-CODEGEN-005`: signing and broadcasting are not compiled |
 | a list, map, concatenation, `for`, indexing | `UOL-CODEGEN-022` |
-| a mixed or unsupported operator combination | `UOL-RUN-014`, the interpreter's own code |
+| an operator combination with no meaning (`true + 1`, `"a" - 1`) | `UOL-RUN-014`, the interpreter's own code |
 | an untyped parameter or return | `UOL-CODEGEN-021` |
 | a type mismatch | `UOL-CODEGEN-025` |
 | a call to an undeclared function, or with the wrong arguments | `UOL-CODEGEN-026` |
@@ -952,3 +951,34 @@ about speed at the call site, not about which one is allowed to be right.
 **Not built:** Kotlin and Swift (no toolchain here, so they refuse by name),
 thread safety (one module is one interpreter, unlocked), and any capture of
 module-level output, which cannot exist while module-level `print` is refused.
+
+## 33. Numbers: one rule, decided once, enforced everywhere
+
+The rule that mixed arithmetic is a runtime error was an accident of the first
+interpreter, not a decision: `1 + 2.5` failed with `UOL-RUN-014` because the
+operator table was written per type pair and nobody had asked what the language
+should do. The C backend then faithfully copied the accident, which is how a
+backend makes a mistake look like a specification.
+
+The rule is now written down (spec 5b) and it is the one a reader expects:
+mixed arithmetic widens to float, comparisons compare numerically across int and
+float, two ints stay integer arithmetic so `7 / 2` is `3`, and only what has no
+meaning is refused. The interpreter implements it first, and every target
+follows.
+
+The interesting part is JavaScript. It has one number type, so `7.0` and `7` are
+the same value and integer versus float division cannot be decided at run time.
+The target therefore decides from the source: `crates/uol-core/src/typing.rs`
+infers a type for every expression from literals, declared types and function
+signatures, and the emitter picks truncating or widening division from that. Where
+the source does not settle the type of a side (an untyped parameter, a builtin
+result), the division is refused with `UOL-CODEGEN-027` rather than guessed,
+because guessing here means a value that depends on which target ran the program.
+
+C has both types, so it follows the rule directly. WebAssembly compiles integers
+only and still refuses floats by code. Both bindings inherit whichever they call:
+Python calls the interpreter, JavaScript calls the compiled module.
+
+**Not built:** an inference that survives every construct (an untyped parameter
+stays `Unknown` rather than being inferred from call sites), float formatting in
+WebAssembly, and a type annotation syntax beyond `let x: float`.

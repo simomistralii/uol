@@ -97,6 +97,34 @@ types are enforced. Types that are recognised but not implemented are refused
 with `UOL-TYPE-002`, whose message says the type exists in the specification and
 is not implemented in this build. `uol types` prints the two lists.
 
+## 5b. Numbers: int and float (designed-not-specified)
+
+UOL has two number types and one rule about mixing them, decided deliberately
+rather than inherited from the first interpreter:
+
+* **Arithmetic widens.** `Int op Float` is `Float`, for `+ - * / %`. `1 + 2.5` is
+  `3.5` and `7.0 / 2` is `3.5`.
+* **Two ints stay integers.** `7 / 2` is `3` and `7 % 3` is `1`. Integer division
+  truncates toward zero, and division or modulo by zero is `UOL-RUN-013`.
+* **Comparisons compare numerically across the two.** `1 == 1.0` is `true`,
+  `1.5 > 1` is `true`. Comparisons are not a place to be clever: a number is a
+  number.
+* **Strings compare with strings, and only with strings.** `"a" < "b"` is `true`;
+  `1 == "1"` is `false`, because two values of different types are never equal.
+* **What has no meaning is refused**, with `UOL-RUN-014`: `true + 1`, `"a" - 1`,
+  `true < false`. Refusing is not the same as being unhelpful: it is the
+  difference between a language and a shrug.
+
+Printing follows section 7b, so `0.5 + 0.5` prints `1` while `type()` still says
+`Float`.
+
+A compiled target has to reach the same answers. C can, because it has both
+types. JavaScript cannot tell `7.0` from `7` at run time, so the JavaScript
+target decides integer versus float division from the inferred type of each side
+(`crates/uol-core/src/typing.rs`); if the source does not settle both types, it
+refuses with `UOL-CODEGEN-027` rather than guessing. WebAssembly compiles
+integers only, so a float is refused there by code.
+
 ## 6. The escape hatch: `raw_rpc(node, method, params)` (designed-not-specified)
 
 `raw_rpc` sends one JSON-RPC call to a node and returns `{result, source,
@@ -207,14 +235,13 @@ list, a map and string concatenation are refused by code (`UOL-CODEGEN-022`), an
 it has no chain, so a node, a key, an agent or a `mode sign` program is refused
 too.
 
-The operators are the interpreter's table, not C's: `+ - *` on two floats,
-`/ %` on two ints with the interpreter's zero check (`UOL-RUN-013`), comparisons
-on two ints, and `==`/`!=` on any two values of the same type. A mixed or
-unsupported combination is refused with the interpreter's own code
-(`UOL-RUN-014`) rather than widened, because widening would compute a value the
-interpreter refuses. A float prints through a generated formatter that reproduces
-spec 7b exactly: shortest round-trip digits, positional notation, and an integral
-float without a fractional part.
+The operators follow section 5b: two ints stay integer arithmetic (`/` and `%`
+with the interpreter's zero check, `UOL-RUN-013`), anything else numeric widens
+to `double`, comparisons compare numerically across the two, and what has no
+meaning is refused with the interpreter's own code (`UOL-RUN-014`). A float
+prints through a generated formatter that reproduces spec 7b exactly: shortest
+round-trip digits, positional notation, and an integral float without a
+fractional part.
 
 Two rules make the C output safe to compile rather than merely plausible. Every
 UOL name is mangled (`uol_fn_add`, `n_2`), so a UOL function called `main` is not

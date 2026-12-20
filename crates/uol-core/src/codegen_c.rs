@@ -140,6 +140,23 @@ const MOD_HELPER: &str = r#"static long long __uol_mod(long long a, long long b)
 
 "#;
 
+/// Remainder of two floats, computed without libm so the generated file needs no
+/// `-lm`. Subtracting powers of two from an exact value is exact, which is what
+/// makes this agree with the interpreter's `%`.
+const FMOD_HELPER: &str = r#"static double __uol_fmod(double a, double b) {
+    if (b == 0.0 || a != a || b != b) return (0.0 / 0.0);
+    double x = a < 0.0 ? -a : a;
+    double y = b < 0.0 ? -b : b;
+    while (x >= y) {
+        double s = y;
+        while (s * 2.0 <= x && s * 2.0 > s) s *= 2.0;
+        x -= s;
+    }
+    return a < 0.0 ? -x : x;
+}
+
+"#;
+
 /// A C `double` literal that means exactly this number.
 ///
 /// Rust's `{:?}` for `f64` is shortest-round-trip, and C's `strtod` reads it
@@ -205,6 +222,7 @@ struct Emitter {
     uses_float: bool,
     uses_div: bool,
     uses_mod: bool,
+    uses_fmod: bool,
 }
 
 /// Compile a whole program to one C translation unit.
@@ -229,6 +247,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         uses_float: false,
         uses_div: false,
         uses_mod: false,
+        uses_fmod: false,
     };
 
     // A pre-pass, so a call can be typed from its declaration and a bad
@@ -296,6 +315,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     }
     if emitter.uses_mod {
         out.push_str(MOD_HELPER);
+    }
+    if emitter.uses_fmod {
+        out.push_str(FMOD_HELPER);
     }
     out.push_str(&emitter.out);
     Ok(out)
@@ -587,16 +609,18 @@ impl Emitter {
             Expr::Binary(op, left, right) => {
                 let (l, lt) = self.expr(left)?;
                 let (r, rt) = self.expr(right)?;
-                // The interpreter's table, not C's: it applies + - * to two
-                // floats, / and % only to two ints, and refuses a mixed
-                // expression with UOL-RUN-014. Widening here would compute a
-                // value the interpreter refuses, which is a divergence.
+                // Spec section 5, the same rule every target follows: two ints
+                // stay integer arithmetic, anything else numeric widens to
+                // float, and comparisons across the two compare numerically.
+                let numeric = |t: Ty| t == Ty::Int || t == Ty::Float;
+                let mixed = lt != rt && numeric(lt) && numeric(rt);
+                let float_side = lt == Ty::Float || rt == Ty::Float;
                 let names = (lt.c(), rt.c());
                 match op {
                     BinOp::And => (format!("({} && {})", l, r), Ty::Bool),
                     BinOp::Or => (format!("({} || {})", l, r), Ty::Bool),
                     BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
-                        if lt == Ty::Str || rt == Ty::Str {
+                        if (lt == Ty::Str || rt == Ty::Str) && *op == BinOp::Add {
                             return Err(refuse(
                                 "UOL-CODEGEN-022",
                                 "string concatenation needs an allocator, which this backend does not emit"
@@ -604,16 +628,25 @@ impl Emitter {
                                 1,
                             ));
                         }
-                        match (op, lt, rt) {
-                            (BinOp::Add | BinOp::Sub | BinOp::Mul, Ty::Int, Ty::Int) => {
-                                let c = match op {
-                                    BinOp::Add => "+",
-                                    BinOp::Sub => "-",
-                                    _ => "*",
-                                };
-                                (format!("({} {} {})", l, c, r), Ty::Int)
-                            }
-                            (BinOp::Div | BinOp::Mod, Ty::Int, Ty::Int) => {
+                        if !numeric(lt) || !numeric(rt) {
+                            return Err(refuse(
+                                "UOL-RUN-014",
+                                format!(
+                                    "operator {:?} does not apply to {} and {}",
+                                    op, names.0, names.1
+                                ),
+                                1,
+                            ));
+                        }
+                        let c = match op {
+                            BinOp::Add => "+",
+                            BinOp::Sub => "-",
+                            BinOp::Mul => "*",
+                            BinOp::Div => "/",
+                            _ => "%",
+                        };
+                        if !float_side {
+                            if *op == BinOp::Div || *op == BinOp::Mod {
                                 let helper = if *op == BinOp::Div {
                                     self.uses_div = true;
                                     "__uol_div"
@@ -621,43 +654,40 @@ impl Emitter {
                                     self.uses_mod = true;
                                     "__uol_mod"
                                 };
-                                (format!("{}({}, {})", helper, l, r), Ty::Int)
+                                return Ok((format!("{}({}, {})", helper, l, r), Ty::Int));
                             }
-                            (BinOp::Add | BinOp::Sub | BinOp::Mul, Ty::Float, Ty::Float) => {
-                                let c = match op {
-                                    BinOp::Add => "+",
-                                    BinOp::Sub => "-",
-                                    _ => "*",
-                                };
-                                (format!("({} {} {})", l, c, r), Ty::Float)
-                            }
-                            _ => {
-                                return Err(refuse(
-                                    "UOL-RUN-014",
-                                    format!(
-                                        "operator {:?} does not apply to {} and {}",
-                                        op, names.0, names.1
-                                    ),
-                                    1,
-                                ))
-                            }
+                            return Ok((format!("({} {} {})", l, c, r), Ty::Int));
                         }
+                        self.uses_float = true;
+                        let (l, r) = (widen(l, lt), widen(r, rt));
+                        if *op == BinOp::Mod {
+                            self.uses_fmod = true;
+                            return Ok((format!("__uol_fmod({}, {})", l, r), Ty::Float));
+                        }
+                        (format!("({} {} {})", l, c, r), Ty::Float)
                     }
                     BinOp::Eq | BinOp::Ne => {
                         let negate = *op == BinOp::Ne;
-                        if lt == rt {
-                            let test = if lt == Ty::Str {
-                                format!("strcmp({}, {}) == 0", l, r)
+                        let test = if lt == rt {
+                            if lt == Ty::Str {
+                                Some(format!("strcmp({}, {}) == 0", l, r))
                             } else {
-                                format!("{} == {}", l, r)
-                            };
-                            let text = if negate { format!("(!({}))", test) } else { test };
-                            (format!("({})", text), Ty::Bool)
+                                Some(format!("{} == {}", l, r))
+                            }
+                        } else if mixed {
+                            self.uses_float = true;
+                            Some(format!("{} == {}", widen(l, lt), widen(r, rt)))
                         } else {
-                            // the interpreter compares values structurally, so a
-                            // value of one type is never equal to another type
-                            (if negate { "true".to_string() } else { "false".to_string() }, Ty::Bool)
-                        }
+                            // values of two different types are never equal
+                            None
+                        };
+                        let text = match (test, negate) {
+                            (Some(t), false) => format!("({})", t),
+                            (Some(t), true) => format!("(!({}))", t),
+                            (None, false) => "false".to_string(),
+                            (None, true) => "true".to_string(),
+                        };
+                        (text, Ty::Bool)
                     }
                     BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
                         let c = match op {
@@ -666,23 +696,27 @@ impl Emitter {
                             BinOp::Le => "<=",
                             _ => ">=",
                         };
-                        match (op, lt, rt) {
-                            (BinOp::Lt | BinOp::Gt, Ty::Str, Ty::Str) => (
-                                format!("(strcmp({}, {}) {} 0)", l, r, c),
-                                Ty::Bool,
-                            ),
-                            (_, Ty::Int, Ty::Int) => (format!("({} {} {})", l, c, r), Ty::Bool),
-                            _ => {
-                                return Err(refuse(
-                                    "UOL-RUN-014",
-                                    format!(
-                                        "operator {:?} does not apply to {} and {}",
-                                        op, names.0, names.1
-                                    ),
-                                    1,
-                                ))
-                            }
+                        if lt == Ty::Str && rt == Ty::Str {
+                            return Ok((format!("(strcmp({}, {}) {} 0)", l, r, c), Ty::Bool));
                         }
+                        if !numeric(lt) || !numeric(rt) {
+                            return Err(refuse(
+                                "UOL-RUN-014",
+                                format!(
+                                    "operator {:?} does not apply to {} and {}",
+                                    op, names.0, names.1
+                                ),
+                                1,
+                            ));
+                        }
+                        if float_side {
+                            self.uses_float = true;
+                            return Ok((
+                                format!("({} {} {})", widen(l, lt), c, widen(r, rt)),
+                                Ty::Bool,
+                            ));
+                        }
+                        (format!("({} {} {})", l, c, r), Ty::Bool)
                     }
                 }
             }
