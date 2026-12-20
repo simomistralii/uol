@@ -67,7 +67,7 @@ Notes:
 | --- | --- | --- | --- |
 | `rpc-mesh` | node transport: fallback, rotation, health, circuit breaker, quorum, safe send | `20583d264b7b5fe32d250f83d67ae63b7eb9341e` | MIT |
 | `registry-lab` | chain identity: genesis hashes, chain IDs, network names, each with a pinned citation | `18df3e9e` | MIT |
-| `indexer-lab` | history reads: address history and coverage from a local index, for the EVM chains, the Bitcoin family and Solana | `7f336e79ffa2c382f5875f7dd8f216f19851f951` | MIT |
+| `indexer-lab` | history reads: address history and coverage from a local index, for the EVM chains, the Bitcoin family and Solana | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
 
 What stays UOL's own, and is not delegated: the language and its compiler, the
 egress rule, the mode system, the mainnet refusal, the sidecar's method surface,

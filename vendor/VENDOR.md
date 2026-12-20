@@ -8,15 +8,17 @@ access.
 | --- | --- | --- | --- |
 | `rpc-mesh/` | https://github.com/simomistralii/rpc-mesh | `20583d264b7b5fe32d250f83d67ae63b7eb9341e` | MIT |
 | `registry-lab/` | https://github.com/simomistralii/registry-lab | `18df3e9e` | MIT |
-| `indexer-lab/` | https://github.com/simomistralii/indexer-lab | `7f336e79ffa2c382f5875f7dd8f216f19851f951` | MIT |
+| `indexer-lab/` | https://github.com/simomistralii/indexer-lab | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
 
 Why the pins are where they are: `rpc-mesh` and `registry-lab` are at the
 commits UOL needs because UOL's chain identities come from registry-lab (five
 testnet entries were added there for UOL: litecoin, dogecoin, arbitrum, optimism
 and base) and registry-lab's `18df3e9` carries the Python 3.14 closed-pipe fix
-that the larger export surfaced. `indexer-lab` is at `7f336e7`, the first main that
-indexes the Bitcoin family and Solana beside the EVM chains, which is what UOL's
-history read now covers.
+that the larger export surfaced. `indexer-lab` is at `ecd789c3`: the first main that
+indexes the Bitcoin family and Solana beside the EVM chains (what UOL's history
+read covers), and past the commit that removed a personal address from its
+SECURITY.md. A vendored copy of an old file is how a removed address comes back,
+so the pins move whenever a lab fixes one.
 
 Only the source trees are kept: documentation assets are omitted. `rpc-mesh` and
 `registry-lab` drop their `tools/` directories; `indexer-lab` keeps all four of
