@@ -35,7 +35,7 @@ def program(rng: random.Random) -> str:
         ints.append(name)
     for _ in range(rng.randint(1, 3)):
         shape = rng.choice(["print", "assign", "if", "while", "list", "str", "float", "unused",
-                            "fn", "for", "fdiv"])
+                            "fn", "for", "fdiv", "map", "conv", "logic", "strcmp", "nested"])
         if shape == "print":
             lines.append("print(%s)" % int_expr(rng, ints))
         elif shape == "assign":
@@ -97,6 +97,38 @@ def program(rng: random.Random) -> str:
                 lines.append("  if item == 0 then")
                 lines.append("    break")
                 lines.append("  end")
+            lines.append("end")
+        elif shape == "map":
+            # C refuses maps on purpose (UOL-CODEGEN-022), which the harness accepts
+            # as long as it names the code; the interpreter and JavaScript must agree
+            key = rng.choice(["a", "b", "c"])
+            lines.append('let m%d = {"%s": %s}' % (rng.randint(0, 99), key, rng.choice(INTS)))
+            name = "m%d" % rng.randint(0, 99)
+            lines.append('let %s = {"%s": %s}' % (name, key, rng.choice(INTS)))
+            lines.append('print(%s["%s"])' % (name, key))
+            lines.append("print(keys(%s))" % name)
+        elif shape == "conv":
+            lines.append("print(str(%s))" % int_expr(rng, ints))
+            lines.append("print(type(%s))" % rng.choice(INTS + STRS))
+            lines.append('print(int("%s"))' % rng.choice(["0", "7", "-3"]))
+        elif shape == "logic":
+            lines.append("print(%s %s %s)" % (rng.choice(ints), rng.choice(["<", ">", "=="]),
+                                              rng.choice(INTS)))
+            lines.append("print(not (%s == %s))" % (rng.choice(ints), rng.choice(INTS)))
+            lines.append("print((%s > 1) and (%s < 5))" % (rng.choice(ints), rng.choice(ints)))
+        elif shape == "strcmp":
+            a, b = rng.choice(WORDS), rng.choice(WORDS)
+            lines.append('print("%s" == "%s")' % (a, b))
+            lines.append('print("%s" < "%s")' % (a, b))
+        elif shape == "nested":
+            lines.append("if %s > %s then" % (rng.choice(ints), rng.choice(INTS)))
+            lines.append("  if %s == %s then" % (rng.choice(ints), rng.choice(INTS)))
+            lines.append("    print(1)")
+            lines.append("  else")
+            lines.append("    print(2)")
+            lines.append("  end")
+            lines.append("else")
+            lines.append("  print(3)")
             lines.append("end")
         else:
             lines.append("print(%s + %s)" % (rng.choice(FLOATS), rng.choice(FLOATS)))

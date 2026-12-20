@@ -1,0 +1,5 @@
+mode audit
+print(str((3 % 7)))
+let w70 = 0
+while w70 < 3 invariant w70 <= 3 variant 3 - w70 do
+end

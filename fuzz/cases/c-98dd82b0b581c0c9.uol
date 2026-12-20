@@ -1,0 +1,2 @@
+mode audit
+print(str((3 % 2)))

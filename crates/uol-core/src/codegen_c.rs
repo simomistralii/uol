@@ -991,10 +991,20 @@ impl Emitter {
     fn as_text(&mut self, text: String, ty: Ty) -> String {
         match ty {
             Ty::Str => text,
-            Ty::Int => format!("__uol_str_int({})", text),
-            Ty::Bool => format!("__uol_str_bool({})", text),
+            // the three built-string helpers live in the arena, so asking for one
+            // has to ask for the arena as well - a program that printed
+            // `str(3 % 2)` used to emit a call to a helper it never emitted
+            Ty::Int => {
+                self.uses_arena = true;
+                format!("__uol_str_int({})", text)
+            }
+            Ty::Bool => {
+                self.uses_arena = true;
+                format!("__uol_str_bool({})", text)
+            }
             Ty::Float => {
                 self.uses_float = true;
+                self.uses_arena = true;
                 format!("__uol_str_double({})", text)
             }
             other => {
