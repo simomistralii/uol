@@ -8,29 +8,36 @@ If you want the short version - what it does, what it refuses, what is measured,
 what a scheduled machine proves and what is not started - read
 [`docs/status.md`](docs/status.md). It is one page.
 
-This is **v0.2.0**. All five phases of the specification are implemented to the
-depth [`docs/deviations.md`](docs/deviations.md) records, which is where the gaps
-are written down one by one: a Rust lexer, parser, canonical AST, semantic
-checker and interpreter, real raw transactions on regtest, anvil and a Solana
-validator, PCC certificates, agents, and the `fmt`/`dbg`/`pkg` tooling, with a
-Python sidecar for everything that touches a key or a socket. What is *not* built
-is listed in [`docs/limits.md`](docs/limits.md), and nothing here
-claims mainnet readiness: mainnet is refused by chain ID, network name and
-genesis hash.
+This is **v0.2.0**. Measured against the original specification, which has seven
+phases (0 to 6) and 27 requirements, about **35 to 40 %** is implemented and
+tested: the language core, the three modes, the security refusals, and signed
+writes on three chain families, on test networks only. [`docs/progress.md`](docs/progress.md)
+gives the figure phase by phase and requirement by requirement, and counts
+nothing that exists only as a documented refusal.
+
+What is here: a Rust lexer, parser, canonical AST, semantic checker and
+interpreter; every address decoded in full before it is signed or read; real raw
+transactions on regtest, anvil and a Solana validator; PCC certificates for the
+arithmetic fragment; agents in a sandbox; and the `fmt`/`dbg`/`pkg`/`lsp`
+tooling, with a Python sidecar for everything that touches a key or a socket.
+Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
+at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
+mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,
+and the sidecar's crypto is not constant-time.
 
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml
 UOL wallet demo: one mnemonic, five chains
-btc bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu m/84'/0'/0'/0/0
-eth 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
-bnb 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
-polygon 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
-sol HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk m/44'/501'/0'/0'
-btc 4.8003945 BTC regtest/rooted via http://127.0.0.1:8332
-eth 9.494146505859544889 ETH devnet/unfinalized via http://127.0.0.1:8545
-bnb 9.494146505859544889 BNB devnet/unfinalized via http://127.0.0.1:8547
-polygon 9.494146505859544889 POL devnet/unfinalized via http://127.0.0.1:8548
-sol 4.02964449 SOL devnet/finalized via http://127.0.0.1:8899
+btc-regtest bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx m/84'/0'/0'/0/0
+eth-devnet 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+bnb-testnet 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+polygon-amoy 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+sol-devnet HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk m/44'/501'/0'/0'
+btc-regtest 3.45763863 BTC regtest/finalized via http://127.0.0.1:8332
+eth-devnet 9.494146505859544889 ETH devnet/unfinalized via http://127.0.0.1:8545
+bnb-testnet 9.494146505859544889 BNB testnet/unfinalized via http://127.0.0.1:8547
+polygon-amoy 9.494146505859544889 POL testnet/unfinalized via http://127.0.0.1:8548
+sol-devnet 4.02964449 SOL devnet/finalized via http://127.0.0.1:8899
 ```
 
 The same program in French (`examples/wallet.fr.uol`) and Arabic
@@ -80,12 +87,13 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 
 | document | what it holds |
 | --- | --- |
+| [`docs/progress.md`](docs/progress.md) | how much of the specification is built, measured, and what the specification itself needs corrected |
 | [`docs/guide.md`](docs/guide.md) | build, every command, the language today, architecture |
 | [`docs/limits.md`](docs/limits.md) | what does not work yet, and what the tests prove |
 | [`docs/SPEC.md`](docs/SPEC.md) | the specification and its addenda |
 | [`docs/deviations.md`](docs/deviations.md) | every deviation, and why |
 | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | who decides each chain's identity, who carries it, what was proven |
-| [`docs/refusals.md`](docs/refusals.md) | all 151 refusal codes, generated from the code |
+| [`docs/refusals.md`](docs/refusals.md) | all 157 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
 | [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |

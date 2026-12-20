@@ -1,0 +1,155 @@
+# Progress against the specification, measured
+
+This page answers one question: how much of the original UOL specification is
+built? It is measured, not estimated, and it is strict about what counts.
+
+**How it is counted.** A requirement counts only for what is implemented *and*
+tested in this repository. A type name the compiler recognises and refuses with
+`UOL-TYPE-002`, a flag that answers "not implemented", or a design paragraph in
+`phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
+the share of its listed items that exist. Figures are rounded to 5 %.
+
+Measured on 20 December 2026, at v0.2.0 plus the address-validation change.
+
+## The answer
+
+About **35 to 40 %**: 35 % as the plain average of the 27 requirements, 37 % over
+the seven phases weighted by how much work each phase is. The core is strong
+(the language, the modes, the refusals, signed writes on three families of test
+networks); what is missing is the heavy part (native mobile and embedded targets,
+light clients, threshold signatures, ZK, post-quantum, crypto agents, production
+hardening).
+
+## By phase
+
+| phase | weight | covered | what exists | what is missing |
+| --- | --- | --- | --- | --- |
+| 0. Specification | 5 % | 85 % | `phase0-spec.md`, `SPEC.md`, the EN/FR/AR keyword table, the security model | the corrections below; no PQC, ZK or threshold model |
+| 1. MVP | 15 % | 85 % | lexer, parser, AST, interpreter, identical AST in three languages, modes, declared entropy, five-chain demo, address validation | PSBT (a raw P2WPKH transaction is built instead), `--locale` |
+| 2. Multi-chain and UI | 25 % | 30 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH and Solana transfers proven on real nodes | wallet UI and explorer generated from `.uol`, SPV, EIP-1186, a reorg on regtest |
+| 3. Verification | 15 % | 40 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules | Z3/CVC5, TLA+, a real curvecheck call, dudect/ctgrind, constant-time crypto |
+| 4. Agents | 10 % | 15 % | `agent` + `spawn` in a sandbox, budgets, a run record | none of the seven crypto agents, `plan`/`act`/`memory` |
+| 5. Tooling | 10 % | 45 % | `fmt`, `dbg` (a trace), `pkg` (signed, local), `lsp`, Python and JS bindings | a package registry, a real debugger, a localised LSP, Go bindings |
+| 6. Hardening | 20 % | 5 % | the differential fuzz of the compiled targets | parser fuzzing, deep reorgs, PQC, threshold, an external audit, SLSA 3 |
+
+## By requirement
+
+| § | requirement | covered |
+| --- | --- | --- |
+| 1 | multilingual syntax | 70 % |
+| 2 | human and AI execution | 15 % |
+| 3 | crypto types and operators | 35 % |
+| 4 | native multi-chain | 50 % |
+| 5 | direct-to-node | 70 % |
+| 6 | multi-target | 15 % |
+| 7 | formal verification and audit | 45 % |
+| 8 | declarative and imperative | 50 % |
+| 9 | AI-native agents | 15 % |
+| 10 | post-quantum | 0 % |
+| 11 | threshold and multisig | 0 % |
+| 12 | zero knowledge | 0 % |
+| 13 | constant time | 25 % |
+| 14 | entropy | 85 % |
+| 15 | hardware wallets, HSM | 10 % |
+| 16 | light clients | 0 % |
+| 17 | contracts without an explorer | 5 % |
+| 18 | capabilities | 50 % |
+| 19 | air-gapped workflow | 25 % |
+| 20 | audit log | 90 % |
+| 21 | supply chain | 50 % |
+| 22 | scam detection | 0 % |
+| 23 | bindings | 35 % |
+| 24 | async, streaming, errors | 15 % |
+| 25 | execution modes | 95 % |
+| 26 | recovery and rotation | 30 % |
+| 27 | governance and licence | 55 % |
+
+## What the specification itself needs corrected
+
+Building against the specification surfaced places where it is wrong or cannot
+be built as written. Each is a proposed amendment, to be decided through the RFC
+process in [`changes.md`](changes.md); none is applied to the language yet.
+
+**Technically wrong**
+
+- Solana has no `sendRawTransaction`; the method is `sendTransaction`, with a
+  base64-encoded transaction.
+- Solana has no header-verifying light client; the honest substitute is a node of
+  your own plus a quorum of nodes.
+- `eth_getProof` (EIP-1186) proves an account against a state root, which still
+  needs a trusted header, and so a consensus light client (Ethereum's sync
+  committee). BNB and Polygon have no standard equivalent.
+- An ABI cannot be recovered from `eth_getCode`: bytecode carries 4-byte
+  selectors, not names or types. ABIs come from local files (registry-lab has
+  them) or from recompiling verified source.
+- EIP-4844 blobs rest on the KZG ceremony, which is a trusted setup; that
+  contradicts "no hidden trusted setup" unless it is stated.
+- `rooted` is Solana's word; Bitcoin finality is probabilistic. Proposed:
+  `Finality = pending | confirmed(n) | safe | finalized`.
+- MuSig2 (BIP-327) and FROST (RFC 9591) are Schnorr schemes; EVM chains need a
+  contract multisig or threshold ECDSA. Shamir sharing (SLIP-39) reassembles a
+  key and is not a threshold signature.
+- No supported chain verifies ML-DSA or SLH-DSA today; post-quantum primitives
+  belong off chain (package signatures, the audit log, ML-KEM for backups) and in
+  migration planning.
+- "The same hash on any machine" holds only for the same target and the same
+  pinned toolchain.
+- Signing needs no entropy source: ECDSA nonces are deterministic (RFC 6979) and
+  BIP-340 uses auxiliary randomness. The declared-entropy rule is about key
+  generation.
+- An all-lowercase EVM address is valid under EIP-55 (it carries no checksum).
+  This build requires the checksum on the destination of a signature and accepts
+  either case for a read.
+- A Solana address has no checksum, so no validator can catch a typo that still
+  decodes to 32 bytes.
+
+**Contradicts itself**
+
+- The multilingual example `signer(tx)` / `diffuser(tx)` passes no key and no
+  node, against `sign(key, tx)` and `broadcast(node, tx)` in section 3.
+- "Static linking" of the labs, which are Python, alongside a Rust host and a
+  required FFI to k256, ed25519-dalek, bitcoin and solana-sdk. Proposed: the labs
+  are test oracles and references; production crypto comes from audited crates.
+- Dotted constructors (`Node.rpc`, `EntropySource.hardware()`,
+  `Wallet.from_mnemonic`) against the grammar, which has no method calls
+  (issue #6). One spelling should be canonical.
+- `watch(address, chains)` is read-only in the specification; here it takes a
+  mnemonic inside `secure`. A read should never need a mnemonic.
+- Constant time "by construction" cannot hold on JIT targets (JavaScript, JVM).
+  Proposed: constant time inside the native crypto primitives, and `@secret`
+  values usable only through them.
+
+**Not realistic, or unsafe, as written**
+
+- "Any human language": each language needs its own keyword table and adds
+  collisions; Arabic attaches the conjunction و to the next word, and وقّع
+  (sign) starts with the same letter. Proposed: a closed set (EN, FR, AR),
+  extended by RFC.
+- LLM, vision, audio and video primitives "without an external library" need a
+  model runtime, and a hosted model breaks "no third-party API". Proposed: a
+  local model declared like a node.
+- Agents in `sign` mode. Proposed: agents limited to `read` and `audit`; any
+  signature needs a human confirmation outside the agent.
+- Generated hardware-wallet firmware. Ledger and Trezor run only their own
+  signed apps; the host speaks their protocol (APDU over HID, WebUSB).
+- ECDLP attacks by agents work on toy curves only.
+- A remote node over plain HTTP sends credentials in clear; plain HTTP should be
+  loopback or a private network only, TLS with pinning otherwise.
+- An EVM transaction without `to` creates a contract. This build refuses it
+  unless the program says `"create": true` (`UOL-ADDR-006`).
+
+**Missing or dated**
+
+- EIP-7702 (type-4 transactions, May 2025): code delegation is a phishing vector
+  the scam detector must cover.
+- Polygon's token is POL and its testnet is Amoy.
+- Simulation before broadcast (`eth_call`, `testmempoolaccept`,
+  `simulateTransaction`), fee caps and spending limits.
+- Taproot derivation (BIP-86), testnet coin type `1'` (SLIP-44), FN-DSA (FIPS 206).
+- The np-lab row of the integration table is cut off (`solve(sat`), and no lab
+  exposes the primitive names the table gives: np-lab has `cdcl`, `dpll`,
+  `knapsack_dp`; ecdlp-lab has `Curve`, `Point`, `bsgs`, `pollard_rho`; pcc-lab
+  has `build_certificate`, `check_certificate`; hd-wallet-lab has `Wallet`.
+- The specification names five chains and seven labs; the project reads eleven
+  chains and also relies on rpc-mesh, registry-lab, indexer-lab and orchestra-lab,
+  with walletlab and explorerlab as the Phase 2 interfaces.

@@ -17,7 +17,14 @@ and a disagreement between the two is an **error**, not a tie-break. Every
 chain agrees today. One encoding difference had to be normalised: `hd-wallet-lab`
 returns uncompressed public keys without the leading `04` byte, while the
 built-in returns them prefixed, so the comparison strips the prefix before
-comparing. The addresses themselves never differed. `chainlab` supplies chain parameters. `np-hard-lab`,
+comparing. The addresses themselves never differed.
+
+*Correction, 20 December 2026.* Once chain keys became a family plus a network
+(`btc-regtest`, section 26), the adapter looked the lab up by the full key and
+found nothing, so the cross-check silently stopped running and every derivation
+reported `uol builtin`. The adapter now maps the family, and the comparison is
+on the public key everywhere and on the address where the lab's encoding
+applies (it encodes Bitcoin-family addresses for mainnet only). `chainlab` supplies chain parameters. `np-hard-lab`,
 `ecdlp-lab`, `watchlab` and `pcc-lab` are imported and their presence is
 reported by `sidecar health`, but the language builtins that use them are Phase
 4 work. `curvecheck` is not published on PyPI (404), so `audit.curve` stays in
@@ -37,7 +44,10 @@ swap happens, and the README says so. The vectors that guard the swap are
 published ones (BIP-39, BIP-32, BIP-84, SLIP-0010, RFC 8032), so a replacement
 can be checked against the same tests.
 
-## 2. `broadcast` sends EVM and Bitcoin transactions; Solana still refuses
+## 2. `broadcast` sends EVM and Bitcoin transactions; Solana still refuses (superseded)
+
+*Superseded by section 18: Solana transfers are built, signed and proven on a
+real validator. The text below is kept as the record of the Phase 1 decision.*
 
 The specification lists `broadcast(node, tx)` as a Phase 1 primitive. This build
 parses it, type-checks it, requires the argument to be a local signature, and
@@ -63,13 +73,19 @@ Solana construction is **not implemented**. `sign` raises
 `not implemented in this release` rather than returning a transaction that
 cannot be sent, and a test asserts that refusal.
 
-## 3. No PCC at all
+## 3. No PCC at all (superseded)
+
+*Superseded by sections 20 and 22: `certify` and `verify` exist for the
+arithmetic fragment. The text below is the Phase 1 record.*
 
 The specification's Phase 3 introduces `certify` and `verify`. They do not exist
 here, not even as stubs. A `certify` that returned a proof-shaped object would
 be the single most misleading thing this repository could contain.
 
-## 4. Code generation is absent
+## 4. Code generation is absent (superseded)
+
+*Superseded by sections 30 and 31: JavaScript, WebAssembly (numbers) and C are
+emitted and diffed against the interpreter. The text below is the Phase 1 record.*
 
 WASM/JS, Kotlin, Swift, C and OCI backends are Phase 2 and Phase 5 work. The
 interpreter is the only execution path.
@@ -170,9 +186,15 @@ acceptable.
 
 **The finality mapping, which the owner did not specify:** an EVM read is
 `finalized` when the latest block is at or below the node's own `finalized` tag,
-otherwise `unfinalized`; a Bitcoin balance is read from the tip, so it is
-`rooted` once the chain is deeper than six blocks and `unfinalized` before that;
-a Solana read asks for `finalized` commitment and reports `finalized`. This is
+otherwise `unfinalized`; a Bitcoin-family balance is `finalized` when every
+output the read counted has at least six confirmations (scan height minus the
+output's height, plus one) and `unfinalized` otherwise; a Solana read asks for
+`finalized` commitment and reports `finalized`.
+
+Until 20 December 2026 the Bitcoin rule compared the *chain's* height with six,
+so on any chain taller than six blocks a balance was reported final even if its
+outputs were one block old, and it used the word `rooted`, which is Solana's.
+Both were wrong; the rule above replaced them (section 40). This is
 **designed-not-specified** and is the first thing to revisit if his intent
 differs.
 
@@ -777,7 +799,7 @@ the builtin outright (`UOL-MODE-003`).
 declare a raw call's expected shape. Those are the obvious next steps and none
 of them is claimed here.
 
-## 30. Code generation: JavaScript works for the pure subset, WebAssembly does not exist
+## 30. Code generation: JavaScript works for the pure subset, WebAssembly for numbers
 
 `uol build --target js` emits an ES module for a program with no chain, no key
 and no network. That subset is the honest one for a backend written in an
@@ -1225,3 +1247,44 @@ request was actually about.
 **What would change this.** A durable runtime: a queue, a clock, and a record that
 can be resumed. That is not a language-surface change, but it is a different program
 with its own failure modes, and it would need its own RFC before it was built here.
+
+## 40. Addresses are decoded in full before anything is signed or read
+
+**What was wrong.** Until 20 December 2026 the sidecar decoded a Bech32 address
+without verifying its checksum, did not compare its prefix with the chain's
+network, and paid every Base58 address with a P2PKH script whatever its version
+byte. A one-character typo became a valid-looking output to a program nobody
+controls; an address on another network was accepted; and a P2SH address (`3...`,
+`2...`) was paid to a script that can never be spent. An EVM transaction with no
+`to` (or a misspelt `"To"`) became a contract creation that kept its value. The
+example `examples/send.btc.uol` itself carried an address with a bad checksum,
+and nothing noticed.
+
+**What happens now.** One rule set, in two places with the same codes:
+
+| check | rule | code |
+| --- | --- | --- |
+| Bech32 / Bech32m | full BIP-173 / BIP-350 decode: checksum, case, length, padding; version 0 must be Bech32, 1 and above Bech32m | `UOL-ADDR-001` |
+| network | the prefix or version byte must belong to the chain's network | `UOL-ADDR-002` |
+| EVM destination | the recipient of a signature must carry its EIP-55 checksum; one-case addresses are accepted for reads | `UOL-ADDR-003` |
+| EIP-55 | a mixed-case address must match its checksum | `UOL-ADDR-004` |
+| witness version | version 1 must be 32 bytes (Taproot); versions 2 to 16 are valid encodings nothing spends today, and are not paid | `UOL-ADDR-005` |
+| contract creation | a transaction without `to` is refused unless it says `"create": true` and carries init code | `UOL-ADDR-006` |
+| Solana | Base58 that decodes to exactly 32 bytes | `UOL-ADDR-001` |
+
+`crates/uol-core/src/address.rs` refuses literal addresses when the program is
+checked: the `to` of a transaction passed to `sign` (a map literal or a name
+bound to one) and the address given to `balance` and `history`. The interpreter
+applies the same function to computed addresses before calling the sidecar, and
+`sidecar/uol_address.py` is the authority for everything that reaches it: the
+Bitcoin output script is derived from the decoded address type (P2PKH, P2SH,
+P2WPKH, P2WSH, P2TR), never guessed from its first characters.
+
+**What it cannot catch.** A Solana address has no checksum: a changed character
+that still decodes to 32 bytes is a different, valid key. The only defence there
+is an address the user has confirmed before, which is the allowlist the
+specification describes for scam detection and is not built yet.
+
+**Derivation follows the network too.** Dogecoin testnet and regtest addresses
+were encoded with the mainnet version byte (`D...`); they now use their own
+(`n...`, `m...`), like Bitcoin and Litecoin already did.

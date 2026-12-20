@@ -26,6 +26,8 @@ README = os.path.join(ROOT, "README.md")
 ALSO = (
     (os.path.join(ROOT, "docs", "fr", "index.md"), re.compile(r"les \d+ codes de refus"), "les %d codes de refus"),
     (os.path.join(ROOT, "docs", "ar", "index.md"), re.compile(r"الـ\d+"), "الـ%d"),
+    # the one-page summary quoted 149 while the index said 151: it is checked too
+    (os.path.join(ROOT, "docs", "status.md"), re.compile(r"There are \d+ of them"), "There are %d of them"),
 )
 COUNT = re.compile(r"all \d+ refusal codes")
 

@@ -16,7 +16,7 @@ path per chain, and the indexer's API on `8700`. UOL talks to the mesh:
 
 ```console
 $ uol run examples/orchestra.uol
-btc-regtest bc1q... 1.23456789 BTC regtest/rooted
+btc-regtest bcrt1q... 1.23456789 BTC regtest/finalized
 eth-gethdev 0x9858... 9.49 ETH devnet/unfinalized
 sol-local HAgk... 4.02 SOL devnet/finalized
 ```

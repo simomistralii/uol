@@ -7,7 +7,18 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-151 codes in 26 groups.
+157 codes in 27 groups.
+
+## ADDR
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-ADDR-001` | {:?} is not a valid Bech32 or Bech32m string (bad checksum, case or character) | `crates/uol-core/src/address.rs` |
+| `UOL-ADDR-002` | {:?} is an address for the {:?} network prefix, not {:?} | `crates/uol-core/src/address.rs` |
+| `UOL-ADDR-003` | {:?} carries no EIP-55 checksum, and a destination must; write {} | `crates/uol-core/src/address.rs` |
+| `UOL-ADDR-004` | {:?} fails its EIP-55 checksum (one character is wrong somewhere) | `crates/uol-core/src/address.rs` |
+| `UOL-ADDR-005` | {:?} is witness version {}: a valid encoding, but nothing spends it today, so UOL will not pay it | `crates/uol-core/src/address.rs` |
+| `UOL-ADDR-006` | _(message assembled at run time)_ | `sidecar/uol_tx.py` |
 
 ## AGENT
 
