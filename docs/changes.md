@@ -26,6 +26,15 @@ proposed. The process had its first real use on 2026-12-20:
 | --- | --- | --- |
 | [0001](https://github.com/simomistralii/governance/pull/1) | a per-node method allowlist, and a read-only run | Discussion; maintainer position posted 20 December, window to 27 December |
 | [0002](https://github.com/simomistralii/governance/pull/2) | what happens when a proposal gets no response | Discussion; maintainer position posted 20 December |
+| [0003](https://github.com/simomistralii/governance/pull/4) | threshold signatures with MuSig2 | Discussion, filed 20 December |
+| [0004](https://github.com/simomistralii/governance/pull/5) | Bitcoin inclusion proofs, verified locally | Discussion, filed 20 December |
+| [0006](https://github.com/simomistralii/governance/pull/6) | signing through a KeyHandle in a compiled target | Discussion, filed 20 December |
+
+None of the last three has any code behind it, and none will until it is accepted:
+each is a language-surface change, and the process says so. RFC 0006 is the one
+that matters for the embedded story - a compiled program cannot sign at all today,
+because `UOL-KEY-001` refuses a `KeyHandle` signature at check time, before any
+host exists.
 
 It proposes a new clause on the node declaration, which is a change to the
 language's surface and to what a program may contact, so it is exactly the kind
