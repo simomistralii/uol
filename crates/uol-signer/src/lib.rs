@@ -263,6 +263,133 @@ pub fn xonly_public_key(secret: &[u8; 32]) -> Result<[u8; 32], String> {
     Ok(even_secret(secret)?.1)
 }
 
+// ---------------------------------------------------------------- MuSig2
+
+fn point_bytes(point: &k256::ProjectivePoint) -> [u8; 33] {
+    use k256::elliptic_curve::sec1::ToEncodedPoint;
+    let mut out = [0u8; 33];
+    out.copy_from_slice(point.to_affine().to_encoded_point(true).as_bytes());
+    out
+}
+
+fn reduce(bytes: [u8; 32]) -> Scalar {
+    use k256::elliptic_curve::ops::Reduce;
+    <Scalar as Reduce<k256::U256>>::reduce_bytes(&bytes.into())
+}
+
+fn public_scalar(bytes: &[u8], what: &str) -> Result<Scalar, String> {
+    if bytes.len() != 32 {
+        return Err(format!("{} is 32 bytes", what));
+    }
+    let mut b = [0u8; 32];
+    b.copy_from_slice(bytes);
+    Option::<Scalar>::from(Scalar::from_repr(b.into())).ok_or_else(|| format!("{} is out of range", what))
+}
+
+/// BIP-327 NonceGen: a secret nonce (k1, k2, pk) and its public nonce. `rand_` must
+/// be fresh randomness; the other inputs only make a repeated `rand_` less harmful.
+pub fn musig_nonce_gen(
+    sk: &[u8; 32],
+    pk: &[u8],
+    aggpk: Option<&[u8]>,
+    msg: Option<&[u8]>,
+    extra_in: Option<&[u8]>,
+    rand_: &[u8; 32],
+) -> Result<(Zeroizing<[u8; 97]>, [u8; 66]), String> {
+    if pk.len() != 33 {
+        return Err("a MuSig2 public key is 33 bytes".into());
+    }
+    let aux = tagged_hash("MuSig/aux", &[rand_]);
+    let mut rand = Zeroizing::new([0u8; 32]);
+    for i in 0..32 {
+        rand[i] = sk[i] ^ aux[i];
+    }
+    let aggpk = aggpk.unwrap_or(&[]);
+    if !aggpk.is_empty() && aggpk.len() != 32 {
+        return Err("aggpk is 32 bytes".into());
+    }
+    let mut msg_prefixed = Vec::new();
+    match msg {
+        None => msg_prefixed.push(0u8),
+        Some(m) => {
+            msg_prefixed.push(1u8);
+            msg_prefixed.extend_from_slice(&(m.len() as u64).to_be_bytes());
+            msg_prefixed.extend_from_slice(m);
+        }
+    }
+    let extra = extra_in.unwrap_or(&[]);
+    let mut secnonce = Zeroizing::new([0u8; 97]);
+    let mut pubnonce = [0u8; 66];
+    for i in 0..2u8 {
+        let h = Zeroizing::new(tagged_hash(
+            "MuSig/nonce",
+            &[
+                &rand[..],
+                &[pk.len() as u8],
+                pk,
+                &[aggpk.len() as u8],
+                aggpk,
+                &msg_prefixed,
+                &(extra.len() as u32).to_be_bytes(),
+                extra,
+                &[i],
+            ],
+        ));
+        let k = reduce(*h);
+        if bool::from(k.is_zero()) {
+            return Err("a secret nonce is zero".into());
+        }
+        let at = 32 * i as usize;
+        secnonce[at..at + 32].copy_from_slice(&k.to_repr());
+        pubnonce[33 * i as usize..33 * (i as usize + 1)].copy_from_slice(&point_bytes(&(k256::ProjectivePoint::GENERATOR * k)));
+    }
+    secnonce[64..97].copy_from_slice(pk);
+    Ok((secnonce, pubnonce))
+}
+
+/// BIP-327 Sign, for the secret part only: s = k1 + b*k2 + e*a*g*d, with k1 and k2
+/// negated when the aggregate nonce R has an odd y. b, e, a and g (the parity of
+/// the aggregate key times the tweak accumulator) are public and computed by the
+/// caller from the session. Returns the partial signature, the public nonce and
+/// the public key, so the caller can check the partial signature.
+pub fn musig_sign(
+    sk: &[u8; 32],
+    secnonce: &[u8],
+    b: Scalar,
+    e: Scalar,
+    a: Scalar,
+    g: Scalar,
+    negate_nonce: bool,
+) -> Result<([u8; 32], [u8; 66], [u8; 33]), String> {
+    if secnonce.len() != 97 {
+        return Err("a secret nonce is 97 bytes".into());
+    }
+    let nonce = |at: usize| -> Result<Scalar, String> {
+        let mut raw = Zeroizing::new([0u8; 32]);
+        raw.copy_from_slice(&secnonce[at..at + 32]);
+        Option::<Scalar>::from(Scalar::from_repr((*raw).into()))
+            .filter(|k| !bool::from(k.is_zero()))
+            .ok_or_else(|| "first or second secret nonce value is out of range.".to_string())
+    };
+    let k1_ = nonce(0)?;
+    let k2_ = nonce(32)?;
+    let d_ = Option::<Scalar>::from(Scalar::from_repr((*sk).into()))
+        .filter(|d| !bool::from(d.is_zero()))
+        .ok_or("secret key value is out of range.")?;
+    let pk = point_bytes(&(k256::ProjectivePoint::GENERATOR * d_));
+    if pk[..] != secnonce[64..97] {
+        return Err("Public key does not match nonce_gen argument".into());
+    }
+    let (k1, k2) = if negate_nonce { (-k1_, -k2_) } else { (k1_, k2_) };
+    let s = k1 + b * k2 + e * a * g * d_;
+    let mut pubnonce = [0u8; 66];
+    pubnonce[..33].copy_from_slice(&point_bytes(&(k256::ProjectivePoint::GENERATOR * k1_)));
+    pubnonce[33..].copy_from_slice(&point_bytes(&(k256::ProjectivePoint::GENERATOR * k2_)));
+    let mut psig = [0u8; 32];
+    psig.copy_from_slice(&s.to_repr());
+    Ok((psig, pubnonce, pk))
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -378,6 +505,45 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                     Some(other) => return Err(format!("unknown tweak {:?}", other)),
                 };
                 Ok(json!({ "signature": hex(&sig) }))
+            }
+            "musig_nonce_gen" => {
+                let k = key32(field(req, "private_key")?)?;
+                let pk = unhex(field(req, "public_key")?)?;
+                let opt = |name: &str| -> Result<Option<Zeroizing<Vec<u8>>>, String> {
+                    match req.get(name).and_then(|v| v.as_str()) {
+                        Some(v) => Ok(Some(unhex(v)?)),
+                        None => Ok(None),
+                    }
+                };
+                let aggpk = opt("aggpk")?;
+                let msg = opt("msg")?;
+                let extra = opt("extra_in")?;
+                let r = unhex(field(req, "rand")?)?;
+                if r.len() != 32 {
+                    return Err("rand is 32 bytes".into());
+                }
+                let mut rand_ = Zeroizing::new([0u8; 32]);
+                rand_.copy_from_slice(&r);
+                let (sec, pubn) = musig_nonce_gen(
+                    &k,
+                    &pk,
+                    aggpk.as_deref().map(|v| &v[..]),
+                    msg.as_deref().map(|v| &v[..]),
+                    extra.as_deref().map(|v| &v[..]),
+                    &rand_,
+                )?;
+                Ok(json!({ "secnonce": hex(&sec[..]), "pubnonce": hex(&pubn) }))
+            }
+            "musig_sign" => {
+                let k = key32(field(req, "private_key")?)?;
+                let secnonce = unhex(field(req, "secnonce")?)?;
+                let b = public_scalar(&unhex(field(req, "b")?)?, "b")?;
+                let e = public_scalar(&unhex(field(req, "e")?)?, "e")?;
+                let a = public_scalar(&unhex(field(req, "a")?)?, "a")?;
+                let g = public_scalar(&unhex(field(req, "g")?)?, "g")?;
+                let negate = req.get("negate_nonce").and_then(|v| v.as_bool()).unwrap_or(false);
+                let (psig, pubn, pk) = musig_sign(&k, &secnonce, b, e, a, g, negate)?;
+                Ok(json!({ "psig": hex(&psig), "pubnonce": hex(&pubn), "public_key": hex(&pk) }))
             }
             other => Err(format!("unknown op {:?}", other)),
         }
