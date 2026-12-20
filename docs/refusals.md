@@ -84,7 +84,7 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CODEGEN-013` | {} is assigned but never declared here | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-014` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-021` | fn {:?} parameter {:?} has no C type; C needs one declared | `crates/uol-core/src/codegen_c.rs` |
-| `UOL-CODEGEN-022` | int() of a {} needs string parsing, which this backend does not emit | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-022` | this backend can loop over a list; a string or a map would need a different model | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-023` | continue outside a loop has no C form | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-024` | fn {:?} is declared twice, and C has one definition per name | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-025` | let {:?} is declared {:?} but its value is {:?}; C cannot widen that silently | `crates/uol-core/src/codegen_c.rs` |

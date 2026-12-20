@@ -1,7 +1,7 @@
 // c.uol - the subset the C backend compiles: integers, floats, strings,
 // booleans, functions with declared types, if, while, break, assert, print, and
 // the pure builtins len/str/int/type on those scalars, and lists of one element
-// type with indexing and len.
+// type with indexing, len and `for`.
 //
 //   uol run examples/c.uol
 //   uol build examples/c.uol --target c --out /tmp/c.uol.c
@@ -71,3 +71,12 @@ print(len(numbers))
 print(numbers[0] + numbers[2])
 let words = ["ada", "grace"]
 print("names: " + words)
+
+let sum = 0
+for n in numbers do
+  sum = sum + n
+end
+print(sum)
+for w in words do
+  print("hi " + w)
+end

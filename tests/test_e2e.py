@@ -592,6 +592,38 @@ class Codegen(unittest.TestCase):
         self.assertNotEqual(ran.returncode, 0)
         self.assertIn("UOL-RUN-004", ran.stderr)
 
+    def test_for_over_a_list_runs_the_same_way_in_c(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        body = ('mode audit\nlet xs = [1, 2, 3, 4]\nlet sum = 0\n'
+                'for x in xs do\n  if x == 2 then\n    continue\n  end\n  sum = sum + x\nend\n'
+                'print(sum)\nfor w in ["a", "b"] do\n  print("w=" + w)\nend\n')
+        source = os.path.join(self.dir, "for.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write(body)
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "for.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "for")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, interpreted)
+
+    def test_for_over_a_string_is_refused_in_c(self):
+        source = os.path.join(self.dir, "forstr.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nfor c in "abc" do\n  print(c)\nend\n')
+        built = subprocess.run([BIN, "build", source, "--target", "c"],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-CODEGEN-022", built.stderr)
+
     def test_a_list_with_no_single_element_type_is_refused_in_c(self):
         for name, body in (("empty", "let xs = []\nprint(len(xs))\n"),
                            ("mixed", 'let xs = [1, "a"]\nprint(xs)\n'),

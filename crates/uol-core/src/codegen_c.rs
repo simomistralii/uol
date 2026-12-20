@@ -783,11 +783,40 @@ impl Emitter {
                 format!("agent {:?} runs in a sandbox this backend does not emit", name),
                 *line,
             )),
-            Stmt::For { line, .. } => Err(refuse(
-                "UOL-CODEGEN-022",
-                "iteration needs a collection, and collections need a memory model".to_string(),
-                *line,
-            )),
+            Stmt::For { var, iter, body, line } => {
+                let (list, list_ty) = self.expr(iter)?;
+                let Some(element) = list_ty.element() else {
+                    return Err(refuse(
+                        "UOL-CODEGEN-022",
+                        "this backend can loop over a list; a string or a map would need a different model"
+                            .to_string(),
+                        *line,
+                    ));
+                };
+                self.uses_lists = true;
+                self.next += 1;
+                let index = format!("__i{}", self.next);
+                self.line(&format!("for (long long {} = 0; {} < ({})->len; {}++) {{", index, index, list, index));
+                self.indent += 1;
+                self.scopes.push(HashMap::new());
+                let item = self.declare(var, element);
+                let getter = match element {
+                    Ty::Int => "__uol_index_int",
+                    Ty::Float => "__uol_index_float",
+                    Ty::Str => "__uol_index_str",
+                    _ => "__uol_index_bool",
+                };
+                self.line(&format!("{} {} = {}({}, {});", element.c(), item, getter, list, index));
+                self.loops += 1;
+                for stmt in body {
+                    self.stmt(stmt)?;
+                }
+                self.loops -= 1;
+                self.scopes.pop();
+                self.indent -= 1;
+                self.line("}");
+                Ok(())
+            }
         }
     }
 
