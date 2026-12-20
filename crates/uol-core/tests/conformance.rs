@@ -1627,6 +1627,31 @@ fn account_proof_is_eip1186_for_evm_only() {
 // ------------------------------------------------------------------ locale
 
 #[test]
+fn every_money_refusal_has_its_own_french_and_arabic_explanation() {
+    let page = std::fs::read_to_string(format!("{}/../../docs/refusals.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let known = uol_core::locale::codes();
+    let mut checked = 0;
+    for line in page.lines() {
+        if let Some(rest) = line.strip_prefix("| `UOL-") {
+            let code = format!("UOL-{}", rest.split('`').next().unwrap());
+            let group = code.split('-').nth(1).unwrap();
+            if uol_core::locale::PER_CODE_GROUPS.contains(&group) {
+                assert!(known.contains(&code.as_str()), "{} has no explanation of its own in locale.rs", code);
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked >= 40, "only {} codes checked", checked);
+    // a per-code line wins over its group's line
+    assert_ne!(uol_core::locale::explain("UOL-FEE-003", "fr"), uol_core::locale::explain("UOL-FEE-001", "fr"));
+    assert!(uol_core::locale::explain("UOL-ADDR-002", "ar").unwrap().contains("شبكة"));
+    // every code in the table is a real code
+    for c in known {
+        assert!(page.contains(&format!("`{}`", c)), "{} is in locale.rs but not in docs/refusals.md", c);
+    }
+}
+
+#[test]
 fn every_refusal_group_has_a_french_and_an_arabic_explanation() {
     let page = std::fs::read_to_string(format!("{}/../../docs/refusals.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
     let groups: Vec<&str> = page.lines().filter_map(|l| l.strip_prefix("## ")).collect();

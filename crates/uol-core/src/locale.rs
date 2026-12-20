@@ -3,9 +3,114 @@
 //! Every refusal keeps its code and its English detail, because the detail is
 //! generated (names, values, positions) and a code is what a reader searches for.
 //! A locale adds one line under it: what that family of refusals means and what
-//! to do, written for each of the refusal groups in French and Arabic. The table
-//! is checked by a test against docs/refusals.md, so a new group cannot appear
-//! without its translation.
+//! to do, in French and Arabic: for each code of the groups that stand between a
+//! user and their money, and for every other code by its group. Tests check
+//! both tables against docs/refusals.md, so a new code in those groups, or a
+//! new group, cannot appear without its translation.
+
+/// Refusal groups whose every code has its own explanation: the ones that stand
+/// between a user and their money (addresses, fees, simulation, look-alikes,
+/// modes, secrets, keys, PSBT, SPV, reorgs). A test holds them complete.
+pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG"];
+
+/// One explanation per code, in French and Arabic. A code here wins over its
+/// group's line.
+const CODES: &[(&str, &str, &str)] = &[
+    ("UOL-ADDR-001", "Adresse illisible : la somme de contrôle, la casse ou un caractère est faux. Recopiez-la depuis la source.",
+     "عنوان غير مقروء: المجموع الاختباري أو حالة الأحرف أو حرف ما خاطئ. انسخه من مصدره من جديد."),
+    ("UOL-ADDR-002", "Adresse d'un autre réseau (par exemple testnet au lieu de regtest) : rien n'est envoyé à un réseau qui n'est pas le sien.",
+     "عنوان لشبكة أخرى (مثلاً testnet بدل regtest): لا يُرسل شيء إلى شبكة ليست شبكته."),
+    ("UOL-ADDR-003", "Adresse EVM sans somme de contrôle EIP-55 : un destinataire doit l'avoir. Utilisez la forme proposée dans le message.",
+     "عنوان EVM بلا مجموع اختباري EIP-55: يجب أن يحمله المستلم. استعمل الصيغة المقترحة في الرسالة."),
+    ("UOL-ADDR-004", "La somme de contrôle EIP-55 ne correspond pas : un caractère est faux quelque part. Ne devinez pas, recopiez l'adresse.",
+     "المجموع الاختباري EIP-55 لا يطابق: حرف ما خاطئ. لا تخمّن، انسخ العنوان من جديد."),
+    ("UOL-ADDR-005", "Version de témoin que rien ne sait dépenser aujourd'hui : des fonds envoyés là seraient bloqués.",
+     "نسخة شاهد لا يستطيع أحد إنفاقها اليوم: الأموال المرسلة إليها ستُحتجز."),
+    ("UOL-ADDR-006", "Transaction EVM sans destinataire : elle créerait un contrat. Ajoutez \"to\", ou \"create\": true si c'est voulu.",
+     "معاملة EVM بلا مستلم: ستُنشئ عقداً. أضف \"to\"، أو \"create\": true إن كان ذلك مقصوداً."),
+    ("UOL-FEE-001", "Frais trop bas : moins de 1 sat/vB, aucun nœud ne relaierait la transaction.",
+     "رسوم منخفضة جداً: أقل من 1 ساتوشي/بايت افتراضي، لن تنقل أي عقدة المعاملة."),
+    ("UOL-FEE-002", "Frais au-dessus du plafond : probablement une faute de frappe. Écrivez \"max_fee_rate\" si c'est voulu.",
+     "رسوم فوق السقف: على الأرجح خطأ في الكتابة. اكتب \"max_fee_rate\" إن كان ذلك مقصوداً."),
+    ("UOL-FEE-003", "Les frais ne sont pas inférieurs au montant envoyé. Écrivez \"allow_fee_above_amount\": true si c'est voulu.",
+     "الرسوم ليست أقل من المبلغ المرسل. اكتب \"allow_fee_above_amount\": true إن كان ذلك مقصوداً."),
+    ("UOL-FEE-004", "Frais EVM au-dessus du plafond de 0,1 unité native. Écrivez \"max_fee_total\" si c'est voulu.",
+     "رسوم EVM فوق سقف 0.1 من العملة الأصلية. اكتب \"max_fee_total\" إن كان ذلك مقصوداً."),
+    ("UOL-SIM-001", "Le nœud Bitcoin a rejeté la transaction en simulation (testmempoolaccept) : rien n'a été envoyé.",
+     "رفضت عقدة بيتكوين المعاملة في المحاكاة (testmempoolaccept): لم يُرسل شيء."),
+    ("UOL-SIM-002", "Le validateur Solana a rejeté la transaction en simulation : rien n'a été envoyé.",
+     "رفض مدقق سولانا المعاملة في المحاكاة: لم يُرسل شيء."),
+    ("UOL-SIM-003", "L'appel EVM échoue en simulation (eth_call ou estimateGas) : il échouerait aussi sur la chaîne, en coûtant des frais.",
+     "يفشل استدعاء EVM في المحاكاة (eth_call أو estimateGas): سيفشل أيضاً على السلسلة ويكلّف رسوماً."),
+    ("UOL-SCAM-001", "Le destinataire ressemble à une adresse de votre carnet sans être elle : c'est la forme de l'empoisonnement d'adresse. Comparez-la en entier.",
+     "المستلم يشبه عنواناً من دفترك دون أن يكونه: هذا شكل تسميم العناوين. قارنه كاملاً."),
+    ("UOL-SCAM-002", "inspect lit du code de contrat EVM ; cette chaîne n'en a pas.",
+     "inspect يقرأ شيفرة عقود EVM، وهذه السلسلة ليست منها."),
+    ("UOL-SEC-001", "Identifiants écrits dans l'URL du nœud : ils finiraient dans les journaux. Passez-les par UOL_RPC_AUTH.",
+     "بيانات الدخول مكتوبة في رابط العقدة: ستنتهي في السجلات. مرّرها عبر UOL_RPC_AUTH."),
+    ("UOL-SEC-002", "broadcast n'envoie que ce que ce programme a signé localement : affectez le résultat de sign(...) à un nom, puis diffusez ce nom.",
+     "broadcast لا يرسل إلا ما وقّعه هذا البرنامج محلياً: أسند نتيجة sign(...) إلى اسم ثم ابثّ ذلك الاسم."),
+    ("UOL-SEC-003", "Cette opération touche une clé : elle doit être dans un bloc secure { ... }.",
+     "هذه العملية تلمس مفتاحاً: يجب أن تكون داخل كتلة secure { ... }."),
+    ("UOL-MODE-001", "Le programme ne déclare pas de mode : commencez par mode read, mode sign ou mode audit.",
+     "البرنامج لا يعلن نمطاً: ابدأ بـ mode read أو mode sign أو mode audit."),
+    ("UOL-MODE-002", "Mode inconnu : un programme est read, sign ou audit.",
+     "نمط غير معروف: البرنامج إما read أو sign أو audit."),
+    ("UOL-MODE-003", "Cette primitive n'est pas permise dans ce mode (par exemple diffuser en mode read, ou le réseau en mode audit).",
+     "هذه الأداة غير مسموحة في هذا النمط (مثل البث في نمط read، أو الشبكة في نمط audit)."),
+    ("UOL-KEY-001", "Signer avec un KeyHandle demande l'adaptateur de l'appareil, que cette version n'a pas.",
+     "التوقيع بـ KeyHandle يتطلب محوّل الجهاز، وهذه النسخة لا تملكه."),
+    ("UOL-KEY-002", "Un KeyHandle ne s'exporte jamais vers le logiciel : c'est la raison d'être du type.",
+     "لا يُصدَّر KeyHandle أبداً إلى البرمجيات: هذا سبب وجود هذا النوع."),
+    ("UOL-KEY-010", "UOL_SIGNER désigne un signataire qui ne démarre pas : corrigez le chemin, ou reconstruisez avec cargo build.",
+     "UOL_SIGNER يشير إلى موقّع لا يعمل: صحّح المسار أو أعد البناء بـ cargo build."),
+    ("UOL-KEY-011", "Le signataire uol-signer a cessé de répondre : relancez la commande.",
+     "توقف الموقّع uol-signer عن الرد: أعد تشغيل الأمر."),
+    ("UOL-KEY-012", "uol-signer a refusé l'opération (clé ou entrée invalide) ; aucune donnée secrète n'est répétée dans le message.",
+     "رفض uol-signer العملية (مفتاح أو مُدخل غير صالح)؛ لا تُكرَّر أي بيانات سرية في الرسالة."),
+    ("UOL-PSBT-001", "PSBT illisible : ce n'est pas du base64, pas une PSBT, ou une PSBT version 2 que cette version ne lit pas encore.",
+     "PSBT غير مقروءة: ليست base64، أو ليست PSBT، أو PSBT من النسخة 2 لا تقرؤها هذه النسخة بعد."),
+    ("UOL-PSBT-002", "PSBT mal formée : une clé répétée, ou une transaction déjà signée à l'intérieur.",
+     "PSBT غير سليمة: مفتاح مكرر، أو معاملة موقّعة بالفعل في داخلها."),
+    ("UOL-PSBT-003", "Le montant d'une entrée est contredit par sa transaction précédente : c'est la forme d'une attaque sur les frais. Rien n'est signé.",
+     "مبلغ أحد المدخلات تناقضه معاملته السابقة: هذا شكل هجوم على الرسوم. لم يُوقَّع شيء."),
+    ("UOL-PSBT-004", "Une entrée ne dit pas quelle sortie elle dépense : son montant est inconnu, donc rien n'est signé.",
+     "أحد المدخلات لا يذكر المخرج الذي ينفقه: مبلغه مجهول، فلا يُوقَّع شيء."),
+    ("UOL-PSBT-005", "Aucune entrée de cette PSBT n'appartient à cette clé : vérifiez le chemin (\"path\") ou la phrase.",
+     "لا ينتمي أي مدخل في هذه PSBT إلى هذا المفتاح: تحقق من المسار (\"path\") أو العبارة."),
+    ("UOL-PSBT-006", "Type d'adresse non pris en charge pour l'instant : P2WPKH et Taproot seulement, sur Bitcoin.",
+     "نوع عنوان غير مدعوم حالياً: P2WPKH وTaproot فقط، على بيتكوين."),
+    ("UOL-PSBT-007", "Type de signature demandé non pris en charge : UOL signe SIGHASH_ALL (et SIGHASH_DEFAULT pour Taproot) seulement.",
+     "نوع التوقيع المطلوب غير مدعوم: يوقّع UOL بـ SIGHASH_ALL فقط (وSIGHASH_DEFAULT لـ Taproot)."),
+    ("UOL-PSBT-008", "Le champ \"psbt\" donné à sign doit être le texte base64 de la PSBT.",
+     "الحقل \"psbt\" المعطى لـ sign يجب أن يكون نص PSBT بترميز base64."),
+    ("UOL-SPV-001", "Preuve de Merkle ou identifiant de transaction mal formé : rien ne peut être vérifié.",
+     "إثبات ميركل أو معرّف المعاملة غير سليم: لا يمكن التحقق من شيء."),
+    ("UOL-SPV-002", "Preuve de travail insuffisante, ou cible plus facile que ce que le réseau permet : le bloc n'est pas cru.",
+     "إثبات عمل غير كافٍ، أو هدف أسهل مما تسمح به الشبكة: لا يُصدَّق الكتلة."),
+    ("UOL-SPV-003", "L'arbre de Merkle ne correspond pas à l'en-tête du bloc, ou contient des éléments en trop.",
+     "شجرة ميركل لا تطابق رأس الكتلة، أو تحتوي عناصر زائدة."),
+    ("UOL-SPV-004", "La transaction n'est pas dans ce que la preuve désigne : son inclusion n'est pas prouvée.",
+     "المعاملة ليست ضمن ما يعيّنه الإثبات: إدراجها غير مثبت."),
+    ("UOL-SPV-005", "Un en-tête ne s'enchaîne pas au précédent : les confirmations annoncées ne sont pas prouvées.",
+     "رأس لا يتسلسل مع سابقه: التأكيدات المعلنة غير مثبتة."),
+    ("UOL-SPV-006", "inclusion prouve des transactions Bitcoin ; pour l'EVM, utilisez account_proof.",
+     "inclusion يثبت معاملات بيتكوين؛ أما لـ EVM فاستعمل account_proof."),
+    ("UOL-REORG-001", "Solana confirme par racine : une tranche enracinée ne se réorganise pas. Lisez en engagement finalized.",
+     "سولانا تؤكد بالجذر: الشريحة المتجذرة لا يُعاد تنظيمها. اقرأ بالتزام finalized."),
+    ("UOL-REORG-002", "reorg attend un relevé fait par sommet(nœud) : gardez ce relevé, puis comparez plus tard.",
+     "reorg ينتظر سجلاً من قمة(عقدة): احتفظ بذلك السجل ثم قارن لاحقاً."),
+    ("UOL-PROOF-101", "Donnée RLP mal formée dans la preuve EIP-1186 : rien n'est cru.",
+     "بيانات RLP غير سليمة في إثبات EIP-1186: لا يُصدَّق شيء."),
+    ("UOL-PROOF-102", "Un nœud de la preuve ne correspond pas à son parent ou à la racine d'état : la preuve est refusée.",
+     "عقدة في الإثبات لا تطابق أصلها أو جذر الحالة: الإثبات مرفوض."),
+    ("UOL-PROOF-103", "Les champs du bloc ne donnent pas son hash : sa racine d'état n'est pas crue.",
+     "حقول الكتلة لا تعطي تجزئتها: لا يُصدَّق جذر حالتها."),
+    ("UOL-PROOF-104", "Le compte ou la case prouvés ne sont pas ce que le nœud annonce.",
+     "الحساب أو الخانة المثبتة ليست ما تعلنه العقدة."),
+    ("UOL-PROOF-105", "account_proof prouve un état EVM ; pour Bitcoin, utilisez inclusion.",
+     "account_proof يثبت حالة EVM؛ أما لبيتكوين فاستعمل inclusion."),
+];
 
 /// The locales this build speaks.
 pub const LOCALES: &[&str] = &["en", "fr", "ar"];
@@ -82,6 +187,11 @@ const GROUPS: &[(&str, &str, &str)] = &[
 
 /// The refusal groups that have a translation, for the test that keeps the
 /// table complete.
+/// The codes that have their own explanation.
+pub fn codes() -> Vec<&'static str> {
+    CODES.iter().map(|c| c.0).collect()
+}
+
 pub fn groups() -> Vec<&'static str> {
     GROUPS.iter().map(|g| g.0).collect()
 }
@@ -100,6 +210,13 @@ pub fn code_in(text: &str) -> Option<&str> {
 
 /// What a refusal means in `locale`, or None for English or an unknown code.
 pub fn explain(code: &str, locale: &str) -> Option<&'static str> {
+    if let Some(row) = CODES.iter().find(|c| c.0 == code) {
+        return match locale {
+            "fr" => Some(row.1),
+            "ar" => Some(row.2),
+            _ => None,
+        };
+    }
     let group = code.strip_prefix("UOL-")?.split('-').next()?;
     let row = GROUPS.iter().find(|g| g.0 == group)?;
     match locale {

@@ -38,6 +38,8 @@ SKIP = {".git", "target", "node_modules", "build", "build-test", "__pycache__", 
 #: and file kinds that can carry a code
 TEXT = (".rs", ".py", ".js", ".mjs", ".ts", ".kt", ".swift", ".c", ".h", ".uol", ".md",
         ".json", ".toml", ".yml", ".yaml", ".sh")
+#: files that translate refusals rather than raise them (still scanned by `mentions`)
+TRANSLATIONS = {os.path.join("crates", "uol-core", "src", "locale.rs")}
 #: "CODE", "message"  in Rust, and the same pair as arguments in Python
 RUST = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:&?format!\(\s*)?"([^"]{0,200})"')
 PY_RAISE = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:&?f)?"([^"]{0,200})"')
@@ -51,6 +53,8 @@ def rows() -> list[tuple[str, str, str]]:
                 if not name.endswith((".rs", ".py")):
                     continue
                 path = os.path.join(directory, name)
+                if os.path.relpath(path, ROOT) in TRANSLATIONS:
+                    continue  # explains codes in other languages; raises none
                 text = open(path, encoding="utf-8").read()
                 for pattern in (RUST, PY_RAISE):
                     for code, message in pattern.findall(text):
