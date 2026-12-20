@@ -24,7 +24,8 @@ proposed. The process had its first real use on 2026-12-20:
 
 | RFC | what it proposes | status |
 | --- | --- | --- |
-| [0001](https://github.com/simomistralii/governance/pull/1) | a per-node method allowlist, and a read-only run | Discussion, in pull request 1 |
+| [0001](https://github.com/simomistralii/governance/pull/1) | a per-node method allowlist, and a read-only run | Discussion; maintainer position posted 20 December, window to 27 December |
+| [0002](https://github.com/simomistralii/governance/pull/2) | what happens when a proposal gets no response | Discussion; maintainer position posted 20 December |
 
 It proposes a new clause on the node declaration, which is a change to the
 language's surface and to what a program may contact, so it is exactly the kind
@@ -34,3 +35,9 @@ The implementation exists already and is opt-in: a node with no `allow` clause
 behaves exactly as it does today, and `--read-only` is off unless a run asks for
 it. Acceptance flips the default, and that is the only behaviour the discussion
 decides. Until it is accepted, nothing here calls either half protection.
+
+The maintainer position of 20 December answers the RFC's two open questions -
+`allow` takes exact method names and no wildcards, and the read table lives in UOL
+rather than in registry-lab - and leans toward acceptance. It is a position in a
+discussion, not a decision: the window runs to 27 December and the final comment
+period follows it.
