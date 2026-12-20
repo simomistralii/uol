@@ -197,6 +197,16 @@ class Regtest(unittest.TestCase):
                     break
             except OSError:
                 time.sleep(0.1)
+        # an open port is not a ready node: bitcoind answers -28 (warming up)
+        # while it loads, and bitcoin-cli exits 28
+        for _ in range(300):
+            try:
+                cls.rpc("getblockchaininfo")
+                break
+            except subprocess.CalledProcessError as exc:
+                if exc.returncode != 28:
+                    raise
+                time.sleep(0.1)
         cls.rpc("createwallet", "test")
         cls.miner = cls.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
         cls.cli_call("-rpcwallet=test", "generatetoaddress", "101", cls.miner)
