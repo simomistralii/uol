@@ -179,3 +179,15 @@ differs.
 **Not done:** finality is a field on a read result, not yet a type that a
 program can branch on, and no `Reorg`, `SyncState` or `NodeHealth` value exists.
 Those names are still refused with `UOL-TYPE-002`.
+
+## 15. KeyHandle: the type exists, the adapter does not
+
+`key_handle("device", "label")` produces an opaque value. It cannot be printed
+or serialised (`UOL-KEY-002`), and `software_export(...)` is refused at check
+time with the same code. Signing through one is refused with `UOL-KEY-001`
+because there is no device adapter in this build: the refusal names the device
+so the message is useful rather than generic.
+
+That is the honest shape of it: a program can be written for a hardware key
+today, and it will fail at the one call that needs the device, with a code that
+says so. The type graduated out of `UOL-TYPE-002`; the adapters have not.

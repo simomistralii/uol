@@ -10,6 +10,9 @@ pub enum Value {
     List(Vec<Value>),
     Map(Vec<(String, Value)>),
     NodeRef { name: String, chain: String, network: String, urls: Vec<String> },
+    /// Opaque handle to a key that lives behind a device boundary. There is no
+    /// way to turn one into bytes: see UOL-KEY-001 and UOL-KEY-002.
+    KeyHandle { device: String, label: String },
 }
 
 impl Value {
@@ -23,6 +26,7 @@ impl Value {
             Value::List(_) => "List",
             Value::Map(_) => "Map",
             Value::NodeRef { .. } => "Node",
+            Value::KeyHandle { .. } => "KeyHandle",
         }
     }
 
@@ -36,6 +40,7 @@ impl Value {
             Value::List(l) => !l.is_empty(),
             Value::Map(m) => !m.is_empty(),
             Value::NodeRef { .. } => true,
+            Value::KeyHandle { .. } => true,
         }
     }
 
@@ -90,6 +95,9 @@ impl Value {
             Value::NodeRef { name, chain, network, urls } => {
                 json!({"node": name, "chain": chain, "network": network, "urls": urls})
             }
+            // a KeyHandle has no serialisable form; this marker exists so a bug
+            // that reaches here is visible rather than silent
+            Value::KeyHandle { .. } => json!({"opaque": "keyhandle"}),
         }
     }
 
@@ -137,6 +145,7 @@ impl Value {
             Value::NodeRef { name, chain, network, urls } => {
                 format!("node {} [{} {}] {}", name, chain, network, urls.join(", "))
             }
+            Value::KeyHandle { device, label } => format!("<key-handle {} on {}>", label, device),
         }
     }
 }

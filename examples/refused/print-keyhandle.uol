@@ -1,0 +1,7 @@
+// Must be refused: a KeyHandle is opaque and cannot be printed or serialised.
+mode sign
+
+secure {
+  @secret let h = key_handle("ledger-nano", "main")
+  print(h)
+}

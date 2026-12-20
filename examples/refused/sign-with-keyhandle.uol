@@ -1,0 +1,8 @@
+// Must be refused: signing through a KeyHandle needs a device adapter.
+mode sign
+
+secure {
+  @secret let h = key_handle("ledger-nano", "main")
+  let signed = sign(h, "eth", "deadbeef")
+  print(signed["address"])
+}

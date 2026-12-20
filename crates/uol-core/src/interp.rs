@@ -131,6 +131,14 @@ impl<'a> Interp<'a> {
             }
             Stmt::Print(e, _) => {
                 let v = self.eval(e)?;
+                if let Value::KeyHandle { .. } = v {
+                    return Err(Diagnostic::new(
+                        "UOL-KEY-002",
+                        "a KeyHandle is opaque and cannot be printed or serialised".to_string(),
+                        1,
+                        1,
+                    ));
+                }
                 self.output.push(v.display());
                 Ok(Flow::Normal)
             }
@@ -467,6 +475,15 @@ impl<'a> Interp<'a> {
                 Ok(Value::from_json(&self.backend.call("wallet.derive", params)?))
             }
             "SIGN" => {
+                if let Value::KeyHandle { device, .. } = self.eval(&args[0])? {
+                    return Err(Diagnostic::new(
+                        "UOL-KEY-001",
+                        format!("signing with a KeyHandle needs the device adapter for {:?}, which this build does not have", device),
+                        1,
+                        1,
+                    )
+                    .with_hint("documented refusal: the handle type exists so a program can be written for a device; no adapter is implemented"));
+                }
                 let mnemonic = self.str_arg(&args[0], "sign's mnemonic")?;
                 let chain = self.str_arg(&args[1], "sign's chain")?;
                 // A string payload signs bytes. A map payload is a transaction
@@ -658,6 +675,18 @@ impl<'a> Interp<'a> {
                 }
             }
             "TYPE" => Ok(Value::Str(self.eval(&args[0])?.type_name().to_string())),
+            "KEY_HANDLE" => {
+                let device = self.str_arg(&args[0], "key_handle's device")?;
+                let label = if args.len() > 1 { self.str_arg(&args[1], "key_handle's label")? } else { "default".to_string() };
+                Ok(Value::KeyHandle { device, label })
+            }
+            "SOFTWARE_EXPORT" => Err(Diagnostic::new(
+                "UOL-KEY-002",
+                "a KeyHandle can never be exported into software: that is the point of the type".to_string(),
+                1,
+                1,
+            )
+            .with_hint("sign with the handle through its device adapter; this build has no adapters yet")),
             other => Err(Diagnostic::new("UOL-NAME-005", format!("unknown builtin {:?}", other), 1, 1)),
         }
     }

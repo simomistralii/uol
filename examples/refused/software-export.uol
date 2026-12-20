@@ -1,0 +1,8 @@
+// Must be refused: a KeyHandle is never exportable into software.
+mode sign
+
+secure {
+  @secret let h = key_handle("ledger-nano", "main")
+  let raw = software_export(h)
+  print(raw)
+}

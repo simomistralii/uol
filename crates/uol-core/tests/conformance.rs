@@ -398,7 +398,8 @@ fn read_mode_still_reads() {
 
 #[test]
 fn spec_only_types_are_a_documented_refusal() {
-    for ty in ["PSBT", "KeyHandle", "Finality", "ZKProof", "SBOM", "EntropySource"] {
+    // KeyHandle and Finality graduated to implemented types; the rest still refuse
+    for ty in ["PSBT", "ZKProof", "SBOM", "MuSigNonce", "VerifyingKey"] {
         let src = format!("mode sign\nlet x: {} = 1", ty);
         match analyze(&src) {
             Ok(_) => panic!("{} should be refused", ty),
@@ -512,4 +513,36 @@ fn node_declarations_carry_the_network_into_the_ast() {
     let text = serde_json::to_string(&program.to_json()).unwrap();
     assert!(text.contains("\"network\":\"regtest\""), "{}", text);
     assert!(text.contains("\"network\":\"devnet\""), "{}", text);
+}
+
+#[test]
+fn keyhandle_is_opaque() {
+    // creating one is fine and its type is visible
+    let out = run("mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n print(type(h))\n}");
+    assert_eq!(out, vec!["KeyHandle".to_string()]);
+    // exporting it is refused at check time
+    expect_refusal(
+        "mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n let raw = software_export(h)\n print(raw)\n}",
+        "UOL-KEY-002",
+    );
+    // signing through it is refused at runtime, when the handle is actually used
+    let src = "mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n sign(h, \"eth\", \"00\")\n}";
+    let (program, _) = analyze(src).unwrap();
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).unwrap_err();
+    assert_eq!(err.code, "UOL-KEY-001");
+    // and printing it is refused at runtime
+    let src = "mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n print(h)\n}";
+    let (program, _) = analyze(src).unwrap();
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).unwrap_err();
+    assert_eq!(err.code, "UOL-KEY-002");
+}
+
+#[test]
+fn keyhandle_is_an_implemented_type_now() {
+    let program = parse_ok("mode sign\nsecure {\n @secret let h: KeyHandle = key_handle(\"ledger\")\n print(type(h))\n}");
+    assert!(!program.body.is_empty());
 }

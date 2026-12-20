@@ -20,7 +20,7 @@ const SPEC_ONLY_TYPES: &[&str] = &[
     "spvproof", "inclusionproof", "chainid", "genesishash", "fork", "forkpoint",
     "thresholdsignature", "musignonce", "frostnonce", "shamirshare", "zkproof", "circuit",
     "witness", "prover", "verifier", "verifyingkey", "csprng", "seed", "capability",
-    "signedpackage", "sbom", "provenance", "reorg", "syncstate", "nodehealth", "keyhandle",
+    "signedpackage", "sbom", "provenance", "reorg", "syncstate", "nodehealth",
     "entropysource", "auditlog", "securezone", "finality", "network", "csprng", "seed",
 ];
 
@@ -65,7 +65,7 @@ impl Mode {
 }
 
 const NOMINAL_TYPES: &[&str] = &[
-    "int", "float", "str", "bool", "list", "map", "any", "mnemonic", "privatekey", "publickey",
+    "int", "float", "str", "bool", "list", "map", "any", "mnemonic", "privatekey", "publickey", "keyhandle",
     "address", "signature", "curvepoint", "transaction", "block", "receipt", "log", "event", "proof",
     "certificate", "auditreport", "node", "chain", "balance",
 ];
@@ -547,6 +547,8 @@ impl Ctx {
             "AUDIT" => (1, 1),
             "BALANCE" => (2, 2),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
+            "KEY_HANDLE" => (1, 2),
+            "SOFTWARE_EXPORT" => (1, 1),
             "RANGE" => (1, 2),
             other => {
                 return Err(Diagnostic::new(
@@ -585,6 +587,25 @@ impl Ctx {
                 1,
             )
             .with_hint("wrap the calls that hold a mnemonic or produce a signature in secure { ... }"));
+        }
+        if name == "SOFTWARE_EXPORT" {
+            return Err(Diagnostic::new(
+                "UOL-KEY-002",
+                "a KeyHandle can never be exported into software".to_string(),
+                1,
+                1,
+            )
+            .with_hint("the handle stays opaque; signing happens through its device adapter"));
+        }
+        if name == "SIGN" {
+            if let Expr::Call(Callee::Builtin("KEY_HANDLE"), _) = &args[0] {
+                return Err(Diagnostic::new(
+                    "UOL-KEY-001",
+                    "signing with a KeyHandle needs a device adapter, which this build does not implement".to_string(),
+                    1,
+                    1,
+                ));
+            }
         }
         if name == "BROADCAST" {
             let node_ok = match &args[0] {
@@ -641,7 +662,7 @@ fn is_signed_expr(e: &Expr) -> bool {
 
 /// Values that carry key material.
 fn is_sensitive_expr(e: &Expr) -> bool {
-    matches!(e, Expr::Call(Callee::Builtin("MNEMONIC"), _))
+    matches!(e, Expr::Call(Callee::Builtin("MNEMONIC"), _) | Expr::Call(Callee::Builtin("KEY_HANDLE"), _))
 }
 
 /// The first @secret name an expression mentions, if any.

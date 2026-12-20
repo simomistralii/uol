@@ -55,6 +55,8 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("RANGE", &["range", "intervalle", "مدى"]),
     ("KEYS", &["keys", "cles", "clés", "مفاتيح"]),
     ("TYPE", &["type", "نوع"]),
+    ("KEY_HANDLE", &["key_handle", "porte_cle", "مقبض_مفتاح"]),
+    ("SOFTWARE_EXPORT", &["software_export", "export_logiciel", "تصدير_برمجي"]),
 ];
 
 fn index() -> &'static (HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>) {

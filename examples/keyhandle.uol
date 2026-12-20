@@ -1,0 +1,12 @@
+// keyhandle.uol - a key that lives behind a device boundary.
+//
+// The handle can be created, held and passed around. It cannot be printed,
+// serialised or exported into software, and signing through it needs a device
+// adapter that this build does not have (UOL-KEY-001). The type exists now so a
+// program written against a device does not have to change shape later.
+mode sign
+
+secure {
+  @secret let h = key_handle("ledger-nano", "main-account")
+  print("handle type: " + type(h))
+}

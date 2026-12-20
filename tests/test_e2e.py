@@ -110,6 +110,9 @@ class EndToEnd(unittest.TestCase):
             "unannotated-key-material.uol": "UOL-SECRET-003",
             "node-without-network.uol": "UOL-NET-003",
             "unknown-network.uol": "UOL-NET-002",
+            "sign-with-keyhandle.uol": "UOL-KEY-001",
+            "software-export.uol": "UOL-KEY-002",
+            "print-keyhandle.uol": "UOL-KEY-002",
         }
         for name, code in cases.items():
             proc = run_uol("run", os.path.join(EXAMPLES, "refused", name), expect_ok=False)
