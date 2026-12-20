@@ -428,6 +428,11 @@ class AllChainsRead(unittest.TestCase):
         registry = uol_mesh.registry()
         known = {chain.key for chain in registry}
         for (family, network), mesh_chain in uol_mesh._MAP.items():
+            if network == "local":
+                # a local validator's ledger is created on first start, so no
+                # bundled registry carries it; that is the one documented skip
+                self.assertNotIn(mesh_chain, known, "a *-local key should not need a registry entry")
+                continue
             self.assertIn(mesh_chain, known,
                           "%s-%s maps to %r, which registry-lab does not carry" % (family, network, mesh_chain))
 

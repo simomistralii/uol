@@ -115,9 +115,11 @@ _MAP = {
     ("sol", "mainnet"): "solana",
     ("sol", "testnet"): "solana-testnet",
     ("sol", "devnet"): "solana-devnet",
-    # a local validator's genesis is created on first start, so it has no entry
-    # of its own; the Solana identity check is UOL's own (genesis != mainnet)
-    ("sol", "local"): "solana-devnet",
+    # a local validator's genesis is created on first start, so no bundled
+    # registry can carry it. orchestra-lab records it in its own overlay under
+    # this name, which is why the mapping points there rather than at the public
+    # devnet cluster.
+    ("sol", "local"): "solana-local",
 }
 
 # networks UOL treats as the same thing as "no network declared"
