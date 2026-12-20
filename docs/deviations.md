@@ -1669,7 +1669,7 @@ French and Arabic (requirement 1).
 **What this build does.** Section 44 gave every refusal group one line in
 French and Arabic. The groups that stand between a user and their money now
 have one line per code: addresses, fees, simulation, look-alikes, modes,
-secrets, keys, PSBT, SPV, reorgs, and the EIP-1186 proof codes, 47 codes in
+secrets, keys, PSBT, SPV, reorgs, and the EIP-1186 proof codes, 48 codes in
 all. A code's own line wins over its group's. The line says what happened and
 what to do, without the generated detail (that stays in English, with the
 values). A test reads `docs/refusals.md` and fails if a code in one of those

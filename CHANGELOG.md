@@ -38,7 +38,7 @@
 - **Parser fuzzing.** `fuzz/parsers.py` checks that every parser of outside
   bytes reads an input or refuses it, on mutated and generated inputs: 250 per
   parser on every push, 20 000 a week (`docs/fuzz.md`).
-- **`--locale fr|ar`, code by code where money is at stake.** 47 refusals
+- **`--locale fr|ar`, code by code where money is at stake.** 48 refusals
   (addresses, fees, simulation, look-alikes, modes, secrets, keys, PSBT, SPV,
   reorgs, EIP-1186 proofs) have their own French and Arabic line; the rest keep
   their group's (`docs/deviations.md` section 54).
