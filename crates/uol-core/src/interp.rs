@@ -617,6 +617,51 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// Call a function with arguments that are already values.
+    ///
+    /// This is the same path `call_fn` takes, minus the evaluation: the
+    /// bindings need it because their arguments arrive from another language
+    /// rather than from an expression in this program. The checks are the same
+    /// ones, so the codes are the same ones.
+    pub fn call_values(&mut self, name: &str, values: Vec<Value>) -> Result<Value> {
+        let def = match self.functions.get(name) {
+            Some(d) => FnDef { params: d.params.clone(), body: d.body.clone() },
+            None => {
+                return Err(Diagnostic::new("UOL-NAME-004", format!("call to unknown function {:?}", name), 1, 1))
+            }
+        };
+        if def.params.len() != values.len() {
+            return Err(Diagnostic::new(
+                "UOL-ARITY-001",
+                format!("{} takes {} argument(s), got {}", name, def.params.len(), values.len()),
+                1,
+                1,
+            ));
+        }
+        self.push_scope();
+        for (p, v) in def.params.iter().zip(values) {
+            self.declare(p, v);
+        }
+        let flow = self.exec_block(&def.body);
+        self.pop_scope();
+        match flow? {
+            Flow::Return(v) => Ok(v),
+            _ => Ok(Value::Null),
+        }
+    }
+
+    /// The functions this program declares, in source order, with their
+    /// parameter names and declared types.
+    pub fn signatures(program: &Program) -> Vec<(String, Vec<(String, Option<String>)>, Option<String>)> {
+        let mut out = Vec::new();
+        for stmt in &program.body {
+            if let Stmt::Fn { name, params, ret, .. } = stmt {
+                out.push((name.clone(), params.clone(), ret.clone()));
+            }
+        }
+        out
+    }
+
     fn node_of(&self, e: &Expr, argname: &str) -> Result<(String, String, Vec<String>)> {
         let (name, chain, _network, urls) = self.node_full(e, argname)?;
         Ok((name, chain, urls))

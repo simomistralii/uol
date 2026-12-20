@@ -40,6 +40,10 @@ $ cargo build --release
 $ ./target/release/uol run examples/wallet.en.uol --nodes nodes.toml
 ```
 
+A module can also be called from another language in process, with the same
+checks and the same error codes: `import uol; uol.load("examples/bindings.uol").add(2, 3)`
+returns `5`. See [`docs/bindings.md`](docs/bindings.md).
+
 A program with no chain, no key and no network can also be compiled instead of
 run: `--target js` emits an ES module, `--target wasm` a WebAssembly module for
 numbers, `--target c` a C11 translation unit (`examples/c.uol`). Every target is

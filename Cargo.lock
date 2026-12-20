@@ -169,6 +169,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "uol-abi"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "uol-core",
+]
+
+[[package]]
 name = "uol-cli"
 version = "0.2.0"
 dependencies = [

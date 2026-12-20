@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/uol-core", "crates/uol-cli"]
+members = ["crates/uol-core", "crates/uol-cli", "crates/uol-abi"]
 resolver = "2"
 
 [workspace.package]

@@ -407,11 +407,6 @@ impl Emitter {
                 "iteration needs a collection, and collections need a memory model".to_string(),
                 *line,
             )),
-            other => Err(refuse(
-                "UOL-CODEGEN-006",
-                format!("this statement has no C form yet: {:?}", other),
-                1,
-            )),
         }
     }
 

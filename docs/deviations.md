@@ -878,3 +878,45 @@ what would unlock strings, collections and floats), structs, and any use of C's
 preprocessor or headers beyond `stdbool`, `stdio` and `stdlib`. The generated
 file is a single unit with no build system; the caller runs `cc` on it, which is
 what the test and `examples/c.uol` show.
+
+## 32. Bindings: the language called from Python, not reimplemented for it
+
+`crates/uol-abi` is a shared library that takes a UOL source string, checks it,
+and calls its functions through the same interpreter `uol run` uses.
+`bindings/python/uol` is a thin ctypes wrapper: it converts values, refuses what
+has no UOL counterpart, and raises the code the library returned. `examples/bindings.uol`
+is the module both are tested on.
+
+The alternative was to emit Python source per module, the way `--target js` emits
+a module, and it is worse for this job: a compiled module would be a second
+implementation of arithmetic, string formatting and error handling, and the two
+would drift the way the float formatting drifted (section 30). Calling the
+interpreter means a value is computed once, by the language.
+
+What it costs: a module call is an interpretation, not compiled code, so it is
+slower than the C or JavaScript targets. That is the right trade at this size,
+and it is why the C target still exists for programs that need to be fast or
+embedded.
+
+**The boundary refuses host values, not UOL values.** A set, bytes, a dict with a
+non-string key or a non-finite float is `UOL-BIND-001`, because there is nothing
+to pass. A wrong *UOL* type is not refused at the boundary: UOL does not
+type-check a call's arguments against declared parameter types at runtime, so
+`add(2, "x")` returns `"2x"` from Python exactly as it does from a UOL program.
+Adding a stricter check at the boundary would make a module that runs under `uol
+run` fail under Python, and this project treats output that depends on how you
+ran it as a bug, not a feature. When UOL grows a real runtime type check, the
+bindings get it for free, because they call the same interpreter.
+
+**A module is imported, not executed.** Top-level `let`s are allowed and are
+evaluated at the start of each call; any other top-level statement is
+`UOL-BIND-003`. So a module has no state between calls, two calls with the same
+arguments return the same value, and an import cannot print into the host's
+stdout or reach a chain. A module with a node, a secure zone, entropy, an agent or
+`mode sign` is refused at load (`UOL-BIND-004`) rather than failing halfway
+through a call.
+
+**Not built:** JavaScript bindings (next, on the same ABI), Kotlin and Swift (no
+toolchain here, so they refuse by name), thread safety (one module is one
+interpreter, unlocked), and any capture of module-level output, which cannot
+exist while module-level `print` is refused.

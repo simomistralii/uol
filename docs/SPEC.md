@@ -212,3 +212,22 @@ silent widening, because the interpreter would have failed on it anyway.
 
 The test compiles `examples/c.uol` with `cc -std=c11 -Wall -Wextra -Werror`,
 runs the binary, and diffs its output against the interpreter's.
+
+## 9. Bindings: a UOL module called from another language (designed-not-specified)
+
+A module is callable from a host language in process. The bindings load a shared
+library that holds the same interpreter `uol run` uses, so the language is not
+reimplemented at the boundary and the error codes are the ones UOL already uses.
+
+The module shape is deliberately narrow: functions and top-level `let`s, no
+node, no key, no sandbox, and nothing with an effect at import time. A module
+that would run something when it is loaded is refused (`UOL-BIND-003`); one that
+needs a chain, a key or a sandbox is refused (`UOL-BIND-004`); one whose function
+reaches the sidecar is refused at the call (`UOL-BIND-005`).
+
+The boundary converts values and refuses what has no UOL counterpart
+(`UOL-BIND-001`). It does not add type checking the language does not have: a
+call is checked exactly as it would be inside a UOL program, because a module
+that runs under `uol run` must not fail under Python.
+
+See [`docs/bindings.md`](bindings.md) for the API, the ABI and the codes.

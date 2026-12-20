@@ -1,0 +1,15 @@
+[package]
+name = "uol-abi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The C ABI that lets another language call a UOL module in-process"
+
+[lib]
+name = "uol_abi"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+uol-core = { path = "../uol-core" }
+serde_json = "1"

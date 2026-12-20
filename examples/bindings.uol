@@ -1,0 +1,42 @@
+// bindings.uol - a module meant to be imported, not run.
+//
+//   python3 -c 'import sys; sys.path.insert(0, "bindings/python"); import uol;
+//               m = uol.load("examples/bindings.uol"); print(m.add(2, 3))'
+//
+// A module is functions plus constants. It declares no node, holds no key and
+// prints nothing at the top level, because a module is imported rather than
+// executed: the bindings refuse a module that would do any of those when it
+// loads. Inside a function, everything the language allows is allowed here.
+mode audit
+
+let greeting = "hello"
+
+fn add(a: int, b: int) -> int
+  return a + b
+end
+
+fn greet(name: str) -> str
+  return greeting + ", " + name
+end
+
+fn count(xs: list) -> int
+  return len(xs)
+end
+
+fn classify(n: int) -> str
+  if n < 0 then
+    return "negative"
+  end
+  if n == 0 then
+    return "zero"
+  end
+  return "positive"
+end
+
+fn total(xs: list) -> int
+  let sum = 0
+  for x in xs do
+    sum = sum + x
+  end
+  return sum
+end

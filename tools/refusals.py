@@ -18,13 +18,13 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "sidecar")
+SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "crates/uol-abi/src", "sidecar")
 TARGET = os.path.join(ROOT, "docs", "refusals.md")
 
 CODE = re.compile(r"UOL-[A-Z]+-\d{3}")
 #: "CODE", "message"  in Rust, and the same pair as arguments in Python
-RUST = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:format!\(\s*)?"([^"]{0,200})"')
-PY_RAISE = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:f)?"([^"]{0,200})"')
+RUST = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:&?format!\(\s*)?"([^"]{0,200})"')
+PY_RAISE = re.compile(r'"(UOL-[A-Z]+-\d{3})"\s*,\s*\n?\s*(?:&?f)?"([^"]{0,200})"')
 
 
 def rows() -> list[tuple[str, str, str]]:
