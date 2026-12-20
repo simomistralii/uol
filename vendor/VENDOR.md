@@ -6,12 +6,14 @@ access.
 
 | directory | repository | commit | license |
 | --- | --- | --- | --- |
-| `rpc-mesh/` | https://github.com/simomistralii/rpc-mesh | `20583d264b7b5fe32d250f83d67ae63b7eb9341e` | MIT |
+| `rpc-mesh/` | https://github.com/simomistralii/rpc-mesh | `0d33a55ef0d871eac98d6b9ab6de78e82b114f22` | MIT |
 | `registry-lab/` | https://github.com/simomistralii/registry-lab | `18df3e9e` | MIT |
 | `indexer-lab/` | https://github.com/simomistralii/indexer-lab | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
 
-Why the pins are where they are: `rpc-mesh` and `registry-lab` are at the
-commits UOL needs because UOL's chain identities come from registry-lab (five
+Why the pins are where they are: `rpc-mesh` is at the commit that added
+`from_registrylab`, so UOL reads registry-lab's checked data through rpc-mesh's
+own adapter instead of converting entries by hand. `registry-lab` is at the
+commit UOL needs because UOL's chain identities come from it (five
 testnet entries were added there for UOL: litecoin, dogecoin, arbitrum, optimism
 and base) and registry-lab's `18df3e9` carries the Python 3.14 closed-pipe fix
 that the larger export surfaced. `indexer-lab` is at `ecd789c3`: the first main that
