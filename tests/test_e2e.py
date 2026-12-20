@@ -750,7 +750,7 @@ class Codegen(unittest.TestCase):
                        capture_output=True, text=True, timeout=120)
         ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
         self.assertNotEqual(ran.returncode, 0)
-        self.assertIn("assert failed at line 3", ran.stderr)
+        self.assertIn("UOL-RUN-001: assertion failed at line 3", ran.stderr)
         self.assertEqual(ran.stdout, "1\n")
         interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
                                      cwd=ROOT, timeout=120)

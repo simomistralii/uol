@@ -266,7 +266,7 @@ impl Emitter {
         self.indent -= 1;
         self.line("};");
         self.line("const __truthy = (v) => Array.isArray(v) ? v.length > 0 : (v && typeof v === \"object\") ? Object.keys(v).length > 0 : Boolean(v);");
-        self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : typeof v === \"object\" && v !== null ? Object.keys(v).length : 0;");
+        self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : (typeof v === \"object\" && v !== null) ? Object.keys(v).length : __loop_fail(\"UOL-RUN-009: len() does not apply to a \" + __type(v));");
         self.line("const __type = (v) => v === null || v === undefined ? \"Null\" : Array.isArray(v) ? \"List\" : typeof v === \"number\" ? (Number.isInteger(v) ? \"Int\" : \"Float\") : typeof v === \"string\" ? \"Str\" : typeof v === \"boolean\" ? \"Bool\" : \"Map\";");
         self.line("const __div = (a, b) => (Number.isInteger(a) && Number.isInteger(b)) ? Math.trunc(a / b) : a / b;");
         // Integer division and modulo by zero, an index outside a list, and a
@@ -276,11 +276,15 @@ impl Emitter {
         // `uol run` would have stopped it.
         self.line("const __int_div = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: division by zero\"); } return Math.trunc(a / b); };");
         self.line("const __int_mod = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: modulo by zero\"); } return a % b; };");
-        self.line("const __index = (c, at) => { if (Array.isArray(c) || typeof c === \"string\") { const n = c.length; if (typeof at !== \"number\" || !Number.isInteger(at) || at < 0 || at >= n) { __loop_fail(\"UOL-RUN-004: index \" + at + \" out of range for a list of \" + n); } return c[at]; } if (c && typeof c === \"object\") { const v = c[at]; return v === undefined ? null : v; } __loop_fail(\"UOL-RUN-004: index \" + at + \" of a value that cannot be indexed\"); };");
+        self.line("const __index = (c, at) => { if (Array.isArray(c) || typeof c === \"string\") { const n = c.length; if (typeof at !== \"number\" || !Number.isInteger(at)) { __loop_fail(\"UOL-RUN-005: cannot index a \" + __type(c) + \" with a \" + __type(at)); } if (at < 0 || at >= n) { __loop_fail(\"UOL-RUN-004: index \" + at + \" out of range for a list of \" + n); } return c[at]; } if (c && typeof c === \"object\") { const v = c[at]; return v === undefined ? null : v; } __loop_fail(\"UOL-RUN-004: index \" + at + \" of a value that cannot be indexed\"); };");
         self.line("const __int_of = (v) => { if (typeof v === \"string\") { const t = v.trim(); if (!/^[+-]?\\d+$/.test(t)) { __loop_fail(\"UOL-RUN-010: \" + JSON.stringify(v) + \" is not an integer\"); } return parseInt(t, 10); } if (typeof v === \"number\") { if (!Number.isFinite(v)) { __loop_fail(\"UOL-RUN-010: a number that is not finite has no integer form\"); } return Math.trunc(v); } __loop_fail(\"UOL-RUN-010: cannot convert \" + __type(v) + \" to Int\"); };");
         self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; throw e; };");
         self.line("const __loop_int = (v, code, line) => { if (typeof v !== \"number\" || !Number.isInteger(v)) { __loop_fail(code + \": a loop variant must be an Int (line \" + line + \")\"); } return v; };");
-        self.line("const __iter = (v) => Array.isArray(v) ? v : (typeof v === \"string\" ? Array.from(v) : Object.keys(v));");
+        self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
+        self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
+        self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
+        self.line("const __bool_check = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } return 0; };");
+        self.line("const __assert = (cond, line) => { if (!__truthy(cond)) { __loop_fail(\"UOL-RUN-001: assertion failed at line \" + line); } return 0; };");
         self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
         self.line("");
     }
@@ -314,7 +318,7 @@ impl Emitter {
             Stmt::Assert(expr, line) => {
                 let value = self.expr(expr)?;
                 self.line(&format!(
-                    "if (!__truthy({})) {{ throw new Error(\"assert failed at line {}\"); }}",
+                    "__assert(({}), {});",
                     value, line
                 ));
                 Ok(())
@@ -523,15 +527,15 @@ impl Emitter {
                 format!("{{{}}}", parts.join(", "))
             }
             Expr::Var(name) => self.resolve(name),
-            Expr::Unary(UnOp::Neg, inner) => format!("(-{})", self.expr(inner)?),
+            Expr::Unary(UnOp::Neg, inner) => format!("__neg({})", self.expr(inner)?),
             Expr::Unary(UnOp::Not, inner) => format!("(!__truthy({}))", self.expr(inner)?),
             Expr::Binary(op, left, right) => {
                 let l = self.expr(left)?;
                 let r = self.expr(right)?;
                 let js = match op {
-                    BinOp::Add => "+",
-                    BinOp::Sub => "-",
-                    BinOp::Mul => "*",
+                    BinOp::Add => "ADD",
+                    BinOp::Sub => "SUB",
+                    BinOp::Mul => "MUL",
                     BinOp::Div => "SPECIAL_DIV",
                     BinOp::Mod => "%",
                     BinOp::Eq => "===",
@@ -543,6 +547,14 @@ impl Emitter {
                     BinOp::And => "&&",
                     BinOp::Or => "||",
                 };
+                if matches!(js, "ADD" | "SUB" | "MUL") {
+                    let (name, op) = match js {
+                        "ADD" => ("Add", "+"),
+                        "SUB" => ("Sub", "-"),
+                        _ => ("Mul", "*"),
+                    };
+                    return Ok(format!("(__bool_check(({}), ({}), \"{}\"), ({} {} {}))", l, r, name, l, op, r));
+                }
                 if js == "SPECIAL_DIV" {
                     // Spec section 5: two ints divide as integers, anything else
                     // numeric widens. JavaScript cannot tell 7.0 from 7 at
@@ -593,7 +605,7 @@ impl Emitter {
                         "LEN" => format!("__len({})", parts.join(", ")),
                         "STR" => format!("__display({})", parts.join(", ")),
                         "INT" => format!("__int_of({})", parts.join(", ")),
-                        "KEYS" => format!("Object.keys({})", parts.join(", ")),
+                        "KEYS" => format!("__keys({})", parts.join(", ")),
                         "TYPE" => format!("__type({})", parts.join(", ")),
                         "RANGE" => format!("__range({})", parts.join(", ")),
                         other => {

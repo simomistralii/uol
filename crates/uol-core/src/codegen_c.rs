@@ -780,7 +780,7 @@ impl Emitter {
             Stmt::Assert(expr, line) => {
                 let (text, _) = self.expr(expr)?;
                 self.line(&format!(
-                    "if (!({})) {{ fprintf(stderr, \"assert failed at line {}\\n\"); exit(1); }}",
+                    "if (!({})) {{ fprintf(stderr, \"UOL-RUN-001: assertion failed at line {}\\n\"); exit(1); }}",
                     text, line
                 ));
                 Ok(())

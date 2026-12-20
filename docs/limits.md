@@ -96,7 +96,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 258 Python tests: the demo in three languages, the chain table, the
+- 259 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -127,6 +127,15 @@ JavaScript target answered `Infinity`, `NaN`, `undefined` and `NaN` and kept
 going. JavaScript now checks each one and stops with the same code, and a
 non-finite float prints `inf`, `-inf` and `NaN` there as it does in the
 interpreter instead of `Infinity`.
+
+Every runtime refusal is checked the same way. `tests/test_conformance_runtime.py`
+holds the smallest program that makes the interpreter stop with each code the
+compiled targets can reach - the `UOL-RUN-*` family, the loop checks and arity -
+and runs each one through the interpreter, the C binary and node, comparing the
+exit status, the code in the message and the output printed before stopping. A
+target may refuse a program when it is built, and then it has to name a code;
+what it may not do is run it and answer differently. That test is what found the
+loop, division-by-zero, index and conversion divergences rather than a reader.
 
 A loop's checks travel with it. The interpreter checks an invariant on entry
 and after every iteration (`UOL-LOOP-001`) and checks that a variant is an Int
