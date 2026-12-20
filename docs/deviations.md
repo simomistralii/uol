@@ -1669,7 +1669,7 @@ French and Arabic (requirement 1).
 **What this build does.** Section 44 gave every refusal group one line in
 French and Arabic. The groups that stand between a user and their money now
 have one line per code: addresses, fees, simulation, look-alikes, modes,
-secrets, keys, PSBT, SPV, reorgs, and the EIP-1186 proof codes, 47 codes in
+secrets, keys, PSBT, SPV, reorgs, and the EIP-1186 proof codes, 48 codes in
 all. A code's own line wins over its group's. The line says what happened and
 what to do, without the generated detail (that stays in English, with the
 values). A test reads `docs/refusals.md` and fails if a code in one of those
@@ -1680,3 +1680,53 @@ agents, the package manager) are still explained by group. The English detail
 of every refusal is not translated: it is generated from values, and a
 translated template per code would be a second source of truth.
 
+## 55. Parser fuzzing: every reader of outside bytes reads or refuses
+
+**What the specification asks.** Fuzzing of the parsers in the hardening phase
+(phase 6), and an audit trail for whatever reads what a node, a file or a person
+hands UOL.
+
+**What this build does.** `fuzz/parsers.py` feeds every such parser seeded
+mutations of a valid sample (bit flips, truncations, insertions, repeated and
+removed spans, random bytes) and inputs generated to get past the first check:
+encodings whose checksum is right and whose content is not, PSBTs framed
+correctly around arbitrary keys and values, merkle blocks with an arbitrary tree,
+deeply nested RLP. The parsers are PSBT (base64 and binary), Bitcoin
+transactions, BIP-37 merkle blocks, RLP, Merkle-Patricia trie nodes, EVM
+bytecode, addresses on every family, and mnemonics. The rule is the refusals'
+rule: an input is read, or refused with a `ValueError` (a `UOL-` code where one
+applies). Anything else is a crash. Two properties go further than "no crash":
+what a PSBT summary or signature shows must be a transaction that can exist (no
+negative fee, no amount above 21 million BTC), and RLP that is read re-encodes to
+the same bytes. A push runs 250 inputs per target (`tests/test_fuzz_parsers.py`);
+the weekly fuzz workflow runs 20 000 per target over a new seed.
+
+**What it found the first time it ran.**
+
+- A PSBT summary showed a negative fee, and amounts above all the bitcoin there
+  is, when a PSBT claimed them: the outputs were never compared with the inputs
+  there, only in `sign`. Both now refuse with `UOL-PSBT-009`.
+- RLP lists nested a few thousand deep (a proof of about 15 KB) overflowed the
+  decoder's stack. Nesting stops at 32 lists, far above any real trie node, with
+  `UOL-PROOF-101`. Non-canonical RLP (a byte below 0x80 written as a string, a
+  long length that fits the short form, a length with a leading zero) is refused
+  too, as Ethereum clients refuse it.
+- A trie node of the wrong shape (a string where a node belongs, a hex-prefix
+  flag above 3, an extension child that is not a hash) raised `TypeError`
+  instead of a refusal. Every node is checked before it is walked.
+
+None of these could move funds: a trie node is checked against its hash before it
+is read, and `sign` already refused outputs above inputs. They were crashes and a
+misleading screen, which is what a fuzzer should find before a person does.
+
+**What it measured.** A one-character typo is always refused in a Bech32 or
+Bech32m address (the checksum guarantees it), and in Base58Check missed once in
+2^32. EIP-55 guarantees it only when a letter's case changes; another hex digit
+slips through about once in 2^n, where n is the number of letters in the address
+(the test measures under 1 %). Solana addresses have no checksum at all. The
+`known` list and `lookalike` (section 49) are the answer for both.
+
+**What it is not.** A mutation fuzzer in Python, not coverage-guided
+(libFuzzer, AFL); the Rust parser of the language is covered by the differential
+sweep (section 40 and `fuzz.md`), not by this one. Nothing here is a proof that
+a parser has no other crash.

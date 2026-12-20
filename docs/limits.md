@@ -119,6 +119,12 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
+- **A checksum is not a guarantee everywhere.** A one-character typo in a
+  Bech32 or Base58Check address is refused; an EVM address catches a changed
+  letter case always, but another wrong hex digit only most of the time (EIP-55,
+  measured under 1 %), and a Solana address has no checksum. Use `known` for the
+  addresses you pay. The parser fuzz is a Python mutation fuzzer, not a
+  coverage-guided one (`docs/deviations.md` section 55).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
@@ -154,8 +160,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 378 Python tests: the demo in three languages, the chain table, the
-- 378 Python tests: the demo in three languages, the chain table, the
+- 387 Python tests: the demo in three languages, the chain table, the
+- 387 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

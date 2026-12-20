@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- **Found by the parser fuzz.** A PSBT summary showed a negative fee and
+  amounts above 21 million BTC when a PSBT claimed them (`UOL-PSBT-009`, now in
+  `sign` too); deeply nested RLP overflowed the decoder's stack, and
+  non-canonical RLP was read; a trie node of the wrong shape raised `TypeError`
+  instead of `UOL-PROOF-102` (`docs/deviations.md` section 55).
 - **`balance` and `history` run under `--read-only`.** Both are reads, but the
   read-only allowlist of builtins had never been told so, and refused them with
   `UOL-RPC-022`.
@@ -30,7 +35,10 @@
 
 ### Added
 
-- **`--locale fr|ar`, code by code where money is at stake.** 47 refusals
+- **Parser fuzzing.** `fuzz/parsers.py` checks that every parser of outside
+  bytes reads an input or refuses it, on mutated and generated inputs: 250 per
+  parser on every push, 20 000 a week (`docs/fuzz.md`).
+- **`--locale fr|ar`, code by code where money is at stake.** 48 refusals
   (addresses, fees, simulation, look-alikes, modes, secrets, keys, PSBT, SPV,
   reorgs, EIP-1186 proofs) have their own French and Arabic line; the rest keep
   their group's (`docs/deviations.md` section 54).

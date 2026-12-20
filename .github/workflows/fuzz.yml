@@ -1,8 +1,9 @@
 name: fuzz
 
-# The differential sweep, larger than the one every push runs. A push runs 40
-# cases in tests/test_fuzz.py; this runs a few thousand over a different seed each
-# week, so the corpus keeps moving without making every push slow.
+# The differential sweep and the parser fuzz, larger than what every push runs. A
+# push runs 40 programs in tests/test_fuzz.py and 250 inputs per parser in
+# tests/test_fuzz_parsers.py; this runs thousands over a different seed each week,
+# so the corpus keeps moving without making every push slow.
 
 on:
   schedule:
@@ -18,6 +19,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build
         run: cargo build
+      - name: Parsers
+        run: python3 fuzz/parsers.py --cases 20000 --seed ${{ github.run_number }}
       - name: Sweep
         run: python3 fuzz/run.py --cases 1500 --seed ${{ github.run_number }}
       - name: Keep the report

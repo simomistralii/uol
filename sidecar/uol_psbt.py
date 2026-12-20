@@ -252,6 +252,28 @@ def spent_output(psbt: dict, index: int) -> tuple:
     raise _err("UOL-PSBT-004", "input %d says nothing about the output it spends, so its amount is unknown" % index)
 
 
+#: every bitcoin there will ever be, in satoshis: no amount can be larger
+MAX_MONEY = 21_000_000 * 100_000_000
+
+
+def check_amounts(tx: dict, spent: list) -> int:
+    """The fee, once every amount is one that can exist: each value and each total at
+    most 21 million BTC, and the outputs no more than the inputs. A PSBT can claim
+    anything; a summary or a signature must not show a negative fee or an amount
+    that no transaction can carry."""
+    for what, values in (("input", [v for v, _s, _p in spent]), ("output", [o["value"] for o in tx["outputs"]])):
+        for n, v in enumerate(values):
+            if v > MAX_MONEY:
+                raise _err("UOL-PSBT-009", "%s %d claims %d sats, more than all the bitcoin there will ever be" % (what, n, v))
+    total_in = sum(v for v, _s, _p in spent)
+    total_out = sum(o["value"] for o in tx["outputs"])
+    if total_in > MAX_MONEY or total_out > MAX_MONEY:
+        raise _err("UOL-PSBT-009", "the amounts add up to more than all the bitcoin there will ever be")
+    if total_out > total_in:
+        raise _err("UOL-PSBT-009", "the outputs (%d sats) are more than the inputs (%d sats)" % (total_out, total_in))
+    return total_in - total_out
+
+
 def script_to_address(script: bytes, family: str, network: str) -> str:
     hrp, p2pkh, p2sh = uol_address.BITCOIN_PARAMS[family][network]
     if len(script) in (22, 34) and script[0] == 0x00 and script[1] == len(script) - 2 and hrp:
@@ -429,11 +451,8 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
             raise _err("UOL-PSBT-007", "input %d asks for sighash type %d; UOL signs %s only"
                        % (n, int.from_bytes(stype, "little"), "SIGHASH_DEFAULT" if taproot else "SIGHASH_ALL"))
 
-    total_in = sum(v for v, _s, _p in spent)
+    fee = check_amounts(tx, spent)
     total_out = sum(o["value"] for o in tx["outputs"])
-    if total_out > total_in:
-        raise _err("UOL-PSBT-003", "the outputs (%d sats) are more than the inputs (%d sats)" % (total_out, total_in))
-    fee = total_in - total_out
     shown = [{"address": script_to_address(o["script"], family, network), "value": str(o["value"]),
               "change": o["script"] == mine} for o in tx["outputs"]]
     paid_out = sum(o["value"] for o in tx["outputs"] if o["script"] != mine)
@@ -499,11 +518,11 @@ def summary(psbt_text: str, chain: str) -> dict:
     family, _, network = chain.partition("-")
     psbt = decode(psbt_text)
     spent = [spent_output(psbt, n) for n in range(len(psbt["tx"]["inputs"]))]
-    total_in = sum(v for v, _s, _p in spent)
+    fee = check_amounts(psbt["tx"], spent)
     return {
         "inputs": len(spent),
         "outputs": [{"address": script_to_address(o["script"], family, network), "value": str(o["value"])}
                     for o in psbt["tx"]["outputs"]],
-        "fee": str(total_in - sum(o["value"] for o in psbt["tx"]["outputs"])),
+        "fee": str(fee),
         "amounts_proven": all(p for _v, _s, p in spent),
     }

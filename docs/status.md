@@ -29,12 +29,12 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 96 Rust tests, 8 ABI
-tests and 378 Python tests; `python tools/counts.py --check` compares that
+tests and 387 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 191 of them, each with a code
+Refusals are the design, not the gaps. There are 192 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -72,6 +72,10 @@ so the list cannot drift.
   compiled targets, has to behave identically: same exit status, same code, same
   output. 40 cases on every push, 1500 a week, and a divergence is shrunk to a
   permanent case ([`fuzz.md`](fuzz.md)).
+- **Parsers do not crash.** Every reader of outside bytes (PSBT, transactions,
+  merkle blocks, RLP, trie nodes, bytecode, addresses, mnemonics) reads an input
+  or refuses it. 250 mutated and generated inputs per parser on every push,
+  20 000 a week ([`fuzz.md`](fuzz.md)).
 
 ## What a scheduled machine proves
 
@@ -110,6 +114,7 @@ python3 tools/refusals.py --check           # the refusal index matches the code
 python3 tools/counts.py --check             # the numbers on the pages match the tests
 python3 tools/targets.py --check            # the target table matches `uol build`
 python3 fuzz/run.py --cases 40              # the differential sweep, small and seeded
+python3 fuzz/parsers.py --cases 300         # every parser reads or refuses, seeded
 ```
 
 The pages behind this one, in the order a sceptic should read them:
