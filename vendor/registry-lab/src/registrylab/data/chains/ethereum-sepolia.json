@@ -1,0 +1,75 @@
+{
+  "key": "ethereum-sepolia",
+  "name": "Ethereum Sepolia",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "ethereum",
+  "aliases": [
+    "sepolia"
+  ],
+  "caip2": "eip155:11155111",
+  "chain_id": 11155111,
+  "genesis": {
+    "number": 0,
+    "hash": "0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Sepolia Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://ethereum-sepolia-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-11155111",
+        "quote": "\"chainId\": 11155111,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-11155111",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-11155111",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "geth-config",
+        "quote": "SepoliaGenesisHash = common.HexToHash(\"0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9\")"
+      },
+      {
+        "source": "bor-config",
+        "quote": "SepoliaGenesisHash    = common.HexToHash(\"0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9\")"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-11155111",
+        "quote": "\"https://ethereum-sepolia-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

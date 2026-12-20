@@ -1,0 +1,59 @@
+{
+  "chain": "solana",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "spl",
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+          },
+          {
+            "source": "solana-token-list",
+            "quote": "\"address\": \"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\""
+          }
+        ],
+        "decimals": [
+          {
+            "source": "solana-token-list",
+            "quote": "\"decimals\": 6"
+          }
+        ]
+      },
+      "unverified": []
+    },
+    {
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "standard": "spl",
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "decimals": 6,
+      "issuer": "Tether",
+      "provenance": {
+        "address": [
+          {
+            "source": "tether-protocols",
+            "quote": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"
+          },
+          {
+            "source": "solana-token-list",
+            "quote": "\"address\": \"Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB\""
+          }
+        ],
+        "decimals": [
+          {
+            "source": "solana-token-list",
+            "quote": "\"decimals\": 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

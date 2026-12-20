@@ -1,0 +1,32 @@
+{
+  "chain": "polygon",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://polygon-bor-rpc.publicnode.com eth_call 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

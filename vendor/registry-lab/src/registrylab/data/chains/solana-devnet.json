@@ -1,0 +1,85 @@
+{
+  "key": "solana-devnet",
+  "name": "Solana devnet",
+  "family": "solana",
+  "network": "testnet",
+  "parent": "solana",
+  "aliases": [
+    "sol-devnet",
+    "devnet"
+  ],
+  "caip2": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+  },
+  "native": {
+    "symbol": "SOL",
+    "name": "Solana (test)",
+    "decimals": 9,
+    "base_unit": "lamport"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://api.devnet.solana.com",
+      "kind": "public",
+      "label": "Solana Foundation"
+    },
+    {
+      "url": "http://localhost:8899",
+      "kind": "local",
+      "label": "solana-test-validator or your own node"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "solana-cluster-type",
+        "quote": "Hash::from_str(\"EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG\")"
+      }
+    ],
+    "caip2": [
+      {
+        "source": "caip2-solana",
+        "quote": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "agave-monikers",
+        "quote": "\"https://api.devnet.solana.com\""
+      },
+      {
+        "source": "agave-monikers",
+        "quote": "\"http://localhost:8899\""
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "slip44",
+        "quote": "| 501        | SOL     | Solana"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "solana-native-token",
+        "quote": "const SOL_DECIMALS: usize = 9;"
+      },
+      {
+        "source": "solana-native-token",
+        "quote": "pub const LAMPORTS_PER_SOL: u64 = 1_000_000_000;"
+      }
+    ]
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "key": "ethereum-hoodi",
+  "name": "Ethereum Hoodi",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "ethereum",
+  "aliases": [
+    "hoodi"
+  ],
+  "caip2": "eip155:560048",
+  "chain_id": 560048,
+  "genesis": {
+    "number": 0,
+    "hash": "0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Hoodi Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://rpc.hoodi.ethpandaops.io",
+      "kind": "public",
+      "label": "ethPandaOps"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-560048",
+        "quote": "\"chainId\": 560048,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-560048",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-560048",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "geth-config",
+        "quote": "HoodiGenesisHash   = common.HexToHash(\"0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b\")"
+      },
+      {
+        "source": "bor-config",
+        "quote": "HoodiGenesisHash      = common.HexToHash(\"0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b\")"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-560048",
+        "quote": "\"https://rpc.hoodi.ethpandaops.io\""
+      }
+    ]
+  }
+}

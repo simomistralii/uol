@@ -1,0 +1,135 @@
+{
+  "key": "bitcoin",
+  "name": "Bitcoin",
+  "family": "bitcoin",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "btc"
+  ],
+  "caip2": "bip122:000000000019d6689c085ae165831e93",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+  },
+  "native": {
+    "symbol": "BTC",
+    "name": "Bitcoin",
+    "decimals": 8,
+    "base_unit": "satoshi"
+  },
+  "slip44": 0,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:8332",
+      "kind": "local",
+      "label": "Bitcoin Core on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "main",
+    "p2pkh": 0,
+    "p2sh": 5,
+    "p2sh2": null,
+    "wif": 128,
+    "xpub": "0488b21e",
+    "xprv": "0488ade4",
+    "bech32_hrp": "bc",
+    "rpc_port": 8332,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b",
+      "time": 1231006505,
+      "bits": 486604799,
+      "nonce": 2083236893
+    }
+  },
+  "notes": [
+    "The node itself does not ship with a public RPC endpoint; this entry points at your own Bitcoin Core."
+  ],
+  "unverified": [],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256{\"000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f\"});"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "genesis = CreateGenesisBlock(1231006505, 2083236893, 0x1d00ffff, 1, 50 * COIN);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "assert(genesis.hashMerkleRoot == uint256{\"4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b\"});"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,0);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,5);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,128);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x88, 0xB2, 0x1E};"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x88, 0xAD, 0xE4};"
+      }
+    ],
+    "bitcoin.bech32_hrp": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "bech32_hrp = \"bc\";"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "bitcoin-chainparamsbase",
+        "quote": "return std::make_unique<CBaseChainParams>(\"\", 8332);"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "bitcoin-chaintype",
+        "quote": "return \"main\";"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 0          | BTC     | Bitcoin"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "bitcoin-amount",
+        "quote": "inline constexpr CAmount COIN{100'000'000};"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "slip44",
+        "quote": "| 0          | BTC     | Bitcoin"
+      }
+    ],
+    "caip2": [
+      {
+        "source": "caip2-bip122",
+        "quote": "bip122:000000000019d6689c085ae165831e93"
+      }
+    ]
+  }
+}

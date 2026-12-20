@@ -1,0 +1,32 @@
+{
+  "chain": "solana-devnet",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "spl",
+      "address": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+          },
+          {
+            "source": "solana-token-list",
+            "quote": "\"address\": \"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\""
+          }
+        ],
+        "decimals": [
+          {
+            "source": "solana-token-list",
+            "quote": "\"decimals\": 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "key": "optimism",
+  "name": "OP Mainnet",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "op",
+    "op-mainnet"
+  ],
+  "caip2": "eip155:10",
+  "chain_id": 10,
+  "genesis": {
+    "number": 0,
+    "hash": "0x7ca38a1916c42007829c55e69d3e9a73265554b586a499015373241b8a3fa48b"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 614,
+  "rpc": [
+    {
+      "url": "https://mainnet.optimism.io",
+      "kind": "public",
+      "label": "Optimism"
+    },
+    {
+      "url": "https://optimism-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "Block 0 is the legacy (pre-Bedrock) genesis. The Superchain Registry's Bedrock genesis is block 105235063, hash 0xdbf6a80fef073de06add9b0d14026d6e5a86c85f6d102c36d3d8e9cf89c2afd3."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-10",
+        "quote": "\"chainId\": 10,"
+      },
+      {
+        "source": "superchain-op",
+        "quote": "chain_id = 10"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-10",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-10",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "foundry-cast",
+        "quote": "\"0x7ca38a1916c42007829c55e69d3e9a73265554b586a499015373241b8a3fa48b\","
+      },
+      {
+        "source": "live-check",
+        "quote": "https://mainnet.optimism.io eth_getBlockByNumber 0x0 hash = 0x7ca38a1916c42007829c55e69d3e9a73265554b586a499015373241b8a3fa48b"
+      },
+      {
+        "source": "live-check",
+        "quote": "https://optimism-rpc.publicnode.com eth_getBlockByNumber 0x0 hash = 0x7ca38a1916c42007829c55e69d3e9a73265554b586a499015373241b8a3fa48b"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 614        | OPT     | Optimistic Ethereum"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-10",
+        "quote": "\"https://mainnet.optimism.io\""
+      },
+      {
+        "source": "chainlist-10",
+        "quote": "\"https://optimism-rpc.publicnode.com\""
+      }
+    ],
+    "notes": [
+      {
+        "source": "superchain-op",
+        "quote": "hash = \"0xdbf6a80fef073de06add9b0d14026d6e5a86c85f6d102c36d3d8e9cf89c2afd3\""
+      },
+      {
+        "source": "superchain-op",
+        "quote": "number = 105235063"
+      }
+    ]
+  }
+}

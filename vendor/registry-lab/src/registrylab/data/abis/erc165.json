@@ -1,0 +1,27 @@
+{
+  "name": "erc165",
+  "source": "erc-165",
+  "interface_ids": {
+    "ERC165": "0x01ffc9a7"
+  },
+  "abi": [
+    {
+      "type": "function",
+      "name": "supportsInterface",
+      "inputs": [
+        {
+          "name": "interfaceID",
+          "type": "bytes4"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "interface": "ERC165"
+    }
+  ]
+}

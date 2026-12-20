@@ -1,0 +1,91 @@
+{
+  "key": "arbitrum",
+  "name": "Arbitrum One",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "arb",
+    "arbitrum-one"
+  ],
+  "caip2": "eip155:42161",
+  "chain_id": 42161,
+  "genesis": {
+    "number": 0,
+    "hash": "0x7ee576b35482195fc49205cec9af72ce14f003b9ae69f6ba0faef4514be8b442"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 9001,
+  "rpc": [
+    {
+      "url": "https://arb1.arbitrum.io/rpc",
+      "kind": "public",
+      "label": "Offchain Labs"
+    },
+    {
+      "url": "https://arbitrum-one-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "Block 0 is the pre-Nitro (Classic) genesis; Nitro took over at a later block. One file states it (Foundry); two public nodes returned the same hash on 2026-12-20."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-42161",
+        "quote": "\"chainId\": 42161,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-42161",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-42161",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "foundry-cast",
+        "quote": "\"0x7ee576b35482195fc49205cec9af72ce14f003b9ae69f6ba0faef4514be8b442\","
+      },
+      {
+        "source": "live-check",
+        "quote": "https://arb1.arbitrum.io/rpc eth_getBlockByNumber 0x0 hash = 0x7ee576b35482195fc49205cec9af72ce14f003b9ae69f6ba0faef4514be8b442"
+      },
+      {
+        "source": "live-check",
+        "quote": "https://arbitrum-one-rpc.publicnode.com eth_getBlockByNumber 0x0 hash = 0x7ee576b35482195fc49205cec9af72ce14f003b9ae69f6ba0faef4514be8b442"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 9001       | ARB1    | Arbitrum"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-42161",
+        "quote": "\"https://arb1.arbitrum.io/rpc\""
+      },
+      {
+        "source": "chainlist-42161",
+        "quote": "\"https://arbitrum-one-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

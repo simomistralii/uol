@@ -1,0 +1,32 @@
+{
+  "chain": "arbitrum",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://arb1.arbitrum.io/rpc eth_call 0xaf88d065e77c8cC2239327C5EDb3A432268e5831 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

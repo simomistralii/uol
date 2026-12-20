@@ -1,0 +1,84 @@
+{
+  "key": "polygon-amoy",
+  "name": "Polygon Amoy",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "polygon",
+  "aliases": [
+    "amoy"
+  ],
+  "caip2": "eip155:80002",
+  "chain_id": 80002,
+  "genesis": {
+    "number": 0,
+    "hash": "0x7202b2b53c5a0836e773e319d18922cc756dd67432f9a1f65352b61f4406c697"
+  },
+  "native": {
+    "symbol": "POL",
+    "name": "POL (test)",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://polygon-amoy-bor-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    },
+    {
+      "url": "https://polygon-amoy.drpc.org",
+      "kind": "public",
+      "label": "dRPC"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-80002",
+        "quote": "\"chainId\": 80002,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-80002",
+        "quote": "\"symbol\": \"POL\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-80002",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "bor-config",
+        "quote": "AmoyGenesisHash       = common.HexToHash(\"0x7202b2b53c5a0836e773e319d18922cc756dd67432f9a1f65352b61f4406c697\")"
+      },
+      {
+        "source": "foundry-cast",
+        "quote": "\"0x7202b2b53c5a0836e773e319d18922cc756dd67432f9a1f65352b61f4406c697\","
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-80002",
+        "quote": "\"https://polygon-amoy-bor-rpc.publicnode.com\""
+      },
+      {
+        "source": "chainlist-80002",
+        "quote": "\"https://polygon-amoy.drpc.org\""
+      }
+    ]
+  }
+}

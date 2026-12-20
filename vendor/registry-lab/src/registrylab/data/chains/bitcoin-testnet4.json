@@ -1,0 +1,130 @@
+{
+  "key": "bitcoin-testnet4",
+  "name": "Bitcoin testnet4",
+  "family": "bitcoin",
+  "network": "testnet",
+  "parent": "bitcoin",
+  "aliases": [
+    "testnet4"
+  ],
+  "caip2": "bip122:00000000da84f2bafbbc53dee25a72ae",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "00000000da84f2bafbbc53dee25a72ae507ff4914b867c565be350b0da8bf043"
+  },
+  "native": {
+    "symbol": "BTC",
+    "name": "Bitcoin (test coins)",
+    "decimals": 8,
+    "base_unit": "satoshi"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:48332",
+      "kind": "local",
+      "label": "Bitcoin Core on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "testnet4",
+    "p2pkh": 111,
+    "p2sh": 196,
+    "p2sh2": null,
+    "wif": 239,
+    "xpub": "043587cf",
+    "xprv": "04358394",
+    "bech32_hrp": "tb",
+    "rpc_port": 48332,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "7aa0a7ae1e223414cb807e40cd57e667b718e42aaf9306db9102fe28912b7b4e",
+      "time": 1714777860,
+      "bits": 486604799,
+      "nonce": 393743547
+    }
+  },
+  "notes": [],
+  "unverified": [
+    {
+      "field": "native.symbol",
+      "why": "test coins use the mainnet unit name; no source gives them a symbol of their own"
+    }
+  ],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256{\"00000000da84f2bafbbc53dee25a72ae507ff4914b867c565be350b0da8bf043\"});"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "1714777860,"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "393743547,"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "assert(genesis.hashMerkleRoot == uint256{\"7aa0a7ae1e223414cb807e40cd57e667b718e42aaf9306db9102fe28912b7b4e\"});"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,111);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};"
+      }
+    ],
+    "bitcoin.bech32_hrp": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "bech32_hrp = \"tb\";"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "bitcoin-chainparamsbase",
+        "quote": "return std::make_unique<CBaseChainParams>(\"testnet4\", 48332);"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "bitcoin-chaintype",
+        "quote": "return \"testnet4\";"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "bitcoin-amount",
+        "quote": "inline constexpr CAmount COIN{100'000'000};"
+      }
+    ]
+  }
+}

@@ -1,0 +1,333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/simomistralii/registry-lab/schema/chain.schema.json",
+  "title": "registry-lab chain",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key",
+    "name",
+    "family",
+    "network",
+    "caip2",
+    "native",
+    "rpc"
+  ],
+  "$defs": {
+    "citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "quote"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/citation"
+        }
+      }
+    },
+    "unverified": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "why"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "family": {
+      "enum": [
+        "bitcoin",
+        "evm",
+        "solana"
+      ]
+    },
+    "network": {
+      "enum": [
+        "mainnet",
+        "testnet",
+        "devnet"
+      ]
+    },
+    "parent": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "aliases": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+      },
+      "uniqueItems": true
+    },
+    "caip2": {
+      "type": "string",
+      "pattern": "^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$"
+    },
+    "chain_id": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "genesis": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "number",
+            "hash"
+          ],
+          "properties": {
+            "number": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "hash": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "native": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbol",
+        "name",
+        "decimals",
+        "base_unit"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "decimals": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 36
+        },
+        "base_unit": {
+          "type": "string"
+        }
+      }
+    },
+    "slip44": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rpc": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "kind"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "public",
+              "local"
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "bitcoin": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "chain_name",
+            "p2pkh",
+            "p2sh",
+            "p2sh2",
+            "wif",
+            "xpub",
+            "xprv",
+            "bech32_hrp",
+            "rpc_port",
+            "genesis_header"
+          ],
+          "properties": {
+            "chain_name": {
+              "type": "string"
+            },
+            "p2pkh": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "p2sh": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "p2sh2": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "wif": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "xpub": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}$"
+            },
+            "xprv": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}$"
+            },
+            "bech32_hrp": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z]{1,10}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rpc_port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "genesis_header": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "prev_hash",
+                "merkle_root",
+                "time",
+                "bits",
+                "nonce"
+              ],
+              "properties": {
+                "version": {
+                  "type": "integer"
+                },
+                "prev_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "merkle_root": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "time": {
+                  "type": "integer"
+                },
+                "bits": {
+                  "type": "integer"
+                },
+                "nonce": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unverified": {
+      "$ref": "#/$defs/unverified"
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    }
+  }
+}

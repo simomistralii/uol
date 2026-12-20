@@ -1,0 +1,90 @@
+{
+  "key": "avalanche-fuji",
+  "name": "Avalanche Fuji C-Chain",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "avalanche",
+  "aliases": [
+    "fuji"
+  ],
+  "caip2": "eip155:43113",
+  "chain_id": 43113,
+  "genesis": {
+    "number": 0,
+    "hash": "0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b"
+  },
+  "native": {
+    "symbol": "AVAX",
+    "name": "Avalanche (test)",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://api.avax-test.network/ext/bc/C/rpc",
+      "kind": "public",
+      "label": "Ava Labs"
+    },
+    {
+      "url": "https://avalanche-fuji-c-chain-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "Same genesis hash as the Avalanche C-Chain mainnet; only the chain ID (43113) tells them apart."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-43113",
+        "quote": "\"chainId\": 43113,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-43113",
+        "quote": "\"symbol\": \"AVAX\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-43113",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "avalanche-rosetta",
+        "quote": "\"chain_id\": 43113,"
+      },
+      {
+        "source": "avalanche-rosetta",
+        "quote": "\"genesis_block_hash\" :\"0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b\","
+      },
+      {
+        "source": "foundry-cast",
+        "quote": "// Avalanche and Fuji share the genesis block."
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-43113",
+        "quote": "\"https://api.avax-test.network/ext/bc/C/rpc\""
+      },
+      {
+        "source": "chainlist-43113",
+        "quote": "\"https://avalanche-fuji-c-chain-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

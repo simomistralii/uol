@@ -1,0 +1,55 @@
+{
+  "chain": "avalanche",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://api.avax.network/ext/bc/C/rpc eth_call 0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    },
+    {
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "standard": "erc20",
+      "address": "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7",
+      "decimals": 6,
+      "issuer": "Tether",
+      "provenance": {
+        "address": [
+          {
+            "source": "tether-protocols",
+            "quote": "0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "live-check",
+            "quote": "https://api.avax.network/ext/bc/C/rpc eth_call 0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

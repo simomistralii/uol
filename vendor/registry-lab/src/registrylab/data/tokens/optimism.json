@@ -1,0 +1,32 @@
+{
+  "chain": "optimism",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://mainnet.optimism.io eth_call 0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

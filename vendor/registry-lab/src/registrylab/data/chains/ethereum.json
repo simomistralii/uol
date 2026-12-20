@@ -1,0 +1,95 @@
+{
+  "key": "ethereum",
+  "name": "Ethereum",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "eth"
+  ],
+  "caip2": "eip155:1",
+  "chain_id": 1,
+  "genesis": {
+    "number": 0,
+    "hash": "0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 60,
+  "rpc": [
+    {
+      "url": "https://ethereum-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    },
+    {
+      "url": "https://cloudflare-eth.com",
+      "kind": "public",
+      "label": "Cloudflare"
+    },
+    {
+      "url": "http://127.0.0.1:8545",
+      "kind": "local",
+      "label": "your own node (go-ethereum's default HTTP port)"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "Ethereum Classic starts from the same genesis block, so the genesis hash alone does not tell the two apart; the chain ID (1 here, 61 there) does. Foundry checks block 1920000 for the same reason."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-1",
+        "quote": "\"chainId\": 1,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-1",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-1",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "geth-config",
+        "quote": "MainnetGenesisHash = common.HexToHash(\"0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3\")"
+      },
+      {
+        "source": "foundry-cast",
+        "quote": "\"0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3\" =>"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 60         | ETH     | Ether"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-1",
+        "quote": "\"https://ethereum-rpc.publicnode.com\""
+      },
+      {
+        "source": "chainlist-1",
+        "quote": "\"https://cloudflare-eth.com\""
+      },
+      {
+        "source": "geth-defaults",
+        "quote": "DefaultHTTPPort = 8545"
+      }
+    ]
+  }
+}

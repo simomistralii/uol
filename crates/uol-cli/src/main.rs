@@ -1,4 +1,6 @@
 use std::path::{Path, PathBuf};
+mod lsp;
+
 use std::process::ExitCode;
 
 use serde_json::json;
@@ -45,6 +47,7 @@ fn main() -> ExitCode {
         "sbom" => cmd_sbom(rest),
         "fmt" => cmd_fmt(rest),
         "pkg" => cmd_pkg(rest),
+        "lsp" => cmd_lsp(),
         "dbg" => cmd_dbg(rest),
         "certify" => cmd_certify(rest),
         "verify" => cmd_verify(rest),
@@ -176,6 +179,10 @@ fn certify_source(src: &str, name: &str, sidecar: &str) -> Result<serde_json::Va
         "name": name,
     });
     backend.call("pcc.certify", params).map_err(|d| d.to_string())
+}
+
+fn cmd_lsp() -> Result<(), String> {
+    lsp::run()
 }
 
 /// `uol pkg`: sign, verify and install a package.

@@ -1,0 +1,32 @@
+{
+  "chain": "avalanche-fuji",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0x5425890298aed601595a70AB815c96711a31Bc65",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0x5425890298aed601595a70AB815c96711a31Bc65"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://api.avax-test.network/ext/bc/C/rpc eth_call 0x5425890298aed601595a70AB815c96711a31Bc65 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

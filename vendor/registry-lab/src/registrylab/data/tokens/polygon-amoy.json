@@ -1,0 +1,32 @@
+{
+  "chain": "polygon-amoy",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://polygon-amoy-bor-rpc.publicnode.com eth_call 0x41E94Eb019C0762f9Bfcf9Fb1E58725BfB0e7582 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

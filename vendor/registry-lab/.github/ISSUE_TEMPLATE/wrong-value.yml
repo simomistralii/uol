@@ -1,0 +1,18 @@
+name: A value is wrong
+description: A chain ID, genesis hash, endpoint, token address or other fact does not match its source
+labels: [data]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Chain (and field)
+      placeholder: "polygon, genesis.hash"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A link to a source that states the correct value, pinned to a commit if it is a repository.
+    validations:
+      required: true

@@ -1,0 +1,134 @@
+{
+  "key": "dogecoin",
+  "name": "Dogecoin",
+  "family": "bitcoin",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "doge"
+  ],
+  "caip2": "bip122:1a91e3dace36e2be3bf030a65679fe82",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691"
+  },
+  "native": {
+    "symbol": "DOGE",
+    "name": "Dogecoin",
+    "decimals": 8,
+    "base_unit": "koinu"
+  },
+  "slip44": 3,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:22555",
+      "kind": "local",
+      "label": "Dogecoin Core on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "main",
+    "p2pkh": 30,
+    "p2sh": 22,
+    "p2sh2": null,
+    "wif": 158,
+    "xpub": "02facafd",
+    "xprv": "02fac398",
+    "bech32_hrp": null,
+    "rpc_port": 22555,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "5b2a3f53f605d62c53e62932dac6925e3d74afa5a4b459745c36d42d0ed26a69",
+      "time": 1386325540,
+      "bits": 504365040,
+      "nonce": 99943
+    }
+  },
+  "notes": [
+    "Dogecoin has no segwit, so no bech32 addresses (bech32_hrp is null)."
+  ],
+  "unverified": [
+    {
+      "field": "native.base_unit",
+      "why": "'koinu' is the community name; no pinned source states it"
+    }
+  ],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256S(\"0x1a91e3dace36e2be3bf030a65679fe821aa1d6ef92e7c9902eb318182c355691\"));"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "genesis = CreateGenesisBlock(1386325540, 99943, 0x1e0ffff0, 1, 88 * COIN);"
+      },
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "assert(genesis.hashMerkleRoot == uint256S(\"0x5b2a3f53f605d62c53e62932dac6925e3d74afa5a4b459745c36d42d0ed26a69\"));"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,30);"
+      },
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,22);"
+      },
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,158);"
+      },
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "list_of(0x02)(0xfa)(0xca)(0xfd)"
+      },
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "list_of(0x02)(0xfa)(0xc3)(0x98)"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "dogecoin-chainparamsbase",
+        "quote": "nRPCPort = 22555;"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "dogecoin-chainparams",
+        "quote": "strNetworkID = \"main\";"
+      }
+    ],
+    "caip2": [
+      {
+        "source": "caip2-bip122",
+        "quote": "bip122:1a91e3dace36e2be3bf030a65679fe82"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 3          | DOGE    | Dogecoin"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "slip44",
+        "quote": "| 3          | DOGE    | Dogecoin"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "dogecoin-amount",
+        "quote": "static const CAmount COIN = 100000000;"
+      }
+    ]
+  }
+}

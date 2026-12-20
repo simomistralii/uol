@@ -1,0 +1,55 @@
+{
+  "chain": "ethereum",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://ethereum-rpc.publicnode.com eth_call 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    },
+    {
+      "symbol": "USDT",
+      "name": "Tether USD",
+      "standard": "erc20",
+      "address": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+      "decimals": 6,
+      "issuer": "Tether",
+      "provenance": {
+        "address": [
+          {
+            "source": "tether-protocols",
+            "quote": "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "live-check",
+            "quote": "https://ethereum-rpc.publicnode.com eth_call 0xdAC17F958D2ee523a2206206994597C13D831ec7 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "key": "bnb",
+  "name": "BNB Smart Chain",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "bsc",
+    "binance",
+    "bnb-smart-chain"
+  ],
+  "caip2": "eip155:56",
+  "chain_id": 56,
+  "genesis": {
+    "number": 0,
+    "hash": "0x0d21840abff46b96c84b2ac9e10e4f5cdaeb5693cb665db62a2f3b02d2d57b5b"
+  },
+  "native": {
+    "symbol": "BNB",
+    "name": "BNB",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 9006,
+  "rpc": [
+    {
+      "url": "https://bsc-dataseed1.bnbchain.org",
+      "kind": "public",
+      "label": "BNB Chain"
+    },
+    {
+      "url": "https://bsc-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-56",
+        "quote": "\"chainId\": 56,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-56",
+        "quote": "\"symbol\": \"BNB\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-56",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "bsc-config",
+        "quote": "BSCGenesisHash    = common.HexToHash(\"0x0d21840abff46b96c84b2ac9e10e4f5cdaeb5693cb665db62a2f3b02d2d57b5b\")"
+      },
+      {
+        "source": "foundry-cast",
+        "quote": "(\"0x0d21840abff46b96c84b2ac9e10e4f5cdaeb5693cb665db62a2f3b02d2d57b5b\", \"bsc\")"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 9006       | BSC     | Binance Smart Chain"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-56",
+        "quote": "\"https://bsc-dataseed1.bnbchain.org\""
+      },
+      {
+        "source": "chainlist-56",
+        "quote": "\"https://bsc-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

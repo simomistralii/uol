@@ -1,0 +1,85 @@
+{
+  "key": "bnb-testnet",
+  "name": "BNB Smart Chain testnet (Chapel)",
+  "family": "evm",
+  "network": "testnet",
+  "parent": "bnb",
+  "aliases": [
+    "bsc-testnet",
+    "chapel"
+  ],
+  "caip2": "eip155:97",
+  "chain_id": 97,
+  "genesis": {
+    "number": 0,
+    "hash": "0x6d3c66c5357ec91d5c43af47e234a939b22557cbb552dc45bebbceeed90fbe34"
+  },
+  "native": {
+    "symbol": "tBNB",
+    "name": "BNB (test)",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "https://bsc-testnet-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    },
+    {
+      "url": "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      "kind": "public",
+      "label": "BNB Chain"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-97",
+        "quote": "\"chainId\": 97,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-97",
+        "quote": "\"symbol\": \"tBNB\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-97",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "bsc-config",
+        "quote": "ChapelGenesisHash = common.HexToHash(\"0x6d3c66c5357ec91d5c43af47e234a939b22557cbb552dc45bebbceeed90fbe34\")"
+      },
+      {
+        "source": "foundry-cast",
+        "quote": "(\"0x6d3c66c5357ec91d5c43af47e234a939b22557cbb552dc45bebbceeed90fbe34\", \"bsctest\")"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-97",
+        "quote": "\"https://bsc-testnet-rpc.publicnode.com\""
+      },
+      {
+        "source": "chainlist-97",
+        "quote": "\"https://data-seed-prebsc-1-s1.bnbchain.org:8545\""
+      }
+    ]
+  }
+}

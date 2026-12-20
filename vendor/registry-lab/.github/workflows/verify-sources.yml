@@ -1,0 +1,62 @@
+name: verify-sources
+
+# The data is pinned, but the world is not: this re-reads every cited file at its
+# pinned commit, re-reads the two web pages, regenerates the ABIs from the ERCs,
+# and asks the public endpoints which chain they serve. It needs the network, so
+# it runs on a schedule and on demand, not on every push.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/registrylab/data/**"
+      - "tools/verify_sources.py"
+      - "tools/abis_from_ercs.py"
+      - "tools/live_check.py"
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-sources:
+    name: Every quote is in its pinned file
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Quotes in pinned git sources
+        run: python tools/verify_sources.py --git-only
+      - name: ABIs match the pinned ERC documents
+        run: python tools/abis_from_ercs.py --check
+
+  web-pages:
+    name: Circle and Tether pages still list the addresses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The pages are not pinned; a failure here means "go and look", not "the data is wrong".
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python tools/verify_sources.py
+
+  live:
+    name: Public endpoints serve the chain the registry says
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Every public endpoint serves its chain; token decimals match
+        run: python tools/live_check.py
+      - name: The node readings the data cites still hold
+        run: python tools/verify_sources.py --git-only --live

@@ -1,0 +1,88 @@
+{
+  "key": "base",
+  "name": "Base",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [],
+  "caip2": "eip155:8453",
+  "chain_id": 8453,
+  "genesis": {
+    "number": 0,
+    "hash": "0xf712aa9241cc24369b143cf6dce85f0902a9731e70d66818a3a5845b296c73dd"
+  },
+  "native": {
+    "symbol": "ETH",
+    "name": "Ether",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 8453,
+  "rpc": [
+    {
+      "url": "https://mainnet.base.org",
+      "kind": "public",
+      "label": "Base"
+    },
+    {
+      "url": "https://base-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "Base was removed from the OP Superchain Registry in April 2026 (#1212); the genesis is pinned to the registry's last version that listed it."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-8453",
+        "quote": "\"chainId\": 8453,"
+      },
+      {
+        "source": "superchain-base",
+        "quote": "chain_id = 8453"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-8453",
+        "quote": "\"symbol\": \"ETH\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-8453",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "superchain-base",
+        "quote": "hash = \"0xf712aa9241cc24369b143cf6dce85f0902a9731e70d66818a3a5845b296c73dd\""
+      },
+      {
+        "source": "superchain-base",
+        "quote": "number = 0"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 8453       |         | Base"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-8453",
+        "quote": "\"https://mainnet.base.org/\""
+      },
+      {
+        "source": "chainlist-8453",
+        "quote": "\"https://base-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

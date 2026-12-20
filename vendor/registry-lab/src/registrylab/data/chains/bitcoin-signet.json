@@ -1,0 +1,124 @@
+{
+  "key": "bitcoin-signet",
+  "name": "Bitcoin signet (default)",
+  "family": "bitcoin",
+  "network": "testnet",
+  "parent": "bitcoin",
+  "aliases": [
+    "signet"
+  ],
+  "caip2": "bip122:00000008819873e925422c1ff0f99f7c",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6"
+  },
+  "native": {
+    "symbol": "BTC",
+    "name": "Bitcoin (test coins)",
+    "decimals": 8,
+    "base_unit": "satoshi"
+  },
+  "slip44": 1,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:38332",
+      "kind": "local",
+      "label": "Bitcoin Core on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "signet",
+    "p2pkh": 111,
+    "p2sh": 196,
+    "p2sh2": null,
+    "wif": 239,
+    "xpub": "043587cf",
+    "xprv": "04358394",
+    "bech32_hrp": "tb",
+    "rpc_port": 38332,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b",
+      "time": 1598918400,
+      "bits": 503543726,
+      "nonce": 52613770
+    }
+  },
+  "notes": [
+    "The default signet only. A custom signet (-signetchallenge) has its own genesis and is a different chain."
+  ],
+  "unverified": [
+    {
+      "field": "native.symbol",
+      "why": "test coins use the mainnet unit name; no source gives them a symbol of their own"
+    }
+  ],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256{\"00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6\"});"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "genesis = CreateGenesisBlock(1598918400, 52613770, 0x1e0377ae, 1, 50 * COIN);"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,111);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,196);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,239);"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_PUBLIC_KEY] = {0x04, 0x35, 0x87, 0xCF};"
+      },
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "base58Prefixes[EXT_SECRET_KEY] = {0x04, 0x35, 0x83, 0x94};"
+      }
+    ],
+    "bitcoin.bech32_hrp": [
+      {
+        "source": "bitcoin-chainparams",
+        "quote": "bech32_hrp = \"tb\";"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "bitcoin-chainparamsbase",
+        "quote": "return std::make_unique<CBaseChainParams>(GetSignetDataDir(args), 38332);"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "bitcoin-chaintype",
+        "quote": "return \"signet\";"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 1          |         | Testnet (all coins)"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "bitcoin-amount",
+        "quote": "inline constexpr CAmount COIN{100'000'000};"
+      }
+    ]
+  }
+}

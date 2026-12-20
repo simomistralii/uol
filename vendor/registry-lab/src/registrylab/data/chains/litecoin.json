@@ -1,0 +1,136 @@
+{
+  "key": "litecoin",
+  "name": "Litecoin",
+  "family": "bitcoin",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "ltc"
+  ],
+  "caip2": "bip122:12a765e31ffd4059bada1e25190f6e98",
+  "chain_id": null,
+  "genesis": {
+    "number": 0,
+    "hash": "12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2"
+  },
+  "native": {
+    "symbol": "LTC",
+    "name": "Litecoin",
+    "decimals": 8,
+    "base_unit": "litoshi"
+  },
+  "slip44": 2,
+  "rpc": [
+    {
+      "url": "http://127.0.0.1:9332",
+      "kind": "local",
+      "label": "Litecoin Core on this machine"
+    }
+  ],
+  "bitcoin": {
+    "chain_name": "main",
+    "p2pkh": 48,
+    "p2sh": 5,
+    "p2sh2": 50,
+    "wif": 176,
+    "xpub": "0488b21e",
+    "xprv": "0488ade4",
+    "bech32_hrp": "ltc",
+    "rpc_port": 9332,
+    "genesis_header": {
+      "version": 1,
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "merkle_root": "97ddfbbae6be97fd6cdf3e7ca13232a3afff2353e29badfab7f73011edd4ced9",
+      "time": 1317972665,
+      "bits": 504365040,
+      "nonce": 2084524493
+    }
+  },
+  "notes": [
+    "p2sh is Litecoin's legacy 3-address version byte; p2sh2 (50, 'M' addresses) is the one new wallets use."
+  ],
+  "unverified": [
+    {
+      "field": "native.base_unit",
+      "why": "'litoshi' is the community name; no pinned source states it"
+    }
+  ],
+  "provenance": {
+    "genesis.hash": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "assert(consensus.hashGenesisBlock == uint256S(\"0x12a765e31ffd4059bada1e25190f6e98c99d9714d334efa41a195a7e7e04bfe2\"));"
+      }
+    ],
+    "bitcoin.genesis_header": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "genesis = CreateGenesisBlock(1317972665, 2084524493, 0x1e0ffff0, 1, 50 * COIN);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "assert(genesis.hashMerkleRoot == uint256S(\"0x97ddfbbae6be97fd6cdf3e7ca13232a3afff2353e29badfab7f73011edd4ced9\"));"
+      }
+    ],
+    "bitcoin.prefixes": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[PUBKEY_ADDRESS] = std::vector<unsigned char>(1,48);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS] = std::vector<unsigned char>(1,5);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SCRIPT_ADDRESS2] = std::vector<unsigned char>(1,50);"
+      },
+      {
+        "source": "litecoin-chainparams",
+        "quote": "base58Prefixes[SECRET_KEY] =     std::vector<unsigned char>(1,176);"
+      }
+    ],
+    "bitcoin.bech32_hrp": [
+      {
+        "source": "litecoin-chainparams",
+        "quote": "bech32_hrp = \"ltc\";"
+      }
+    ],
+    "bitcoin.rpc_port": [
+      {
+        "source": "litecoin-chainparamsbase",
+        "quote": "return MakeUnique<CBaseChainParams>(\"\", 9332, 9333);"
+      }
+    ],
+    "bitcoin.chain_name": [
+      {
+        "source": "litecoin-chainparamsbase",
+        "quote": "const std::string CBaseChainParams::MAIN = \"main\";"
+      }
+    ],
+    "caip2": [
+      {
+        "source": "caip2-bip122",
+        "quote": "bip122:12a765e31ffd4059bada1e25190f6e98"
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 2          | LTC     | Litecoin"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "slip44",
+        "quote": "| 2          | LTC     | Litecoin"
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "litecoin-amount",
+        "quote": "static const CAmount COIN = 100000000;"
+      }
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "key": "avalanche",
+  "name": "Avalanche C-Chain",
+  "family": "evm",
+  "network": "mainnet",
+  "parent": null,
+  "aliases": [
+    "avax",
+    "avalanche-c"
+  ],
+  "caip2": "eip155:43114",
+  "chain_id": 43114,
+  "genesis": {
+    "number": 0,
+    "hash": "0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b"
+  },
+  "native": {
+    "symbol": "AVAX",
+    "name": "Avalanche",
+    "decimals": 18,
+    "base_unit": "wei"
+  },
+  "slip44": 9000,
+  "rpc": [
+    {
+      "url": "https://api.avax.network/ext/bc/C/rpc",
+      "kind": "public",
+      "label": "Ava Labs"
+    },
+    {
+      "url": "https://avalanche-c-chain-rpc.publicnode.com",
+      "kind": "public",
+      "label": "publicnode"
+    }
+  ],
+  "bitcoin": null,
+  "notes": [
+    "The Fuji testnet has the same genesis hash, so the genesis alone cannot tell them apart; the chain ID (43114 here, 43113 on Fuji) can."
+  ],
+  "unverified": [],
+  "provenance": {
+    "chain_id": [
+      {
+        "source": "chainlist-43114",
+        "quote": "\"chainId\": 43114,"
+      }
+    ],
+    "native.symbol": [
+      {
+        "source": "chainlist-43114",
+        "quote": "\"symbol\": \"AVAX\","
+      }
+    ],
+    "native.decimals": [
+      {
+        "source": "chainlist-43114",
+        "quote": "\"decimals\": 18"
+      }
+    ],
+    "genesis.hash": [
+      {
+        "source": "foundry-cast",
+        "quote": "\"0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b\" =>"
+      },
+      {
+        "source": "avalanche-rosetta",
+        "quote": "\"genesis_block_hash\" :\"0x31ced5b9beb7f8782b014660da0cb18cc409f121f408186886e1ca3e8eeca96b\","
+      }
+    ],
+    "slip44": [
+      {
+        "source": "slip44",
+        "quote": "| 9000       | AVAX    | Avalanche"
+      }
+    ],
+    "rpc": [
+      {
+        "source": "chainlist-43114",
+        "quote": "\"https://api.avax.network/ext/bc/C/rpc\""
+      },
+      {
+        "source": "chainlist-43114",
+        "quote": "\"https://avalanche-c-chain-rpc.publicnode.com\""
+      }
+    ]
+  }
+}

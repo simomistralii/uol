@@ -1,0 +1,32 @@
+{
+  "chain": "base",
+  "tokens": [
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "standard": "erc20",
+      "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "decimals": 6,
+      "issuer": "Circle",
+      "provenance": {
+        "address": [
+          {
+            "source": "circle-usdc",
+            "quote": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+          }
+        ],
+        "decimals": [
+          {
+            "source": "circle-stablecoin-evm-env",
+            "quote": "TOKEN_DECIMALS=6"
+          },
+          {
+            "source": "live-check",
+            "quote": "https://mainnet.base.org eth_call 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 decimals() = 6"
+          }
+        ]
+      },
+      "unverified": []
+    }
+  ]
+}

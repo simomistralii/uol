@@ -1,0 +1,17 @@
+name: Add a chain or token
+description: Propose a chain, test network or token deployment
+labels: [data]
+body:
+  - type: input
+    id: what
+    attributes:
+      label: Chain or token
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: Where each value (chain ID, genesis hash, endpoints, address, decimals) is stated.
+    validations:
+      required: true
