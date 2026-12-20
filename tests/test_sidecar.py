@@ -326,9 +326,11 @@ class ProvenanceDoc(unittest.TestCase):
 
     def test_every_chain_key_is_in_the_table(self):
         import uol_mesh
-        for (family, network), key in uol_mesh._MAP.items():
-            self.assertIn("`%s-%s`" % (family, network), self.doc,
-                          "%s-%s is missing from docs/PROVENANCE.md" % (family, network))
+        for (family, network), _key in uol_mesh._MAP.items():
+            # an alias entry (no network) belongs to the row that names its family
+            label = family if network is None else "%s-%s" % (family, network)
+            self.assertIn("`%s`" % label, self.doc,
+                          "%s is missing from docs/PROVENANCE.md" % label)
 
     def test_every_component_pin_matches_the_vendor_file(self):
         import re

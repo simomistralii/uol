@@ -63,11 +63,16 @@ Read this before believing anything above.
   transfer, proven on `solana-test-validator` (accepted, confirmed, recipient
   balance checked). Mainnet is refused by chain id (EVM), by the node's own
   `chain` field (Bitcoin) and by genesis hash (Solana) inside the sidecar.
-- **No real chain has been touched by this repository's tests.** The end-to-end
-  demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
-  nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a
-  real node is a config change, but it is unproven here and the README will not
-  pretend otherwise.
+- **Three chains have been run against a real node, and not in CI.**
+  `btc-regtest`, `eth-devnet` and `sol-devnet` have tests that start `bitcoind`,
+  `anvil` and `solana-test-validator`, send a real transaction and assert the node
+  accepted and mined it. None of those three binaries is installed on the CI
+  runner, so those tests skip there and the proof was established by hand.
+  [`PROVENANCE.md`](PROVENANCE.md) has a column that says which row is which. The
+  end-to-end demo and every other chain run against `scripts/mocknode.py`; the RPC
+  methods are the ones real nodes serve, so pointing at a real node is a config
+  change, but for those chains it is unproven here and this page will not pretend
+  otherwise.
 - **The sidecar's crypto is pure Python.** It is correct against published
   vectors and it is not constant-time. Do not sign real funds with it.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
