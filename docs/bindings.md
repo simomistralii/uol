@@ -68,6 +68,44 @@ with the same arguments return the same value. A module with a chain, a key or a
 sandbox is refused at load (`UOL-BIND-004`) rather than failing halfway through a
 call.
 
+## JavaScript
+
+```console
+$ uol build examples/bindings.uol --target js --exports --out module.mjs
+```
+
+```javascript
+import { add, greet, total } from "./module.mjs";
+
+add(2, 3);            // 5
+greet("world");       // "hello, world"
+total([1, 2, 3, 4]);  // 10
+```
+
+The emitted file is an ES module that exports one function per UOL function, plus
+a default object with the same names. It is the JavaScript target with an export
+list instead of a program body: the same helpers, the same expressions, no
+second implementation of the language.
+
+Every exported function checks its own argument count first and throws an
+`Error` carrying `code === "UOL-ARITY-001"`, the code the interpreter uses:
+
+```javascript
+try { add(1); } catch (e) { e.code; }   // "UOL-ARITY-001"
+```
+
+A module-level statement with an effect is refused at build (`UOL-BIND-003`), for
+the same reason as in Python: a module is imported, not executed. Top-level
+`let`s become module-level constants, so they are visible inside the functions.
+`--exports` with a target that exports a program rather than functions is refused
+(`UOL-BIND-006`).
+
+The difference from the Python binding is worth stating: Python calls the
+interpreter through the ABI, so a call is interpreted. JavaScript gets compiled
+code, so a call is as fast as the JavaScript target is, and the values are
+whatever the JavaScript target computes. Both are diffed against the interpreter
+in CI, which is what keeps that from becoming a divergence.
+
 ## How it is proven
 
 * `cargo test -p uol-abi` exercises the ABI directly: a call returns its value,
@@ -79,7 +117,9 @@ call.
 * `tests/test_bindings.py` drives the same thing through the Python package and
   compares the values against what the interpreter prints for the same
   expressions, so the bindings are checked against the language rather than
-  against themselves.
+  against themselves. It does the same for the JavaScript module: it builds
+  `--exports`, imports it under node, and compares the returned values with the
+  interpreter's output, including the arity code.
 * Both run in CI on every push. A binding nobody executed would be a claim.
 
 ## The ABI, if you are writing a binding for another language
@@ -104,8 +144,6 @@ one to one.
 
 ## Not built
 
-* JavaScript bindings: next, and they will sit on the same ABI rather than
-  re-implementing anything.
 * Kotlin and Swift: no toolchain in this environment, so they refuse by name
   rather than shipping as code nobody has run.
 * Thread safety: one module is one interpreter, and the ABI does not lock it.

@@ -23,6 +23,7 @@ uol - Universal One Language (Phase 1)
   uol build <file.uol> --target js [--out PATH]   compile a program with no chain to JavaScript
   uol build <file.uol> --target wasm              compile a program with no chain to a WASM module
   uol build <file.uol> --target c [--out PATH]    compile a program with no chain to C
+  uol build <module.uol> --target js --exports    compile a module whose functions a host imports
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
@@ -301,8 +302,16 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         eprintln!("wrote {} ({} bytes)", path, module.len());
         return Ok(());
     }
+    if has_flag(args, "--exports") && target != "js" {
+        return Err(format!(
+            "UOL-BIND-006: --exports is for --target js only; {:?} exports a program, not functions",
+            target
+        ));
+    }
     let module = if target == "c" {
         uol_core::codegen_c::compile(&program, &report.mode).map_err(|d| d.to_string())?
+    } else if has_flag(args, "--exports") {
+        uol_core::codegen_js::compile_exports(&program, &report.mode).map_err(|d| d.to_string())?
     } else {
         uol_core::codegen_js::compile(&program, &report.mode).map_err(|d| d.to_string())?
     };

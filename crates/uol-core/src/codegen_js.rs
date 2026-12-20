@@ -22,7 +22,14 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
 /// Compile a whole program. `mode` is the program's declared mode, used only to
 /// explain a refusal.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
-    let mut emitter = Emitter { out: String::new(), indent: 0, scopes: vec![HashMap::new()], next: 0 };
+    let mut emitter = Emitter {
+        out: String::new(),
+        indent: 0,
+        scopes: vec![HashMap::new()],
+        next: 0,
+        exports: false,
+        exported: Vec::new(),
+    };
     emitter.helpers();
     for stmt in &program.body {
         emitter.stmt(stmt)?;
@@ -39,9 +46,111 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     Ok(emitter.out)
 }
 
+/// Compile a module for import: its functions are exported, and nothing runs
+/// at load.
+///
+/// This is the JavaScript binding. A host program does
+/// `import { add } from "./module.mjs"` and calls a UOL function in process,
+/// with the interpreter's own arity code (`UOL-ARITY-001`) when it gets the
+/// arguments wrong. A top-level statement with an effect is refused, because a
+/// module is imported rather than executed, and that is the same rule the
+/// Python bindings apply (`UOL-BIND-003`).
+pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
+    if mode == "sign" {
+        return Err(refuse(
+            "UOL-CODEGEN-005",
+            "mode sign programs sign and broadcast, which this backend cannot do; \
+             export a mode read or mode audit module instead"
+                .to_string(),
+            1,
+        ));
+    }
+    let mut emitter = Emitter {
+        out: String::new(),
+        indent: 0,
+        scopes: vec![HashMap::new()],
+        next: 0,
+        exports: true,
+        exported: Vec::new(),
+    };
+    emitter.helpers();
+    for stmt in &program.body {
+        match stmt {
+            Stmt::Mode(..) | Stmt::Let { .. } | Stmt::Fn { .. } => emitter.stmt(stmt)?,
+            Stmt::Node(node) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-001",
+                    format!("node {:?} needs a chain: this backend compiles programs with no network", node.name),
+                    node.line,
+                ))
+            }
+            Stmt::Secure(_, line) | Stmt::Entropy { line, .. } => {
+                return Err(refuse(
+                    "UOL-CODEGEN-004",
+                    "key material never reaches this backend".to_string(),
+                    *line,
+                ))
+            }
+            Stmt::Agent { name, line, .. } => {
+                return Err(refuse(
+                    "UOL-CODEGEN-003",
+                    format!("agent {:?} runs in a sandbox this backend does not emit", name),
+                    *line,
+                ))
+            }
+            other => {
+                return Err(refuse(
+                    "UOL-BIND-003",
+                    format!(
+                        "a module-level statement runs when the module is imported, and this one has an effect: {}",
+                        describe(other)
+                    ),
+                    other.line(),
+                ))
+            }
+        }
+    }
+    let names: Vec<String> = emitter
+        .exported
+        .iter()
+        .map(|(js, uol, _)| if js == uol { js.clone() } else { format!("{} as {}", js, uol) })
+        .collect();
+    if !names.is_empty() {
+        emitter.line("");
+        emitter.line(&format!("export {{ {} }};", names.join(", ")));
+        let fields: Vec<String> = emitter
+            .exported
+            .iter()
+            .map(|(js, uol, _)| format!("{}: {}", uol, js))
+            .collect();
+        emitter.line(&format!("export default {{ {} }};", fields.join(", ")));
+    }
+    Ok(emitter.out)
+}
+
+fn describe(stmt: &Stmt) -> &'static str {
+    match stmt {
+        Stmt::Print(..) => "print",
+        Stmt::Assert(..) => "assert",
+        Stmt::ExprStmt(..) => "an expression statement",
+        Stmt::Assign { .. } => "an assignment",
+        Stmt::If { .. } => "an if",
+        Stmt::While { .. } => "a while loop",
+        Stmt::For { .. } => "a for loop",
+        Stmt::Return(..) => "a return",
+        Stmt::Break(..) | Stmt::Continue(..) => "a loop jump",
+        _ => "a statement",
+    }
+}
+
 struct Emitter {
     out: String,
     indent: usize,
+    /// when true, the module's functions are exported instead of the program
+    /// being run: this is the JavaScript binding
+    exports: bool,
+    /// (JavaScript name, UOL name, parameter count) for the export list
+    exported: Vec<(String, String, usize)>,
     /// UOL name -> the JavaScript name it was given. Every binding gets a unique
     /// name, because UOL's `let` shadows the way a block scope does and a bare
     /// `let i = i + 1` is a temporal-dead-zone error in JavaScript.
@@ -176,8 +285,20 @@ impl Emitter {
             Stmt::Fn { name, params, body, .. } => {
                 self.push();
                 let names: Vec<String> = params.iter().map(|(n, _)| self.declare(n)).collect();
-                self.line(&format!("function {}({}) {{", self.resolve(name), names.join(", ")));
+                let js = self.resolve(name);
+                self.line(&format!("function {}({}) {{", js, names.join(", ")));
                 self.indent += 1;
+                if self.exports {
+                    // the interpreter's own code, so a host caller sees what a
+                    // UOL programmer sees
+                    self.line(&format!(
+                        "if (arguments.length !== {}) {{ const e = new Error(\"{} takes {} argument(s), got \" + arguments.length); e.code = \"UOL-ARITY-001\"; throw e; }}",
+                        params.len(),
+                        name,
+                        params.len()
+                    ));
+                    self.exported.push((js.clone(), name.clone(), params.len()));
+                }
                 self.push();
                 for stmt in body {
                     self.stmt(stmt)?;

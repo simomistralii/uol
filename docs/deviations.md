@@ -916,7 +916,16 @@ stdout or reach a chain. A module with a node, a secure zone, entropy, an agent 
 `mode sign` is refused at load (`UOL-BIND-004`) rather than failing halfway
 through a call.
 
-**Not built:** JavaScript bindings (next, on the same ABI), Kotlin and Swift (no
-toolchain here, so they refuse by name), thread safety (one module is one
-interpreter, unlocked), and any capture of module-level output, which cannot
-exist while module-level `print` is refused.
+**JavaScript takes the other road on purpose.** `uol build --exports` emits an ES
+module that exports the module's functions, so a Node program imports UOL
+functions and calls compiled code rather than the interpreter. It is the
+JavaScript target with an export list: same helpers, same expressions, same
+refusals, plus an arity check that throws `UOL-ARITY-001`. The trade is explicit:
+Python calls the interpreter (slower, and one implementation of every value),
+JavaScript calls compiled code (faster, and a second path that CI keeps honest by
+diffing it against the interpreter). Both are tested that way, so the choice is
+about speed at the call site, not about which one is allowed to be right.
+
+**Not built:** Kotlin and Swift (no toolchain here, so they refuse by name),
+thread safety (one module is one interpreter, unlocked), and any capture of
+module-level output, which cannot exist while module-level `print` is refused.

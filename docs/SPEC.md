@@ -230,4 +230,10 @@ The boundary converts values and refuses what has no UOL counterpart
 call is checked exactly as it would be inside a UOL program, because a module
 that runs under `uol run` must not fail under Python.
 
+Two hosts are implemented. Python calls the interpreter through a C ABI, so a
+call is interpreted and there is one implementation of every value. JavaScript
+is `uol build --target js --exports`: an ES module that exports the module's
+functions and checks argument counts with `UOL-ARITY-001`. Both are diffed
+against the interpreter in CI.
+
 See [`docs/bindings.md`](bindings.md) for the API, the ABI and the codes.

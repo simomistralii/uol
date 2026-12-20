@@ -4,7 +4,7 @@ Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
 code (`python tools/refusals.py`) and a test fails if it is stale.
 
-138 codes in 26 groups.
+139 codes in 26 groups.
 
 ## AGENT
 
@@ -37,9 +37,10 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-BIND-000` | _(message assembled at run time)_ | `crates/uol-abi/src/lib.rs` |
 | `UOL-BIND-001` | a number that is not finite has no UOL value | `crates/uol-abi/src/lib.rs` |
 | `UOL-BIND-002` | uol_module_functions got a null module | `crates/uol-abi/src/lib.rs` |
-| `UOL-BIND-003` | a module-level statement runs when the module is imported, and this one has an effect: {} | `crates/uol-abi/src/lib.rs` |
+| `UOL-BIND-003` | a module-level statement runs when the module is imported, and this one has an effect: {} | `crates/uol-core/src/codegen_js.rs` |
 | `UOL-BIND-004` | mode sign programs sign and broadcast; a bindings module is mode read or mode audit | `crates/uol-abi/src/lib.rs` |
 | `UOL-BIND-005` | this module calls {:?}, which needs the sidecar; the bindings do not start one | `crates/uol-abi/src/lib.rs` |
+| `UOL-BIND-006` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 
 ## CAP
 

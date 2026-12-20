@@ -6,7 +6,9 @@ expression, and every error code is one the compiler or the interpreter already
 uses.
 """
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -179,6 +181,66 @@ class Bindings(unittest.TestCase):
         self.assertEqual(module.answer(), 42)
         # and a call does not leave state behind
         self.assertEqual(module.answer(), 42)
+
+
+NODE = shutil.which("node")
+
+
+@unittest.skipIf(NODE is None, "node is not on this machine")
+class JavaScriptBindings(unittest.TestCase):
+    """`uol build --exports` emits an ES module whose functions a host imports."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def build(self, source, name="module.mjs"):
+        target = os.path.join(self.dir, name)
+        built = run_uol("build", source, "--target", "js", "--exports", "--out", target)
+        return built, target
+
+    def test_an_imported_function_returns_what_the_interpreter_prints(self):
+        built, target = self.build(os.path.join(EXAMPLES, "bindings.uol"))
+        self.assertEqual(built.returncode, 0, built.stderr)
+        runner = (
+            'import(process.argv[1]).then((m) => {'
+            '  console.log(JSON.stringify([m.add(2, 3), m.greet("world"), m.count([1, 2, 3]),'
+            '    m.classify(-5), m.classify(0), m.classify(7), m.total([1, 2, 3, 4]),'
+            '    m.default.add(20, 22)]));'
+            '}).catch((e) => { console.error(e); process.exit(1); });'
+        )
+        node = subprocess.run([NODE, "-e", runner, target], capture_output=True, text=True, timeout=60)
+        self.assertEqual(node.returncode, 0, node.stderr)
+        values = json.loads(node.stdout)
+        self.assertEqual([str(v) for v in values[:7]],
+                         ["5", "hello, world", "3", "negative", "zero", "positive", "10"])
+        self.assertEqual(values[7], 42)
+
+    def test_a_wrong_arity_throws_the_interpreters_code(self):
+        built, target = self.build(os.path.join(EXAMPLES, "bindings.uol"))
+        self.assertEqual(built.returncode, 0, built.stderr)
+        runner = (
+            'import(process.argv[1]).then((m) => {'
+            '  try { m.add(1); console.log("no error"); }'
+            '  catch (e) { console.log(e.code + "|" + e.message); }'
+            '});'
+        )
+        node = subprocess.run([NODE, "-e", runner, target], capture_output=True, text=True, timeout=60)
+        self.assertEqual(node.returncode, 0, node.stderr)
+        self.assertEqual(node.stdout.strip(), "UOL-ARITY-001|add takes 2 argument(s), got 1")
+
+    def test_a_module_level_effect_is_refused_at_build(self):
+        source = os.path.join(self.dir, "prints.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\nprint(1)\nfn f() -> int\n  return 1\nend\n")
+        built, _ = self.build(source)
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-BIND-003", built.stderr)
+
+    def test_exports_are_refused_for_a_target_that_cannot_export_functions(self):
+        built = run_uol("build", os.path.join(EXAMPLES, "bindings.uol"),
+                        "--target", "c", "--exports", "--out", os.path.join(self.dir, "x.c"))
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-BIND-006", built.stderr)
 
 
 if __name__ == "__main__":
