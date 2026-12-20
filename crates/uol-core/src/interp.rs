@@ -899,7 +899,7 @@ impl<'a> Interp<'a> {
         // somebody decides it is a read. raw_rpc is the one exception, and it is
         // checked against the read table inside.
         // watch is a read when it is given an address, which it decides itself
-        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" {
+        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" && name != "QUORUM" {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
                 format!("{} is not a read, and this run is --read-only", name.to_lowercase()),
@@ -1065,6 +1065,54 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.call", params)?))
+            }
+            "QUORUM" => {
+                // Ask every endpoint of a node the same read, and believe the
+                // majority: a lagging, forked or lying node is outvoted, and the
+                // answer says who agreed. Reads only, and at least two endpoints,
+                // because a quorum of one is a single node with a longer name.
+                let (node, chain, network, urls) = self.node_full(&args[0], "quorum's node")?;
+                let method = self.str_arg(&args[1], "quorum's method")?;
+                if !is_read_method(&method) {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-023",
+                        format!("quorum asks only reads, and {:?} is not on the read table", method),
+                        1,
+                        1,
+                    )
+                    .with_hint("a write goes through sign and broadcast; quorum is for reads"));
+                }
+                self.check_method(&node, &method)?;
+                let endpoints = urls.len();
+                if endpoints < 2 {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-024",
+                        format!("node {:?} has {} endpoint(s); a quorum needs at least two", node, endpoints),
+                        1,
+                        1,
+                    )
+                    .with_hint("give the node a fallback list: rpc(\"...\") fallback [\"...\"]"));
+                }
+                let mut call_params: Vec<serde_json::Value> = Vec::new();
+                if args.len() > 2 {
+                    match self.eval(&args[2])? {
+                        Value::List(items) => {
+                            for item in items {
+                                call_params.push(item.to_json());
+                            }
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-011",
+                                format!("quorum's third argument must be a list of parameters, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
+                Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
             }
             "HISTORY" => {
                 // a local index read, not a node call: the node is named so the

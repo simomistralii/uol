@@ -899,6 +899,10 @@ class ProvenChains(unittest.TestCase):
         for line in out:
             self.assertIn("/", line, line)
 
+    def test_quorum_reads_two_nodes_and_reports_the_vote(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "quorum.uol")).stdout.strip().splitlines()
+        self.assertEqual(out, ["chain id 0x7a69", "agreed 2 of 2"], out)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

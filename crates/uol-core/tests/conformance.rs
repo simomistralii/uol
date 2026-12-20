@@ -34,6 +34,7 @@ impl Backend for Fake {
                 "address": "0xAbCd000000000000000000000000000000001234"
             }),
             "node.call" => json!({"result": "0x1"}),
+            "node.quorum" => json!({"result": "0x7a69", "quorum": {"ok": true, "agreed": 2, "asked": 2}}),
             "node.balance" => json!({
                 "chain": params["chain"],
                 "address": params["address"],
@@ -1342,4 +1343,45 @@ fn watch_checks_the_address_against_every_node() {
     let src = "mode read\nnode btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\nprint(watch(\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", [btc]))";
     expect_refusal(src, "UOL-ADDR-001");
     expect_refusal(&format!("{}print(watch(\"0xabc\", [eth]))", EVM_NODES), "UOL-ADDR-001");
+}
+
+// ------------------------------------------------------------------ quorum
+
+const TWO_ENDPOINTS: &str = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" fallback [\"http://127.0.0.1:8546\"]\n";
+
+#[test]
+fn quorum_asks_every_endpoint_and_reports_the_vote() {
+    let src = format!("{}let a = quorum(eth, \"eth_chainId\", [])\nprint(a[\"quorum\"][\"agreed\"])", TWO_ENDPOINTS);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert_eq!(interp.output, vec!["2"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "node.quorum").expect("node.quorum called");
+    assert_eq!(params["urls"].as_array().map(|a| a.len()), Some(2));
+}
+
+#[test]
+fn quorum_is_for_reads_with_two_endpoints_or_more() {
+    let run_err = |src: String| {
+        let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+        let mut backend = Fake::new();
+        let mut interp = Interp::new(&mut backend, &[]);
+        let err = interp.run(&program).expect_err("expected a refusal");
+        assert!(backend.calls.iter().all(|(m, _)| m != "node.quorum"), "nothing may be sent");
+        err.code
+    };
+    assert_eq!(run_err(format!("{}print(quorum(eth, \"eth_sendRawTransaction\", [\"0x00\"]))", TWO_ENDPOINTS)), "UOL-RPC-023");
+    let one = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(quorum(eth, \"eth_chainId\", []))";
+    assert_eq!(run_err(one.to_string()), "UOL-RPC-024");
+    // audit programs have no network; a non-node is not a node
+    expect_refusal("mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(quorum(eth, \"eth_chainId\"))", "UOL-MODE-003");
+    expect_refusal("mode read\nprint(quorum(1, \"eth_chainId\"))", "UOL-NODE-001");
+}
+
+#[test]
+fn quorum_has_its_arabic_name() {
+    let en = parse_ok(&format!("{}print(quorum(eth, \"eth_chainId\"))", TWO_ENDPOINTS)).to_json();
+    let ar = parse_ok(&format!("{}print(إجماع(eth, \"eth_chainId\"))", TWO_ENDPOINTS)).to_json();
+    assert_eq!(en, ar);
 }

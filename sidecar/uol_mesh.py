@@ -353,7 +353,7 @@ def quorum(chain: str, network: str | None, urls: list, method: str, params: lis
         "result": answer.value,
         "source": answered_by or "",
         "provenance": provenance,
-        "quorum": answer.as_dict(),
+        "quorum": dict(answer.as_dict(), agreed=len(answer.agreeing), asked=len(answer.answers)),
     }
 
 

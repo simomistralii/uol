@@ -136,6 +136,7 @@ Builtin names are localized by the same mechanism:
 | SIGN | sign | signer | وقّع |
 | BROADCAST | broadcast | diffuser | بثّ |
 | WATCH | watch | surveiller | راقب |
+| QUORUM | quorum | quorum | إجماع |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

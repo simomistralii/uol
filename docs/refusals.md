@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-164 codes in 29 groups.
+165 codes in 29 groups.
 
 ## ADDR
 
@@ -268,7 +268,8 @@ raises, both fail the build.
 | `UOL-RPC-020` | {:?} is not in node {:?}'s allowlist | `crates/uol-core/src/interp.rs` |
 | `UOL-RPC-021` | {:?} is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
 | `UOL-RPC-022` | watch with a mnemonic is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
-| `UOL-RPC-023` | agent {:?} is not a read, and this run is --read-only | `crates/uol-core/src/interp.rs` |
+| `UOL-RPC-023` | quorum asks only reads, and {:?} is not on the read table | `crates/uol-core/src/interp.rs` |
+| `UOL-RPC-024` | node {:?} has {} endpoint(s); a quorum needs at least two | `crates/uol-core/src/interp.rs` |
 
 ## RUN
 

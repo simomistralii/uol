@@ -60,6 +60,7 @@ impl Mode {
             (Mode::Audit, "BALANCE") => Some("audit programs have no network access"),
             (Mode::Audit, "WATCH") => Some("audit programs have no network access"),
             (Mode::Audit, "RAW_RPC") => Some("audit programs have no network access"),
+            (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
             _ => None,
         }
@@ -809,6 +810,7 @@ impl Ctx {
             "AUDIT" => (1, 1),
             "BALANCE" => (2, 2),
             "RAW_RPC" => (2, 3),
+            "QUORUM" => (2, 3),
             "HISTORY" => (2, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
@@ -903,9 +905,9 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" || name == "HISTORY" {
+        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
-            if name == "BALANCE" || name == "RAW_RPC" || name == "HISTORY" {
+            if name == "BALANCE" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" {
                 let node_ok = match &args[0] {
                     Expr::Var(v) => self.nodes.contains_key(v),
                     _ => false,
