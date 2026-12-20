@@ -1,0 +1,2 @@
+mode audit
+print(-0.25 * 0)

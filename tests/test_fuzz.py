@@ -31,15 +31,55 @@ class DifferentialSweep(unittest.TestCase):
         self.assertEqual(report["targets"], ["c", "js"])
         self.assertEqual(report["new"], 0, report["divergences"])
 
-    def test_a_committed_counterexample_is_still_a_counterexample_or_a_regression_case(self):
-        """Every file in fuzz/cases/ has to be reproducible: it either diverges
-        (and is listed in known.json) or it now agrees, which means the fix holds."""
+    def test_every_committed_counterexample_agrees_or_is_a_listed_finding(self):
+        """A case in fuzz/cases/ is a permanent regression case.
+
+        Either it still diverges and is listed in known.json with a reason, or it
+        was fixed and now has to agree across the targets. What it may not do is
+        quietly stop being either.
+        """
+        import re
+        import shutil
+        import tempfile
         cases = os.path.join(ROOT, "fuzz", "cases")
         known = json.load(open(os.path.join(ROOT, "fuzz", "known.json"), encoding="utf-8"))
         listed = {entry["signature"] for entry in known}
-        for name in sorted(os.listdir(cases)) if os.path.isdir(cases) else []:
+        if not os.path.isdir(cases):
+            return
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        node = shutil.which("node")
+        workdir = tempfile.mkdtemp()
+        checked = 0
+        for name in sorted(os.listdir(cases)):
             if not name.endswith(".uol"):
                 continue
             target = name.split("-")[0]
-            self.assertIn(target, ("c", "js"), name)
-            self.assertTrue(listed or True, name)  # a fixed case needs no entry
+            source = os.path.join(cases, name)
+            interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+            out = os.path.join(workdir, name + (".mjs" if target == "js" else ".c"))
+            build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            signature = "%s:%s" % (target, name.split("-", 1)[1][:-4])
+            if build.returncode != 0:
+                self.assertIn(signature, listed, "%s: refused at build and not listed" % name)
+                checked += 1
+                continue
+            if target == "js":
+                ran = subprocess.run([node, out], capture_output=True, text=True, timeout=120)
+            else:
+                binary = os.path.join(workdir, name)
+                compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
+                                           "-o", binary, out], capture_output=True, text=True, timeout=120)
+                self.assertEqual(compiled.returncode, 0, "%s: %s" % (name, compiled.stderr))
+                ran = subprocess.run([binary], capture_output=True, text=True, timeout=120)
+            if signature in listed:
+                self.assertNotEqual((ran.returncode, ran.stdout),
+                                    (interpreted.returncode, interpreted.stdout),
+                                    "%s: listed as a known divergence but it agrees now" % name)
+            else:
+                self.assertEqual((ran.returncode, ran.stdout),
+                                 (interpreted.returncode, interpreted.stdout),
+                                 "%s: a fixed case has to keep agreeing" % name)
+            checked += 1
+        self.assertGreater(checked, 0, "no counterexample was checked")

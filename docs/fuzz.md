@@ -35,6 +35,10 @@ survives, and the smallest version is written to `fuzz/cases/` and listed in
 $ python3 fuzz/run.py --cases 2000 --seed 7
 ```
 
+Every file in `fuzz/cases/` is checked on every push: it either still diverges
+and is listed in `fuzz/known.json`, or it was fixed and now has to agree across the
+targets. A case cannot quietly stop being either.
+
 A finding that is understood but not yet fixed goes in `fuzz/known.json` with a
 reason, keyed by the signature of the shrunk program and the target. Anything not
 listed there fails the run. The list is meant to stay short; it is the same

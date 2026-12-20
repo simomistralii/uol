@@ -253,7 +253,7 @@ impl Emitter {
         self.line("if (v === null || v === undefined) return \"null\";");
         // the interpreter prints a non-finite float as inf, -inf and NaN, and
         // JavaScript spells the first two Infinity and -Infinity
-        self.line("if (typeof v === \"number\") { if (v === Infinity) return \"inf\"; if (v === -Infinity) return \"-inf\"; if (Number.isNaN(v)) return \"NaN\"; return String(v); }");
+        self.line("if (typeof v === \"number\") { if (v === Infinity) return \"inf\"; if (v === -Infinity) return \"-inf\"; if (Number.isNaN(v)) return \"NaN\"; if (Object.is(v, -0)) return \"-0\"; return String(v); }");
         self.line("if (Array.isArray(v)) return \"[\" + v.map(__display).join(\", \") + \"]\";");
         self.line("if (typeof v === \"object\") {");
         self.indent += 1;
