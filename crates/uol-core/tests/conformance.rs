@@ -827,3 +827,40 @@ fn the_formatter_is_idempotent_on_its_own_output() {
     let twice = uol_core::print::program(&parser::parse(&once).expect("reparse"));
     assert_eq!(once, twice);
 }
+
+#[test]
+fn the_formatter_keeps_comments_in_place() {
+    let src = r#"// header line
+// second header line
+mode read
+let x = 1   // trailing on the let
+if x == 1 then
+  // inside the then-block
+  print(x)
+end
+"#;
+    let (_, comments) = uol_core::lexer::lex_with_comments(src).expect("lex");
+    let program = parser::parse(src).expect("parse");
+    let printed = uol_core::print::program_with_comments(&program, &comments);
+    let (_, after) = uol_core::lexer::lex_with_comments(&printed).expect("relex");
+    let before: Vec<(String, bool)> = comments.iter().map(|c| (c.text.clone(), c.trailing)).collect();
+    let back: Vec<(String, bool)> = after.iter().map(|c| (c.text.clone(), c.trailing)).collect();
+    assert_eq!(before, back, "a comment was lost or moved:\n{}", printed);
+    assert!(printed.starts_with("// header line\n// second header line\nmode read"), "{}", printed);
+    assert!(printed.contains("let x = 1  // trailing on the let"), "{}", printed);
+    assert!(printed.contains("  // inside the then-block\n"), "{}", printed);
+}
+
+#[test]
+fn every_comment_in_the_examples_survives_formatting() {
+    for name in ["agents.uol", "proof.uol", "wallet.en.uol"] {
+        let src = example(name);
+        let (_, comments) = uol_core::lexer::lex_with_comments(&src).expect("lex");
+        assert!(!comments.is_empty(), "{} has no comments to test", name);
+        let program = parser::parse(&src).expect("parse");
+        let printed = uol_core::print::program_with_comments(&program, &comments);
+        for c in &comments {
+            assert!(printed.contains(&c.text), "{} lost a comment: {:?}", name, c.text);
+        }
+    }
+}

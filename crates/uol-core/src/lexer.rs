@@ -40,18 +40,39 @@ fn is_ident_continue(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
 
+/// A comment, kept as trivia so a formatter can print it back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Comment {
+    /// the raw text, delimiters included
+    pub text: String,
+    pub line: usize,
+    /// true when code appeared earlier on the same line
+    pub trailing: bool,
+}
+
 pub fn lex(src: &str) -> Result<Vec<Token>> {
+    lex_full(src).map(|(tokens, _)| tokens)
+}
+
+pub fn lex_with_comments(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
+    lex_full(src)
+}
+
+fn lex_full(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
     let chars: Vec<char> = src.chars().collect();
     let mut i = 0usize;
     let mut line = 1usize;
     let mut col = 1usize;
     let mut out: Vec<Token> = Vec::new();
+    let mut comments: Vec<Comment> = Vec::new();
+    let mut code_on_line = false;
 
     macro_rules! bump {
         () => {{
             if chars[i] == '\n' {
                 line += 1;
                 col = 1;
+                code_on_line = false;
             } else {
                 col += 1;
             }
@@ -67,36 +88,53 @@ pub fn lex(src: &str) -> Result<Vec<Token>> {
         }
         // comments
         if c == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            let (cl, trailing) = (line, code_on_line);
+            let mut text = String::new();
             while i < chars.len() && chars[i] != '\n' {
+                text.push(chars[i]);
                 bump!();
             }
+            comments.push(Comment { text: text.trim_end().to_string(), line: cl, trailing });
             continue;
         }
         if c == '#' {
+            let (cl, trailing) = (line, code_on_line);
+            let mut text = String::new();
             while i < chars.len() && chars[i] != '\n' {
+                text.push(chars[i]);
                 bump!();
             }
+            comments.push(Comment { text: text.trim_end().to_string(), line: cl, trailing });
             continue;
         }
         if c == '/' && i + 1 < chars.len() && chars[i + 1] == '*' {
             let (sl, sc) = (line, col);
+            let trailing = code_on_line;
+            let mut text = String::new();
+            text.push('/');
+            text.push('*');
             bump!();
             bump!();
             let mut closed = false;
             while i < chars.len() {
                 if chars[i] == '*' && i + 1 < chars.len() && chars[i + 1] == '/' {
+                    text.push('*');
+                    text.push('/');
                     bump!();
                     bump!();
                     closed = true;
                     break;
                 }
+                text.push(chars[i]);
                 bump!();
             }
             if !closed {
                 return Err(Diagnostic::new("UOL-LEX-002", "unterminated block comment", sl, sc));
             }
+            comments.push(Comment { text, line: sl, trailing });
             continue;
         }
+        code_on_line = true;
         let (start_line, start_col) = (line, col);
         // strings
         if c == '"' {
@@ -210,5 +248,5 @@ pub fn lex(src: &str) -> Result<Vec<Token>> {
         }
     }
     out.push(Token { tok: Tok::Eof, line, col });
-    Ok(out)
+    Ok((out, comments))
 }

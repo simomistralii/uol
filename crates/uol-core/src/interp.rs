@@ -72,6 +72,9 @@ pub struct Interp<'a> {
     budget: Option<usize>,
     capture: Option<Vec<String>>,
     depth: usize,
+    /// when Some, every binding is recorded as it happens: this is what
+    /// `uol dbg` prints
+    pub trace: Option<Vec<String>>,
     pub output: Vec<String>,
 }
 
@@ -97,6 +100,7 @@ impl<'a> Interp<'a> {
             budget: None,
             capture: None,
             depth: 0,
+            trace: None,
             output: Vec::new(),
         }
     }
@@ -176,13 +180,19 @@ impl<'a> Interp<'a> {
         match stmt {
             // declarations run when they are spawned, not where they are written
             Stmt::Agent { .. } => Ok(Flow::Normal),
-            Stmt::Let { name, value, .. } => {
+            Stmt::Let { name, value, line, .. } => {
                 let v = self.eval(value)?;
+                if let Some(trace) = &mut self.trace {
+                    trace.push(format!("line {}: let {} = {}", line, name, v.display()));
+                }
                 self.declare(name, v);
                 Ok(Flow::Normal)
             }
             Stmt::Assign { name, value, line } => {
                 let v = self.eval(value)?;
+                if let Some(trace) = &mut self.trace {
+                    trace.push(format!("line {}: {} = {}", line, name, v.display()));
+                }
                 self.assign(name, v, *line)?;
                 Ok(Flow::Normal)
             }
@@ -261,6 +271,9 @@ impl<'a> Interp<'a> {
                 };
                 loop {
                     let c = self.eval(cond)?;
+                    if let Some(trace) = &mut self.trace {
+                        trace.push(format!("line {}: while -> {}", line, c.truthy()));
+                    }
                     if !c.truthy() {
                         break;
                     }

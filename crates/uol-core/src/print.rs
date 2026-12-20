@@ -6,11 +6,26 @@
 //! canonical AST carries no trace of the language it was written in.
 
 use crate::ast::*;
+use crate::lexer::Comment;
 
 pub fn program(p: &Program) -> String {
+    program_with_comments(p, &[])
+}
+
+/// Print the program, putting every comment back where it belongs: a comment
+/// that stood on its own line is printed above the next statement, a comment
+/// that followed code stays at the end of that statement's first line, and
+/// comments before the first statement form the file header.
+pub fn program_with_comments(p: &Program, comments: &[Comment]) -> String {
     let mut out = String::new();
+    let mut cursor = 0usize;
     for stmt in &p.body {
-        stmt_into(&mut out, stmt, 0);
+        stmt_into(&mut out, stmt, 0, comments, &mut cursor);
+    }
+    // anything left over goes at the end of the file
+    while cursor < comments.len() {
+        out.push_str(&format!("{}\n", comments[cursor].text));
+        cursor += 1;
     }
     out
 }
@@ -19,7 +34,31 @@ fn indent(n: usize) -> String {
     "  ".repeat(n)
 }
 
-fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize) {
+fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], cursor: &mut usize) {
+    let pad = indent(depth);
+    let start_line = stmt.line();
+    // a comment on its own line belongs above the statement that follows it
+    while *cursor < comments.len() && !comments[*cursor].trailing && comments[*cursor].line <= start_line {
+        out.push_str(&format!("{}{}\n", pad, comments[*cursor].text));
+        *cursor += 1;
+    }
+    let before = out.len();
+    stmt_body(out, stmt, depth, comments, cursor);
+    // a comment that followed code on the statement's first line stays there
+    if *cursor < comments.len() && comments[*cursor].trailing && comments[*cursor].line == start_line {
+        let tail = format!("  {}", comments[*cursor].text);
+        *cursor += 1;
+        match out[before..].find('\n') {
+            Some(offset) => {
+                let at = before + offset;
+                out.insert_str(at, &tail);
+            }
+            None => out.push_str(&tail),
+        }
+    }
+}
+
+fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], cursor: &mut usize) {
     let pad = indent(depth);
     match stmt {
         Stmt::Mode(m, _) => out.push_str(&format!("{}mode {}\n", pad, m)),
@@ -58,12 +97,12 @@ fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize) {
         Stmt::If { cond, then_body, else_body, .. } => {
             out.push_str(&format!("{}if {} then\n", pad, expr(cond)));
             for s in then_body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             if !else_body.is_empty() {
                 out.push_str(&format!("{}else\n", pad));
                 for s in else_body {
-                    stmt_into(out, s, depth + 1);
+                    stmt_into(out, s, depth + 1, comments, cursor);
                 }
             }
             out.push_str(&format!("{}end\n", pad));
@@ -78,14 +117,14 @@ fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize) {
             }
             out.push_str(" do\n");
             for s in body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             out.push_str(&format!("{}end\n", pad));
         }
         Stmt::For { var, iter, body, .. } => {
             out.push_str(&format!("{}for {} in {} do\n", pad, var, expr(iter)));
             for s in body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             out.push_str(&format!("{}end\n", pad));
         }
@@ -108,14 +147,14 @@ fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize) {
             }
             out.push('\n');
             for s in body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             out.push_str(&format!("{}end\n", pad));
         }
         Stmt::Secure(body, _) => {
             out.push_str(&format!("{}secure {{\n", pad));
             for s in body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             out.push_str(&format!("{}}}\n", pad));
         }
@@ -143,7 +182,7 @@ fn stmt_into(out: &mut String, stmt: &Stmt, depth: usize) {
             }
             out.push('\n');
             for s in body {
-                stmt_into(out, s, depth + 1);
+                stmt_into(out, s, depth + 1, comments, cursor);
             }
             out.push_str(&format!("{}end\n", pad));
         }

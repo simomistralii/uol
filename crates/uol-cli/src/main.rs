@@ -44,6 +44,7 @@ fn main() -> ExitCode {
         "audit" => cmd_audit(rest),
         "sbom" => cmd_sbom(rest),
         "fmt" => cmd_fmt(rest),
+        "dbg" => cmd_dbg(rest),
         "certify" => cmd_certify(rest),
         "verify" => cmd_verify(rest),
         "version" | "--version" | "-V" => {
@@ -187,9 +188,26 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
     let source = positional(args).ok_or_else(|| "usage: uol fmt <file.uol> [--check | --write]".to_string())?;
     let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
     let program = uol_core::parser::parse(&src).map_err(|d| d.to_string())?;
-    let formatted = uol_core::print::program(&program);
+    let (_, comments) = uol_core::lexer::lex_with_comments(&src).map_err(|d| d.to_string())?;
+    let formatted = uol_core::print::program_with_comments(&program, &comments);
     let reparsed = uol_core::parser::parse(&formatted)
         .map_err(|d| format!("UOL-FMT-001: the formatter produced text that does not parse: {}", d))?;
+    // Two properties, both checked on every run: the program means the same
+    // thing, and every comment survived in the same relative place.
+    let (_, after) = uol_core::lexer::lex_with_comments(&formatted).map_err(|d| d.to_string())?;
+    let kept: Vec<(String, bool)> = comments.iter().map(|c| (c.text.clone(), c.trailing)).collect();
+    let back: Vec<(String, bool)> = after.iter().map(|c| (c.text.clone(), c.trailing)).collect();
+    if kept != back {
+        if std::env::var("UOL_FMT_DEBUG").is_ok() {
+            eprintln!("--- comments before ---\n{:?}\n--- after ---\n{:?}", kept, back);
+            eprintln!("{}", formatted);
+        }
+        return Err(format!(
+            "UOL-FMT-003: formatting would lose or move a comment ({} before, {} after); refusing to write",
+            kept.len(),
+            back.len()
+        ));
+    }
     // Compare the canonical JSON, not the structs: the structs carry line
     // numbers, and formatting is allowed to move code to different lines.
     if reparsed.to_json() != program.to_json() {
@@ -199,6 +217,16 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
             eprintln!("--- after ----\n{}", reparsed.to_canonical_string());
         }
         return Err("UOL-FMT-001: the formatter changed the program; refusing to write".to_string());
+    }
+    // The printer emits the English surface, so formatting a French or Arabic
+    // file would silently translate the source. That is a change to someone's
+    // file they did not ask for, so it needs the flag that says they know.
+    let lang = uol_core::detect_language(&src);
+    if lang != "en" && flag_value(args, "--lang").as_deref() != Some("en") {
+        return Err(format!(
+            "UOL-FMT-004: {} is written in {}; the canonical printer emits the English surface, so formatting it would translate the file (pass --lang en if that is what you want)",
+            source, lang
+        ));
     }
     let check = args.iter().any(|a| a == "--check");
     let write = args.iter().any(|a| a == "--write");
@@ -215,6 +243,37 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     print!("{}", formatted);
+    Ok(())
+}
+
+/// `uol dbg`: run the program and print what every binding did, in order.
+///
+/// This is a trace, not a debugger: there are no breakpoints and no pause. What
+/// it gives is the sequence of bindings with their lines, which is what answers
+/// "why is this variable that value" without editing the program.
+fn cmd_dbg(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    let source = positional(args).ok_or_else(|| "usage: uol dbg <file.uol> [--nodes nodes.toml]".to_string())?;
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let (program, _) = uol_core::analyze(&src).map_err(|d| d.to_string())?;
+    let config = match flag_value(args, "--nodes") {
+        Some(path) => {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {}", path, e))?;
+            uol_core::nodes::parse(&text).map_err(|d| d.to_string())?
+        }
+        None => Vec::new(),
+    };
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    let mut interp = uol_core::interp::Interp::new(&mut backend, &config);
+    interp.trace = Some(Vec::new());
+    interp.run(&program).map_err(|d| d.to_string())?;
+    for line in interp.trace.clone().unwrap_or_default() {
+        println!("{}", line);
+    }
+    for line in &interp.output {
+        println!("out: {}", line);
+    }
     Ok(())
 }
 

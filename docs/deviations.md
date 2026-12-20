@@ -446,23 +446,35 @@ language offers.
 statement per line, minimal parentheses, English surface). `--check` says whether
 a file is already canonical and exits non-zero if not; `--write` rewrites it.
 
-The property that makes a formatter safe is checked on every invocation, not
-just in tests: the printed text is parsed again, and if the canonical AST differs
-in any way the command refuses to write the file and reports `UOL-FMT-001`. Line
-numbers are excluded from that comparison, because formatting is allowed to move
-code; everything else must be identical. Printing is idempotent, and the tests
-assert both properties for every example in the repository plus one program that
-uses every construct (node with fallback, entropy, function, agent, loop with
-invariant and variant, for-each, if/else, secure block, assert, spawn).
+Three properties are checked on every invocation, not only in tests:
 
-**What it does not do.** It drops comments. The AST has no comment nodes, so
-`--write` deletes every `//` line in the file. That is a real limitation, it is
-the reason the examples are not formatted, and the honest fix is a comment-carrying
-AST (or a formatting pass over tokens with the AST only for structure), which is
-not implemented.
+1. **Meaning is preserved.** The printed text is parsed again and must produce
+   the same canonical AST, or the command refuses to write (`UOL-FMT-001`). Line
+   numbers are excluded, because formatting moves code.
+2. **Comments are preserved.** The lexer keeps comments as trivia attached to
+   the line they were on, and the printer puts each one back: a comment on its
+   own line above the next statement, a comment that followed code at the end of
+   that statement's first line, and comments before the first statement as the
+   file header. The formatted text is lexed again and the comment sequence (text
+   and trailing flag, in order) must match the original, or the command refuses
+   to write (`UOL-FMT-003`). A formatter that silently deletes comments is worse
+   than none, so this is a refusal rather than a warning.
+3. **Printing is idempotent**: formatting formatted output changes nothing.
+
+**The language guard.** The canonical printer emits the English surface, because
+the AST carries no trace of the language a file was written in. Formatting a
+French or Arabic file would therefore translate it. `uol fmt` refuses a
+non-English file with `UOL-FMT-004` unless the caller passes `--lang en`, so
+nobody loses their source language by accident. Printing in the source language
+needs a reverse keyword table per language and is not implemented.
+
+**What it does not do:** reflow long lines, align anything, or sort imports
+(there are no imports yet). It does not format the examples in this repository
+either: they are hand-written, they carry long explanatory comments, and the
+three wallet examples exist precisely to be French and Arabic.
 
 **Not started in Phase 5:** `uol-lsp` (a language server needs incremental
 parsing and position mapping, neither of which exists), `uol-dbg` (a debugger
 needs breakpoints and a pause/resume protocol in the interpreter), and `uolpkg`
-(a package manager needs a registry and a trust model). They are listed as
-absent, not as partial.
+(a package manager needs a registry, signature verification, a pinned lockfile
+and an SBOM story). They are listed as absent, not as partial.

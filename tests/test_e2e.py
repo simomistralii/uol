@@ -227,9 +227,17 @@ class Formatter(unittest.TestCase):
         src = os.path.join(EXAMPLES, "agents.uol")
         printed = run_uol("fmt", src)
         self.assertIn("agent double(n: int) budget 20", printed.stdout)
+        # comments survive: the header block is printed back
+        self.assertIn("// agents.uol - a sandboxed agent.", printed.stdout)
+        self.assertIn("// program's output.", printed.stdout)
         # the example carries comments, which the printer does not keep, so a
         # hand-written file is not canonical
         self.assertEqual(run_uol("fmt", src, "--check", expect_ok=False).returncode, 1)
+
+    def test_fmt_refuses_to_translate_a_french_file(self):
+        proc = run_uol("fmt", os.path.join(EXAMPLES, "wallet.fr.uol"), "--check", expect_ok=False)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-FMT-004", proc.stderr)
 
     def test_fmt_write_keeps_the_program_running(self):
         import shutil
