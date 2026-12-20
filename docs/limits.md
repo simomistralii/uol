@@ -87,6 +87,15 @@ Read this before believing anything above.
   prefix or version byte, EIP-55 on EVM destinations, 32 bytes for Solana.
   Solana addresses carry no checksum, so a changed character that still decodes
   to 32 bytes is a different valid key, and nothing here can tell.
+- **`watch` reads an address with no key.** `watch("0x...", [eth, bnb])` is a
+  read that runs in `mode read` and under `--read-only`; `watch` with a mnemonic
+  still needs `secure { }` (`docs/deviations.md` section 42).
+- **Every send is simulated first, and fees are bounded.** Bitcoin asks the node
+  `testmempoolaccept`, Solana `simulateTransaction`, EVM simulates the call
+  before signing; a fee rate outside 1 to 1000 sat/vB, a fee not smaller than
+  the amount, or more than 0.1 of the native unit in EVM fees is refused unless
+  the program says so (`docs/deviations.md` section 41). A simulation is only
+  true for the state the node saw at that moment.
 - **The sidecar's crypto is pure Python.** It is correct against published
   vectors and it is not constant-time. Do not sign real funds with it.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
@@ -109,7 +118,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 295 Python tests: the demo in three languages, the chain table, the
+- 303 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
