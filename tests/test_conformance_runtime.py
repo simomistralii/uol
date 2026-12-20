@@ -97,3 +97,85 @@ class RuntimeRefusals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class RefusedProgramsAcrossTargets(unittest.TestCase):
+    """Every program in examples/refused/ is refused wherever it is run.
+
+    These are the programs that need a node, a key, a secure zone or the sidecar,
+    plus the check-time refusals. The interpreter refuses them with a code; a
+    compiled target has to refuse them when it is built and name a code. What it
+    may not do is compile them and answer differently.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.compiler = shutil.which("cc") or shutil.which("gcc")
+        self.node = shutil.which("node")
+        self.examples = sorted(
+            os.path.join(ROOT, "examples", "refused", name)
+            for name in os.listdir(os.path.join(ROOT, "examples", "refused"))
+            if name.endswith(".uol")
+        )
+
+    def test_every_refused_example_is_refused_by_every_target(self):
+        import re
+        self.assertTrue(self.examples, "no refused examples to check")
+        for source in self.examples:
+            name = os.path.basename(source)
+            interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+            self.assertEqual(interpreted.returncode, 1, name)
+            found = re.findall(r"UOL-[A-Z]+-\d{3}", interpreted.stderr)
+            self.assertTrue(found, "%s: refused with no code" % name)
+            code = found[0]
+            for target in ("c", "js"):
+                if target == "c" and self.compiler is None:
+                    continue
+                if target == "js" and self.node is None:
+                    continue
+                out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+                build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
+                                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+                if build.returncode != 0:
+                    named = re.findall(r"UOL-[A-Z]+-\d{3}", build.stderr)
+                    self.assertTrue(named, "%s/%s: refused at build with no code" % (name, target))
+                    continue
+                # it compiled: then it has to fail at run time with the same code
+                if target == "js":
+                    ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
+                else:
+                    binary = os.path.join(self.dir, name)
+                    compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                               "-o", binary, out], capture_output=True, text=True, timeout=120)
+                    self.assertEqual(compiled.returncode, 0, compiled.stderr)
+                    ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(ran.returncode, 0,
+                                    "%s/%s: compiled a program the interpreter refuses" % (name, target))
+                self.assertIn(code, ran.stderr, "%s/%s: wrong code" % (name, target))
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class NodeRefusals(unittest.TestCase):
+    """A node that cannot answer is a refusal with a code, and no target hides it."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def test_a_node_that_cannot_answer_is_refused_by_code(self):
+        source = os.path.join(self.dir, "dead.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode read\nnode eth = rpc("http://127.0.0.1:1") chain "eth-devnet" '
+                         'network "devnet"\n'
+                         'print(balance(eth, "0x0000000000000000000000000000000000000000"))\n')
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertEqual(interpreted.returncode, 1)
+        self.assertIn("UOL-RPC-007", interpreted.stderr)
+        for target in ("c", "js"):
+            build = subprocess.run([BIN, "build", source, "--target", target, "--out",
+                                    os.path.join(self.dir, "dead." + target)],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(build.returncode, 0, target)
+            self.assertIn("UOL-CODEGEN-001", build.stderr, target)
