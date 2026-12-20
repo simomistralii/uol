@@ -105,6 +105,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol build <file> --target c --out <path>` | compile to one C11 translation unit, which you build with `cc` |
 | `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
 | `uol lsp` | the language server, over stdio |
+| `uol agents --record <file>` | read back the agent runs a previous `uol run --agent-record <file>` wrote |
 | `uol run <file> --read-only` | refuse every builtin, agent and RPC method that is not a read (see `docs/deviations.md` 34) |
 | `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 |
 | `uol pkg verify <dir> --trust <keys>` | check the signature against a key you trust, then every file hash |
@@ -140,7 +141,11 @@ print(report["value"])          // 42
 An agent ends `finished` or `failed`, and a failure is a value rather than an end
 to the program: a runaway agent stops at its `budget` with `UOL-AGENT-001`, an
 assertion inside the body reports `UOL-RUN-001`, and the caller branches on
-`report["status"]`. `uol dbg` prints one line per run.
+`report["status"]`. `uol dbg` prints one line per run, and
+`uol run file.uol --agent-record agents.jsonl` appends one JSON object per run -
+name, status, steps, code, message, what it printed and what it returned - which
+`uol agents --record agents.jsonl` reads back. That is a record, not resumption:
+nothing continues a half-finished agent.
 
 ## What the language has
 

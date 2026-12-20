@@ -107,6 +107,11 @@ pub struct AgentRun {
     pub steps: usize,
     pub code: Option<String>,
     pub message: Option<String>,
+    /// what the agent printed, captured instead of written to the program's
+    /// output: the record of a run is worth keeping only if it says what happened
+    pub output: Vec<String>,
+    /// the value the agent returned, displayed
+    pub value: String,
 }
 
 pub struct Interp<'a> {
@@ -565,11 +570,14 @@ impl<'a> Interp<'a> {
                         }),
                     _ => None,
                 };
+                let returned = value.display();
                 self.lifecycle.push(AgentRun {
                     name: name.clone(),
                     status,
                     steps: used,
                     code: code.clone(),
+                    output: captured.clone(),
+                    value: returned,
                     message: match &error {
                         Value::Map(fields) => fields
                             .iter()

@@ -44,7 +44,9 @@ the claim that UOL follows it is untested.
 
 ## 4. The agent lifecycle
 
-`agent` and `spawn` give a real sandbox, but the lifecycle the specification
-describes (`plan`, `act`, `memory`) is not implemented: no scheduling, no
-persistence, no inter-agent messaging. This is a language feature and a runtime,
-and it is the largest open item in [`limits.md`](limits.md).
+`agent` and `spawn` give a real sandbox, and a run can leave a terminal record
+that is written to a file and read back (`--agent-record`, `uol agents`). The
+lifecycle the specification describes (`plan`, `act`, `memory`) is not
+implemented: no scheduling, nothing resumes a half-finished agent, and no
+inter-agent messaging. That is a language feature and a runtime, and it is the
+largest open item in [`limits.md`](limits.md).

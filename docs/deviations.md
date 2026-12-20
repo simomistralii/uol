@@ -1129,3 +1129,36 @@ carried.
 `uol run --json` also carries the agent lifecycle now: an `agents` array with each
 run's name, terminal status, steps, and the code and message when it failed. That
 is the same record `uol dbg` prints as lines, and the tests check both.
+
+## 37. An agent run leaves a record; nothing resumes it
+
+**The question.** The lifecycle says how an agent ended, but the record dies with
+the process. Should a run be able to persist what happened, and should a later run
+pick up an unfinished agent where it stopped?
+
+**What was decided, and why.** The record is written; resumption is refused. A run
+with `--agent-record FILE` appends one JSON object per agent - name, terminal
+status, steps, the code and message when it failed, what the agent printed and what
+it returned - and `uol agents --record FILE` reads the file back, in text or with
+`--json`. That is a record of what happened, which is what an operator needs after
+the fact.
+
+Resumption is not implemented, and not because it is hard: an agent's body is
+interpreted inside the `spawn` that started it, with its scope on the interpreter's
+stack. There is no serialisable program counter, no continuation and no checkpoint
+of a half-run scope, so "resume" would mean re-running the agent from the top and
+calling it a continuation. The docs say so rather than shipping a word that is not
+true.
+
+**What it changes for a caller.** Nothing in the language: no keyword, no builtin,
+no grammar. `--agent-record` and `uol agents` are CLI surface, and a program that
+does not pass the flag behaves exactly as before. The refusal when a record cannot
+be written or read is `UOL-AGENT-008`, with the path and the reason - including a
+file that is not a record, which is refused by line number rather than skipped.
+
+**Alternatives.** Writing the record only at the end of the program was rejected:
+a program that fails after an agent finished would lose the agent's record, which
+is the case where it matters most. Writing a binary snapshot to allow resumption
+was rejected as a promise the interpreter cannot keep. Storing the record in the
+audit log was rejected: the audit log is hash-chained and answers a different
+question (who touched a key), and mixing the two would make both harder to read.

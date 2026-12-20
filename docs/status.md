@@ -25,7 +25,7 @@ compiler enforces the mode rather than trusting the program.
 | sign and send | EVM EIP-1559, Bitcoin P2WPKH, Solana transfer - each proven by a real node accepting the transaction |
 | prove a program | `uol certify` / `uol verify` over the arithmetic fragment, with Farkas certificates |
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
-| work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover) |
+| work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 72 Rust tests, 8 ABI
 tests and 262 Python tests; `python tools/counts.py --check` compares that
@@ -54,8 +54,9 @@ so the list cannot drift.
   through the interpreter, the C binary and node and compares exit status, code
   and output.
 - **What it has not built.** No registry for `uol pkg`, no debugger with
-  breakpoints, no scheduler or persistence for agents, no OCI codegen, no
-  mainnet, no claim that PCC is a real verifier.
+  breakpoints, no scheduler for agents (a run leaves a terminal record you can
+  read back, but nothing resumes an unfinished agent), no OCI codegen, no mainnet,
+  no claim that PCC is a real verifier.
 
 ## What is measured
 

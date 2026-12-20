@@ -67,8 +67,9 @@ Last updated with the addendum of 20 December 2026.
   refusals for Kotlin and Swift, and Python and JavaScript bindings over the C
   ABI. Maps and heterogeneous lists stay refused in C with `UOL-CODEGEN-022`/`029`.
 - **Agents with a lifecycle**: declared, running, finished, failed, with the
-  terminal state readable as a value and the budget still enforced. No
-  persistence and no scheduling, and the docs say so.
+  terminal state readable as a value and the budget still enforced. A run can
+  write its terminal records to a file and read them back; there is no scheduler
+  and nothing resumes a half-finished agent, and the docs say so.
 - **Real-node proofs in CI**: a scheduled workflow runs the anvil, bitcoind
   regtest and solana-test-validator proofs nightly and weekly, so those rows in
   `docs/PROVENANCE.md` say nightly or weekly instead of "no".

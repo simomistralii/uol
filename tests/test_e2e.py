@@ -1126,3 +1126,80 @@ class UnusedBindings(unittest.TestCase):
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
         ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
         self.assertEqual(ran.stdout, interpreted.stdout)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class AgentRecord(unittest.TestCase):
+    """An agent run leaves a record a person can read after the process is gone."""
+
+    PROGRAM = """\
+        mode audit
+        agent worker(n: int) budget 20
+          print(n + 1)
+          return n + 1
+        end
+        agent runaway() budget 3
+          let i = 0
+          while i < 100 do
+            i = i + 1
+          end
+          return i
+        end
+        let a = spawn worker(1)
+        let b = spawn runaway()
+        print(a["value"])
+        """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.source = os.path.join(self.dir, "agents.uol")
+        with open(self.source, "w", encoding="utf-8") as handle:
+            handle.write(self.PROGRAM)
+        self.record = os.path.join(self.dir, "agents.jsonl")
+
+    def test_a_run_writes_one_line_per_agent_and_the_record_reads_back(self):
+        ran = subprocess.run([BIN, "run", self.source, "--agent-record", self.record],
+                             capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        with open(self.record, encoding="utf-8") as handle:
+            lines = [json.loads(line) for line in handle if line.strip()]
+        self.assertEqual([line["agent"] for line in lines], ["worker", "runaway"])
+        self.assertEqual([line["status"] for line in lines], ["finished", "failed"])
+        self.assertEqual(lines[0]["value"], "2")
+        self.assertEqual(lines[0]["output"], ["2"])
+        self.assertEqual(lines[1]["code"], "UOL-AGENT-001")
+        self.assertIn("budget", lines[1]["message"])
+
+        read = subprocess.run([BIN, "agents", "--record", self.record],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(read.returncode, 0, read.stderr)
+        self.assertIn("agent worker: finished after", read.stdout)
+        self.assertIn("agent runaway: failed after", read.stdout)
+        self.assertIn("UOL-AGENT-001", read.stdout)
+
+        as_json = subprocess.run([BIN, "agents", "--record", self.record, "--json"],
+                                 capture_output=True, text=True, cwd=ROOT, timeout=120)
+        payload = json.loads(as_json.stdout)
+        self.assertEqual(len(payload["agents"]), 2)
+
+    def test_a_second_run_appends_rather_than_overwriting(self):
+        for _ in range(2):
+            subprocess.run([BIN, "run", self.source, "--agent-record", self.record],
+                           capture_output=True, text=True, cwd=ROOT, timeout=120)
+        with open(self.record, encoding="utf-8") as handle:
+            lines = [line for line in handle if line.strip()]
+        self.assertEqual(len(lines), 4)
+
+    def test_a_file_that_is_not_a_record_is_refused_with_a_code(self):
+        with open(self.record, "w", encoding="utf-8") as handle:
+            handle.write("this is not json\n")
+        read = subprocess.run([BIN, "agents", "--record", self.record],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(read.returncode, 1)
+        self.assertIn("UOL-AGENT-008", read.stderr)
+
+    def test_reading_a_missing_record_is_refused_with_a_code(self):
+        read = subprocess.run([BIN, "agents", "--record", os.path.join(self.dir, "absent.jsonl")],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(read.returncode, 1)
+        self.assertIn("UOL-AGENT-008", read.stderr)

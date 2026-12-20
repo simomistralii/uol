@@ -41,6 +41,7 @@ fn main() -> ExitCode {
     let rest = &args[1..];
     let result = match cmd.as_str() {
         "run" => cmd_run(rest),
+        "agents" => cmd_agents(rest),
         "check" => cmd_check(rest),
         "ast" => cmd_ast(rest),
         "describe" => cmd_describe(rest),
@@ -533,6 +534,81 @@ fn cmd_sbom(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Append every agent run to a file, one JSON object per line, as it happened.
+///
+/// This is the whole of persistence: a terminal record - what the agent was, how
+/// it ended, what it cost, what it printed and what it returned. It is written
+/// after the run, and nothing reads it back into a running program: resuming a
+/// half-finished agent is not something this build can do, and pretending
+/// otherwise would be the sort of claim this project refuses.
+fn write_agent_record(path: &str, runs: &[uol_core::interp::AgentRun]) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("UOL-AGENT-008: the agent record cannot be written: {}: {}", path, e))?;
+    for (index, run) in runs.iter().enumerate() {
+        let record = json!({
+            "index": index,
+            "agent": run.name,
+            "status": run.status,
+            "steps": run.steps,
+            "code": run.code,
+            "message": run.message,
+            "output": run.output,
+            "value": run.value,
+        });
+        writeln!(file, "{}", record)
+            .map_err(|e| format!("UOL-AGENT-008: the agent record cannot be written: {}: {}", path, e))?;
+    }
+    Ok(())
+}
+
+/// Print an agent record file: the runs it holds, in the order they happened.
+fn cmd_agents(args: &[String]) -> Result<(), String> {
+    let path = flag_value(args, "--record")
+        .ok_or_else(|| "UOL-AGENT-008: uol agents needs --record FILE".to_string())?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("UOL-AGENT-008: the agent record cannot be read: {}: {}", path, e))?;
+    let mut records: Vec<serde_json::Value> = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let record: serde_json::Value = serde_json::from_str(line).map_err(|e| {
+            format!("UOL-AGENT-008: {} line {} is not an agent record: {}", path, number + 1, e)
+        })?;
+        records.push(record);
+    }
+    if has_flag(args, "--json") {
+        println!("{}", serde_json::to_string_pretty(&json!({ "agents": records })).unwrap());
+        return Ok(());
+    }
+    for record in &records {
+        let name = record["agent"].as_str().unwrap_or("?");
+        let status = record["status"].as_str().unwrap_or("?");
+        let steps = record["steps"].as_i64().unwrap_or(0);
+        match (record["code"].as_str(), record["message"].as_str()) {
+            (Some(code), Some(message)) => {
+                println!("agent {}: {} after {} steps ({}: {})", name, status, steps, code, message)
+            }
+            _ => println!("agent {}: {} after {} steps", name, status, steps),
+        }
+        if let Some(value) = record["value"].as_str() {
+            if !value.is_empty() && value != "null" {
+                println!("  value: {}", value);
+            }
+        }
+        for line in record["output"].as_array().cloned().unwrap_or_default() {
+            if let Some(line) = line.as_str() {
+                println!("  out: {}", line);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn cmd_run(args: &[String]) -> Result<(), String> {
     // --require-proof is no longer a blanket refusal: it now checks a real
     // certificate before the program runs.
@@ -580,6 +656,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     let mut interp = Interp::new(&mut backend, &config);
     interp.read_only = has_flag(args, "--read-only");
     let outcome = interp.run(&program);
+    if let Some(record) = flag_value(args, "--agent-record") {
+        write_agent_record(&record, &interp.lifecycle)?;
+    }
     if has_flag(args, "--json") {
         if let Err(d) = &outcome {
             println!("{}", diagnostic_json(d));

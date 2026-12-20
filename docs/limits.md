@@ -42,10 +42,13 @@ Read this before believing anything above.
   from outside, no nesting) and a lifecycle you can read: every run ends
   `finished` or `failed`, the report says which with a code and a message, and
   `uol dbg` prints the record. A failing or runaway agent is a value the caller
-  branches on, not an error that ends the program. There is still no scheduling,
-  no persistence, no inter-agent messaging, no concurrency and no
-  self-modification, and the lifecycle the specification describes (`plan`, `act`,
-  `memory`) is not implemented.
+  branches on, not an error that ends the program. A run can leave a record:
+  `uol run file.uol --agent-record agents.jsonl` appends one JSON object per agent
+  - name, status, steps, code, message, what it printed and what it returned - and
+  `uol agents --record agents.jsonl` reads it back after the process is gone. What
+  that is not: there is no scheduler, no resumption of a half-finished agent, no
+  inter-agent messaging, no concurrency and no self-modification, and the lifecycle
+  the specification describes (`plan`, `act`, `memory`) is not implemented.
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -96,7 +99,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 269 Python tests: the demo in three languages, the chain table, the
+- 273 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
