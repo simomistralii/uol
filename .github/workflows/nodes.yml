@@ -1,0 +1,96 @@
+name: nodes
+
+# The real-node proofs, on a schedule rather than on every push.
+#
+# A push build cannot install bitcoind, anvil and a Solana validator: two are
+# small downloads and one is large, and none of them belongs in a build that has
+# to stay fast. But a proof that only exists because somebody once had the
+# binaries on their machine is not a proof, it is a memory. So they run here, on
+# a clock, and docs/PROVENANCE.md's "in CI" column says "nightly" or "weekly"
+# rather than "no".
+#
+# If one of these goes red, that is a real signal: a node changed something, or
+# UOL did.
+
+on:
+  schedule:
+    # bitcoind and anvil: small downloads, every night
+    - cron: "17 3 * * *"
+    # the Solana validator: a large download, once a week
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "which job to run"
+        required: false
+        default: "all"
+        type: choice
+        options: [all, evm-btc, solana]
+
+env:
+  CARGO_TERM_COLOR: always
+  BITCOIN_VERSION: "27.1"
+
+jobs:
+  evm-btc:
+    # nightly, and on demand
+    if: github.event_name == 'schedule' && github.event.schedule == '17 3 * * *' || github.event_name == 'workflow_dispatch' && (inputs.which == 'all' || inputs.which == 'evm-btc')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: cargo build --release
+      - name: install the published labs
+        run: python3 -m pip install --disable-pip-version-check -r requirements.lock
+      - name: install bitcoind
+        run: |
+          set -euo pipefail
+          url="https://bitcoincore.org/bin/bitcoin-core-${BITCOIN_VERSION}/bitcoin-${BITCOIN_VERSION}-x86_64-linux-gnu.tar.gz"
+          curl -sSL "$url" -o /tmp/bitcoin.tar.gz
+          tar -xzf /tmp/bitcoin.tar.gz -C /tmp
+          /tmp/bitcoin-${BITCOIN_VERSION}/bin/bitcoind --version | head -1
+      - name: install anvil
+        run: |
+          set -euo pipefail
+          # foundry's installer is the supported path; it puts anvil in ~/.foundry/bin
+          curl -sSL https://foundry.paradigm.xyz | bash
+          "$HOME/.foundry/bin/foundryup" --install nightly 2>/dev/null || "$HOME/.foundry/bin/foundryup"
+          "$HOME/.foundry/bin/anvil" --version
+      - name: the Bitcoin regtest proof
+        run: |
+          export PATH="$HOME/.foundry/bin:$PATH"
+          python3 -m unittest -v tests.test_tx.Regtest
+      - name: the EVM devnet proof
+        run: |
+          export PATH="$HOME/.foundry/bin:$PATH"
+          python3 -m unittest -v tests.test_tx.Devnet
+
+  solana:
+    # weekly, and on demand
+    if: github.event_name == 'schedule' && github.event.schedule == '23 4 * * 1' || github.event_name == 'workflow_dispatch' && (inputs.which == 'all' || inputs.which == 'solana')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: cargo build --release
+      - name: install the published labs
+        run: python3 -m pip install --disable-pip-version-check -r requirements.lock
+      - name: install solana-test-validator
+        run: |
+          set -euo pipefail
+          # Agave's release tarball, which is what solana-test-validator ships in
+          curl -sSL "https://github.com/anza-xyz/agave/releases/download/v2.1.14/solana-release-x86_64-unknown-linux-gnu.tar.bz2" -o /tmp/solana.tar.bz2
+          mkdir -p "$HOME/.local/share/solana/install"
+          tar -xjf /tmp/solana.tar.bz2 -C "$HOME/.local/share/solana/install"
+          mv "$HOME/.local/share/solana/install/solana-release" "$HOME/.local/share/solana/install/active_release"
+          "$HOME/.local/share/solana/install/active_release/bin/solana-test-validator" --version
+      - name: the Solana devnet proof
+        run: python3 -m unittest -v tests.test_sol.Validator

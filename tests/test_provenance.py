@@ -16,6 +16,7 @@ TESTS = os.path.join(ROOT, "tests")
 
 #: the binaries whose absence skips a real-node proof
 OPTIONAL = ("bitcoind", "anvil", "solana-test-validator")
+WORKFLOW = os.path.join(ROOT, ".github", "workflows", "nodes.yml")
 
 
 def table_rows():
@@ -62,11 +63,30 @@ class ProvenanceClaims(unittest.TestCase):
                 self.assertIn("def %s(" % method, source,
                               "%s names a missing test %r" % (row["chain"], method))
 
+    def test_a_scheduled_proof_names_a_workflow_that_installs_the_binary(self):
+        workflow = open(WORKFLOW, encoding="utf-8").read() if os.path.exists(WORKFLOW) else ""
+        checked = 0
+        for row in self.rows:
+            match = re.match(r"^(nightly|weekly) \(`([a-z-]+\.yml)`\)$", row["in CI"])
+            if not match:
+                continue
+            self.assertIn("schedule:", workflow, "the workflow has no schedule")
+            self.assertIn(match.group(1), workflow, "the workflow has no %s cron" % match.group(1))
+            dotted = re.search(r"`(test_[a-z0-9_]+\.[A-Za-z]+\.[a-z_]+)`", row["proven by"]).group(1)
+            module = dotted.split(".")[0]
+            self.assertIn(module, workflow, "the workflow never runs %s" % module)
+            chain = row["chain"].strip("`")
+            family = chain.split("-")[0]
+            binary = {"btc": "bitcoind", "eth": "anvil", "sol": "solana-test-validator"}[family]
+            self.assertIn(binary, workflow, "the workflow never installs %s" % binary)
+            checked += 1
+        self.assertGreater(checked, 0, "no row is on a schedule; is the column real?")
+
     def test_a_row_that_does_not_run_in_ci_names_a_binary_the_suite_skips_on(self):
         checked = 0
         for row in self.rows:
             cell = row["in CI"]
-            if cell == "yes":
+            if cell == "yes" or re.match(r"^(nightly|weekly) ", cell):
                 continue
             match = re.match(r"^no: needs `([a-z0-9-]+)`$", cell)
             self.assertIsNotNone(match, "%s has an unreadable CI cell: %r" % (row["chain"], cell))
@@ -80,7 +100,6 @@ class ProvenanceClaims(unittest.TestCase):
                              "%s says the proof needs %s, but %s does not skip on it"
                              % (row["chain"], binary, module))
             checked += 1
-        self.assertGreater(checked, 0, "no row reports a proof that runs outside CI; is the column real?")
 
     def test_every_chain_row_states_something_about_ci(self):
         for row in self.rows:
@@ -90,8 +109,8 @@ class ProvenanceClaims(unittest.TestCase):
     def test_a_real_node_claim_says_so_in_words(self):
         for row in self.rows:
             if "real node" in row["proven by"]:
-                self.assertIn("no: needs", row["in CI"],
-                              "%s claims a real node and CI at once; no CI runner here has one" % row["chain"])
+                self.assertRegex(row["in CI"], r"^(nightly|weekly|no: needs) ",
+                                 "%s claims a real node without saying when it is checked" % row["chain"])
 
 
 if __name__ == "__main__":

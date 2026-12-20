@@ -38,11 +38,11 @@ ethereum, bnb, polygon, arbitrum, optimism, base, avalanche, solana.
 | `bnb-mainnet` | evm | mainnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
 | `bnb-testnet` | evm | testnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `btc-mainnet` | bitcoin | mainnet | genesis block hash; network name | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
-| `btc-regtest` | bitcoin | regtest | genesis block hash; network name | rpc-mesh | real node accepted and mined it: `test_tx.Regtest.test_transaction_is_accepted_and_mined` | no: needs `bitcoind` |
+| `btc-regtest` | bitcoin | regtest | genesis block hash; network name | rpc-mesh | real node accepted and mined it: `test_tx.Regtest.test_transaction_is_accepted_and_mined` | nightly (`nodes.yml`) |
 | `btc-testnet` | bitcoin | testnet | genesis block hash; network name | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `doge-mainnet` | bitcoin | mainnet | genesis block hash; network name | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
 | `doge-testnet` | bitcoin | testnet | genesis block hash; network name | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
-| `eth-devnet` | evm | devnet | chain ID (EIP-155) | rpc-mesh | real node accepted and mined it: `test_tx.Devnet.test_signed_transaction_is_accepted_and_mined` | no: needs `anvil` |
+| `eth-devnet` | evm | devnet | chain ID (EIP-155) | rpc-mesh | real node accepted and mined it: `test_tx.Devnet.test_signed_transaction_is_accepted_and_mined` | nightly (`nodes.yml`) |
 | `eth-gethdev` | evm | gethdev | chain ID (EIP-155) | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `eth-holesky` | evm | holesky | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `eth-mainnet` | evm | mainnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
@@ -54,7 +54,7 @@ ethereum, bnb, polygon, arbitrum, optimism, base, avalanche, solana.
 | `polygon-amoy` | evm | amoy | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `polygon-mainnet` | evm | mainnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
 | `polygon-testnet` | evm | testnet | chain ID (EIP-155); hash of block 0 | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
-| `sol-devnet` | solana | devnet | genesis hash | rpc-mesh | real node accepted and confirmed it: `test_sol.Validator.test_transfer_is_accepted_and_the_recipient_is_credited` | no: needs `solana-test-validator` |
+| `sol-devnet` | solana | devnet | genesis hash | rpc-mesh | real node accepted and confirmed it: `test_sol.Validator.test_transfer_is_accepted_and_the_recipient_is_credited` | weekly (`nodes.yml`) |
 | `sol-local` | solana | local | genesis hash | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
 | `sol-mainnet` | solana | mainnet | genesis hash | rpc-mesh | refused before any socket: `test_tx.Guards.test_mainnet_is_refused_before_any_socket` | yes |
 | `sol-testnet` | solana | testnet | genesis hash | rpc-mesh | stub answers its own identity: `test_e2e.EndToEnd.test_demo_derives_five_addresses_and_reads_five_balances` | yes |
@@ -75,10 +75,13 @@ Notes:
   "refused before any socket" means the mainnet guard is asserted with a node that
   would record a connection.
 * **In CI** is the column that makes the rest checkable. "yes" means the test runs
-  on every push. "no: needs X" means the test exists, is skipped when X is absent,
-  and X is absent from the CI runner, so the claim was established by hand and is
-  not re-checked automatically. Every chain whose row says "stub" has never been
-  exercised end to end against a real node of its own family, and the row says
+  on every push. "nightly" and "weekly" mean it runs on that schedule in
+  [`nodes.yml`](https://github.com/simomistralii/uol/blob/main/.github/workflows/nodes.yml), which installs `bitcoind`,
+  `anvil` or `solana-test-validator` and runs the named test: a proof on a clock
+  rather than a proof that depends on one afternoon when somebody had the binaries.
+  "no: needs X" would mean the claim was established by hand and is not re-checked
+  at all, and no row says that today. Every chain whose row says "stub" has never
+  been exercised end to end against a real node of its own family, and the row says
   that rather than leaving it to be inferred from a green table.
 
 ## Components
