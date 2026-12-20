@@ -30,6 +30,10 @@
 
 ### Added
 
+- **`account_proof(node, address, slots)`: EIP-1186.** An EVM balance and
+  storage slots proven against the state root of a block whose hash is
+  recomputed from its fields. Proven on anvil (`docs/deviations.md` section 53,
+  `examples/account_proof.uol`).
 - **`inclusion(node, txid)`: SPV for Bitcoin.** The merkle proof, the proof of
   work and the header chain are checked locally; the confirmations are the
   headers that pass. Proven on regtest (`docs/deviations.md` section 52,

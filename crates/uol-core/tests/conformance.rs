@@ -38,6 +38,7 @@ impl Backend for Fake {
             "node.tip" => json!({"height": 100, "hash": "aa", "hashes": {"100": "aa", "99": "bb"}}),
             "node.reorg" => json!({"reorged": true, "depth": 3, "common_height": 96}),
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
+            "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
@@ -1597,6 +1598,29 @@ fn inclusion_is_spv_for_bitcoin_only() {
     expect_refusal(&format!("mode audit\n{}print(inclusion(btc, \"{}\"))", BTC_NODE, txid), "UOL-MODE-003");
     let en = parse_ok(&format!("mode read\n{}print(inclusion(btc, \"x\"))", BTC_NODE)).to_json();
     let ar = parse_ok(&format!("mode read\n{}print(إثبات_إدراج(btc, \"x\"))", BTC_NODE)).to_json();
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn account_proof_is_eip1186_for_evm_only() {
+    let eth = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let src = format!("{}print(account_proof(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", [\"0x0\"])[\"storage\"][\"0x0\"])", eth);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["42"]);
+    let btc = format!("mode read\n{}print(account_proof(btc, \"{}\"))", BTC_NODE, BTC_FROM);
+    let (program, _) = analyze(&btc).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-PROOF-105");
+    expect_refusal(&format!("mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(account_proof(eth, \"0x00\"))"), "UOL-MODE-003");
+    let en = parse_ok(&format!("{}print(account_proof(eth, \"0x00\"))", eth)).to_json();
+    let fr = parse_ok(&format!("{}print(preuve_compte(eth, \"0x00\"))", eth)).to_json();
+    let ar = parse_ok(&format!("{}print(إثبات_حساب(eth, \"0x00\"))", eth)).to_json();
+    assert_eq!(en, fr);
     assert_eq!(en, ar);
 }
 

@@ -9,11 +9,11 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, and SPV for Bitcoin.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, and EIP-1186 proofs.
 
 ## The answer
 
-About **43 %**: 43 % as the plain average of the 27 requirements, 44 % over
+About **44 %**: 44 % as the plain average of the 27 requirements, 45 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
@@ -26,7 +26,7 @@ hardening).
 | --- | --- | --- | --- | --- |
 | 0. Specification | 5 % | 85 % | `phase0-spec.md`, `SPEC.md`, the EN/FR/AR keyword table, the security model | the corrections below; no PQC, ZK or threshold model |
 | 1. MVP | 15 % | 95 % | lexer, parser, AST, interpreter, identical AST in three languages, modes, declared entropy, five-chain demo, address validation, PSBT (BIP-174) built online and signed offline | `--locale` explains each refusal group, not yet each message |
-| 2. Multi-chain and UI | 25 % | 40 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH, Taproot and Solana transfers proven on real nodes, each simulated before it is sent, with bounded fees; reorgs measured on regtest; SPV inclusion proofs | wallet UI and explorer generated from `.uol`, EIP-1186 |
+| 2. Multi-chain and UI | 25 % | 45 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH, Taproot and Solana transfers proven on real nodes, each simulated before it is sent, with bounded fees; reorgs measured on regtest; SPV and EIP-1186 proofs checked locally | wallet UI and explorer generated from `.uol` |
 | 3. Verification | 15 % | 45 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules, secrets handled by `k256` and `ed25519-dalek` | Z3/CVC5, TLA+, a real curvecheck call, dudect/ctgrind, a key handle that keeps the key out of Python |
 | 4. Agents | 10 % | 20 % | `agent` + `spawn` in a sandbox, budgets, a run record, the look-alike check a `scam_detector` would run | none of the seven crypto agents, `plan`/`act`/`memory` |
 | 5. Tooling | 10 % | 45 % | `fmt`, `dbg` (a trace), `pkg` (signed, local), `lsp`, Python and JS bindings | a package registry, a real debugger, a localised LSP, Go bindings |
@@ -51,8 +51,8 @@ hardening).
 | 13 | constant time | 40 % |
 | 14 | entropy | 85 % |
 | 15 | hardware wallets, HSM | 15 % |
-| 16 | light clients | 35 % |
-| 17 | contracts without an explorer | 10 % |
+| 16 | light clients | 55 % |
+| 17 | contracts without an explorer | 15 % |
 | 18 | capabilities | 50 % |
 | 19 | air-gapped workflow | 50 % |
 | 20 | audit log | 90 % |

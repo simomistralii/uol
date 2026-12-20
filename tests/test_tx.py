@@ -117,6 +117,24 @@ class Devnet(unittest.TestCase):
         out = uol_bytecode.inspect("eth-devnet", victim, self.urls)
         self.assertEqual((out["kind"], out["delegate"].lower()), ("delegated", receipt["contractAddress"].lower()))
 
+    def test_eip1186_balance_and_storage_are_proven(self):
+        import uol_mpt
+        import uol_rpc
+        funded = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        out = uol_mpt.account_proof("eth-devnet", self.urls, funded)
+        self.assertTrue(out["exists"])
+        self.assertEqual(int(out["balance"]), int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [funded, hex(out["block"])]), 16))
+        self.assertIn("header_hash", out["verified"])
+        # a contract whose constructor stores 42 in slot 0
+        txh = uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction", [{"from": funded, "data": "0x602a60005560016000f3"}])
+        created = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionReceipt", [txh])["contractAddress"]
+        out = uol_mpt.account_proof("eth-devnet", self.urls, created, ["0x0"])
+        self.assertEqual(out["storage"], {"0x0": "42"})
+        self.assertIn("storage_proof", out["verified"])
+        # an address nobody used is proven absent
+        out = uol_mpt.account_proof("eth-devnet", self.urls, "0x00000000000000000000000000000000000000ee")
+        self.assertEqual((out["exists"], out["balance"]), (False, "0"))
+
     def test_bad_nonce_is_rejected_by_the_node_not_hidden(self):
         signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls)
         tampered = signed["raw_tx"][:-4] + ("0000" if signed["raw_tx"][-4:] != "0000" else "1111")

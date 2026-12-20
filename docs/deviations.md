@@ -1629,3 +1629,32 @@ inclusion without the work. The chain with the most work is not compared across
 nodes (`health` and `quorum` do part of that). Ethereum's EIP-1186 proofs and a
 Solana light client are not built (`UOL-SPV-006` names the step).
 
+## 53. `account_proof(node, address, slots)`: EIP-1186, checked locally
+
+**What the specification asks.** EIP-1186 (`eth_getProof`) for account and
+storage proofs without a full node (requirement 16), in the wallet (Phase 2).
+Specification v1.1 adds that the proof needs a trusted header.
+
+**What this build does.** `account_proof(node, address, slots?)`
+(`preuve_compte`, `إثبات_حساب`) asks the node for the latest block and for
+`eth_getProof` at that block, then checks in the sidecar: the block's header
+fields, RLP-encoded in fork order (through `parentBeaconBlockRoot` and
+`requestsHash` when present), hash to the block hash; the account proof leads
+from the block's state root to keccak(address) through nodes that each hash to
+what their parent names (nodes under 32 bytes embedded, as the trie stores
+them); the leaf's nonce, balance, storage root and code hash are what the node
+claims; and each storage proof leads from that storage root to keccak(slot) and
+holds the claimed value. A proof that the account is absent is accepted only
+for an empty account. A read, every mode but `audit`; non-EVM chains are refused
+with `UOL-PROOF-105`.
+
+The proofs: a trie built in the test from thirty-nine accounts, with every
+account proven, a changed balance, a changed node, another root and an absent
+account refused or accepted as they should be; on anvil, a funded account's
+balance, a contract's storage slot set by its constructor, and an unused
+address proven absent, each against a header whose hash is recomputed.
+
+**What it is not.** The block hash itself is still the node's: knowing that the
+block is the chain's needs Ethereum's sync-committee light client, which is not
+built. BNB and Polygon have no standard consensus light client.
+

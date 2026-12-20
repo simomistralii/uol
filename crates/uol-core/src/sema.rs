@@ -62,7 +62,8 @@ impl Mode {
             (Mode::Audit, "RAW_RPC") => Some("audit programs have no network access"),
             (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
             (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
-            (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION") => {
+            (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
+            | (Mode::Audit, "ACCOUNT_PROOF") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -792,7 +793,7 @@ impl Ctx {
                     }
                 }
             }
-            "BALANCE" | "HISTORY" | "INSPECT" => {
+            "BALANCE" | "HISTORY" | "INSPECT" | "ACCOUNT_PROOF" => {
                 if let (Expr::Var(node), Expr::Str(addr)) = (&args[0], &args[1]) {
                     if let Some(chain) = self.nodes.get(node) {
                         check(chain, addr, false)?;
@@ -842,6 +843,7 @@ impl Ctx {
             "LOOKALIKE" => (2, 2),
             "INSPECT" => (2, 2),
             "INCLUSION" => (2, 2),
+            "ACCOUNT_PROOF" => (2, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -935,7 +937,7 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION");
+        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF");
         if node_first || name == "WATCH" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {
