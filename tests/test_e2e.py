@@ -900,3 +900,124 @@ class ProvenChains(unittest.TestCase):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "write-on-unproven-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)
         self.assertIn("UOL-CHAIN-002", proc.stderr)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class LoopChecksAcrossTargets(unittest.TestCase):
+    """A check the interpreter makes is a check every target makes.
+
+    The interpreter refuses a loop whose invariant breaks and one whose variant
+    does not decrease. The compiled targets used to print the result and exit 0,
+    which is the one thing the project says it does not have: the same program
+    behaving differently depending on how you ran it.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name + ".uol")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\n" + body)
+        return path
+
+    def test_a_broken_invariant_stops_every_target(self):
+        source = self.write("inv", "let i = 0\nwhile i < 3 invariant i < 2 do\n  i = i + 1\nend\nprint(i)\n")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertNotEqual(interpreted.returncode, 0)
+        self.assertIn("UOL-LOOP-001", interpreted.stderr)
+        self.assertEqual(interpreted.stdout, "")
+
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is not None:
+            target = os.path.join(self.dir, "inv.c")
+            build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            binary = os.path.join(self.dir, "inv")
+            compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                       "-o", binary, target], capture_output=True, text=True, timeout=120)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(ran.returncode, 0)
+            self.assertIn("UOL-LOOP-001", ran.stderr)
+            self.assertEqual(ran.stdout, interpreted.stdout)
+
+        node = shutil.which("node")
+        if node is not None:
+            module = os.path.join(self.dir, "inv.mjs")
+            build = subprocess.run([BIN, "build", source, "--target", "js", "--out", module],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            ran = subprocess.run([node, module], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(ran.returncode, 0)
+            self.assertIn("UOL-LOOP-001", ran.stderr)
+            self.assertEqual(ran.stdout, interpreted.stdout)
+
+    def test_a_variant_that_does_not_decrease_stops_every_target(self):
+        source = self.write("var", "let i = 0\nwhile i < 3 variant 5 do\n  i = i + 1\nend\nprint(i)\n")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertNotEqual(interpreted.returncode, 0)
+        self.assertIn("UOL-LOOP-003", interpreted.stderr)
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is not None:
+            target = os.path.join(self.dir, "var.c")
+            build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            binary = os.path.join(self.dir, "var")
+            subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", binary, target],
+                           check=True, capture_output=True, text=True, timeout=120)
+            ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(ran.returncode, 0)
+            self.assertIn("UOL-LOOP-003", ran.stderr)
+        node = shutil.which("node")
+        if node is not None:
+            module = os.path.join(self.dir, "var.mjs")
+            build = subprocess.run([BIN, "build", source, "--target", "js", "--out", module],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            ran = subprocess.run([node, module], capture_output=True, text=True, timeout=60)
+            self.assertNotEqual(ran.returncode, 0)
+            self.assertIn("UOL-LOOP-003", ran.stderr)
+
+    def test_a_checked_loop_with_continue_and_break_runs_the_same_everywhere(self):
+        body = ("let i = 0\nwhile i < 3 invariant i <= 3 variant 3 - i do\n  i = i + 1\n"
+                "  if i == 2 then\n    continue\n  end\nend\nprint(i)\n"
+                "let j = 0\nwhile j < 10 do\n  j = j + 1\n  if j == 3 then\n    break\n  end\nend\nprint(j)\n")
+        source = self.write("good", body)
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertEqual(interpreted.returncode, 0, interpreted.stderr)
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is not None:
+            target = os.path.join(self.dir, "good.c")
+            build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            binary = os.path.join(self.dir, "good")
+            compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                       "-o", binary, target], capture_output=True, text=True, timeout=120)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual(ran.stdout, interpreted.stdout)
+        node = shutil.which("node")
+        if node is not None:
+            module = os.path.join(self.dir, "good.mjs")
+            build = subprocess.run([BIN, "build", source, "--target", "js", "--out", module],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            ran = subprocess.run([node, module], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual(ran.stdout, interpreted.stdout)
+
+    def test_the_wasm_target_refuses_a_loop_it_could_not_check(self):
+        source = self.write("wasmloop", "let i = 0\nwhile i < 3 invariant i <= 3 do\n  i = i + 1\nend\nprint(i)\n")
+        built = subprocess.run([BIN, "build", source, "--target", "wasm", "--out",
+                                os.path.join(self.dir, "wasmloop.wasm")],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-CODEGEN-032", built.stderr)

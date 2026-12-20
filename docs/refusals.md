@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-148 codes in 26 groups.
+149 codes in 26 groups.
 
 ## AGENT
 
@@ -98,6 +98,7 @@ raises, both fail the build.
                          write at least one element or annotate the binding | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-030` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-031` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-CODEGEN-032` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_wasm.rs` |
 
 ## ENTROPY
 
@@ -148,8 +149,8 @@ raises, both fail the build.
 
 | code | message | raised in |
 | --- | --- | --- |
-| `UOL-LOOP-001` | the loop invariant does not hold after an iteration | `crates/uol-core/src/interp.rs` |
-| `UOL-LOOP-002` | a loop variant must be an Int, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-LOOP-001` | the loop invariant does not hold after an iteration | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-LOOP-002` | a loop variant must be an Int, got a {} | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-LOOP-003` | the loop variant did not decrease ({} then {}) | `crates/uol-core/src/interp.rs` |
 
 ## MODE

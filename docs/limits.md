@@ -96,7 +96,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 252 Python tests: the demo in three languages, the chain table, the
+- 256 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -119,6 +119,16 @@ the interpreter has no such ceiling, so a program that runs there can stop here.
 That is a resource limit, not a language difference, and it fails loudly rather
 than writing past the end. Everything else the C target cannot compile is refused
 when it is built, with a code, before any binary exists.
+
+A loop's checks travel with it. The interpreter checks an invariant on entry
+and after every iteration (`UOL-LOOP-001`) and checks that a variant is an Int
+(`UOL-LOOP-002`) and strictly decreases (`UOL-LOOP-003`); the C and JavaScript
+targets emit the same checks with the same codes and stop the program where the
+interpreter would have stopped it. A `continue` inside a checked loop therefore
+runs the checks too, which is why such a loop is emitted with a small wrapper.
+The WebAssembly target has no string and so cannot report which check failed; it
+refuses a loop that carries an invariant or a variant with `UOL-CODEGEN-032`
+instead of running a program the interpreter would refuse.
 
 The C target refuses maps on purpose, and it is a boundary rather than a debt.
 In the interpreter `m["missing"]` is `Null`, so a map's value type is "a value or

@@ -257,7 +257,22 @@ impl Encoder {
                 self.op(&[0x0b]); // end
                 Ok(())
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, invariant, variant, line } => {
+                // The interpreter checks a loop's invariant on entry and after
+                // every iteration and checks that a variant decreases. This
+                // backend has no string, so it cannot report which check failed,
+                // and a loop that skips the checks the interpreter makes would
+                // run a program `uol run` refuses. It says so instead.
+                if invariant.is_some() || variant.is_some() {
+                    return Err(refuse(
+                        "UOL-CODEGEN-032",
+                        "a loop with an invariant or a variant: this backend cannot report a loop \
+                         violation, and a target that skips the check the interpreter makes is a \
+                         different language; compile it to js or c, or run it"
+                            .to_string(),
+                        *line,
+                    ));
+                }
                 // block { loop { br_if 1 unless cond; body; br 0 } }
                 self.op(&[0x02, 0x40]); // block
                 self.op(&[0x03, 0x40]); // loop

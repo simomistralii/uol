@@ -443,6 +443,15 @@ struct FnSig {
     params: Vec<Ty>,
 }
 
+/// How the body of one loop is emitted, so `break` and `continue` land where the
+/// interpreter would have put them.
+struct LoopCtx {
+    /// `continue` is emitted as `break` out of the `do { ... } while (0)` wrapper
+    continue_breaks_wrapper: bool,
+    /// `break` is emitted as `goto` to the label after the loop
+    break_label: Option<String>,
+}
+
 struct Emitter {
     out: String,
     indent: usize,
@@ -450,7 +459,10 @@ struct Emitter {
     scopes: Vec<HashMap<String, (String, Ty)>>,
     next: usize,
     fns: HashMap<String, FnSig>,
-    loops: usize,
+    /// one entry per enclosing loop; a loop that carries a check wraps its body,
+    /// so `continue` and `break` inside it have to be rewritten to reach the
+    /// checks the interpreter runs after every iteration
+    loops: Vec<LoopCtx>,
     in_main: bool,
     /// helpers are emitted only when the program uses them, so the output
     /// compiles under -Wall -Wextra -Werror without unused-function warnings
@@ -483,7 +495,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         scopes: vec![HashMap::new()],
         next: 0,
         fns: HashMap::new(),
-        loops: 0,
+        loops: Vec::new(),
         in_main: false,
         uses_float: false,
         uses_div: false,
@@ -587,7 +599,36 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     Ok(out)
 }
 
+/// Does this loop body contain a `break` that belongs to this loop? A `break`
+/// inside a nested loop belongs to that one, so nested bodies are not searched.
+fn has_break(body: &[Stmt]) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Break(_) => true,
+        Stmt::If { then_body, else_body, .. } => has_break(then_body) || has_break(else_body),
+        _ => false,
+    })
+}
+
+/// The same question for `continue`.
+fn has_continue(body: &[Stmt]) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Continue(_) => true,
+        Stmt::If { then_body, else_body, .. } => has_continue(then_body) || has_continue(else_body),
+        _ => false,
+    })
+}
+
 impl Emitter {
+    /// A check the interpreter makes and this target has to make too: if the
+    /// condition is false the program stops with the code and message, exactly
+    /// as `uol run` would have stopped it.
+    fn loop_failure(&mut self, code: &str, message: &str, check: &str, line: usize) {
+        self.line(&format!(
+            "if (!({})) {{ fprintf(stderr, \"{}: {} (line {})\\n\"); exit(1); }}",
+            check, code, message, line
+        ));
+    }
+
     fn line(&mut self, text: &str) {
         for _ in 0..self.indent {
             self.out.push_str("    ");
@@ -635,7 +676,7 @@ impl Emitter {
         signature.push_str(") {");
         self.line(&signature);
         self.indent += 1;
-        self.loops = 0;
+        self.loops.clear();
         self.in_main = false;
         for inner in body {
             self.stmt(inner)?;
@@ -757,35 +798,102 @@ impl Emitter {
                 }
                 Ok(())
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, invariant, variant, line } => {
+                // The interpreter checks an invariant on entry and after every
+                // iteration, and checks that a variant strictly decreases. A
+                // target that skipped those checks would run a program the
+                // interpreter refuses, so the checks are emitted here too.
                 let (text, _) = self.expr(cond)?;
+                self.next += 1;
+                let id = self.next;
+                if let Some(inv) = invariant {
+                    let (check, _) = self.expr(inv)?;
+                    self.loop_failure("UOL-LOOP-001", "the loop invariant does not hold on entry", &check, *line);
+                }
+                let variant_var = match variant {
+                    Some(v) => {
+                        let (value, ty) = self.expr(v)?;
+                        if ty != Ty::Int {
+                            return Err(refuse(
+                                "UOL-LOOP-002",
+                                format!("a loop variant must be an Int, got a {}", ty.c()),
+                                *line,
+                            ));
+                        }
+                        let name = format!("__variant{}", id);
+                        self.line(&format!("long long {} = (long long)({});", name, value));
+                        Some(name)
+                    }
+                    None => None,
+                };
+                let wrapper = !matches!(variant, None) || invariant.is_some();
+                let wrapped = wrapper && has_continue(body);
+                let label = if wrapper && has_break(body) {
+                    Some(format!("__break{}", id))
+                } else {
+                    None
+                };
                 self.line(&format!("while ({}) {{", text));
-                self.loops += 1;
+                self.loops.push(LoopCtx { continue_breaks_wrapper: wrapped, break_label: label.clone() });
+                self.indent += 1;
+                if wrapped {
+                    self.line("do {");
+                    self.indent += 1;
+                }
                 self.block(body)?;
-                self.loops -= 1;
+                if wrapped {
+                    self.indent -= 1;
+                    self.line("} while (0);");
+                }
+                if let Some(inv) = invariant {
+                    let (check, _) = self.expr(inv)?;
+                    self.loop_failure("UOL-LOOP-001", "the loop invariant does not hold after an iteration", &check, *line);
+                }
+                if let Some(name) = &variant_var {
+                    let now = format!("{}_now", name);
+                    let (value, _) = self.expr(variant.as_ref().expect("variant"))?;
+                    self.line(&format!("long long {} = (long long)({});", now, value));
+                    self.line(&format!(
+                        "if (!({} < {} && {} >= 0)) {{ fprintf(stderr, \"UOL-LOOP-003: the loop variant did not decrease (%lld then %lld) (line {})\\n\", {}, {}); exit(1); }}",
+                        now, name, now, line, name, now
+                    ));
+                    self.line(&format!("{} = {};", name, now));
+                }
+                self.loops.pop();
+                self.indent -= 1;
                 self.line("}");
+                if let Some(label) = label {
+                    self.line(&format!("{}: ;", label));
+                }
                 Ok(())
             }
             Stmt::Break(line) => {
-                if self.loops == 0 {
+                if self.loops.is_empty() {
                     return Err(refuse(
                         "UOL-CODEGEN-023",
                         "break outside a loop has no C form".to_string(),
                         *line,
                     ));
                 }
-                self.line("break;");
+                match self.loops.last().and_then(|ctx| ctx.break_label.clone()) {
+                    Some(label) => self.line(&format!("goto {};", label)),
+                    None => self.line("break;"),
+                }
                 Ok(())
             }
             Stmt::Continue(line) => {
-                if self.loops == 0 {
+                if self.loops.is_empty() {
                     return Err(refuse(
                         "UOL-CODEGEN-023",
                         "continue outside a loop has no C form".to_string(),
                         *line,
                     ));
                 }
-                self.line("continue;");
+                if self.loops.last().map(|ctx| ctx.continue_breaks_wrapper).unwrap_or(false) {
+                    self.line("break;");
+                } else {
+                    self.line("continue;");
+                }
                 Ok(())
             }
             Stmt::Fn { .. } => Ok(()), // emitted before main
@@ -850,11 +958,11 @@ impl Emitter {
                     _ => "__uol_index_bool",
                 };
                 self.line(&format!("{} {} = {}({}, {});", element.c(), item, getter, list, index));
-                self.loops += 1;
+                self.loops.push(LoopCtx { continue_breaks_wrapper: false, break_label: None });
                 for stmt in body {
                     self.stmt(stmt)?;
                 }
-                self.loops -= 1;
+                self.loops.pop();
                 self.scopes.pop();
                 self.indent -= 1;
                 self.line("}");

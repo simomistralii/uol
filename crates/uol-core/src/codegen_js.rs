@@ -31,6 +31,8 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         exports: false,
         exported: Vec::new(),
         types: typing::infer_all(program),
+        loops: Vec::new(),
+        next_loop: 0,
     };
     emitter.helpers();
     for stmt in &program.body {
@@ -75,6 +77,8 @@ pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
         exports: true,
         exported: Vec::new(),
         types: typing::infer_all(program),
+        loops: Vec::new(),
+        next_loop: 0,
     };
     emitter.helpers();
     for stmt in &program.body {
@@ -167,11 +171,35 @@ struct Emitter {
     /// every expression's inferred type, so a division can be decided from the
     /// source rather than from the value (JavaScript has one number type)
     types: typing::Types,
+    /// one entry per enclosing loop: a loop that carries a check wraps its body in
+    /// a labelled block, so `continue` and `break` inside it have to name it
+    loops: Vec<LoopCtx>,
     /// UOL name -> the JavaScript name it was given. Every binding gets a unique
     /// name, because UOL's `let` shadows the way a block scope does and a bare
     /// `let i = i + 1` is a temporal-dead-zone error in JavaScript.
     scopes: Vec<HashMap<String, String>>,
     next: usize,
+    /// how many loops with checks have been emitted, so their labels are unique
+    next_loop: usize,
+}
+
+/// How the body of one loop is emitted, so `break` and `continue` land where the
+/// interpreter would have put them.
+struct LoopCtx {
+    /// `continue` becomes `break <label>;` out of the body block
+    continue_label: Option<String>,
+    /// `break` becomes `break <label>;` out of the loop
+    break_label: Option<String>,
+}
+
+/// Does this loop body contain a `continue` that belongs to this loop? A jump
+/// inside a nested loop belongs to that one, so nested bodies are not searched.
+fn has_continue(body: &[Stmt]) -> bool {
+    body.iter().any(|stmt| match stmt {
+        Stmt::Continue(_) => true,
+        Stmt::If { then_body, else_body, .. } => has_continue(then_body) || has_continue(else_body),
+        _ => false,
+    })
 }
 
 impl Emitter {
@@ -202,6 +230,14 @@ impl Emitter {
 }
 
 impl Emitter {
+    /// A check the interpreter makes and this target has to make too.
+    fn loop_failure(&mut self, code: &str, message: &str, check: &str, line: usize) {
+        self.line(&format!(
+            "if (!__truthy({})) {{ __loop_fail(\"{}: {} (line {})\"); }}",
+            check, code, message, line
+        ));
+    }
+
     fn line(&mut self, text: &str) {
         for _ in 0..self.indent {
             self.out.push_str("  ");
@@ -231,6 +267,8 @@ impl Emitter {
         self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : typeof v === \"object\" && v !== null ? Object.keys(v).length : 0;");
         self.line("const __type = (v) => v === null || v === undefined ? \"Null\" : Array.isArray(v) ? \"List\" : typeof v === \"number\" ? (Number.isInteger(v) ? \"Int\" : \"Float\") : typeof v === \"string\" ? \"Str\" : typeof v === \"boolean\" ? \"Bool\" : \"Map\";");
         self.line("const __div = (a, b) => (Number.isInteger(a) && Number.isInteger(b)) ? Math.trunc(a / b) : a / b;");
+        self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; throw e; };");
+        self.line("const __loop_int = (v, code, line) => { if (typeof v !== \"number\" || !Number.isInteger(v)) { __loop_fail(code + \": a loop variant must be an Int (line \" + line + \")\"); } return v; };");
         self.line("const __iter = (v) => Array.isArray(v) ? v : (typeof v === \"string\" ? Array.from(v) : Object.keys(v));");
         self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
         self.line("");
@@ -283,10 +321,66 @@ impl Emitter {
                 }
                 Ok(())
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, invariant, variant, line } => {
+                // The interpreter checks an invariant on entry and after every
+                // iteration and checks that a variant strictly decreases; a
+                // target that skipped those checks would run a program the
+                // interpreter refuses.
                 let cond = self.expr(cond)?;
-                self.line(&format!("while (__truthy({})) {{", cond));
+                self.next_loop += 1;
+                let id = self.next_loop;
+                if let Some(inv) = invariant {
+                    let check = self.expr(inv)?;
+                    self.loop_failure("UOL-LOOP-001", "the loop invariant does not hold on entry",
+                                      &check, *line);
+                }
+                let variant_var = match variant {
+                    Some(v) => {
+                        let value = self.expr(v)?;
+                        let name = format!("__variant{}", id);
+                        self.line(&format!("let {} = __loop_int({}, \"UOL-LOOP-002\", {});", name, value, line));
+                        Some(name)
+                    }
+                    None => None,
+                };
+                let wrapped = invariant.is_some() || variant.is_some();
+                let label = format!("__loop{}", id);
+                let body_label = format!("__body{}", id);
+                let needs_body_label = wrapped && has_continue(body);
+                if wrapped {
+                    self.line(&format!("{}: while (__truthy({})) {{", label, cond));
+                } else {
+                    self.line(&format!("while (__truthy({})) {{", cond));
+                }
+                self.loops.push(LoopCtx {
+                    continue_label: if needs_body_label { Some(body_label.clone()) } else { None },
+                    break_label: if wrapped { Some(label.clone()) } else { None },
+                });
+                if needs_body_label {
+                    self.line(&format!("{}: {{", body_label));
+                    self.indent += 1;
+                }
                 self.block(body)?;
+                if needs_body_label {
+                    self.indent -= 1;
+                    self.line("}");
+                }
+                if let Some(inv) = invariant {
+                    let check = self.expr(inv)?;
+                    self.loop_failure("UOL-LOOP-001", "the loop invariant does not hold after an iteration",
+                                      &check, *line);
+                }
+                if let Some(name) = &variant_var {
+                    let now = format!("{}_now", name);
+                    let value = self.expr(variant.as_ref().expect("variant"))?;
+                    self.line(&format!("const {} = __loop_int({}, \"UOL-LOOP-002\", {});", now, value, line));
+                    self.line(&format!(
+                        "if (!({} < {} && {} >= 0)) {{ __loop_fail(\"UOL-LOOP-003: the loop variant did not decrease (\" + {} + \" then \" + {} + \") (line {})\"); }}",
+                        now, name, now, name, now, line
+                    ));
+                    self.line(&format!("{} = {};", name, now));
+                }
+                self.loops.pop();
                 self.line("}");
                 Ok(())
             }
@@ -294,7 +388,9 @@ impl Emitter {
                 let iter = self.expr(iter)?;
                 let js = self.declare(var);
                 self.line(&format!("for (const {} of __iter({})) {{", js, iter));
+                self.loops.push(LoopCtx { continue_label: None, break_label: None });
                 self.block(body)?;
+                self.loops.pop();
                 self.line("}");
                 Ok(())
             }
@@ -336,11 +432,17 @@ impl Emitter {
                 Ok(())
             }
             Stmt::Break(_) => {
-                self.line("break;");
+                match self.loops.last().and_then(|ctx| ctx.break_label.clone()) {
+                    Some(label) => self.line(&format!("break {};", label)),
+                    None => self.line("break;"),
+                }
                 Ok(())
             }
             Stmt::Continue(_) => {
-                self.line("continue;");
+                match self.loops.last().and_then(|ctx| ctx.continue_label.clone()) {
+                    Some(label) => self.line(&format!("break {};", label)),
+                    None => self.line("continue;"),
+                }
                 Ok(())
             }
             Stmt::Node(node) => Err(refuse(
