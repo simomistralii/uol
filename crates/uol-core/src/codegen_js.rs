@@ -283,7 +283,10 @@ impl Emitter {
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
-        self.line("const __bool_check = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } return 0; };");
+        self.line("const __bool_guard = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } };");
+        self.line("const __add = (a, b) => { __bool_guard(a, b, \"Add\"); return a + b; };");
+        self.line("const __sub = (a, b) => { __bool_guard(a, b, \"Sub\"); return a - b; };");
+        self.line("const __mul = (a, b) => { __bool_guard(a, b, \"Mul\"); return a * b; };");
         self.line("const __assert = (cond, line) => { if (!__truthy(cond)) { __loop_fail(\"UOL-RUN-001: assertion failed at line \" + line); } return 0; };");
         self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
         self.line("");
@@ -553,7 +556,22 @@ impl Emitter {
                         "SUB" => ("Sub", "-"),
                         _ => ("Mul", "*"),
                     };
-                    return Ok(format!("(__bool_check(({}), ({}), \"{}\"), ({} {} {}))", l, r, name, l, op, r));
+                    let lt = self.types.get(&typing::key(left)).copied().unwrap_or(Ty::Unknown);
+                    let rt = self.types.get(&typing::key(right)).copied().unwrap_or(Ty::Unknown);
+                    // A boolean operand is a refusal (UOL-RUN-014), but the check
+                    // costs a call per arithmetic operation and the benchmarks
+                    // noticed: only the operations whose types leave room for a
+                    // boolean get one, and the helper computes the result, so no
+                    // operand is ever evaluated twice.
+                    if lt == Ty::Bool || rt == Ty::Bool || lt == Ty::Unknown || rt == Ty::Unknown {
+                        let helper = match js {
+                            "ADD" => "__add",
+                            "SUB" => "__sub",
+                            _ => "__mul",
+                        };
+                        return Ok(format!("{}(({}), ({}))", helper, l, r));
+                    }
+                    return Ok(format!("(({}) {} ({}))", l, op, r));
                 }
                 if js == "SPECIAL_DIV" {
                     // Spec section 5: two ints divide as integers, anything else

@@ -20,6 +20,29 @@ NAMES = ("collatz", "primes", "sqrt")
 
 
 @unittest.skipIf(CC is None, "no C compiler on this machine")
+class BenchmarkDoc(unittest.TestCase):
+    """The published table is a measurement, and it says what it measured."""
+
+    def test_the_page_holds_a_generated_table_for_every_benchmark(self):
+        page = open(os.path.join(ROOT, "docs", "benchmarks.md"), encoding="utf-8").read()
+        self.assertIn("benchmarks:begin", page)
+        self.assertIn("benchmarks:end", page)
+        for name in NAMES:
+            for target in ("c", "js"):
+                self.assertRegex(page, r"(?m)^%s\s+%s\s+[0-9.]+\s+[0-9.]+\s+[0-9.]+x" % (name, target),
+                                 "%s/%s has no row on the page" % (name, target))
+
+    def test_the_worst_ratio_on_the_page_is_the_worst_ratio_in_the_table(self):
+        import re
+        page = open(os.path.join(ROOT, "docs", "benchmarks.md"), encoding="utf-8").read()
+        ratios = [float(m) for m in re.findall(r"(?m)^\S+\s+(?:c|js)\s+[0-9.]+\s+[0-9.]+\s+([0-9.]+)x", page)]
+        self.assertTrue(ratios, "no ratios found on the page")
+        stated = re.search(r"worst ratio: ([0-9.]+)x", page)
+        self.assertIsNotNone(stated)
+        self.assertAlmostEqual(float(stated.group(1)), max(ratios), places=2,
+                               msg="the page states a worst case that is not the worst row")
+
+
 class BenchmarksAgree(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
