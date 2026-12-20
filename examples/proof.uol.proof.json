@@ -1,0 +1,228 @@
+{
+  "certificate": {
+    "certificate_version": 1,
+    "claims": [
+      {
+        "detail": "the program parses and type checks",
+        "goal": null,
+        "id": "program#type",
+        "kind": "type",
+        "line": 1,
+        "premises": [],
+        "proof": {
+          "rule": "replay",
+          "verdict": "pass"
+        }
+      },
+      {
+        "detail": "every scalar in 'main' is assigned before it is read",
+        "goal": null,
+        "id": "main#init",
+        "kind": "init",
+        "line": 1,
+        "premises": [],
+        "proof": {
+          "rule": "replay",
+          "verdict": "pass"
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "doubled@0 - 42",
+          "kind": "ge0"
+        },
+        "id": "main#1",
+        "kind": "assert",
+        "line": 4,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 0,
+              "mult": "2"
+            },
+            {
+              "atom": 2,
+              "mult": "1"
+            },
+            {
+              "atom": 4,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "-doubled@0 + 42",
+          "kind": "ge0"
+        },
+        "id": "main#2",
+        "kind": "assert",
+        "line": 4,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 1,
+              "mult": "2"
+            },
+            {
+              "atom": 3,
+              "mult": "1"
+            },
+            {
+              "atom": 4,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "-base@0 + doubled@0 - 1",
+          "kind": "ge0"
+        },
+        "id": "main#3",
+        "kind": "assert",
+        "line": 5,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 0,
+              "mult": "2/21"
+            },
+            {
+              "atom": 1,
+              "mult": "1/21"
+            },
+            {
+              "atom": 2,
+              "mult": "1/21"
+            },
+            {
+              "atom": 4,
+              "mult": "1/21"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "-base@0 + checked@0",
+          "kind": "ge0"
+        },
+        "id": "main#4",
+        "kind": "assert",
+        "line": 7,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "base@0 + checked@0 - doubled@0",
+          "-base@0 - checked@0 + doubled@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 2,
+              "mult": "1"
+            },
+            {
+              "atom": 4,
+              "mult": "1"
+            },
+            {
+              "atom": 6,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "base@0 - checked@0",
+          "kind": "ge0"
+        },
+        "id": "main#5",
+        "kind": "assert",
+        "line": 7,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "base@0 + checked@0 - doubled@0",
+          "-base@0 - checked@0 + doubled@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 3,
+              "mult": "1"
+            },
+            {
+              "atom": 5,
+              "mult": "1"
+            },
+            {
+              "atom": 6,
+              "mult": "1"
+            }
+          ]
+        }
+      }
+    ],
+    "source": {
+      "name": "examples/proof.uol",
+      "sha256": "54469b6cc8972ffb86e9c982ad29de6870bfab8ab5df0ce9f8a29bd9c909ca3d"
+    },
+    "summary": {
+      "by_kind": {
+        "assert": 5,
+        "init": 1,
+        "type": 1
+      },
+      "claims": 7,
+      "logic": "linear integer arithmetic with Farkas certificates"
+    },
+    "tool": {
+      "name": "pcc",
+      "version": "0.2.0"
+    }
+  },
+  "claims": 7,
+  "failures": [],
+  "ok": true,
+  "pcc_source": "fn main() -> int {\n  var base: int = 21;\n  var doubled: int = (base + base);\n  assert (doubled == 42);\n  assert (doubled > base);\n  var checked: int = (doubled - base);\n  assert (checked == base);\n  print doubled;\n  return 0;\n}\n",
+  "source_name": "examples/proof.uol",
+  "source_sha256": "b4b79103c4a6d73233356dcde3c0f56d91fcc90d93e0c94093f7bf613070f7b0",
+  "tool": "pcc 1"
+}

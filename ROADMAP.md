@@ -22,6 +22,13 @@ Last updated with the addendum of 20 December 2026.
 - **Phase 2, Solana**: single-signer transfer, proven on a real validator.
 - **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
   against `bitcoind -regtest` (accepted, mined, txid matches the node's).
+- **Phase 3**: PCC integration through `pcc-lab` 0.2.0. `uol certify` translates
+  a program into `pcc-lab`'s language, proves the arithmetic verification
+  conditions with Farkas certificates and writes `<file>.proof.json`; `uol
+  verify` re-checks that certificate against the source by sha256; `uol run
+  --require-proof` refuses a program with no certificate and refuses one whose
+  source changed after certification. The certifiable fragment and every
+  refusal are listed in `docs/deviations.md` section 20.
 - **Addendum, increment 7**: reproducible build (verified by hashing two builds)
   and a deterministic SBOM.
 - **Addendum, increment 6**: hash-chained audit log with an independent verifier.
@@ -55,8 +62,9 @@ Last updated with the addendum of 20 December 2026.
    identically, `uol sbom` is deterministic and CI diffs it.
 7. ~~Phase 2 remainder: Solana construction~~ done: proven on
    solana-test-validator 4.4.2, recipient balance verified.
-8. Phase 3: PCC integration through `pcc-lab`; `--require-proof` that genuinely
-   refuses an uncertified program.
+8. ~~Phase 3: PCC integration through `pcc-lab`~~ done: `certify`, `verify` and
+   a `--require-proof` that refuses an uncertified program, with the fragment
+   and its refusals documented and tested.
 9. Phase 4: agents, sandboxed.
 10. Phase 5: tooling (`uol-fmt`, `uol-lsp`, `uol-dbg`, `uolpkg`).
 
@@ -68,9 +76,10 @@ Last updated with the addendum of 20 December 2026.
 
 - **Mainnet support.** Refused at runtime by chain id and by the node's own
   chain field. Not a roadmap item until the owner asks for it explicitly.
-- **PCC as a real verifier.** Phase 3 will be demonstration-grade: it checks the
-  program's typing and its security obligations, not arbitrary theorems. It is
-  not Coq and it is not Lean, and the docs will keep saying so.
+- **PCC as a real verifier.** Phase 3 is demonstration-grade: it proves linear
+  arithmetic verification conditions, not arbitrary theorems. It is not Coq and
+  it is not Lean, and the docs keep saying so. Interprocedural reasoning and
+  loop invariants are outside it, and are refused rather than approximated.
 - **Code generation** for WASM/JS, Kotlin, Swift, C or OCI.
 - **MuSig2, FROST, Shamir, ZK circuits** (`threshold`, `circuit`). The names are
   recognised as types and refused with `UOL-TYPE-002`; no implementation is

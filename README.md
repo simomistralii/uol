@@ -113,6 +113,9 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol keywords` | the keyword table in every supported language |
 | `uol doctor --nodes nodes.toml` | ask each configured node what it is |
 | `uol audit verify <file>` | recompute a hash-chained audit log written by `--audit-log` |
+| `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
+| `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
+| `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 
 ## What the language has (Phase 1 subset)
 
@@ -183,20 +186,26 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **Phases 2 to 5 are not built.** No WASM/JS, Kotlin, Swift, C or OCI codegen.
-  No LSP, formatter, debugger or package manager. No agents.
-- **No PCC.** There is no `certify` and no `verify`. The specification's Phase 3
-  is a demonstration-grade proof system, not Coq or Lean, and it does not exist
-  in this repository at all.
+- **Phases 4 and 5 are not built.** No agents, no WASM/JS, Kotlin, Swift, C or
+  OCI codegen, no LSP, formatter, debugger or package manager.
+- **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
+  (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
+  integer, functions with `int` parameters) with Farkas certificates from
+  `pcc-lab`. It is not Coq and not Lean. Strings, lists, maps, every builtin
+  call, `node`/`secure`/`entropy` declarations, loops and any `assert` that only
+  holds across a function call are refused with `UOL-PROOF-002` and the line,
+  never silently dropped from the proof. Loops are refused because UOL has no
+  loop-invariant syntax yet; inventing one is a language decision, not a
+  translator detail. See `docs/deviations.md` section 20.
 - **Transaction assembly covers EVM and Bitcoin.** `sign` with a transaction map
   builds and signs a real EIP-1559 transaction, and `broadcast` sends it: a test
   starts anvil, sends the transaction and requires a mined receipt. Bitcoin
   P2WPKH spends are built with BIP-143 signatures and proven the same way
   against `bitcoind -regtest`: the node accepts the transaction, mines it, and
-  the locally computed txid matches the node's. Solana construction is **not
-  implemented** for Solana as well: a single-signer transfer, proven on
-  `solana-test-validator` (accepted, confirmed, recipient balance checked). Mainnet is refused by chain id (EVM) and by the node's
-  own `chain` field (Bitcoin) inside the sidecar.
+  the locally computed txid matches the node's. Solana is a single-signer
+  transfer, proven on `solana-test-validator` (accepted, confirmed, recipient
+  balance checked). Mainnet is refused by chain id (EVM), by the node's own
+  `chain` field (Bitcoin) and by genesis hash (Solana) inside the sidecar.
 - **No real chain has been touched by this repository's tests.** The end-to-end
   demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
   nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a
@@ -214,21 +223,26 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 17 Rust tests: the AST equality across the three languages, code-switching in
+- 33 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
-- 32 crypto tests: BIP-39 Trezor vector, BIP-32 vector 1 (five paths), BIP-84
+- 40 crypto tests: BIP-39 Trezor vector, BIP-32 vector 1 (five paths), BIP-84
   address vector, SLIP-0010 vector 1, RFC 8032 ed25519 vector 1, ECDSA
   signatures verified against their own public key, RFC 6979 determinism and
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
-- 15 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
+- 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 9 end-to-end tests: the demo in three languages, five addresses and five
-  balances, the fallback visible in output, and every refusal.
-- 6 transaction tests: RLP encoding, the mainnet refusal, the "not implemented"
-  refusal for non-EVM chains, and a real devnet run that requires anvil to
-  accept and mine the signed transaction.
+- 16 end-to-end tests: the demo in three languages, the chain table, the
+  fallback visible in output, every refusal, the audit log, `--airgap`, and
+  `--require-proof` both refusing an uncertified program and running a
+  certified one.
+- 12 transaction tests and 5 Solana tests: RLP encoding, the mainnet refusal,
+  the "not implemented" refusal for chains without a proven writer, and real
+  devnet runs that require anvil, `bitcoind -regtest` and
+  `solana-test-validator` to accept and mine the signed transactions.
+- 11 PCC tests: the translation, the certificate, verification, a tampered
+  certificate, a false assertion that must not certify, and each refusal.
 
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the BIP-84 test vector for that mnemonic, and the Ethereum address is

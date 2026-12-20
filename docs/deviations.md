@@ -279,3 +279,51 @@ chain: the README says so and this table is the reason it can.
 `WRITE_PROVEN` in `sidecar/uol_tx.py` and `sidecar/uol_btc.py` is the gate. Adding
 a chain there without a test that runs against a real node of that chain would
 turn a table into a claim.
+
+## 20. Phase 3: what `certify` proves, and what it refuses
+
+`uol certify` translates a UOL program into `pcc-lab` 0.2.0's language, asks it
+to generate verification conditions and prove the linear-arithmetic ones with
+Farkas certificates, and writes the certificate to `<file>.proof.json`.
+`uol verify` re-checks that certificate against the source file: the proof
+records the sha256 of the source it was made for, so a certificate cannot be
+carried over to a program that changed after certification. `uol run
+--require-proof` does the same check before executing and refuses with
+`UOL-PROOF-003` when the certificate is missing or does not verify.
+
+**Inside the fragment** (translated, therefore proved): `Int` and `Bool`
+bindings, integer arithmetic, comparisons, boolean `and`/`or`/`not`,
+assignment, `if`/`else`, `assert`, `print` of an integer expression, `return`,
+and functions with `int` parameters.
+
+**Outside the fragment, refused with `UOL-PROOF-002` and the line number:**
+strings, lists, maps, every builtin call (`sign`, `broadcast`, `mnemonic`,
+`key_handle`, hashing, RPC), `node`, `secure` and `entropy` declarations, `for`
+loops, and `while` loops.
+
+Two of those refusals deserve their reason in writing:
+
+- **`while` loops.** `pcc-lab` requires an invariant per loop, and UOL has no
+  syntax for one. Inventing `while ... invariant e do` is a language change with
+  its own design cost (where the invariant may mention which variables, what
+  the checker does when it is wrong), so the bridge refuses instead of
+  certifying a loop against an invariant it made up.
+- **Calls to user functions.** The call itself translates, but `pcc-lab` treats
+  a call's result as an uninterpreted value, so an assertion that only holds
+  because of what the function computes does not prove. `certify` reports the
+  failing verification condition rather than passing the program. A function
+  that only reads its arguments is fine; an assertion that depends on the
+  function's arithmetic is not, and the fix is inlining, which is a decision for
+  the language, not for the bridge.
+
+**What this is not.** It is not Coq, not Lean, and not a proof that a program
+does what its author meant. It proves that the program's `assert`s hold for
+every input in the fragment's semantics. A program with no `assert` certifies
+trivially, which is honest and nearly useless, and `examples/proof.uol` is
+written to assert something real (`doubled == 42` and two more) so the
+certificate has content.
+
+**Without the lab.** If `pcc-lab` is not installed, `certify` and `verify`
+refuse with `UOL-PROOF-001`. They do not fall back to a built-in prover,
+because a second prover would be a second thing to trust and the point of a
+certificate is that it can be checked independently.

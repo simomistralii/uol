@@ -15,9 +15,14 @@ jobs:
         run: |
           cargo build            # the end-to-end tests drive target/debug/uol
           cargo build --release
+      - name: install the published labs
+        run: python3 -m pip install --disable-pip-version-check -r requirements.lock
+      - name: the committed certificate still verifies
+        run: |
+          ./target/release/uol verify examples/proof.uol.proof.json --source examples/proof.uol
       - name: test core
         run: cargo test
-      - name: test sidecar, crypto and end to end
+      - name: test sidecar, crypto, pcc and end to end
         run: python3 -m unittest discover -s tests -v
       - name: sbom is deterministic
         run: |

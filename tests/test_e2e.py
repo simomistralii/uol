@@ -194,10 +194,31 @@ class AuditAndFlags(unittest.TestCase):
         self.assertIn("UOL-AIRGAP-001", proc.stderr)
 
     def test_unimplemented_flags_are_refused_not_ignored(self):
-        for flag in ("--strict-pqc", "--fuzz", "--locale", "--require-proof"):
+        for flag in ("--strict-pqc", "--fuzz", "--locale"):
             proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), flag, expect_ok=False)
             self.assertEqual(proc.returncode, 1, flag)
             self.assertIn("documented refusal", proc.stderr, flag)
+
+    def test_require_proof_demands_a_certificate(self):
+        # --require-proof is no longer a refusal: it refuses to run a program
+        # that has no certificate next to it.
+        proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--require-proof", expect_ok=False)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-PROOF-003", proc.stderr)
+
+    def test_certified_program_runs_under_require_proof(self):
+        # write the proof to /tmp so the committed example proof stays intact
+        source = os.path.join(EXAMPLES, "proof.uol")
+        cert = "/tmp/uol-e2e-proof.json"
+        if os.path.exists(cert):
+            os.unlink(cert)
+        made = run_uol("certify", source, "--out", cert)
+        self.assertIn("certified", made.stdout)
+        self.assertTrue(os.path.exists(cert))
+        checked = run_uol("verify", cert, "--source", source)
+        self.assertIn("verified", checked.stdout)
+        ran = run_uol("run", source, "--require-proof")
+        self.assertIn("42", ran.stdout)
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")

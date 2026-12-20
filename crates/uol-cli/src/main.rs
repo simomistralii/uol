@@ -16,6 +16,8 @@ uol - Universal One Language (Phase 1)
   uol keywords            print the keyword table in every supported language
   uol doctor              [--nodes nodes.toml] ask each configured node what it is
   uol audit verify <file> recompute a hash-chained audit log and report the first break
+  uol certify <file.uol> [--out proof.json]   certify the arithmetic fragment with pcc-lab
+  uol verify <proof.json> [--source file.uol] re-check a certificate independently
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
@@ -41,6 +43,8 @@ fn main() -> ExitCode {
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
         "sbom" => cmd_sbom(rest),
+        "certify" => cmd_certify(rest),
+        "verify" => cmd_verify(rest),
         "version" | "--version" | "-V" => {
             println!("uol {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -155,6 +159,72 @@ fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn proof_path_for(source: &str) -> String {
+    format!("{}.proof.json", source)
+}
+
+/// Send the canonical AST to the sidecar and get a pcc-lab certificate back.
+fn certify_source(src: &str, name: &str, sidecar: &str) -> Result<serde_json::Value, String> {
+    let (program, _) = analyze(src).map_err(|d| d.to_string())?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(sidecar)).map_err(|d| d.to_string())?;
+    let params = json!({
+        "program": program.to_json(),
+        "source": src,
+        "name": name,
+    });
+    backend.call("pcc.certify", params).map_err(|d| d.to_string())
+}
+
+fn cmd_certify(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    let source = positional(args).ok_or_else(|| "usage: uol certify <file.uol> [--out proof.json]".to_string())?;
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let sidecar = sidecar_path(args)?;
+    let out = certify_source(&src, &source, sidecar.to_string_lossy().as_ref())?;
+    let ok = out.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+    if !ok {
+        let failures = out.get("failures").cloned().unwrap_or(json!([]));
+        return Err(format!("certification failed: {}", failures));
+    }
+    let path = flag_value(args, "--out").unwrap_or_else(|| proof_path_for(&source));
+    let mut proof = out.clone();
+    proof["source_name"] = json!(source);
+    std::fs::write(&path, serde_json::to_string_pretty(&proof).unwrap())
+        .map_err(|e| format!("{}: {}", path, e))?;
+    println!(
+        "certified: {} claims, pcc {}, proof written to {}",
+        out.get("claims").and_then(|v| v.as_u64()).unwrap_or(0),
+        out.get("tool").and_then(|v| v.as_str()).unwrap_or("pcc"),
+        path
+    );
+    println!("note: demonstration-grade - this checks the arithmetic fragment (integers, comparisons, assert, if/else), not the whole language");
+    Ok(())
+}
+
+fn cmd_verify(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    let proof_file = positional(args).ok_or_else(|| "usage: uol verify <proof.json> [--source file.uol]".to_string())?;
+    let proof_text = std::fs::read_to_string(&proof_file).map_err(|e| format!("{}: {}", proof_file, e))?;
+    let proof: serde_json::Value =
+        serde_json::from_str(&proof_text).map_err(|e| format!("{}: not JSON: {}", proof_file, e))?;
+    let source = flag_value(args, "--source")
+        .or_else(|| proof.get("source_name").and_then(|v| v.as_str()).map(|s| s.to_string()))
+        .ok_or_else(|| "no source: pass --source file.uol or use a proof written by uol certify".to_string())?;
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    let params = json!({"source": src, "proof": proof});
+    let out = backend.call("pcc.verify", params).map_err(|d| d.to_string())?;
+    let ok = out.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+    let reason = out.get("reason").and_then(|v| v.as_str()).unwrap_or("");
+    if ok {
+        println!("verified: {} ({} claims re-checked)", source, out.get("claims").and_then(|v| v.as_u64()).unwrap_or(0));
+        Ok(())
+    } else {
+        Err(format!("UOL-PROOF-003: the certificate does not verify: {}", reason))
+    }
+}
+
 fn cmd_sbom(args: &[String]) -> Result<(), String> {
     let out = flag_value(args, "--out").unwrap_or_else(|| "SBOM.json".to_string());
     let script = std::path::Path::new("scripts/sbom.py");
@@ -173,7 +243,35 @@ fn cmd_sbom(args: &[String]) -> Result<(), String> {
 }
 
 fn cmd_run(args: &[String]) -> Result<(), String> {
-    refuse_unimplemented_flags(args)?;
+    // --require-proof is no longer a blanket refusal: it now checks a real
+    // certificate before the program runs.
+    let require_proof = args.iter().any(|a| a == "--require-proof");
+    refuse_unimplemented_flags(&args.iter().filter(|a| *a != "--require-proof").cloned().collect::<Vec<_>>())?;
+    if require_proof {
+        let source = positional(args).ok_or_else(|| "no source file given".to_string())?;
+        let proof_file = flag_value(args, "--proof").unwrap_or_else(|| proof_path_for(&source));
+        if !std::path::Path::new(&proof_file).exists() {
+            return Err(format!(
+                "UOL-PROOF-003: --require-proof was given but there is no certificate at {} (run: uol certify {})",
+                proof_file, source
+            ));
+        }
+        let proof_text = std::fs::read_to_string(&proof_file).map_err(|e| format!("{}: {}", proof_file, e))?;
+        let proof: serde_json::Value =
+            serde_json::from_str(&proof_text).map_err(|e| format!("{}: {}", proof_file, e))?;
+        let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+        let sidecar = sidecar_path(args)?;
+        let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+        let out = backend
+            .call("pcc.verify", json!({"source": src, "proof": proof}))
+            .map_err(|d| d.to_string())?;
+        if !out.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+            return Err(format!(
+                "UOL-PROOF-003: refusing to run: the certificate does not verify ({})",
+                out.get("reason").and_then(|v| v.as_str()).unwrap_or("unknown")
+            ));
+        }
+    }
     if has_flag(args, "--airgap") {
         std::env::set_var("UOL_AIRGAP", "1");
     }
