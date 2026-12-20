@@ -124,6 +124,17 @@ class Devnet(unittest.TestCase):
         block = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", ["latest", False])
         self.assertEqual("0x" + uol_mpt.header_hash(block).hex(), block["hash"],
                          {k: v for k, v in block.items() if k not in ("transactions", "logsBloom")})
+        # diagnostics for the CI log: where does the node's proof root come from?
+        proof = uol_rpc.rpc_call(self.urls[0], "eth_getProof", [funded, [], block["number"]])
+        first = uol_mpt.keccak(bytes.fromhex(proof["accountProof"][0][2:])).hex()
+        print("DIAG stateRoot", block["stateRoot"], "proof root", first, "nodes", len(proof["accountProof"]),
+              "version", uol_rpc.rpc_call(self.urls[0], "web3_clientVersion", []))
+        for back in range(0, 4):
+            n = int(block["number"], 16) - back
+            if n < 0:
+                break
+            b = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", [hex(n), False])
+            print("DIAG block", n, b["stateRoot"])
         out = uol_mpt.account_proof("eth-devnet", self.urls, funded)
         self.assertTrue(out["exists"])
         self.assertEqual(int(out["balance"]), int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [funded, hex(out["block"])]), 16))
