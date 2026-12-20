@@ -30,6 +30,10 @@
 
 ### Added
 
+- **`inclusion(node, txid)`: SPV for Bitcoin.** The merkle proof, the proof of
+  work and the header chain are checked locally; the confirmations are the
+  headers that pass. Proven on regtest (`docs/deviations.md` section 52,
+  `examples/spv.uol`).
 - **`finality_detail`.** Balances and `watch` rows carry the finality of
   specification v1.1 (`pending | confirmed(n) | safe | finalized`) beside the
   old field, and Bitcoin reads carry their confirmations

@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-180 codes in 32 groups.
+186 codes in 33 groups.
 
 ## ADDR
 
@@ -344,6 +344,17 @@ raises, both fail the build.
 | `UOL-SIM-001` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
 | `UOL-SIM-002` | _(message assembled at run time)_ | `sidecar/uol_sol.py` |
 | `UOL-SIM-003` | _(message assembled at run time)_ | `sidecar/uol_tx.py` |
+
+## SPV
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SPV-001` | the merkle block's flag bytes do not match its length | `sidecar/uol_spv.py` |
+| `UOL-SPV-002` | block %s claims a target easier than %s allows | `sidecar/uol_spv.py` |
+| `UOL-SPV-003` | the merkle block carries flag bytes the tree does not use | `sidecar/uol_spv.py` |
+| `UOL-SPV-004` | transaction %s is not among the leaves the proof marks | `sidecar/uol_spv.py` |
+| `UOL-SPV-005` | the node's hash for block %d is not its header's hash | `sidecar/uol_spv.py` |
+| `UOL-SPV-006` | inclusion proves Bitcoin transactions, and {} is not Bitcoin | `crates/uol-core/src/interp.rs` |
 
 ## TYPE
 

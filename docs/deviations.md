@@ -1602,3 +1602,30 @@ more.
 **What it is not.** `finality` itself is not renamed: that waits for the owner's
 word, since the addendum's spelling is contract.
 
+## 52. `inclusion(node, txid)`: SPV for Bitcoin, checked locally
+
+**What the specification asks.** SPV for Bitcoin: header synchronisation and a
+merkle proof checked locally (requirement 16), an SPV light client in the wallet
+(Phase 2), and a wallet that works without a full node by checking proofs.
+
+**What this build does.** `inclusion(node, txid)` (`إثبات_إدراج`) asks the
+node for a merkle block (`gettxoutproof`, BIP-37) and for the headers from that
+block to the tip, and believes none of it until it is checked in the sidecar:
+the partial merkle tree is walked (with the CVE-2012-2459 duplicate-subtree
+refusal and every hash and flag bit accounted for), its root must be the
+header's, the transaction must be a matched leaf, every header must meet its
+own `bits` and `bits` must not be easier than the network's limit, and every
+header must name the previous one. `confirmations` counts the headers that
+passed, not what the node says. A read, in every mode but `audit`.
+
+The proofs: merkle blocks built in the test the way Bitcoin Core builds them,
+for every leaf of an odd tree, with tampering, wrong networks and truncations;
+on regtest, a mined transaction is proven with the same confirmations as the
+wallet reports, and the proof of another transaction does not prove it.
+
+**What it is not.** The headers are checked from the transaction's block up,
+not from a checkpoint down to it: a node can withhold, but cannot invent
+inclusion without the work. The chain with the most work is not compared across
+nodes (`health` and `quorum` do part of that). Ethereum's EIP-1186 proofs and a
+Solana light client are not built (`UOL-SPV-006` names the step).
+
