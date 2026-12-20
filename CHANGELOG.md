@@ -60,9 +60,11 @@ node call with no chain (`UOL-RPC-011`), a hosted RPC endpoint (`SEC-001`/`002`)
 ### Not started
 
 A registry for `uol pkg` (no fetch, no dependency resolution, no version solver),
-`uol-lsp`, code generation for WASM/JS, Kotlin, Swift, C or OCI, a debugger with
+code generation for Kotlin, Swift, Rust or OCI (they refuse by name; JS,
+WebAssembly and C emit code, which landed after this release), a debugger with
 breakpoints, a scheduler or persistence for agents, and a registry of chain
-identities that UOL maintains itself.
+identities that UOL maintains itself. `uol lsp` exists and speaks the protocol;
+it has no completion, rename or code actions.
 
 ## 0.1.0
 

@@ -481,11 +481,18 @@ translate-to-English mode; it is never the only way to format a program.
 either: they are hand-written, they carry long explanatory comments, and the
 three wallet examples exist precisely to be French and Arabic.
 
-**Not started in Phase 5:** `uol-lsp` (a language server needs incremental
-parsing and position mapping, neither of which exists), `uol-dbg` (a debugger
-needs breakpoints and a pause/resume protocol in the interpreter), and `uolpkg`
-(a package manager needs a registry, signature verification, a pinned lockfile
-and an SBOM story). They are listed as absent, not as partial.
+**What Phase 5 has, and what it does not.** All four tools exist and are tested
+against the real binary: `uol fmt`, `uol dbg` (section 24), `uol pkg` (sections 25
+and 26) and `uol lsp`. Each is narrower than its name suggests, and the narrower
+version is what is documented:
+
+- `uol lsp` answers diagnostics, formatting and hover over stdio. It has no
+  incremental parsing, no completion, no rename and no code actions; each request
+  re-parses the document. Nothing about it is claimed to be more than that.
+- `uol dbg` is a trace of a run: no breakpoints, no stepping, no pause/resume.
+- `uol pkg` verifies Ed25519 signatures against a trust file the caller passes
+  and installs from a local directory. There is no registry, no fetch, no
+  dependency resolution, no lockfile and no transitive trust.
 
 ## 24. Phase 5, second tool: `uol dbg`
 
