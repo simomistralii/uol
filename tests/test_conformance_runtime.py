@@ -179,3 +179,60 @@ class NodeRefusals(unittest.TestCase):
                                    capture_output=True, text=True, cwd=ROOT, timeout=120)
             self.assertNotEqual(build.returncode, 0, target)
             self.assertIn("UOL-CODEGEN-001", build.stderr, target)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class ExamplesAcrossTargets(unittest.TestCase):
+    """An example that a target can compile prints what the interpreter prints.
+
+    The tables above cover programs that stop. This covers the ones that run: if a
+    compiled target accepts an example, its output has to be the interpreter's,
+    byte for byte, and its exit status too. An example a target cannot compile has
+    to be refused with a named code, which the refused-examples table checks for
+    the programs whose job is to be refused.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.compiler = shutil.which("cc") or shutil.which("gcc")
+        self.node = shutil.which("node")
+        self.examples = sorted(
+            os.path.join(ROOT, "examples", name)
+            for name in os.listdir(os.path.join(ROOT, "examples"))
+            if name.endswith(".uol")
+        )
+
+    def test_every_compiled_example_prints_what_the_interpreter_prints(self):
+        import re
+        compiled_any = 0
+        for source in self.examples:
+            name = os.path.basename(source)
+            interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+            for target in ("c", "js"):
+                if target == "c" and self.compiler is None:
+                    continue
+                if target == "js" and self.node is None:
+                    continue
+                out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+                build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
+                                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+                if build.returncode != 0:
+                    self.assertTrue(re.findall(r"UOL-[A-Z]+-\d{3}", build.stderr),
+                                    "%s/%s: refused at build with no code" % (name, target))
+                    continue
+                compiled_any += 1
+                if target == "js":
+                    ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=120)
+                else:
+                    binary = os.path.join(self.dir, name)
+                    built = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                            "-O2", "-o", binary, out],
+                                           capture_output=True, text=True, timeout=120)
+                    self.assertEqual(built.returncode, 0, "%s/%s: %s" % (name, target, built.stderr))
+                    ran = subprocess.run([binary], capture_output=True, text=True, timeout=120)
+                self.assertEqual(ran.returncode, interpreted.returncode,
+                                 "%s/%s: exit status differs" % (name, target))
+                self.assertEqual(ran.stdout, interpreted.stdout,
+                                 "%s/%s: output differs" % (name, target))
+        self.assertGreater(compiled_any, 0, "no example compiled at all")

@@ -283,6 +283,7 @@ impl Emitter {
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
+        self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");
         self.line("const __bool_guard = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } };");
         self.line("const __add = (a, b) => { __bool_guard(a, b, \"Add\"); return a + b; };");
         self.line("const __sub = (a, b) => { __bool_guard(a, b, \"Sub\"); return a - b; };");
@@ -558,6 +559,13 @@ impl Emitter {
                     };
                     let lt = self.types.get(&typing::key(left)).copied().unwrap_or(Ty::Unknown);
                     let rt = self.types.get(&typing::key(right)).copied().unwrap_or(Ty::Unknown);
+                    // A string on either side concatenates with the other value's
+                    // display form, which is what the interpreter does: `"names: " +
+                    // names` prints the list as a list, not as JavaScript's
+                    // comma-joined array.
+                    if lt == Ty::Str || rt == Ty::Str {
+                        return Ok(format!("__concat(({}), ({}))", l, r));
+                    }
                     // A boolean operand is a refusal (UOL-RUN-014), but the check
                     // costs a call per arithmetic operation and the benchmarks
                     // noticed: only the operations whose types leave room for a
