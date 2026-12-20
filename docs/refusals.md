@@ -4,7 +4,7 @@ Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
 code (`python tools/refusals.py`) and a test fails if it is stale.
 
-123 codes in 25 groups.
+127 codes in 25 groups.
 
 ## AGENT
 
@@ -66,8 +66,12 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CODEGEN-004` | a secure zone holds key material, which this backend never sees | `crates/uol-core/src/codegen_js.rs` |
 | `UOL-CODEGEN-005` | mode sign programs sign and broadcast, which this backend cannot do; \
              compile a mode read or mode audit program instead | `crates/uol-core/src/codegen_js.rs` |
-| `UOL-CODEGEN-006` | this statement has no JavaScript form yet: {:?} | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-006` | this statement has no WebAssembly form yet: {:?} | `crates/uol-core/src/codegen_wasm.rs` |
 | `UOL-CODEGEN-010` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-CODEGEN-011` | fn {:?} needs a function type and a frame this backend does not emit | `crates/uol-core/src/codegen_wasm.rs` |
+| `UOL-CODEGEN-012` | a float would change the value's type; this backend is 64-bit integers only | `crates/uol-core/src/codegen_wasm.rs` |
+| `UOL-CODEGEN-013` | {} has no local slot | `crates/uol-core/src/codegen_wasm.rs` |
+| `UOL-CODEGEN-014` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 
 ## ENTROPY
 

@@ -400,11 +400,31 @@ class Codegen(unittest.TestCase):
         self.assertEqual(node.returncode, 0, node.stderr)
         self.assertEqual(node.stdout, interpreted)
 
-    def test_wasm_is_refused_by_code_not_silently_skipped(self):
-        proc = subprocess.run([BIN, "build", os.path.join(EXAMPLES, "pure.uol"), "--target", "wasm"],
+    def test_the_wasm_module_runs_and_prints_what_the_interpreter_prints(self):
+        source = os.path.join(EXAMPLES, "numeric.uol")
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "numeric.wasm")
+        build = subprocess.run([BIN, "build", source, "--target", "wasm", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        runner = (
+            "const fs=require('fs');"
+            "const inst=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(process.argv[1])),"
+            "{env:{print:(v)=>console.log(String(v))}});"
+            "inst.exports.run();"
+        )
+        node = subprocess.run(["node", "-e", runner, target], capture_output=True, text=True, timeout=60)
+        self.assertEqual(node.returncode, 0, node.stderr)
+        self.assertEqual(node.stdout, interpreted)
+
+    def test_a_wasm_program_with_a_string_is_refused_by_code(self):
+        source = os.path.join(self.dir, "strings.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nprint("hello")\n')
+        proc = subprocess.run([BIN, "build", source, "--target", "wasm", "--out", os.path.join(self.dir, "x.wasm")],
                               capture_output=True, text=True, cwd=ROOT, timeout=120)
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("UOL-CODEGEN-010", proc.stderr)
+        self.assertIn("UOL-CODEGEN-012", proc.stderr)
 
     def test_a_program_with_a_node_is_refused(self):
         proc = subprocess.run([BIN, "build", os.path.join(EXAMPLES, "wallet.en.uol"), "--target", "js"],

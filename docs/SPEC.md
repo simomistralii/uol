@@ -171,12 +171,21 @@ backend:
 | `UOL-CODEGEN-003` | an agent or `spawn`: the sandbox is not emitted |
 | `UOL-CODEGEN-004` | a secure zone or entropy: key material never reaches this backend |
 | `UOL-CODEGEN-005` | `mode sign`: signing and broadcasting are not compiled |
-| `UOL-CODEGEN-010` | `--target wasm` is not implemented in this build |
+| `UOL-CODEGEN-010` | reserved: the WebAssembly target was not implemented (it now is, for numbers) |
+| `UOL-CODEGEN-011` | a function: the WebAssembly backend emits no frames |
+| `UOL-CODEGEN-012` | a string, float, list, map or `for`: no memory model |
+| `UOL-CODEGEN-013` | a name with no local slot |
+| `UOL-CODEGEN-014` | `--target wasm` without `--out`: it writes a binary |
 | `UOL-CODEGEN-000` | an unknown target |
 
 The emitted module carries its own `__display`, `__truthy`, `__len` and
 `__range` helpers so that `print` renders exactly as the interpreter renders it;
 a test runs both and compares the output line for line.
 
-`--target wasm` is a **documented refusal**, not a feature: see
-`docs/deviations.md` entry 30 for what a WebAssembly backend would need.
+`--target wasm` emits a real WebAssembly module for the **numeric** subset:
+64-bit integers, arithmetic, comparisons, `if`, `while`, assignment, `assert`
+(a failed assertion traps) and `print` through one host import, `env.print(i64)`.
+The module exports `run`. Everything else is refused by code (`UOL-CODEGEN-011`
+to `-014`), because strings and collections need a linear-memory model that does
+not exist yet. A test instantiates the module under node and diffs its output
+against the interpreter's, so the target is executed rather than described.

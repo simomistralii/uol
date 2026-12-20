@@ -1,0 +1,25 @@
+// numeric.uol - the subset the WebAssembly backend compiles: 64-bit integers,
+// arithmetic, comparisons, if, while, assignment and print.
+//
+//   uol run examples/numeric.uol
+//   uol build examples/numeric.uol --target wasm --out /tmp/numeric.wasm
+//   node -e 'const fs=require("fs");
+//     new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync("/tmp/numeric.wasm")),
+//       {env:{print:(v)=>console.log(String(v))}}).exports.run()'
+//
+// Both print the same numbers. A string, a float, a list, a function or a node
+// is refused by code: this backend has no memory model for them yet.
+mode audit
+let a = 6
+let b = 7
+print(a * b)
+let i = 0
+while i < 3 do
+  print(i)
+  i = i + 1
+end
+if a > b then
+  print(1)
+else
+  print(0)
+end

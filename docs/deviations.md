@@ -781,20 +781,29 @@ and the pure builtins `len`, `str`, `int`, `keys`, `type`, `range`.
 Everything else refuses with a code (`UOL-CODEGEN-001` to `-005`), which is the
 same rule the rest of the project follows: an unimplemented thing says so.
 
-**WebAssembly is refused, by name, with `UOL-CODEGEN-010`.** It is not "planned"
-in a way that implies work in progress. What it would need, in order:
+**WebAssembly exists now, for numbers, and it is executed in CI.** `--target
+wasm` emits a real module: a hand-written binary encoder, no `wat2wasm`, no
+toolchain. It compiles 64-bit integers, arithmetic, comparisons, `if`, `while`,
+assignment, `assert` (a failed assertion traps) and `print` through one host
+import `env.print(i64)`; the module exports `run`.
 
-1. a memory model for strings and lists, including allocation and a calling
-   convention for them, since the emitted module owns its linear memory;
-2. a host import for `print` and for the value formatting the interpreter does,
-   or an in-module formatter that reproduces it byte for byte;
-3. the same refusal list as the JavaScript backend, so a program that reaches the
-   sidecar cannot compile to a module that quietly does nothing;
-4. a way to run the emitted module in CI without a JavaScript runtime, which
-   means a WebAssembly engine in the test environment.
+The engine question is settled: node is already in the test environment for the
+JavaScript backend, and it carries a WebAssembly engine, so the test builds the
+module, instantiates it and diffs its output against the interpreter's. A target
+that cannot be run in CI is not shipped, and this one can be.
 
-Until those exist, `--target js` is the only target, and `--target wasm` exits
-non-zero with the reason.
+What it does **not** compile, each refused by code rather than dropped:
+
+| construct | code | why |
+| --- | --- | --- |
+| a function | `UOL-CODEGEN-011` | a function type and a frame per call |
+| a string, float, list, map, `for` | `UOL-CODEGEN-012` | a linear-memory model: allocation, a calling convention, and a formatter that reproduces `print` byte for byte |
+| a name with no local slot | `UOL-CODEGEN-013` | it cannot happen through the checker; if it does, it says so |
+| `--target wasm` without `--out` | `UOL-CODEGEN-014` | it writes a binary, not text |
+
+**Next target: C**, before Kotlin and Swift, because a C compiler runs here and a
+backend nobody has executed is a claim. Kotlin and Swift have no toolchain in
+this environment, so they will refuse by name until one does.
 
 **Number formatting was a divergence and is not one any more.** The interpreter
 printed an integral float as `4.0` and the module printed `4`. Rather than box

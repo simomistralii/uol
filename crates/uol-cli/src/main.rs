@@ -292,15 +292,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
     let (program, report) = analyze(&src).map_err(|d| d.to_string())?;
     if target == "wasm" {
-        // Not a silent no-op: the WebAssembly backend is not written, and the
-        // message says what would have to exist for it to be honest.
-        return Err(
-            "UOL-CODEGEN-010: the WebAssembly backend is not implemented in this build. It \
-needs a memory model for strings and lists, a host import for print, and a refusal for \
-every builtin that reaches the sidecar - the same list the JavaScript backend refuses with \
-UOL-CODEGEN-002. Use --target js for now; docs/deviations.md entry 30 records this."
-                .to_string(),
-        );
+        let module = uol_core::codegen_wasm::compile(&program, &report.mode).map_err(|d| d.to_string())?;
+        let path = flag_value(args, "--out").ok_or_else(|| {
+            "UOL-CODEGEN-014: --target wasm writes a binary, so it needs --out PATH".to_string()
+        })?;
+        std::fs::write(&path, &module).map_err(|e| format!("{}: {}", path, e))?;
+        eprintln!("wrote {} ({} bytes)", path, module.len());
+        return Ok(());
     }
     let module = uol_core::codegen_js::compile(&program, &report.mode).map_err(|d| d.to_string())?;
     match flag_value(args, "--out") {
