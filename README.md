@@ -115,7 +115,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol audit verify <file>` | recompute a hash-chained audit log written by `--audit-log` |
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
-| `uol fmt <file>` | print the program in canonical form; `--check` reports, `--write` rewrites |
+| `uol fmt <file>` | print the program in canonical form, in the language it was written in; `--check` reports, `--write` rewrites, `--lang en` translates |
 | `uol dbg <file>` | run and print every binding with its line, then the program's output |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 
@@ -216,13 +216,16 @@ Read this before believing anything above.
 - **Phase 5 is barely started.** `uol fmt` and `uol dbg` exist. `uol dbg` is a
   trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
   or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
-- **The formatter prints the English surface.** Comments are kept (the lexer
-  carries them as trivia and the printer puts each one back: a comment on its own
-  line above the next statement, a trailing comment at the end of its line, a
-  header block at the top), and `uol fmt` refuses to write if a comment would be
-  lost (`UOL-FMT-003`). But a French or Arabic file would be rewritten in
-  English, so `uol fmt` refuses a non-English file unless you pass `--lang en`
-  (`UOL-FMT-004`).
+- **The formatter keeps your language, and your comments.** Comments are kept
+  (the lexer carries them as trivia and the printer puts each one back: a comment
+  on its own line above the next statement, a trailing comment at the end of its
+  line, a header block at the top), and `uol fmt` refuses to write if a comment
+  would be lost (`UOL-FMT-003`). Each construct is printed with the keyword its
+  author wrote, so a French file formats as French, an Arabic file as Arabic, and
+  a file that mixes all three keeps every construct in the language it was
+  written in. The canonical AST stays language-free, so `uol ast` still prints
+  the same JSON for all three. `--lang en` is there when you want to translate a
+  file to the English surface on purpose.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
   sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
   from outside, no nesting) but there is no scheduling, no persistence, no
@@ -263,7 +266,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 52 Rust tests: the AST equality across the three languages, code-switching in
+- 56 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -273,7 +276,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 22 end-to-end tests: the demo in three languages, the chain table, the
+- 24 end-to-end tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one.
