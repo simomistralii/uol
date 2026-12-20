@@ -140,7 +140,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 95 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 96 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.

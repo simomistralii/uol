@@ -30,6 +30,10 @@
 
 ### Added
 
+- **`--locale fr|ar`, code by code where money is at stake.** 47 refusals
+  (addresses, fees, simulation, look-alikes, modes, secrets, keys, PSBT, SPV,
+  reorgs, EIP-1186 proofs) have their own French and Arabic line; the rest keep
+  their group's (`docs/deviations.md` section 54).
 - **`account_proof(node, address, slots)`: EIP-1186.** An EVM balance and
   storage slots proven against the state root of a block whose hash is
   recomputed from its fields. Proven on anvil (`docs/deviations.md` section 53,

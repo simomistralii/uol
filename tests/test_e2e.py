@@ -213,7 +213,7 @@ class AuditAndFlags(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             self.assertIn("UOL-MODE-003", proc.stderr)
         self.assertIn("en français (UOL-MODE-003)", fr.stderr)
-        self.assertIn("Mode d'exécution", fr.stderr)
+        self.assertIn("n'est pas permise dans ce mode", fr.stderr)
         self.assertIn("بالعربية (UOL-MODE-003)", ar.stderr)
         self.assertNotIn("en français", en.stderr)
         bad = run_uol("check", program, "--locale", "de", expect_ok=False)
