@@ -103,6 +103,7 @@ def _m_node_balance(params):
 
 
 def _m_node_watch(params):
+    _airgap()
     rows = []
     for target in params["targets"]:
         acct = uol_crypto.derive_account(params["mnemonic"], target["chain"], target.get("path"))

@@ -160,3 +160,41 @@ class EndToEnd(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class AuditAndFlags(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", 8545), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_audit_log_is_written_and_verifies(self):
+        path = "/tmp/uol-e2e-audit.jsonl"
+        if os.path.exists(path):
+            os.unlink(path)
+        run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--nodes", NODES, "--audit-log", path)
+        self.assertTrue(os.path.exists(path))
+        verify = run_uol("audit", "verify", path)
+        self.assertIn("chain intact", verify.stdout)
+
+    def test_airgap_refuses_every_node_call(self):
+        proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--nodes", NODES, "--airgap", expect_ok=False)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-AIRGAP-001", proc.stderr)
+
+    def test_unimplemented_flags_are_refused_not_ignored(self):
+        for flag in ("--strict-pqc", "--fuzz", "--locale", "--require-proof"):
+            proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), flag, expect_ok=False)
+            self.assertEqual(proc.returncode, 1, flag)
+            self.assertIn("documented refusal", proc.stderr, flag)
