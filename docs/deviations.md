@@ -1656,5 +1656,8 @@ address proven absent, each against a header whose hash is recomputed.
 
 **What it is not.** The block hash itself is still the node's: knowing that the
 block is the chain's needs Ethereum's sync-committee light client, which is not
-built. BNB and Polygon have no standard consensus light client.
+built. BNB and Polygon have no standard consensus light client. Anvil leaves the
+state root of its genesis block as the empty trie, so a proof at block 0 of an
+anvil chain is refused (`UOL-PROOF-102`), as it should be: that header does not
+commit to the state.
 

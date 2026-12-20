@@ -128,9 +128,6 @@ class Devnet(unittest.TestCase):
         block = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", ["latest", False])
         self.assertEqual("0x" + uol_mpt.header_hash(block).hex(), block["hash"],
                          {k: v for k, v in block.items() if k not in ("transactions", "logsBloom")})
-        proof = uol_rpc.rpc_call(self.urls[0], "eth_getProof", [funded, [], block["number"]])
-        print("DIAG block", int(block["number"], 16), "stateRoot", block["stateRoot"], "proof root",
-              uol_mpt.keccak(bytes.fromhex(proof["accountProof"][0][2:])).hex())
         out = uol_mpt.account_proof("eth-devnet", self.urls, funded)
         self.assertTrue(out["exists"])
         self.assertEqual(int(out["balance"]), int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [funded, hex(out["block"])]), 16))
