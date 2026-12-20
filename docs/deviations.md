@@ -796,6 +796,14 @@ in a way that implies work in progress. What it would need, in order:
 Until those exist, `--target js` is the only target, and `--target wasm` exits
 non-zero with the reason.
 
+**One known output difference.** An integer-valued float prints as `4.0` under
+the interpreter and as `4` in the emitted module, because JavaScript has one
+number type and a `4.0` literal is indistinguishable from `4` at run time. The
+alternative was to box every float in an object and unwrap it in every operator,
+which trades a formatting difference for a much larger and slower module. It is
+listed here rather than discovered later; `type()` and integer division (`7 / 2`
+is `3`, not `3.5`) do match, and a test compares both.
+
 **Not built:** a type checker for the emitted JavaScript (the program is already
 checked by `uol check`, but the module is not), source maps, tree shaking,
 `--target` for any other platform, and any form of linking against the sidecar.

@@ -6,6 +6,8 @@
 //! compiled into something that looks equivalent. A backend that quietly
 //! dropped a `balance(...)` call would be worse than no backend.
 
+use std::collections::HashMap;
+
 use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 
@@ -20,7 +22,7 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
 /// Compile a whole program. `mode` is the program's declared mode, used only to
 /// explain a refusal.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
-    let mut emitter = Emitter { out: String::new(), indent: 0 };
+    let mut emitter = Emitter { out: String::new(), indent: 0, scopes: vec![HashMap::new()], next: 0 };
     emitter.helpers();
     for stmt in &program.body {
         emitter.stmt(stmt)?;
@@ -40,6 +42,38 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
 struct Emitter {
     out: String,
     indent: usize,
+    /// UOL name -> the JavaScript name it was given. Every binding gets a unique
+    /// name, because UOL's `let` shadows the way a block scope does and a bare
+    /// `let i = i + 1` is a temporal-dead-zone error in JavaScript.
+    scopes: Vec<HashMap<String, String>>,
+    next: usize,
+}
+
+impl Emitter {
+    fn declare(&mut self, name: &str) -> String {
+        self.next += 1;
+        let js = format!("{}__{}", name, self.next);
+        self.scopes.last_mut().expect("a scope").insert(name.to_string(), js.clone());
+        js
+    }
+
+    fn resolve(&self, name: &str) -> String {
+        for scope in self.scopes.iter().rev() {
+            if let Some(js) = scope.get(name) {
+                return js.clone();
+            }
+        }
+        // an undeclared name is the semantic checker's business, not ours
+        name.to_string()
+    }
+
+    fn push(&mut self) {
+        self.scopes.push(HashMap::new());
+    }
+
+    fn pop(&mut self) {
+        self.scopes.pop();
+    }
 }
 
 impl Emitter {
@@ -70,6 +104,8 @@ impl Emitter {
         self.line("};");
         self.line("const __truthy = (v) => Array.isArray(v) ? v.length > 0 : (v && typeof v === \"object\") ? Object.keys(v).length > 0 : Boolean(v);");
         self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : typeof v === \"object\" && v !== null ? Object.keys(v).length : 0;");
+        self.line("const __type = (v) => v === null || v === undefined ? \"Null\" : Array.isArray(v) ? \"List\" : typeof v === \"number\" ? (Number.isInteger(v) ? \"Int\" : \"Float\") : typeof v === \"string\" ? \"Str\" : typeof v === \"boolean\" ? \"Bool\" : \"Map\";");
+        self.line("const __div = (a, b) => (Number.isInteger(a) && Number.isInteger(b)) ? Math.trunc(a / b) : a / b;");
         self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
         self.line("");
     }
@@ -79,13 +115,15 @@ impl Emitter {
             Stmt::Mode(_, _) => Ok(()),
             Stmt::Let { name, value, line, .. } => {
                 let value = self.expr(value)?;
-                self.line(&format!("let {} = {};", name, value));
+                let js = self.declare(name);
+                self.line(&format!("let {} = {};", js, value));
                 let _ = line;
                 Ok(())
             }
             Stmt::Assign { name, value, .. } => {
                 let value = self.expr(value)?;
-                self.line(&format!("{} = {};", name, value));
+                let js = self.resolve(name);
+                self.line(&format!("{} = {};", js, value));
                 Ok(())
             }
             Stmt::Print(expr, _) => {
@@ -134,10 +172,18 @@ impl Emitter {
                 Ok(())
             }
             Stmt::Fn { name, params, body, .. } => {
-                let names: Vec<String> = params.iter().map(|(n, _)| n.clone()).collect();
-                self.line(&format!("function {}({}) {{", name, names.join(", ")));
-                self.block(body)?;
+                self.push();
+                let names: Vec<String> = params.iter().map(|(n, _)| self.declare(n)).collect();
+                self.line(&format!("function {}({}) {{", self.resolve(name), names.join(", ")));
+                self.indent += 1;
+                self.push();
+                for stmt in body {
+                    self.stmt(stmt)?;
+                }
+                self.pop();
+                self.indent -= 1;
                 self.line("}");
+                self.pop();
                 Ok(())
             }
             Stmt::Return(expr, _) => {
@@ -191,9 +237,11 @@ impl Emitter {
 
     fn block(&mut self, body: &[Stmt]) -> Result<()> {
         self.indent += 1;
+        self.push();
         for stmt in body {
             self.stmt(stmt)?;
         }
+        self.pop();
         self.indent -= 1;
         Ok(())
     }
@@ -222,7 +270,7 @@ impl Emitter {
                 }
                 format!("{{{}}}", parts.join(", "))
             }
-            Expr::Var(name) => name.clone(),
+            Expr::Var(name) => self.resolve(name),
             Expr::Unary(UnOp::Neg, inner) => format!("(-{})", self.expr(inner)?),
             Expr::Unary(UnOp::Not, inner) => format!("(!__truthy({}))", self.expr(inner)?),
             Expr::Binary(op, left, right) => {
@@ -232,7 +280,7 @@ impl Emitter {
                     BinOp::Add => "+",
                     BinOp::Sub => "-",
                     BinOp::Mul => "*",
-                    BinOp::Div => "/",
+                    BinOp::Div => "SPECIAL_DIV",
                     BinOp::Mod => "%",
                     BinOp::Eq => "===",
                     BinOp::Ne => "!==",
@@ -243,6 +291,9 @@ impl Emitter {
                     BinOp::And => "&&",
                     BinOp::Or => "||",
                 };
+                if js == "SPECIAL_DIV" {
+                    return Ok(format!("__div({}, {})", l, r));
+                }
                 if matches!(op, BinOp::And | BinOp::Or) {
                     format!("(__truthy({}) {} __truthy({}))", l, js, r)
                 } else {
@@ -263,7 +314,7 @@ impl Emitter {
                         "STR" => format!("__display({})", parts.join(", ")),
                         "INT" => format!("Math.trunc(Number({}))", parts.join(", ")),
                         "KEYS" => format!("Object.keys({})", parts.join(", ")),
-                        "TYPE" => format!("typeof ({})", parts.join(", ")),
+                        "TYPE" => format!("__type({})", parts.join(", ")),
                         "RANGE" => format!("__range({})", parts.join(", ")),
                         other => {
                             return Err(refuse(

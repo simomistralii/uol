@@ -395,6 +395,10 @@ fn a_program_with_no_chain_compiles_to_javascript() {
     assert!(js.contains("function twice(n)"), "{}", js);
     assert!(js.contains("console.log(__display(twice(21)))"), "{}", js);
     assert!(js.contains("__display"), "the display helper has to be emitted");
+    // the two places JavaScript's own semantics differ from UOL's, both handled
+    // by helpers rather than by hoping the difference does not show
+    assert!(js.contains("const __type ="), "type() has to print UOL's names, not typeof's");
+    assert!(js.contains("const __div ="), "7 / 2 has to be 3, as the interpreter does it");
 }
 
 #[test]
