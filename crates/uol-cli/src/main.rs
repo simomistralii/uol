@@ -153,6 +153,22 @@ fn sidecar_path(args: &[String]) -> Result<PathBuf, String> {
 /// Flags the specification names that this build does not implement. They are
 /// refused loudly rather than ignored: a flag that silently does nothing is a
 /// lie about what the program just did.
+/// A diagnostic as one JSON object, so `--json` means JSON on the failure path
+/// too. A tool that parses `uol run --json` should not have to parse prose.
+fn diagnostic_json(d: &uol_core::diag::Diagnostic) -> String {
+    serde_json::to_string_pretty(&json!({
+        "ok": false,
+        "error": {
+            "code": d.code,
+            "message": d.message,
+            "line": d.line,
+            "column": d.col,
+            "hint": d.hint,
+        }
+    }))
+    .unwrap_or_else(|_| "{\"ok\": false}".to_string())
+}
+
 fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
     for (flag, why) in [
         ("--strict-pqc", "post-quantum checks are not implemented"),
@@ -565,12 +581,29 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     interp.read_only = has_flag(args, "--read-only");
     let outcome = interp.run(&program);
     if has_flag(args, "--json") {
-        outcome.map_err(|d| d.to_string())?;
+        if let Err(d) = &outcome {
+            println!("{}", diagnostic_json(d));
+            return Err(d.to_string());
+        }
+        let agents: Vec<serde_json::Value> = interp
+            .lifecycle
+            .iter()
+            .map(|run| {
+                json!({
+                    "agent": run.name,
+                    "status": run.status,
+                    "steps": run.steps,
+                    "code": run.code,
+                    "message": run.message,
+                })
+            })
+            .collect();
         let payload = json!({
             "ok": true,
             "language": detected,
             "sidecar": script,
             "output": interp.output,
+            "agents": agents,
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     } else {
@@ -587,7 +620,15 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
 
 fn cmd_check(args: &[String]) -> Result<(), String> {
     let src = read_source(args)?;
-    let (program, report) = analyze(&src).map_err(|d| d.to_string())?;
+    let (program, report) = match analyze(&src) {
+        Ok(pair) => pair,
+        Err(d) => {
+            if has_flag(args, "--json") {
+                println!("{}", diagnostic_json(&d));
+            }
+            return Err(d.to_string());
+        }
+    };
     if has_flag(args, "--json") {
         println!(
             "{}",

@@ -87,8 +87,8 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 
 | command | what it does |
 | --- | --- |
-| `uol run <file>` | check and execute; `--json` for machine-readable output |
-| `uol check <file>` | parse and run the semantic checks, execute nothing |
+| `uol run <file>` | check and execute; `--json` gives one JSON object, including on failure and including the agent lifecycle |
+| `uol check <file>` | parse and run the semantic checks, execute nothing; `--json` reports a refusal as JSON too |
 | `uol ast <file>` | print the canonical AST as JSON |
 | `uol describe <file>` | the program as a machine-readable description (language, nodes, functions, AST) |
 | `uol tokens <file>` | the token stream, which is how you see the lexer is language-blind |

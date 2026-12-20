@@ -10,6 +10,7 @@ import os
 import shutil
 import socket
 import tempfile
+import textwrap
 import subprocess
 import sys
 import time
@@ -382,6 +383,68 @@ class HistoryBuiltin(unittest.TestCase):
                               capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("UOL-HIST-002", proc.stderr)
+
+
+class MachineReadable(unittest.TestCase):
+    """`--json` means JSON on the failure path too, and it carries the lifecycle."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(textwrap.dedent(text))
+        return path
+
+    def uol(self, *args):
+        # no assertion on the exit code: these tests are about the failure path
+        return subprocess.run([BIN] + list(args), capture_output=True, text=True,
+                              cwd=ROOT, timeout=120)
+
+    def test_a_failed_run_still_prints_one_json_object(self):
+        source = self.write("fails.uol", "mode audit\nprint(1)\nassert 1 == 2\n")
+        proc = self.uol("run", source, "--json")
+        self.assertNotEqual(proc.returncode, 0)
+        payload = json.loads(proc.stdout)          # stdout is JSON, not prose
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error"]["code"], "UOL-RUN-001")
+        self.assertEqual(payload["error"]["line"], 3)
+
+    def test_a_failed_check_still_prints_one_json_object(self):
+        source = self.write("bad.uol", "mode audit\nprint(missing(1))\n")
+        proc = self.uol("check", source, "--json")
+        self.assertNotEqual(proc.returncode, 0)
+        payload = json.loads(proc.stdout)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error"]["code"], "UOL-NAME-004")
+
+    def test_the_run_payload_carries_the_agent_lifecycle(self):
+        source = self.write("agents.uol", """\
+            mode audit
+            agent worker(n: int) budget 20
+              return n + 1
+            end
+            agent runaway() budget 3
+              let i = 0
+              while i < 100 do
+                i = i + 1
+              end
+              return i
+            end
+            let a = spawn worker(1)
+            let b = spawn runaway()
+            print(a["value"])
+            """)
+        proc = self.uol("run", source, "--json")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["output"], ["2"])
+        statuses = [(a["agent"], a["status"]) for a in payload["agents"]]
+        self.assertEqual(statuses, [("worker", "finished"), ("runaway", "failed")])
+        failed = payload["agents"][1]
+        self.assertEqual(failed["code"], "UOL-AGENT-001")
+        self.assertIn("budget", failed["message"])
 
 
 class Codegen(unittest.TestCase):

@@ -1102,3 +1102,23 @@ boundary and a recorded outcome, and this entry says exactly that.
 and the map it returns gained two fields, which is additive to a value rather than
 to the surface. That matters while RFC 0001 is in Discussion, because a language
 change would have to wait for it.
+
+## 36. `--json` means JSON on the failure path too
+
+`uol run --json` and `uol check --json` printed a JSON object on success and prose
+on stderr on failure, which meant a tool that parsed them had to parse two
+formats, and the failure path is the one a tool most needs. Both now print one
+JSON object either way:
+
+```
+{"ok": false, "error": {"code": "UOL-RUN-001", "message": "...", "line": 3, "column": 1, "hint": null}}
+```
+
+The diagnostic still goes to stderr in its human form, so a person running the
+command sees what they always saw; the JSON is the machine's copy. This is output,
+not surface: no grammar changes, and it is additive to what the payload already
+carried.
+
+`uol run --json` also carries the agent lifecycle now: an `agents` array with each
+run's name, terminal status, steps, and the code and message when it failed. That
+is the same record `uol dbg` prints as lines, and the tests check both.
