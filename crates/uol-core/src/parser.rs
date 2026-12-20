@@ -477,6 +477,7 @@ impl Parser {
                 let mut chain = String::new();
                 let mut network = String::new();
                 let mut fallback = Vec::new();
+                let mut allow: Option<Vec<String>> = None;
                 loop {
                     if self.check_kw("NETWORK") {
                         self.advance();
@@ -486,6 +487,23 @@ impl Parser {
                     if self.check_kw("CHAIN") {
                         self.advance();
                         chain = self.expect_string()?;
+                        continue;
+                    }
+                    if self.check_kw("ALLOW") {
+                        self.advance();
+                        let mut methods: Vec<String> = Vec::new();
+                        if self.check_punct("*") {
+                            self.advance();
+                            methods.push("*".to_string());
+                        } else {
+                            loop {
+                                methods.push(self.expect_string()?);
+                                if !self.eat_punct(",") {
+                                    break;
+                                }
+                            }
+                        }
+                        allow = Some(methods);
                         continue;
                     }
                     if self.check_kw("FALLBACK") {
@@ -503,7 +521,7 @@ impl Parser {
                     break;
                 }
                 self.eat_punct(";");
-                Ok(Stmt::Node(NodeDecl { name, chain, network, urls: vec![url], fallback, line }))
+                Ok(Stmt::Node(NodeDecl { name, chain, network, urls: vec![url], fallback, allow, line }))
             }
             Tok::Ident(name) => {
                 // assignment or expression statement

@@ -151,6 +151,15 @@ What it does not give up:
 Spellings in the three shipped languages: `raw_rpc` (en), `rpc_brut` (fr),
 `استدعاء_خام` (ar).
 
+### 6b. What a program may ask a node (proposed, behind a flag)
+
+RFC 0001 in [governance](https://github.com/simomistralii/governance/blob/main/rfcs/0001-node-method-allowlist.md)
+proposes a per-node `allow` clause and a read-only run. Both exist in this build,
+opt-in: a node with no `allow` clause is unchanged, and `--read-only` is off
+unless a run asks for it. This is a proposal implemented behind a flag, not
+shipped protection; `docs/deviations.md` section 34 says what it does and does not
+do, and acceptance of the RFC is what flips the default.
+
 ## 7. `history(node, address, limit?)` (designed-not-specified)
 
 `history` reads one address's history from a local indexer-lab database and

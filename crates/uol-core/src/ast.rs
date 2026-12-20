@@ -121,6 +121,9 @@ pub struct NodeDecl {
     pub network: String,
     pub urls: Vec<String>,
     pub fallback: Vec<String>,
+    /// The methods this program may send to this node through `raw_rpc`.
+    /// `None` means the program did not say, which is what it means today.
+    pub allow: Option<Vec<String>>,
     pub line: usize,
 }
 
@@ -232,7 +235,8 @@ impl Stmt {
                 "chain": n.chain,
                 "network": n.network,
                 "urls": n.urls,
-                "fallback": n.fallback
+                "fallback": n.fallback,
+                "allow": n.allow
             }),
             Stmt::Secure(body, _) => json!({
                 "kind": "secure",

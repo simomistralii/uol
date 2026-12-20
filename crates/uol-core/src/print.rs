@@ -162,6 +162,14 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
                 let urls: Vec<String> = n.fallback.iter().map(|u| format!("\"{}\"", u)).collect();
                 out.push_str(&format!(" {} [{}]", kw("FALLBACK"), urls.join(", ")));
             }
+            if let Some(methods) = &n.allow {
+                if methods.len() == 1 && methods[0] == "*" {
+                    out.push_str(&format!(" {} *", kw("ALLOW")));
+                } else {
+                    let names: Vec<String> = methods.iter().map(|m| format!("\"{}\"", m)).collect();
+                    out.push_str(&format!(" {} {}", kw("ALLOW"), names.join(", ")));
+                }
+            }
             out.push('\n');
         }
         Stmt::Let { name, ty, value, annotations, .. } => {

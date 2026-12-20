@@ -552,6 +552,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     let mut backend = Sidecar::spawn(&path).map_err(|d| d.to_string())?;
     let script = backend.script().to_string();
     let mut interp = Interp::new(&mut backend, &config);
+    interp.read_only = has_flag(args, "--read-only");
     let outcome = interp.run(&program);
     if has_flag(args, "--json") {
         outcome.map_err(|d| d.to_string())?;

@@ -27,6 +27,7 @@ const TABLE: &[(&str, &[&str])] = &[
     ("FALSE", &["false", "faux", "خطأ", "خطا"]),
     ("NODE", &["node", "nœud", "noeud", "عقدة"]),
     ("RPC", &["rpc"]),
+    ("ALLOW", &["allow", "autoriser", "السماح"]),
     ("FALLBACK", &["fallback", "secours", "احتياطي"]),
     ("CHAIN", &["chain", "chaine", "chaîne", "سلسلة"]),
     ("NETWORK", &["network", "reseau", "réseau", "شبكة"]),

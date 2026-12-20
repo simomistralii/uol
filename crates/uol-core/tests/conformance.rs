@@ -33,6 +33,7 @@ impl Backend for Fake {
                 "public_key": "02aa",
                 "address": "0xAbCd000000000000000000000000000000001234"
             }),
+            "node.call" => json!({"result": "0x1"}),
             "node.balance" => json!({
                 "chain": params["chain"],
                 "address": params["address"],
@@ -1060,4 +1061,88 @@ fn what_has_no_meaning_is_still_refused() {
 fn a_string_is_never_equal_to_a_number() {
     let out = run("mode audit\nprint(1 == \"1\")\nprint(1 != \"1\")\n");
     assert_eq!(out, vec!["false", "true"]);
+}
+
+#[test]
+fn read_only_refuses_every_entry_point_before_it_reaches_the_backend() {
+    // the point of these assertions is the second half: not just that the run
+    // failed, but that the signer and the transport were never called
+    fn refused_without_calling(src: &str, code: &str) {
+        let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("check failed: {}", d));
+        let mut backend = Fake::new();
+        {
+            let mut interp = Interp::new(&mut backend, &[]);
+            interp.read_only = true;
+            match interp.run(&program) {
+                Ok(()) => panic!("expected {} under --read-only", code),
+                Err(d) => assert_eq!(d.code, code, "wrong refusal: {}", d),
+            }
+        }
+        assert!(backend.calls.is_empty(), "the backend was called: {:?}", backend.calls);
+    }
+
+    // a signature, a broadcast, a derivation, a key handle and an audit all stop
+    // before the sidecar sees them
+    refused_without_calling(
+        "mode read\nentropy hardware\nsecure {\n  @secret let m = mnemonic()\n  print(len(str(m)))\n}\n",
+        "UOL-RPC-022",
+    );
+    refused_without_calling("mode read\nprint(audit(\"secp256k1\"))\n", "UOL-RPC-022");
+    refused_without_calling("mode read\nprint(str(key_handle(\"dev\", \"k\")))\n", "UOL-RPC-022");
+    refused_without_calling("mode read\nentropy hardware\n", "UOL-RPC-022");
+    // an agent is a sandbox that could do any of the above
+    refused_without_calling("mode audit\nagent a()\n  print(1)\nend\n", "UOL-RPC-023");
+    // and a write through the escape hatch is refused before the socket
+    refused_without_calling(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_sendRawTransaction\", []))\n",
+        "UOL-RPC-021",
+    );
+}
+
+#[test]
+fn read_only_lets_a_read_through_to_the_transport() {
+    let (program, _) = analyze(&with_mode(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_getBalance\", [\"0xabc\"]))\n",
+    ))
+    .unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    {
+        let mut interp = Interp::new(&mut backend, &[]);
+        interp.read_only = true;
+        interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    }
+    // a read does reach the transport, which is what makes the refusals mean something
+    assert_eq!(backend.calls.len(), 1, "calls: {:?}", backend.calls);
+    assert_eq!(backend.calls[0].0, "node.call");
+}
+
+#[test]
+fn the_allowlist_refuses_an_unlisted_method_before_the_backend() {
+    let (program, _) = analyze(&with_mode(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" allow \"eth_getBalance\"\nprint(raw_rpc(eth, \"debug_traceCall\", []))\n",
+    ))
+    .unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    {
+        let mut interp = Interp::new(&mut backend, &[]);
+        match interp.run(&program) {
+            Ok(()) => panic!("expected UOL-RPC-020"),
+            Err(d) => assert_eq!(d.code, "UOL-RPC-020", "wrong refusal: {}", d),
+        }
+    }
+    assert!(backend.calls.is_empty(), "the backend was called: {:?}", backend.calls);
+}
+
+#[test]
+fn a_node_without_an_allow_clause_is_unchanged() {
+    // opt-in: no clause means today's behaviour, which is what ships until the
+    // RFC is accepted
+    let (program, _) = analyze(&with_mode(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"debug_traceCall\", []))\n",
+    ))
+    .unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert_eq!(backend.calls.len(), 1);
 }

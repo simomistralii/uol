@@ -100,6 +100,11 @@ const DEFAULT_AGENT_BUDGET: usize = 200;
 pub struct Interp<'a> {
     backend: &'a mut dyn Backend,
     nodes: HashMap<String, Value>,
+    /// per node, the methods its declaration allows through `raw_rpc`.
+    /// `None` means the declaration did not say, which keeps today's behaviour.
+    allow: HashMap<String, Option<Vec<String>>>,
+    /// `--read-only`: refuse every method that is not on the read table
+    pub read_only: bool,
     functions: HashMap<String, FnDef>,
     scopes: Vec<HashMap<String, Value>>,
     entropy: Option<crate::ast::EntropyDecl>,
@@ -130,6 +135,8 @@ impl<'a> Interp<'a> {
         Interp {
             backend,
             nodes,
+            allow: HashMap::new(),
+            read_only: false,
             functions: HashMap::new(),
             scopes: vec![HashMap::new()],
             entropy: None,
@@ -203,6 +210,27 @@ impl<'a> Interp<'a> {
     }
 
     fn exec_stmt(&mut self, stmt: &Stmt) -> Result<Flow> {
+        if self.read_only {
+            match stmt {
+                Stmt::Entropy { line, .. } | Stmt::Secure(_, line) => {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-022",
+                        "key material is not a read, and this run is --read-only".to_string(),
+                        *line,
+                        1,
+                    ))
+                }
+                Stmt::Agent { name, line, .. } => {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-023",
+                        format!("agent {:?} is not a read, and this run is --read-only", name),
+                        *line,
+                        1,
+                    ))
+                }
+                _ => {}
+            }
+        }
         if let Some(limit) = self.budget {
             self.steps += 1;
             if self.steps > limit {
@@ -413,6 +441,7 @@ impl<'a> Interp<'a> {
             }
             Stmt::Mode(_, _) | Stmt::Entropy { .. } => Ok(Flow::Normal),
             Stmt::Node(n) => {
+                self.allow.insert(n.name.clone(), n.allow.clone());
                 let mut urls = n.urls.clone();
                 urls.extend(n.fallback.iter().cloned());
                 self.nodes.insert(
@@ -445,6 +474,14 @@ impl<'a> Interp<'a> {
                 Ok(Value::Map(out))
             }
             Expr::Spawn { name, args, line } => {
+                if self.read_only {
+                    return Err(Diagnostic::new(
+                        "UOL-RPC-023",
+                        format!("spawn {:?} is not a read, and this run is --read-only", name),
+                        *line,
+                        1,
+                    ));
+                }
                 if self.depth > 0 {
                     return Err(Diagnostic::new(
                         "UOL-AGENT-003",
@@ -662,6 +699,33 @@ impl<'a> Interp<'a> {
         out
     }
 
+    /// What a program may ask of a node: its own allowlist first, then the
+    /// read-only table when the run asked for one.
+    fn check_method(&self, node: &str, method: &str) -> Result<()> {
+        if let Some(Some(allowed)) = self.allow.get(node) {
+            let star = allowed.iter().any(|m| m == "*");
+            if !star && !allowed.iter().any(|m| m == method) {
+                return Err(Diagnostic::new(
+                    "UOL-RPC-020",
+                    format!("{:?} is not in node {:?}'s allowlist", method, node),
+                    1,
+                    1,
+                )
+                .with_hint("add it to the declaration's `allow` clause, or `allow *` to permit every method"));
+            }
+        }
+        if self.read_only && !is_read_method(method) {
+            return Err(Diagnostic::new(
+                "UOL-RPC-021",
+                format!("{:?} is not a read, and this run is --read-only", method),
+                1,
+                1,
+            )
+            .with_hint("run without --read-only, or use a method on the read table"));
+        }
+        Ok(())
+    }
+
     fn node_of(&self, e: &Expr, argname: &str) -> Result<(String, String, Vec<String>)> {
         let (name, chain, _network, urls) = self.node_full(e, argname)?;
         Ok((name, chain, urls))
@@ -721,6 +785,19 @@ impl<'a> Interp<'a> {
     }
 
     fn call_builtin(&mut self, name: &'static str, args: &[Expr]) -> Result<Value> {
+        // `--read-only` is a closed boundary, not a filter on the obvious calls:
+        // an allowlist of builtins, so a builtin added later is refused until
+        // somebody decides it is a read. raw_rpc is the one exception, and it is
+        // checked against the read table inside.
+        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" {
+            return Err(Diagnostic::new(
+                "UOL-RPC-022",
+                format!("{} is not a read, and this run is --read-only", name.to_lowercase()),
+                1,
+                1,
+            )
+            .with_hint("run without --read-only for a program that needs it"));
+        }
         match name {
             "MNEMONIC" => {
                 let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
@@ -848,8 +925,11 @@ impl<'a> Interp<'a> {
                 // The escape hatch. It still names its chain, because its first
                 // argument is a node and a node carries a chain: there is no way
                 // to reach a node through this builtin without one.
-                let (_node, chain, network, urls) = self.node_full(&args[0], "raw_rpc's node")?;
+                let (node, chain, network, urls) = self.node_full(&args[0], "raw_rpc's node")?;
                 let method = self.str_arg(&args[1], "raw_rpc's method")?;
+                // Both checks happen before any socket is opened, so a refused
+                // program cannot be used to probe what a node serves.
+                self.check_method(&node, &method)?;
                 let mut call_params: Vec<serde_json::Value> = Vec::new();
                 if args.len() > 2 {
                     match self.eval(&args[2])? {
@@ -1108,6 +1188,47 @@ fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
             1,
         )),
     }
+}
+
+/// The builtins `--read-only` permits: the ones that touch nothing. Everything
+/// else, including anything added later, is refused until someone decides it is a
+/// read, because a closed boundary is one that does not need updating to stay
+/// closed.
+fn is_read_builtin(name: &str) -> bool {
+    matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE")
+}
+
+/// The methods `--read-only` permits: one table, per family, as RFC 0001 lists
+/// them. Anything not here is refused, including every method that writes.
+fn is_read_method(method: &str) -> bool {
+    const READ: &[&str] = &[
+        // EVM
+        "eth_getBalance",
+        "eth_call",
+        "eth_blockNumber",
+        "eth_getTransactionCount",
+        "eth_estimateGas",
+        "eth_getBlockByNumber",
+        "eth_getTransactionReceipt",
+        "eth_chainId",
+        // the Bitcoin family
+        "getblockchaininfo",
+        "getblockcount",
+        "getblockhash",
+        "getblock",
+        "getrawtransaction",
+        "scantxoutset",
+        "getbalance",
+        // Solana
+        "getBalance",
+        "getGenesisHash",
+        "getTransaction",
+        "getLatestBlockhash",
+        "getSlot",
+        "getAccountInfo",
+        "getSignatureStatuses",
+    ];
+    READ.contains(&method)
 }
 
 fn expr_source(e: &Expr) -> String {

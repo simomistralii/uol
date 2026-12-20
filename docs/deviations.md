@@ -1012,3 +1012,50 @@ Python calls the interpreter, JavaScript calls the compiled module.
 **Not built:** an inference that survives every construct (an untyped parameter
 stays `Unknown` rather than being inferred from call sites), float formatting in
 WebAssembly, and a type annotation syntax beyond `let x: float`.
+
+## 34. What a program may ask a node: proposed, and behind a flag
+
+`raw_rpc` is the escape hatch, and today its only guard is that the node is
+declared and its identity is checked. What a program may *ask* was not part of the
+language at all. RFC 0001 in
+[governance](https://github.com/simomistralii/governance/blob/main/rfcs/0001-node-method-allowlist.md)
+proposes a per-node `allow` clause and a read-only run, and both are implemented
+here **behind the flag and opt-in**: a node with no `allow` clause behaves exactly
+as it does today, and `--read-only` is off unless a run asks for it.
+
+This is not shipped protection, and nothing in this repository may describe it as
+such until the RFC is accepted and the default flips.
+
+**The clause.** `node eth = rpc(...) chain "eth" network "devnet" allow
+"eth_getBalance", "eth_call"` limits `raw_rpc` on that node to the methods listed;
+anything else is `UOL-RPC-020`, raised before a socket is opened. `allow *` is
+permitted and means what it says. A node with no clause is unchanged.
+
+**The flag.** `uol run --read-only` is a closed boundary, and closed means an
+allowlist rather than a filter on the obvious calls: only `len`, `str`, `int`,
+`type`, `keys` and `range` are permitted, plus `raw_rpc` restricted to a fixed
+table of reads. Everything else is `UOL-RPC-022`, including `sign`, `broadcast`,
+`balance`, `history`, `mnemonic`, `audit`, `key_handle` and any builtin added
+later; `raw_rpc` with a method off the table is `UOL-RPC-021`; an agent or a
+`spawn` is `UOL-RPC-023`, because a sandbox could do any of the above. The tests
+assert the half that matters: on refusal the backend records no call at all, so
+the signer was not asked and the transport was not used. A read, by contrast, does
+reach the transport, which is what makes the refusals mean something.
+
+**Where it does not apply.** The compiled targets and the bindings never had this
+gap: C and JavaScript refuse every sidecar builtin and `mode sign` outright
+(`UOL-CODEGEN-002`, `-005`), and a bindings module that needs the sidecar is
+refused at the call (`UOL-BIND-005`) or at load (`UOL-BIND-004`). `--read-only` is
+an interpreter flag; the compiled targets are already closed.
+
+**What it does not solve.** A node can still lie about an answer it is allowed to
+give, an allowlisted read still tells the node which methods a program calls, and
+a program that needs a method nobody listed needs a human to add it. A third-party
+demo should still run against a mock or an isolated test network; nothing here
+changes that advice.
+
+**Codes.** `UOL-RPC-020`, `-021`, `-022` and `-023`. The first draft of this work
+reused `UOL-RPC-011` and `-012`, which the sidecar already uses for "a node call
+must name its chain" and "rpc-mesh is not available"; the refusal index caught it,
+because every code in the tree is listed there and a duplicate shows up as two
+different messages under one row.
