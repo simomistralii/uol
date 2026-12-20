@@ -1,6 +1,7 @@
 # Roadmap
 
-What is done, what is next, and what has deliberately not been started.
+What is done, what is next, and what has deliberately not been started. For the
+short version of all of it, see [`docs/status.md`](docs/status.md).
 Last updated with the addendum of 20 December 2026.
 
 ## Done

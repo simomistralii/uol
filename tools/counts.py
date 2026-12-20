@@ -18,6 +18,8 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIMITS = os.path.join(ROOT, "docs", "limits.md")
+#: the one-page summary quotes the same numbers
+STATUS = os.path.join(ROOT, "docs", "status.md")
 
 
 def counts() -> tuple[int, int, int]:
@@ -33,6 +35,8 @@ def counts() -> tuple[int, int, int]:
 def rewrite(text: str, core: int, abi: int, python: int) -> str:
     text = re.sub(r"- \d+ Rust core tests and \d+ ABI tests", "- %d Rust core tests and %d ABI tests" % (core, abi), text)
     text = re.sub(r"- \d+ Python tests", "- %d Python tests" % python, text)
+    text = re.sub(r"\d+ Rust tests, \d+ ABI tests? and \d+ Python tests",
+                  "%d Rust tests, %d ABI tests and %d Python tests" % (core, abi, python), text)
     return text
 
 
@@ -43,7 +47,13 @@ def main(argv: list[str] | None = None) -> int:
     core, abi, python = counts()
     current = open(LIMITS, encoding="utf-8").read()
     wanted = rewrite(current, core, abi, python)
+    status_now = open(STATUS, encoding="utf-8").read() if os.path.exists(STATUS) else ""
+    status_want = rewrite(status_now, core, abi, python) if status_now else ""
     if args.check:
+        if status_now and status_now != status_want:
+            print("docs/status.md quotes counts that are not the real ones; run python tools/counts.py",
+                  file=sys.stderr)
+            return 1
         if current != wanted:
             print("docs/limits.md states counts that are not the real ones; run python tools/counts.py",
                   file=sys.stderr)
@@ -52,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if current != wanted:
         open(LIMITS, "w", encoding="utf-8").write(wanted)
+    if status_now and status_now != status_want:
+        open(STATUS, "w", encoding="utf-8").write(status_want)
     print("limits.md counts: %d core, %d ABI, %d python" % (core, abi, python))
     return 0
 

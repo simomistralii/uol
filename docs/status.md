@@ -1,0 +1,107 @@
+# UOL in one page
+
+A stranger deciding whether to trust this project should not have to read a
+specification, a roadmap, a limits page, a deviations log, a provenance table, a
+benchmark report and a refusal index to find out what it does. This page is that
+answer, short, and it says which page holds the evidence for each claim.
+
+## What it is
+
+UOL is a small language with three human surfaces - English, French and Arabic -
+one canonical AST, and a compiler that runs a program the same way whether it is
+interpreted or built for JavaScript, WebAssembly or C. It exists to make one kind
+of program readable and safe to write: the kind that holds a key and talks to a
+chain. Programs are written in a mode - `read`, `sign` or `audit` - and the
+compiler enforces the mode rather than trusting the program.
+
+## What it does today
+
+| you can | how |
+| --- | --- |
+| run a program | `uol run file.uol` - interpreter, with the mode system, `@secret`, declared entropy, agents with budgets |
+| build one | `uol build file.uol --target js\|wasm\|c` - C covers numbers, strings, lists, loops and printing; WebAssembly is numbers only |
+| call it from another language | Python and JavaScript bindings over the C ABI |
+| read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
+| sign and send | EVM EIP-1559, Bitcoin P2WPKH, Solana transfer - each proven by a real node accepting the transaction |
+| prove a program | `uol certify` / `uol verify` over the arithmetic fragment, with Farkas certificates |
+| keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
+| work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover) |
+
+Every one of those is tested on every push. The suite is 72 Rust tests, 8 ABI
+tests and 262 Python tests; `python tools/counts.py --check` compares that
+sentence with the tests that exist.
+
+## What it refuses, and why
+
+Refusals are the design, not the gaps. There are 149 of them, each with a code
+and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
+so the list cannot drift.
+
+- **Mainnet, in every direction.** By chain id, by the node's own network name,
+  by genesis hash, and for history. A bare family name (`bitcoin`, not
+  `btc-regtest`) is refused because that is how someone signs on mainnet by
+  accident. No claim of mainnet readiness is made anywhere, and none is planned
+  until the owner asks.
+- **Writes on a chain no real node proved.** A write is refused by name on any
+  chain where a node has not accepted a transaction in CI.
+- **Programs the targets cannot express.** A map in C, an invariant loop in
+  WebAssembly, Kotlin and Swift, an unknown target: each is refused at build with
+  a code, never compiled into something that behaves differently.
+- **Anything that would make output depend on how you ran it.** The interpreter's
+  runtime refusals - division by zero, an index outside a list, a loop invariant
+  that breaks, a variant that does not decrease - are emitted by the compiled
+  targets with the same codes. A test runs the smallest program for each code
+  through the interpreter, the C binary and node and compares exit status, code
+  and output.
+- **What it has not built.** No registry for `uol pkg`, no debugger with
+  breakpoints, no scheduler or persistence for agents, no OCI codegen, no
+  mainnet, no claim that PCC is a real verifier.
+
+## What is measured
+
+- **Speed.** The specification promises a compiled program stays within 2x of
+  hand-written code. Measured, the worst case is **1.07x**
+  ([`docs/benchmarks.md`](benchmarks.md), with the programs and the numbers).
+- **Reproducible builds.** Two builds of the same commit hash identically, and
+  the SBOM is deterministic; CI diffs it.
+- **Test counts, refusal counts, the target table and the provenance rows** are
+  each compared with the code by a test, so a hand-typed number cannot drift.
+
+## What a scheduled machine proves
+
+Three things cannot be proven on a laptop, so a scheduled workflow proves them
+and the table says so ([`docs/PROVENANCE.md`](PROVENANCE.md)):
+
+| proof | when it runs | what it shows |
+| --- | --- | --- |
+| `anvil` (EVM) | nightly | a signed EIP-1559 transaction is accepted, mined, and its receipt read back |
+| `bitcoind -regtest` | nightly | a signed P2WPKH transaction is accepted, mined, and its txid matches the node's |
+| `solana-test-validator` | weekly | a signed transfer lands and the recipient balance changes |
+
+A row that says nightly or weekly is a run that exists; before the workflow
+existed those rows said "no" and three of them were claiming proofs their tests
+were skipping.
+
+## What is not started
+
+Mainnet. A registry for `uol pkg`. A debugger with breakpoints. Scheduling,
+persistence or concurrency for agents. Code generation for Kotlin, Swift, Rust or
+OCI. MuSig2, FROST, Shamir and ZK circuits are recognised as type names and
+refused, not implemented. Post-quantum is a documented non-flag.
+
+## How to check any of this yourself
+
+```sh
+cargo test                                  # the Rust core and the ABI
+python3 -m unittest discover -s tests       # the language, the targets, the chains
+python3 tools/refusals.py --check           # the refusal index matches the code
+python3 tools/counts.py --check             # the numbers on the pages match the tests
+python3 tools/targets.py --check            # the target table matches `uol build`
+```
+
+The pages behind this one, in the order a sceptic should read them:
+[`limits.md`](limits.md) (what does not work), [`PROVENANCE.md`](PROVENANCE.md)
+(what was proven against what), [`deviations.md`](deviations.md) (every decision,
+with its alternatives), [`benchmarks.md`](benchmarks.md) (the speed claim),
+[`refusals.md`](refusals.md) (every way it says no), [`../ROADMAP.md`](../ROADMAP.md)
+(what is next, and why).

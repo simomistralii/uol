@@ -4,6 +4,10 @@ One source file, readable by a person and executable by a machine, for wallets,
 nodes and chains. Written in English, French, Arabic or any mix of them, it
 parses to **one canonical AST** and runs the same way.
 
+If you want the short version - what it does, what it refuses, what is measured,
+what a scheduled machine proves and what is not started - read
+[`docs/status.md`](docs/status.md). It is one page.
+
 This is **v0.2.0**. All five phases of the specification are implemented to the
 depth [`docs/deviations.md`](docs/deviations.md) records, which is where the gaps
 are written down one by one: a Rust lexer, parser, canonical AST, semantic
