@@ -96,3 +96,29 @@ Every name in the owner's list is recognised by the type checker. Implemented
 types are enforced. Types that are recognised but not implemented are refused
 with `UOL-TYPE-002`, whose message says the type exists in the specification and
 is not implemented in this build. `uol types` prints the two lists.
+
+## 6. The escape hatch: `raw_rpc(node, method, params)` (designed-not-specified)
+
+`raw_rpc` sends one JSON-RPC call to a node and returns `{result, source,
+provenance}`. It exists because a language that cannot reach a method its
+designers did not think of is a language people work around.
+
+It is an **escape hatch, not a read**. Everything the compiler normally
+guarantees about a call is weaker here: the method name is not checked, the
+result's shape is whatever the node returns, and no finality or network field is
+added by the compiler. A program that uses it is on its own about the answer,
+and `docs/deviations.md` entry 29 says what that costs.
+
+What it does not give up:
+
+| rule | how it holds |
+| --- | --- |
+| it names its chain | its first argument is a node, and a node carries a chain (`UOL-NODE-001` otherwise) |
+| the chain identity is checked | the call goes through the same mesh as every other read, so the node's genesis hash or chain ID is verified first |
+| the egress rule holds | a hosted or public endpoint is refused before a socket opens (`SEC-001`/`SEC-002`) |
+| mainnet is refused | the chain key decides, and a mainnet key is refused as everywhere else |
+| `audit` has no network | `raw_rpc` is refused in `mode audit` (`UOL-MODE-003`) |
+| it is visible in the audit log | every call is recorded with its chain, method and endpoints |
+
+Spellings in the three shipped languages: `raw_rpc` (en), `rpc_brut` (fr),
+`استدعاء_خام` (ar).

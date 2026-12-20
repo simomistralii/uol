@@ -721,3 +721,30 @@ eleven chains from stub nodes whose identities the registry checks, and
 configured with. A stub is still a stub: this proves the code path and the
 identity check, not that the chain works. Only three families have been run
 against a real node (bitcoind regtest, anvil, solana-test-validator).
+
+## 29. `raw_rpc`: the escape hatch, and what it costs
+
+`raw_rpc(node, method, params)` sends one JSON-RPC call and returns the node's
+answer with its provenance. The owner's addendum named it `raw_rpc`, so that is
+the spelling; `rpc_brut` and `استدعاء_خام` are the other two.
+
+It is deliberately weaker than every other builtin, and this is the list of what
+a program gives up by using it:
+
+* the method name is not checked against a list, so a typo is a node error at
+  runtime rather than a compile error;
+* the result is whatever the node returned: no `network`, no `finality`, no type;
+* a method that changes state is not refused by the compiler. `raw_rpc` is
+  network access, and `mode sign` may broadcast, so a `sign` program can send a
+  raw transaction through it. It is still UOL's broadcast path that checks the
+  chain ID and refuses mainnet, but the *method* is the programmer's choice.
+
+What it does not give up, because those are properties of the call path rather
+than of the builtin: it names its chain (its first argument is a node), the
+node's identity is checked against registry-lab, the egress rule refuses a
+hosted endpoint, mainnet is refused by the chain key, and `mode audit` refuses
+the builtin outright (`UOL-MODE-003`).
+
+**Not built:** a per-method allowlist, a read-only variant, and any way to
+declare a raw call's expected shape. Those are the obvious next steps and none
+of them is claimed here.

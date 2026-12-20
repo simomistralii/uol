@@ -799,6 +799,33 @@ impl<'a> Interp<'a> {
                 let params = json!({"chain": chain, "address": address, "urls": urls, "network": network});
                 Ok(Value::from_json(&self.backend.call("node.balance", params)?))
             }
+            "RAW_RPC" => {
+                // The escape hatch. It still names its chain, because its first
+                // argument is a node and a node carries a chain: there is no way
+                // to reach a node through this builtin without one.
+                let (_node, chain, network, urls) = self.node_full(&args[0], "raw_rpc's node")?;
+                let method = self.str_arg(&args[1], "raw_rpc's method")?;
+                let mut call_params: Vec<serde_json::Value> = Vec::new();
+                if args.len() > 2 {
+                    match self.eval(&args[2])? {
+                        Value::List(items) => {
+                            for item in items {
+                                call_params.push(item.to_json());
+                            }
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-011",
+                                format!("raw_rpc's third argument must be a list of parameters, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
+                Ok(Value::from_json(&self.backend.call("node.call", params)?))
+            }
             "WATCH" => {
                 let mnemonic = self.str_arg(&args[0], "watch's mnemonic")?;
                 let list = self.eval(&args[1])?;

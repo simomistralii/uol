@@ -311,6 +311,44 @@ class Agents(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class RawRpc(unittest.TestCase):
+    """The escape hatch: one JSON-RPC call, chain still named and checked."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", 8545), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_raw_rpc_answers_and_says_where(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "raw-rpc.uol")).stdout
+        self.assertIn("block number 0x", out)
+        self.assertIn("uol-mocknode", out)
+
+    def test_raw_rpc_is_refused_in_audit_mode(self):
+        proc = run_uol("check", os.path.join(EXAMPLES, "raw-rpc.uol"), expect_ok=True)
+        self.assertEqual(proc.returncode, 0)
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as handle:
+            handle.write('mode audit\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\nprint(raw_rpc(eth, "eth_blockNumber", []))\n')
+            path = handle.name
+        try:
+            proc = run_uol("check", path, expect_ok=False)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("UOL-MODE-003", proc.stderr)
+        finally:
+            os.unlink(path)
+
+
 class ProvenChains(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

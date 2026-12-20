@@ -51,6 +51,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("SIGN", &["sign", "signer", "وقّع", "وقع"]),
     ("BROADCAST", &["broadcast", "diffuser", "بثّ", "بث"]),
     ("WATCH", &["watch", "surveiller", "راقب"]),
+    ("RAW_RPC", &["raw_rpc", "rpc_brut", "استدعاء_خام"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

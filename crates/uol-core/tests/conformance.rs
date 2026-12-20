@@ -380,6 +380,21 @@ fn mode_is_enforced() {
         "mode audit\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n watch(p, [])\n}",
         "UOL-MODE-003",
     );
+    // the escape hatch is network access like any other, and audit has none
+    expect_refusal(
+        "mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_blockNumber\", []))",
+        "UOL-MODE-003",
+    );
+}
+
+#[test]
+fn raw_rpc_names_its_chain_through_its_node() {
+    // the escape hatch exists in read and sign, and its first argument is a
+    // node: there is no way to call it without a chain
+    let ok = analyze("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_blockNumber\", []))");
+    assert!(ok.is_ok(), "{:?}", ok.err());
+    // and a non-node first argument is refused, not quietly sent somewhere
+    expect_refusal("mode read\nprint(raw_rpc(1, \"eth_blockNumber\", []))", "UOL-NODE-001");
 }
 
 #[test]

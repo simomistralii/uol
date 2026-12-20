@@ -1,0 +1,11 @@
+// raw_rpc is the escape hatch: one JSON-RPC call to a node UOL has already
+// checked the identity of. It is not a read - the method and the shape of the
+// answer are the programmer's responsibility - but it still names its chain
+// (through its node), still refuses a hosted endpoint, and still cannot be used
+// in mode audit.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+print("block number " + str(raw_rpc(eth, "eth_blockNumber", [])["result"]))
+print("client " + raw_rpc(eth, "web3_clientVersion", [])["result"])
