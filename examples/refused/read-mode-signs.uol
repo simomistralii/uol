@@ -1,0 +1,8 @@
+// Must be refused: a read program cannot sign.
+mode read
+
+secure {
+  let phrase = "test test test test test test test test test test test junk"
+  let signed = sign(phrase, "eth", "deadbeef")
+  print(signed["address"])
+}

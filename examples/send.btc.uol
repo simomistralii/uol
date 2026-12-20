@@ -5,6 +5,8 @@
 //   export UOL_RPC_AUTH='{"http://127.0.0.1:18443":"user:password"}'
 // Mainnet is refused by the node's own chain field inside the sidecar.
 
+mode sign
+
 node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest"
 
 secure {

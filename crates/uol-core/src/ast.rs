@@ -131,6 +131,7 @@ pub enum Stmt {
     Break(usize),
     Continue(usize),
     Assert(Expr, usize),
+    Mode(String, usize),
 }
 
 impl Stmt {
@@ -147,6 +148,7 @@ impl Stmt {
             | Stmt::Continue(line)
             | Stmt::Assert(_, line) => *line,
             Stmt::Return(_, line) | Stmt::Print(_, line) | Stmt::ExprStmt(_, line) => *line,
+            Stmt::Mode(_, line) => *line,
             Stmt::Node(n) => n.line,
         }
     }
@@ -198,6 +200,7 @@ impl Stmt {
             Stmt::Break(_) => json!({"kind": "break"}),
             Stmt::Continue(_) => json!({"kind": "continue"}),
             Stmt::Assert(e, _) => json!({"kind": "assert", "cond": e.to_json()}),
+            Stmt::Mode(m, _) => json!({"kind": "mode", "mode": m}),
         }
     }
 }
@@ -205,11 +208,18 @@ impl Stmt {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Program {
     pub body: Vec<Stmt>,
+    /// read | sign | audit, declared by the program. None means the program did
+    /// not declare one, which the semantic pass refuses.
+    pub mode: Option<String>,
 }
 
 impl Program {
     pub fn to_json(&self) -> J {
-        json!({"kind": "program", "body": self.body.iter().map(|s| s.to_json()).collect::<Vec<_>>()})
+        json!({
+            "kind": "program",
+            "mode": self.mode,
+            "body": self.body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
+        })
     }
 
     pub fn to_canonical_string(&self) -> String {

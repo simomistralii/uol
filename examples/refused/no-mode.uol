@@ -1,0 +1,2 @@
+// Must be refused: every program declares its execution mode.
+print("no mode declared")

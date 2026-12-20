@@ -1,0 +1,56 @@
+# Roadmap
+
+What is done, what is next, and what has deliberately not been started.
+Last updated with the addendum of 20 December 2026.
+
+## Done
+
+- **Phase 0**: canonical specification (`docs/phase0-spec.md`): EBNF, the
+  EN/FR/AR keyword table, the type model, per-chain derivation, the
+  direct-to-node model, the security model, and the agent and certificate models
+  as design.
+- **Phase 1**: Rust core (lexer, parser, canonical AST, semantic checks,
+  interpreter) and the Python sidecar over JSON-RPC. The same program in
+  English, French and Arabic produces a byte-identical AST and identical output.
+  Refusals `UOL-SEC-001/002/003` enforced with tests.
+- **Labs**: `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab`
+  and `pcc-lab` wired through `requirements.lock`; derivation runs through
+  `hd-wallet-lab` with a built-in cross-check that treats disagreement as an
+  error. `curvecheck` is not published on PyPI, so the curve audit stays local.
+- **Phase 2, EVM**: EIP-1559 construction and broadcast, proven against anvil
+  (accepted, mined, receipt read back). Mainnet refused by chain id.
+- **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
+  against `bitcoind -regtest` (accepted, mined, txid matches the node's).
+- **Addendum, increment 1**: execution modes `read | sign | audit`, enforced by
+  the compiler; every example declares one; spec-only type names recognised and
+  refused with `UOL-TYPE-002`.
+
+## Next, in order
+
+1. Addendum increment 2: `@secret` with the two dependency rules, and an honest
+   statement in docs of what is enforced statically and what is not.
+2. Increment 3: explicit `EntropySource`, no implicit randomness in the sidecar,
+   key generation without a declared source refused at compile time.
+3. Increment 4: `Finality` and `Network` as real types on every block, header
+   and transaction the language returns.
+4. Increment 5: `KeyHandle` as an opaque, non-serialisable type.
+5. Increment 6: hash-chained audit log for sign, broadcast, key access and RPC.
+6. Increment 7: reproducible build and SBOM.
+7. Phase 2 remainder: Solana construction.
+8. Phase 3: PCC integration through `pcc-lab`; `--require-proof` that genuinely
+   refuses an uncertified program.
+9. Phase 4: agents, sandboxed.
+10. Phase 5: tooling (`uol-fmt`, `uol-lsp`, `uol-dbg`, `uolpkg`).
+
+## Deliberately not started
+
+- **Mainnet support.** Refused at runtime by chain id and by the node's own
+  chain field. Not a roadmap item until the owner asks for it explicitly.
+- **PCC as a real verifier.** Phase 3 will be demonstration-grade: it checks the
+  program's typing and its security obligations, not arbitrary theorems. It is
+  not Coq and it is not Lean, and the docs will keep saying so.
+- **Code generation** for WASM/JS, Kotlin, Swift, C or OCI.
+- **MuSig2, FROST, Shamir, ZK circuits** (`threshold`, `circuit`). The names are
+  recognised as types and refused with `UOL-TYPE-002`; no implementation is
+  claimed.
+- **Post-quantum** (`--strict-pqc`). The flag is documented as not implemented.

@@ -1,0 +1,97 @@
+# UOL specification: addendum of 20 December 2026
+
+This file records the requirements added after Phase 1 shipped. The tokens in
+section 2 are the project owner's own wording and are contract. Section 3 lists
+syntax this build had to design because the requirement named a concept but not
+a spelling; those are marked **designed-not-specified** and the owner's later
+wording wins.
+
+Section 1 of the original specification stays in `docs/phase0-spec.md`.
+
+## 1. Why this addendum exists
+
+Phase 1 proved the language works across human languages and talks to nodes.
+The addendum makes the *safety* properties part of the type system and the
+compiler instead of a matter of programmer discipline: a program states what it
+is allowed to do, secrets are marked and cannot flow into control flow, entropy
+has to be declared, and everything the runtime returns carries its finality and
+its network.
+
+## 2. Requirements, in the owner's words
+
+> Annotations and zones: `@secret`, `@capability(wallet.sign)`, `@zone(secure)`.
+> `@secret` is mandatory for any sensitive value, and the compiler rejects any
+> access to a `@secret` value inside a conditional branch or an array index.
+
+> Modes: `read | sign | audit`. A program declares its mode; the compiler
+> rejects any primitive outside that mode, so broadcast is illegal in read and
+> the network is illegal in audit.
+
+> Entropy: `EntropySource.hardware()`, `EntropySource.seed_file(path)`,
+> `EntropySource.deterministic(seed)` which must be marked `@test-only`. No
+> implicit `os.urandom` or `/dev/urandom` anywhere, and key generation without a
+> declared source fails to compile.
+
+> Finality and network: `Finality` is `unfinalized | finalized | rooted`.
+> `Chain.network` is `mainnet | testnet | regtest | devnet`, and it is a
+> first-class selector, not a string.
+
+> `KeyHandle`: opaque, never serialisable, never importable, pointing at a
+> device. The spec forbids `sign(KeyHandle.software_export())` under
+> `--secure-mode`.
+
+> Other named tokens: `threshold(k, n, participants)` for MuSig2 and FROST;
+> `circuit proof_of_reserves { ... }` as an embedded DSL for ZK circuits;
+> `AuditLog.export()` producing a tamper-evident hash-chained file; and the CLI
+> flags `--strict-pqc`, `--require-proof`, `--reproducible`, `--airgap`,
+> `--fuzz`, `--lang`, `--locale`.
+
+> Type names he requires as first class: `PSBT`, `TxBuilder`, `FeeRate`,
+> `GasEstimate`, `ComputeBudget`, `MerkleProof`, `Header`, `SPVProof`,
+> `InclusionProof`, `ChainId`, `GenesisHash`, `Fork`, `ForkPoint`,
+> `ThresholdSignature`, `MuSigNonce`, `FROSTNonce`, `ShamirShare`, `ZKProof`,
+> `Circuit`, `Witness`, `Prover`, `Verifier`, `VerifyingKey`, `EntropySource`,
+> `CSPRNG`, `Seed`, `Capability`, `SecureZone`, `KeyHandle`, `AuditLog`,
+> `SignedPackage`, `SBOM`, `Provenance`, `Reorg`, `Finality`, `SyncState`,
+> `NodeHealth`.
+
+> Types you do not implement must still exist as documented refusals with an
+> error code, not as missing names that make a program fail to parse with a
+> confusing message.
+
+## 3. What this build decides, and how it is marked
+
+**designed-not-specified**: the owner named the concept; the spelling below is
+this build's, chosen to fit the existing grammar, and is written down here so it
+can be argued with rather than discovered.
+
+| requirement | spelling in this build | status |
+| --- | --- | --- |
+| execution mode | `mode read` / `mode sign` / `mode audit` as the first statement | implemented |
+| annotation | `@secret let x = ...` and `@secret fn f(...)` | implemented (see `docs/deviations.md` for exactly what is enforced) |
+| entropy source | `entropy hardware` / `entropy seed_file("...")` / `@test-only entropy deterministic("...")` | in progress |
+| network selector | `network testnet` on a node, and a `Network` type on results | in progress |
+| finality | `Finality` value on every returned block, header and transaction | in progress |
+
+## 4. Mode semantics
+
+A program that does not declare a mode is refused (`UOL-MODE-001`). An unknown
+mode is refused (`UOL-MODE-002`). A builtin outside the declared mode is refused
+(`UOL-MODE-003`).
+
+| mode | may read the network | may sign | may broadcast |
+| --- | --- | --- | --- |
+| `read` | yes | no | no |
+| `sign` | yes | yes | yes |
+| `audit` | no | no | no |
+
+`audit` exists so a program that inspects keys, curves and proofs can be run on
+a machine with no network at all, and so that "this program cannot move money"
+is a property a reader can check by reading one line.
+
+## 5. Type names
+
+Every name in the owner's list is recognised by the type checker. Implemented
+types are enforced. Types that are recognised but not implemented are refused
+with `UOL-TYPE-002`, whose message says the type exists in the specification and
+is not implemented in this build. `uol types` prints the two lists.

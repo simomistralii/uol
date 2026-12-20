@@ -5,6 +5,8 @@
 // assemble raw transactions, and a stub that pretended to send one would be
 // worse than no broadcast at all.
 
+mode sign
+
 node eth = rpc("http://127.0.0.1:8545") chain "eth"
 
 fn describe(n: int) -> str

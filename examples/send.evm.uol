@@ -4,6 +4,8 @@
 // anvil's default test account: public, funded only on a throwaway chain.
 // Mainnet is refused by chain id inside the sidecar, not by this program.
 
+mode sign
+
 node eth = rpc("http://127.0.0.1:8545") chain "eth"
 
 secure {

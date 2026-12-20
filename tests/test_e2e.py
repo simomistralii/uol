@@ -69,6 +69,7 @@ class EndToEnd(unittest.TestCase):
         src = os.path.join(ROOT, "target", "fallback.uol")
         with open(src, "w") as fh:
             fh.write(
+                'mode read\n'
                 'node eth = rpc("http://127.0.0.1:8549") chain "eth" fallback ["http://127.0.0.1:8546"]\n'
                 'secure {\n'
                 '  let phrase = "test test test test test test test test test test test junk"\n'
@@ -97,6 +98,10 @@ class EndToEnd(unittest.TestCase):
             "public-host.uol": "UOL-SEC-001",
             "unsigned-broadcast.uol": "UOL-SEC-002",
             "key-outside-secure.uol": "UOL-SEC-003",
+            "read-mode-signs.uol": "UOL-MODE-003",
+            "audit-mode-network.uol": "UOL-MODE-003",
+            "no-mode.uol": "UOL-MODE-001",
+            "unimplemented-type.uol": "UOL-TYPE-002",
         }
         for name, code in cases.items():
             proc = run_uol("run", os.path.join(EXAMPLES, "refused", name), expect_ok=False)

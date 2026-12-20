@@ -1,0 +1,6 @@
+// Must be refused with a documented refusal, not a confusing parse error:
+// PSBT is a spec type this build does not implement.
+mode sign
+
+let tx: PSBT = 1
+print(tx)

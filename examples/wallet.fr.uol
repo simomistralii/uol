@@ -1,6 +1,8 @@
 // wallet.fr.uol - surface française du même programme.
 // Mêmes identifiants, mêmes littéraux ; seuls les mots-clés changent.
 
+mode read
+
 nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc"
 nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth" secours ["http://127.0.0.1:8546"]
 nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb"

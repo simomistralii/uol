@@ -12,6 +12,58 @@ pub const PROVIDER_TOKENS: &[&str] = &[
     "chainstack", "getblock", "publicnode", "llamarpc", "drpc", "helius", "covalenthq",
 ];
 
+/// Type names the specification requires to exist as first-class types. Ones
+/// marked implemented are enforced; the rest are recognised and refused with
+/// UOL-TYPE-002 so a program never fails with a confusing "unknown type".
+const SPEC_ONLY_TYPES: &[&str] = &[
+    "psbt", "txbuilder", "feerate", "gasestimate", "computebudget", "merkleproof", "header",
+    "spvproof", "inclusionproof", "chainid", "genesishash", "fork", "forkpoint",
+    "thresholdsignature", "musignonce", "frostnonce", "shamirshare", "zkproof", "circuit",
+    "witness", "prover", "verifier", "verifyingkey", "csprng", "seed", "capability",
+    "signedpackage", "sbom", "provenance", "reorg", "syncstate", "nodehealth", "keyhandle",
+    "entropysource", "auditlog", "securezone", "finality", "network", "csprng", "seed",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Read,
+    Sign,
+    Audit,
+}
+
+impl Mode {
+    pub fn parse(name: &str) -> Option<Mode> {
+        match name.to_lowercase().as_str() {
+            "read" | "lecture" | "قراءة" => Some(Mode::Read),
+            "sign" | "signature" | "توقيع" => Some(Mode::Sign),
+            "audit" | "auditmode" | "تدقيق" => Some(Mode::Audit),
+            _ => None,
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Mode::Read => "read",
+            Mode::Sign => "sign",
+            Mode::Audit => "audit",
+        }
+    }
+
+    /// Builtins this mode refuses, with the reason.
+    fn forbidden(&self, builtin: &str) -> Option<&'static str> {
+        match (self, builtin) {
+            (Mode::Read, "SIGN") => Some("read programs do not sign"),
+            (Mode::Read, "BROADCAST") => Some("read programs never broadcast"),
+            (Mode::Audit, "SIGN") => Some("audit programs do not sign"),
+            (Mode::Audit, "BROADCAST") => Some("audit programs have no network access"),
+            (Mode::Audit, "BALANCE") => Some("audit programs have no network access"),
+            (Mode::Audit, "WATCH") => Some("audit programs have no network access"),
+            (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
+            _ => None,
+        }
+    }
+}
+
 const NOMINAL_TYPES: &[&str] = &[
     "int", "float", "str", "bool", "list", "map", "any", "mnemonic", "privatekey", "publickey",
     "address", "signature", "curvepoint", "transaction", "block", "receipt", "log", "event", "proof",
@@ -20,12 +72,14 @@ const NOMINAL_TYPES: &[&str] = &[
 
 #[derive(Debug, Default)]
 pub struct Report {
+    pub mode: String,
     pub nodes: Vec<String>,
     pub functions: Vec<String>,
     pub warnings: Vec<String>,
 }
 
 struct Ctx {
+    mode: Mode,
     scopes: Vec<HashSet<String>>,
     signed: HashSet<String>,
     nodes: HashMap<String, String>,
@@ -35,7 +89,27 @@ struct Ctx {
 }
 
 pub fn check(prog: &Program) -> Result<Report> {
+    let mode = match &prog.mode {
+        None => {
+            return Err(Diagnostic::new(
+                "UOL-MODE-001",
+                "this program declares no execution mode".to_string(),
+                1,
+                1,
+            )
+            .with_hint("add one of: mode read | mode sign | mode audit"))
+        }
+        Some(name) => Mode::parse(name).ok_or_else(|| {
+            Diagnostic::new(
+                "UOL-MODE-002",
+                format!("unknown mode {:?}; a program is read, sign or audit", name),
+                1,
+                1,
+            )
+        })?,
+    };
     let mut ctx = Ctx {
+        mode,
         scopes: vec![HashSet::new()],
         signed: HashSet::new(),
         nodes: HashMap::new(),
@@ -48,6 +122,7 @@ pub fn check(prog: &Program) -> Result<Report> {
     for stmt in &prog.body {
         ctx.stmt(stmt)?;
     }
+    ctx.report.mode = mode.name().to_string();
     Ok(ctx.report)
 }
 
@@ -164,7 +239,17 @@ impl Ctx {
         match stmt {
             Stmt::Let { name, ty, value, line } => {
                 if let Some(t) = ty {
-                    if !NOMINAL_TYPES.contains(&t.to_lowercase().as_str()) {
+                    let lower = t.to_lowercase();
+                    if SPEC_ONLY_TYPES.contains(&lower.as_str()) {
+                        return Err(Diagnostic::new(
+                            "UOL-TYPE-002",
+                            format!("type {:?} is declared in the specification but not implemented in this build", t),
+                            *line,
+                            1,
+                        )
+                        .with_hint("documented refusal: the type is recognised, nothing constructs or checks it yet"));
+                    }
+                    if !NOMINAL_TYPES.contains(&lower.as_str()) {
                         return Err(Diagnostic::new(
                             "UOL-TYPE-001",
                             format!("unknown type {:?}", t),
@@ -274,7 +359,7 @@ impl Ctx {
                 self.scopes.pop();
                 self.secure_depth -= 1;
             }
-            Stmt::Break(_) | Stmt::Continue(_) => {}
+            Stmt::Break(_) | Stmt::Continue(_) | Stmt::Mode(_, _) => {}
         }
         Ok(())
     }
@@ -367,6 +452,15 @@ impl Ctx {
                 1,
                 1,
             ));
+        }
+        if let Some(reason) = self.mode.forbidden(name) {
+            return Err(Diagnostic::new(
+                "UOL-MODE-003",
+                format!("{} is not available in a {} program: {}", name, self.mode.name(), reason),
+                1,
+                1,
+            )
+            .with_hint("declare a different mode, or move this call to a program that declares it"));
         }
         if matches!(name, "MNEMONIC" | "SIGN" | "WATCH") && self.secure_depth == 0 {
             return Err(Diagnostic::new(

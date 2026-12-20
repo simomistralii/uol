@@ -63,12 +63,22 @@ fn example(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {}", path, e))
 }
 
+/// Test sources that are not about modes get `mode sign`, which permits every
+/// builtin; the dedicated mode tests call `analyze` on raw sources instead.
+fn with_mode(src: &str) -> String {
+    if src.contains("mode read") || src.contains("mode sign") || src.contains("mode audit") || src.trim_start().starts_with("mode nonsense") {
+        src.to_string()
+    } else {
+        format!("mode sign\n{}", src)
+    }
+}
+
 fn parse_ok(src: &str) -> Program {
-    parser::parse(src).unwrap_or_else(|d| panic!("expected a clean parse, got {}", d))
+    parser::parse(&with_mode(src)).unwrap_or_else(|d| panic!("expected a clean parse, got {}", d))
 }
 
 fn run(src: &str) -> Vec<String> {
-    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("check failed: {}", d));
+    let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("check failed: {}", d));
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
     interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
@@ -76,7 +86,7 @@ fn run(src: &str) -> Vec<String> {
 }
 
 fn expect_refusal(src: &str, code: &str) {
-    match analyze(src) {
+    match analyze(&with_mode(src)) {
         Ok(_) => panic!("expected refusal {}", code),
         Err(d) => assert_eq!(d.code, code, "wrong refusal: {}", d),
     }
@@ -167,7 +177,7 @@ fn accepts_private_and_loopback_endpoints() {
         "http://[::1]:8545",
         "http://node.local:8545",
     ] {
-        let src = format!("node eth = rpc(\"{}\") chain \"eth\"\nprint(1)", url);
+        let src = format!("mode read\nnode eth = rpc(\"{}\") chain \"eth\"\nprint(1)", url);
         parser::parse(&src).unwrap_or_else(|d| panic!("{} should parse: {}", url, d));
         analyze(&src).unwrap_or_else(|d| panic!("{} should be accepted: {}", url, d));
     }
@@ -281,7 +291,7 @@ secure {
 
 #[test]
 fn assertion_failure_is_an_error_not_a_silent_pass() {
-    let src = "assert 1 == 2";
+    let src = "mode sign\nassert 1 == 2";
     let (program, _) = analyze(src).unwrap();
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
@@ -309,4 +319,82 @@ fn describe_is_available_for_ai_consumers() {
     let text = serde_json::to_string(&json).unwrap();
     assert!(!text.contains("line"));
     assert!(!text.contains("soit"));
+}
+
+#[test]
+fn every_example_declares_a_mode() {
+    let mut checked = 0;
+    for dir in ["examples", "examples/refused"] {
+        let path = format!("{}/../../{}", env!("CARGO_MANIFEST_DIR"), dir);
+        for entry in std::fs::read_dir(&path).expect("examples directory") {
+            let entry = entry.unwrap();
+            let p = entry.path();
+            if p.extension().and_then(|e| e.to_str()) != Some("uol") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&p).unwrap();
+            let program = parse_ok(&src);
+            assert!(program.mode.is_some(), "{} declares no mode", p.display());
+            checked += 1;
+        }
+    }
+    assert!(checked >= 12, "expected to check every example, saw {}", checked);
+}
+
+#[test]
+fn mode_is_enforced() {
+    // the missing-mode case must not go through the helper that adds one
+    match analyze("print(1)") {
+        Ok(_) => panic!("a program with no mode must be refused"),
+        Err(d) => assert_eq!(d.code, "UOL-MODE-001"),
+    }
+    expect_refusal("mode nonsense\nprint(1)", "UOL-MODE-002");
+    expect_refusal(
+        "mode read\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n sign(p, \"eth\", \"00\")\n}",
+        "UOL-MODE-003",
+    );
+    expect_refusal(
+        "mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"\nbalance(eth, \"0x0\")",
+        "UOL-MODE-003",
+    );
+    expect_refusal(
+        "mode audit\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n watch(p, [])\n}",
+        "UOL-MODE-003",
+    );
+}
+
+#[test]
+fn sign_mode_keeps_signing_available() {
+    let src = "mode sign\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n let s = sign(p, \"eth\", \"deadbeef\")\n print(s[\"address\"])\n}";
+    let out = run(src);
+    assert_eq!(out.len(), 1);
+}
+
+#[test]
+fn read_mode_still_reads() {
+    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"\nlet b = balance(eth, \"0xabc\")\nprint(b[\"amount\"])";
+    let out = run(src);
+    assert_eq!(out, vec!["1.5".to_string()]);
+}
+
+#[test]
+fn spec_only_types_are_a_documented_refusal() {
+    for ty in ["PSBT", "KeyHandle", "Finality", "ZKProof", "SBOM", "EntropySource"] {
+        let src = format!("mode sign\nlet x: {} = 1", ty);
+        match analyze(&src) {
+            Ok(_) => panic!("{} should be refused", ty),
+            Err(d) => {
+                assert_eq!(d.code, "UOL-TYPE-002", "{}: {}", ty, d);
+                assert!(d.message.contains("not implemented"), "{}", d.message);
+            }
+        }
+    }
+}
+
+#[test]
+fn canonical_ast_carries_the_mode() {
+    let program = parse_ok(&example("wallet.en.uol"));
+    assert_eq!(program.to_json()["mode"], "read");
+    let program = parse_ok(&example("send.evm.uol"));
+    assert_eq!(program.to_json()["mode"], "sign");
 }

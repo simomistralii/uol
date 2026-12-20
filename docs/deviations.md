@@ -109,3 +109,18 @@ pointing at a real node is a `nodes.toml` change with no code change.
 `uol run --lang auto` detects the source language and reports it in `--json`
 output and in diagnostics. It does not select a grammar, because there is only
 one grammar. `--lang fr` on an English file does not fail: it relabels.
+
+## 10. Execution modes are new, and the syntax is this build's
+
+The addendum requires a declared mode. The spelling `mode read | sign | audit` as
+the first statement is **designed-not-specified**: the owner named the modes, not
+the syntax. `UOL-MODE-001` (no mode), `UOL-MODE-002` (unknown mode) and
+`UOL-MODE-003` (builtin outside the mode) are enforced in the semantic pass and
+tested. Every example declares one, including the deliberately broken ones.
+
+## 11. Type names that exist only to be refused
+
+`PSBT`, `KeyHandle`, `Finality`, `ZKProof`, `SBOM` and the rest of the owner's
+list are recognised by the type checker and refused with `UOL-TYPE-002` rather
+than failing to parse. That is a documented refusal, not an implementation: the
+README and ROADMAP say which of them do anything yet (none, at this commit).

@@ -165,6 +165,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             serde_json::to_string_pretty(&json!({
                 "ok": true,
                 "language": detect_language(&src),
+                "mode": report.mode,
                 "statements": program.body.len(),
                 "nodes": report.nodes,
                 "functions": report.functions,
@@ -174,7 +175,8 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
         );
     } else {
         println!(
-            "ok: {} statements, {} node(s), {} function(s), language {}",
+            "ok: mode {}, {} statements, {} node(s), {} function(s), language {}",
+            report.mode,
             program.body.len(),
             report.nodes.len(),
             report.functions.len(),
@@ -197,6 +199,7 @@ fn cmd_describe(args: &[String]) -> Result<(), String> {
     println!("# UOL program description (machine-readable intent)");
     println!();
     println!("language: {}", detect_language(&src));
+    println!("mode: {}", report.mode);
     println!(
         "nodes: {}",
         if report.nodes.is_empty() { "(none declared)".to_string() } else { report.nodes.join(", ") }

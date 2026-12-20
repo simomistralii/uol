@@ -128,7 +128,11 @@ impl Parser {
         while !matches!(self.peek(), Tok::Eof) {
             body.push(self.parse_stmt()?);
         }
-        Ok(Program { body })
+        let mode = body.iter().find_map(|s| match s {
+            Stmt::Mode(m, _) => Some(m.clone()),
+            _ => None,
+        });
+        Ok(Program { body, mode })
     }
 
     fn parse_block(&mut self) -> Result<Vec<Stmt>> {
@@ -243,6 +247,12 @@ impl Parser {
             Tok::Kw("CONTINUE") => {
                 self.advance();
                 Ok(Stmt::Continue(line))
+            }
+            Tok::Kw("MODE") => {
+                self.advance();
+                let name = self.expect_ident()?;
+                self.eat_punct(";");
+                Ok(Stmt::Mode(name, line))
             }
             Tok::Kw("SECURE") => {
                 self.advance();

@@ -33,6 +33,7 @@ const TABLE: &[(&str, &[&str])] = &[
     ("BREAK", &["break", "interrompre", "توقف"]),
     ("CONTINUE", &["continue", "continuer", "تابع"]),
     ("ASSERT", &["assert", "verifier", "vérifier", "تحقق"]),
+    ("MODE", &["mode", "نمط", "وضع"]),
 ];
 
 /// Builtin functions are localized too, so `solde(adresse)` and

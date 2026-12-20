@@ -219,6 +219,7 @@ impl<'a> Interp<'a> {
                 self.pop_scope();
                 flow
             }
+            Stmt::Mode(_, _) => Ok(Flow::Normal),
             Stmt::Node(n) => {
                 let mut urls = n.urls.clone();
                 urls.extend(n.fallback.iter().cloned());

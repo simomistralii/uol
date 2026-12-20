@@ -30,6 +30,21 @@ The same program in French (`examples/wallet.fr.uol`) and Arabic
 (`examples/wallet.ar.uol`) prints exactly the same lines, and `uol ast` prints
 byte-identical JSON for all three. A test asserts both.
 
+## Execution modes
+
+Every program declares what it is allowed to do, and the compiler enforces it:
+
+```
+mode read    // may read the network; may not sign, may not broadcast
+mode sign    // may read, sign and broadcast
+mode audit   // no network, no signing: runnable on an air-gapped machine
+```
+
+`UOL-MODE-001` (no mode declared), `UOL-MODE-002` (unknown mode) and
+`UOL-MODE-003` (a builtin outside the mode) are refusals, not warnings. The
+addendum requirements, including the owner's own wording, are in
+[`docs/SPEC.md`](docs/SPEC.md); the phase plan is in [`ROADMAP.md`](ROADMAP.md).
+
 ## The idea
 
 Three things make this more than a parser exercise.
