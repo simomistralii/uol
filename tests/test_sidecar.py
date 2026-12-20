@@ -261,6 +261,23 @@ class DocsPages(unittest.TestCase):
     def test_the_readme_is_a_front_page_not_the_manual(self):
         self.assertLess(len(self.read("README.md").splitlines()), 120)
 
+    def test_every_relative_link_in_docs_resolves(self):
+        # the docs-site copies docs/ verbatim, so a relative link that only works
+        # from the repository root becomes a 404 on the published page
+        import glob
+        import os
+        import re
+        broken = []
+        for path in glob.glob(os.path.join(self.root, "docs", "**", "*.md"), recursive=True):
+            text = open(path, encoding="utf-8").read()
+            for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", text):
+                if target.startswith(("http://", "https://", "mailto:", "#")):
+                    continue
+                resolved = os.path.normpath(os.path.join(os.path.dirname(path), target))
+                if not os.path.exists(resolved):
+                    broken.append((os.path.relpath(path, self.root), target))
+        self.assertEqual(broken, [], "relative links that do not resolve: %s" % broken)
+
     def test_the_french_and_arabic_pages_exist_and_point_at_the_reference(self):
         for lang in ("fr", "ar"):
             page = self.read("docs", lang, "index.md")

@@ -45,7 +45,7 @@ mode audit   // no network, no signing: runnable on an air-gapped machine
 `UOL-MODE-001` (no mode declared), `UOL-MODE-002` (unknown mode) and
 `UOL-MODE-003` (a builtin outside the mode) are refusals, not warnings. The
 addendum requirements, including the owner's own wording, are in
-[`docs/SPEC.md`](docs/SPEC.md); the phase plan is in [`ROADMAP.md`](ROADMAP.md).
+[`SPEC.md`](SPEC.md); the phase plan is in [`ROADMAP.md`](../ROADMAP.md).
 
 ## Chains
 
@@ -55,7 +55,7 @@ all of them. Writes are proven for three families only (Ethereum on anvil,
 Bitcoin on regtest, Solana on a local validator); every other chain refuses a
 write with `UOL-CHAIN-002` and says which chains are proven. The per-chain
 table, including what was actually run, is in
-[`docs/deviations.md`](docs/deviations.md) section 19.
+[`deviations.md`](deviations.md) section 19.
 
 ## Build and run
 
