@@ -899,7 +899,10 @@ impl<'a> Interp<'a> {
         // somebody decides it is a read. raw_rpc is the one exception, and it is
         // checked against the read table inside.
         // watch is a read when it is given an address, which it decides itself
-        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" && name != "QUORUM" && name != "PSBT" {
+        if self.read_only
+            && !is_read_builtin(name)
+            && !matches!(name, "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH")
+        {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
                 format!("{} is not a read, and this run is --read-only", name.to_lowercase()),
@@ -1132,6 +1135,29 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
+            }
+            "TIP" | "HEALTH" => {
+                // tip(node): height, hash and the hashes just below, for reorg.
+                // health(node): every endpoint asked on its own and classified.
+                let (_node, chain, _network, urls) = self.node_full(&args[0], "the node")?;
+                let method = if name == "TIP" { "node.tip" } else { "node.health" };
+                Ok(Value::from_json(&self.backend.call(method, json!({"chain": chain, "urls": urls}))?))
+            }
+            "REORG" => {
+                // reorg(node, earlier_tip): did the chain replace blocks since then?
+                let (_node, chain, _network, urls) = self.node_full(&args[0], "reorg's node")?;
+                let record = self.eval(&args[1])?;
+                if !matches!(record, Value::Map(_)) || record.get("hashes").is_none() {
+                    return Err(Diagnostic::new(
+                        "UOL-REORG-002",
+                        "reorg needs a record returned by tip(node)".to_string(),
+                        1,
+                        1,
+                    )
+                    .with_hint("let before = tip(btc) ... reorg(btc, before)"));
+                }
+                let params = json!({"chain": chain, "urls": urls, "record": record.to_json()});
+                Ok(Value::from_json(&self.backend.call("node.reorg", params)?))
             }
             "PSBT" => {
                 // psbt(node, from, tx): an unsigned PSBT built online, with no

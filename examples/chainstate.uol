@@ -1,0 +1,19 @@
+// chainstate.uol - where each chain stands, read with no key.
+//
+// tip(node) reads the height and hash and keeps the hashes just below them;
+// reorg(node, earlier) says whether the chain has replaced blocks since, and
+// how many; health(node) asks every endpoint on its own and calls each healthy,
+// lagging, forked or unreachable. Mode read, so it runs under --read-only.
+mode read
+
+node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet" fallback ["http://127.0.0.1:8546"]
+
+let before = tip(btc)
+print("btc tip " + before["height"])
+let moved = reorg(btc, before)
+print("reorged " + moved["reorged"] + ", depth " + moved["depth"])
+let h = health(eth)
+for n in h["nodes"] do
+  print(n["url"] + " " + n["state"])
+end

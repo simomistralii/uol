@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-177 codes in 31 groups.
+179 codes in 32 groups.
 
 ## ADDR
 
@@ -265,6 +265,13 @@ raises, both fail the build.
 | `UOL-PSBT-006` | the sending address must be P2WPKH or Taproot (P2TR) for now | `sidecar/uol_psbt.py` |
 | `UOL-PSBT-007` | input %d asks for sighash type %d; UOL signs %s only | `sidecar/uol_psbt.py` |
 | `UOL-PSBT-008` | the psbt field given to sign must be the PSBT's base64 text | `crates/uol-core/src/interp.rs` |
+
+## REORG
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-REORG-001` | _(message assembled at run time)_ | `sidecar/uol_chainstate.py` |
+| `UOL-REORG-002` | reorg needs a record returned by tip(node) | `crates/uol-core/src/interp.rs` |
 
 ## RPC
 

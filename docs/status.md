@@ -28,13 +28,13 @@ compiler enforces the mode rather than trusting the program.
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
 | work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
-Every one of those is tested on every push. The suite is 89 Rust tests, 8 ABI
-tests and 337 Python tests; `python tools/counts.py --check` compares that
+Every one of those is tested on every push. The suite is 92 Rust tests, 8 ABI
+tests and 349 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 177 of them, each with a code
+Refusals are the design, not the gaps. There are 179 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -90,7 +90,7 @@ were skipping.
 
 ## How much of the specification that is
 
-About 35 to 40 %, measured requirement by requirement in
+About 40 %, measured requirement by requirement in
 [`progress.md`](progress.md), which also lists what the specification itself
 needs corrected.
 
