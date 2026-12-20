@@ -97,6 +97,18 @@ struct AgentDef {
 /// The step budget an agent gets when it does not declare one.
 const DEFAULT_AGENT_BUDGET: usize = 200;
 
+/// One agent run: declared and spawned, then finished or failed. There is no
+/// `running` state to observe because an agent body runs to completion inside the
+/// spawn that started it, and pretending otherwise would be a lie about threads.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentRun {
+    pub name: String,
+    pub status: &'static str,
+    pub steps: usize,
+    pub code: Option<String>,
+    pub message: Option<String>,
+}
+
 pub struct Interp<'a> {
     backend: &'a mut dyn Backend,
     nodes: HashMap<String, Value>,
@@ -105,6 +117,9 @@ pub struct Interp<'a> {
     allow: HashMap<String, Option<Vec<String>>>,
     /// `--read-only`: refuse every method that is not on the read table
     pub read_only: bool,
+    /// every agent run, in order: what it was, how it ended, and how many steps
+    /// it took. This is the lifecycle record `uol dbg` prints.
+    pub lifecycle: Vec<AgentRun>,
     functions: HashMap<String, FnDef>,
     scopes: Vec<HashMap<String, Value>>,
     entropy: Option<crate::ast::EntropyDecl>,
@@ -137,6 +152,7 @@ impl<'a> Interp<'a> {
             nodes,
             allow: HashMap::new(),
             read_only: false,
+            lifecycle: Vec::new(),
             functions: HashMap::new(),
             scopes: vec![HashMap::new()],
             entropy: None,
@@ -524,15 +540,54 @@ impl<'a> Interp<'a> {
                 self.capture = saved_capture;
                 self.budget = saved_budget;
                 self.steps = saved_steps;
-                let value = match flow? {
-                    Flow::Return(v) => v,
-                    _ => Value::Null,
+                // A failure inside an agent is a value the caller can branch on,
+                // not an error that takes the program down: the sandbox exists so
+                // that a runaway or a broken agent is the agent's problem.
+                let (status, value, error) = match flow {
+                    Ok(Flow::Return(v)) => ("finished", v, Value::Null),
+                    Ok(_) => ("finished", Value::Null, Value::Null),
+                    Err(d) => (
+                        "failed",
+                        Value::Null,
+                        Value::Map(vec![
+                            ("code".to_string(), Value::Str(d.code.to_string())),
+                            ("message".to_string(), Value::Str(d.message.clone())),
+                        ]),
+                    ),
                 };
+                let code = match &error {
+                    Value::Map(fields) => fields
+                        .iter()
+                        .find(|(k, _)| k == "code")
+                        .and_then(|(_, v)| match v {
+                            Value::Str(s) => Some(s.clone()),
+                            _ => None,
+                        }),
+                    _ => None,
+                };
+                self.lifecycle.push(AgentRun {
+                    name: name.clone(),
+                    status,
+                    steps: used,
+                    code: code.clone(),
+                    message: match &error {
+                        Value::Map(fields) => fields
+                            .iter()
+                            .find(|(k, _)| k == "message")
+                            .and_then(|(_, v)| match v {
+                                Value::Str(s) => Some(s.clone()),
+                                _ => None,
+                            }),
+                        _ => None,
+                    },
+                });
                 Ok(Value::Map(vec![
                     ("agent".to_string(), Value::Str(name.clone())),
+                    ("status".to_string(), Value::Str(status.to_string())),
                     ("steps".to_string(), Value::Int(used as i64)),
                     ("output".to_string(), Value::Str(captured.join("\n"))),
                     ("value".to_string(), value),
+                    ("error".to_string(), error),
                 ]))
             }
             Expr::Var(name) => {

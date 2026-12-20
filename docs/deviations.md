@@ -1059,3 +1059,46 @@ reused `UOL-RPC-011` and `-012`, which the sidecar already uses for "a node call
 must name its chain" and "rpc-mesh is not available"; the refusal index caught it,
 because every code in the tree is listed there and a duplicate shows up as two
 different messages under one row.
+
+## 35. Agents get a lifecycle, and a failure becomes a value
+
+An agent used to have one observable outcome: `spawn` returned a map if the body
+succeeded, and a failure anywhere inside the body aborted the whole program with
+that error. That is wrong for the construct's own purpose. An agent exists so that
+untrusted or expensive work happens in a box; a box whose contents can end the
+program is not a box.
+
+**The lifecycle.** A run is *declared*, *spawned*, runs to completion, and ends in
+one terminal state: `finished` or `failed`. There is no observable `running` state
+and this entry does not claim one: an agent body runs inside the `spawn` that
+started it, on the same thread, and inventing a running state would be a lie about
+concurrency. Every run is recorded in the interpreter (`AgentRun`: name, terminal
+status, steps used, and the code and message when it failed), and `uol dbg` prints
+that record, one line per run, after the program's own output.
+
+**A failure is a value.** The map `spawn` returns now carries `status`
+(`finished` or `failed`) and `error` (a map with `code` and `message`, or `null`),
+alongside the `agent`, `steps`, `output` and `value` it already had. A caller
+branches on `r["status"]`. A budget overrun (`UOL-AGENT-001`) and an assertion
+failure (`UOL-RUN-001`) are both ordinary failed reports, so a runaway agent is the
+caller's problem to handle rather than the program's death.
+
+**What is unchanged, on purpose.** The sandbox is the same: a fresh scope stack, its
+own output buffer, its own step budget, a mode ceiling, no nesting, and no way to
+read the caller's bindings. That last one is proved by the checker, not by the
+interpreter: an agent body that reads a name bound outside it is `UOL-AGENT-006`
+when the body reads key material and `UOL-NAME-003` otherwise, before anything
+runs. The tests assert the four things that matter: a runaway stops at its budget
+and the program continues, a failing agent reports failure and the program
+continues, a finished agent reports its value and its steps, and an agent body
+cannot see the caller's secrets.
+
+**Not built, and not claimed:** persistence across runs, scheduling, inter-agent
+messaging, and any form of concurrency. The specification's `plan`, `act` and
+`memory` phases are still not implemented; an agent is one construct with a real
+boundary and a recorded outcome, and this entry says exactly that.
+
+**Surface.** Nothing here changes the language's grammar: `spawn` already existed
+and the map it returns gained two fields, which is additive to a value rather than
+to the surface. That matters while RFC 0001 is in Discussion, because a language
+change would have to wait for it.

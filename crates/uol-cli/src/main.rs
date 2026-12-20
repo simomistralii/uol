@@ -437,6 +437,16 @@ fn cmd_dbg(args: &[String]) -> Result<(), String> {
     for line in &interp.output {
         println!("out: {}", line);
     }
+    // the lifecycle record: every agent run, how it ended, and what it cost
+    for run in &interp.lifecycle {
+        match (&run.code, &run.message) {
+            (Some(code), Some(message)) => println!(
+                "agent {}: {} after {} steps ({code}: {message})",
+                run.name, run.status, run.steps
+            ),
+            _ => println!("agent {}: {} after {} steps", run.name, run.status, run.steps),
+        }
+    }
     Ok(())
 }
 

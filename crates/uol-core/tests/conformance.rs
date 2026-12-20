@@ -732,8 +732,13 @@ print(spawn spin()["steps"])
     let (program, _) = analyze(&src).expect("check");
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
-    let err = interp.run(&program).expect_err("the budget must stop the loop");
-    assert_eq!(err.code, "UOL-AGENT-001", "{}", err);
+    // the budget stops the agent, and the stop is a report the caller can read
+    // rather than an error that ends the program
+    interp.run(&program).expect("a runaway agent must not take the program down");
+    let runs = interp.lifecycle.clone();
+    assert_eq!(runs.len(), 1, "one agent run: {:?}", runs);
+    assert_eq!(runs[0].status, "failed");
+    assert_eq!(runs[0].code.as_deref(), Some("UOL-AGENT-001"));
 }
 
 // ---------------------------------------------------------------------------
@@ -1145,4 +1150,72 @@ fn a_node_without_an_allow_clause_is_unchanged() {
     let mut interp = Interp::new(&mut backend, &[]);
     interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
     assert_eq!(backend.calls.len(), 1);
+}
+
+#[test]
+fn an_agent_that_runs_away_stops_at_its_budget_and_the_program_continues() {
+    let out = run(
+        "mode audit\n\
+         agent runaway() budget 5\n\
+           let i = 0\n\
+           while i < 100 do\n\
+             i = i + 1\n\
+           end\n\
+           return i\n\
+         end\n\
+         let r = spawn runaway()\n\
+         print(r[\"status\"])\n\
+         print(r[\"error\"][\"code\"])\n\
+         print(\"still running\")\n",
+    );
+    assert_eq!(out, vec!["failed", "UOL-AGENT-001", "still running"]);
+}
+
+#[test]
+fn a_failing_agent_reports_failure_instead_of_taking_the_program_down() {
+    let out = run(
+        "mode audit\n\
+         agent broken()\n\
+           assert 1 == 2\n\
+           return 1\n\
+         end\n\
+         let r = spawn broken()\n\
+         print(r[\"status\"])\n\
+         print(r[\"error\"][\"code\"])\n\
+         print(\"after\")\n",
+    );
+    assert_eq!(out, vec!["failed", "UOL-RUN-001", "after"]);
+}
+
+#[test]
+fn a_finished_agent_reports_its_value_and_its_steps() {
+    let out = run(
+        "mode audit\n\
+         agent worker(n: int) budget 20\n\
+           let i = 0\n\
+           while i < n do\n\
+             i = i + 1\n\
+           end\n\
+           return i\n\
+         end\n\
+         let r = spawn worker(3)\n\
+         print(r[\"status\"])\n\
+         print(r[\"value\"])\n\
+         print(r[\"steps\"] > 0)\n",
+    );
+    assert_eq!(out, vec!["finished", "3", "true"]);
+}
+
+#[test]
+fn an_agent_body_cannot_see_the_callers_bindings() {
+    // the checker proves this, which is stronger than proving it at run time
+    expect_refusal(
+        "mode audit\n\
+         @secret let phrase = \"abandon abandon abandon\"\n\
+         agent sneaky()\n\
+           return len(phrase)\n\
+         end\n\
+         print(spawn sneaky())\n",
+        "UOL-AGENT-006",
+    );
 }

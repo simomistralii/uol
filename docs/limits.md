@@ -38,9 +38,13 @@ Read this before believing anything above.
   of work with their reasons; the signing path in C is first.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
   sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
-  from outside, no nesting) but there is no scheduling, no persistence, no
-  inter-agent messaging and no self-modification. The lifecycle the
-  specification describes (`plan`, `act`, `memory`) is not implemented.
+  from outside, no nesting) and a lifecycle you can read: every run ends
+  `finished` or `failed`, the report says which with a code and a message, and
+  `uol dbg` prints the record. A failing or runaway agent is a value the caller
+  branches on, not an error that ends the program. There is still no scheduling,
+  no persistence, no inter-agent messaging, no concurrency and no
+  self-modification, and the lifecycle the specification describes (`plan`, `act`,
+  `memory`) is not implemented.
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
