@@ -461,12 +461,17 @@ Three properties are checked on every invocation, not only in tests:
    than none, so this is a refusal rather than a warning.
 3. **Printing is idempotent**: formatting formatted output changes nothing.
 
-**The language guard.** The canonical printer emits the English surface, because
-the AST carries no trace of the language a file was written in. Formatting a
-French or Arabic file would therefore translate it. `uol fmt` refuses a
-non-English file with `UOL-FMT-004` unless the caller passes `--lang en`, so
-nobody loses their source language by accident. Printing in the source language
-needs a reverse keyword table per language and is not implemented.
+**The language.** The canonical AST carries no trace of the human language a
+file was written in, and it must not: `uol ast` has to print the same JSON for
+the English, French and Arabic surfaces, which is the property the conformance
+test pins. So the surface language travels beside the AST, not inside it: the
+lexer records every keyword as `(line, canonical, surface)` and the printer looks
+up, for each construct, the form the author actually wrote, falling back to the
+language of the line. A French file formats as French (`nœud`, `soit`,
+`afficher`, `sécurisé`, `fin`), an Arabic file as Arabic (`عقدة`, `ليكن`, `آمن`),
+and a file that mixes them keeps each construct in its own language, which is the
+code-switching property the spec promises. `--lang en` is an explicit
+translate-to-English mode; it is never the only way to format a program.
 
 **What it does not do:** reflow long lines, align anything, or sort imports
 (there are no imports yet). It does not format the examples in this repository

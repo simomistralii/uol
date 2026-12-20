@@ -239,10 +239,21 @@ class Formatter(unittest.TestCase):
         self.assertIn("line 11: let d = 42", proc.stdout)
         self.assertIn("out: value: 42", proc.stdout)
 
-    def test_fmt_refuses_to_translate_a_french_file(self):
-        proc = run_uol("fmt", os.path.join(EXAMPLES, "wallet.fr.uol"), "--check", expect_ok=False)
-        self.assertEqual(proc.returncode, 1)
-        self.assertIn("UOL-FMT-004", proc.stderr)
+    def test_fmt_keeps_a_french_file_french(self):
+        printed = run_uol("fmt", os.path.join(EXAMPLES, "wallet.fr.uol"))
+        self.assertIn("nœud btc", printed.stdout)
+        self.assertIn("soit phrase", printed.stdout)
+        self.assertNotIn("node btc", printed.stdout)
+
+    def test_fmt_keeps_an_arabic_file_arabic(self):
+        printed = run_uol("fmt", os.path.join(EXAMPLES, "wallet.ar.uol"))
+        self.assertIn("عقدة btc", printed.stdout)
+        self.assertNotIn("node btc", printed.stdout)
+
+    def test_lang_en_translates_on_request(self):
+        printed = run_uol("fmt", os.path.join(EXAMPLES, "wallet.fr.uol"), "--lang", "en")
+        self.assertIn("node btc", printed.stdout)
+        self.assertNotIn("nœud", printed.stdout)
 
     def test_fmt_write_keeps_the_program_running(self):
         import shutil

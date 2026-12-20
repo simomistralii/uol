@@ -882,3 +882,68 @@ fn the_trace_records_every_binding_with_its_line() {
     // the program's own output stays separate from the trace
     assert_eq!(interp.output, vec!["2".to_string()]);
 }
+
+// ---------------------------------------------------------------------------
+// The formatter keeps the language each construct was written in
+// ---------------------------------------------------------------------------
+
+fn print_with_surfaces(src: &str) -> String {
+    let (_, comments, uses) = uol_core::lexer::lex_with_surfaces(src).expect("lex");
+    let program = parser::parse(src).expect("parse");
+    uol_core::print::program_with(&program, &comments, &uol_core::print::Surfaces::new(&uses))
+}
+
+#[test]
+fn a_french_file_formats_in_french() {
+    let out = print_with_surfaces(&example("wallet.fr.uol"));
+    assert!(out.contains("nœud btc"), "{}", out);
+    assert!(out.contains("soit phrase"), "{}", out);
+    assert!(out.contains("afficher("), "{}", out);
+    assert!(out.contains("sécurisé {"), "{}", out);
+    assert!(out.contains("pour net dans"), "{}", out);
+    assert!(!out.contains("node btc"), "an English keyword leaked in:\n{}", out);
+}
+
+#[test]
+fn an_arabic_file_formats_in_arabic() {
+    let out = print_with_surfaces(&example("wallet.ar.uol"));
+    assert!(out.contains("عقدة btc"), "{}", out);
+    assert!(out.contains("ليكن phrase"), "{}", out);
+    assert!(out.contains("آمن {"), "{}", out);
+    assert!(!out.contains("node btc"), "an English keyword leaked in:\n{}", out);
+}
+
+#[test]
+fn an_english_file_stays_english() {
+    let out = print_with_surfaces(&example("wallet.en.uol"));
+    assert!(out.contains("node btc"), "{}", out);
+    assert!(out.contains("let phrase"), "{}", out);
+}
+
+#[test]
+fn a_mixed_file_keeps_each_construct_in_its_own_language() {
+    let src = r#"mode read
+soit x = 1
+if x == 1 alors
+  ليكن y = 2
+  afficher(y)
+fin
+node btc = rpc("http://127.0.0.1:18443") chain "btc" network "regtest"
+"#;
+    let out = print_with_surfaces(src);
+    // French statement, English condition keyword mixed with French then,
+    // Arabic binding, French print, French end
+    assert!(out.contains("soit x = 1"), "{}", out);
+    assert!(out.contains("alors"), "{}", out);
+    assert!(out.contains("ليكن y = 2"), "{}", out);
+    assert!(out.contains("afficher(y)"), "{}", out);
+    assert!(out.contains("fin"), "{}", out);
+    // and the node line stays English because that is how it was written
+    assert!(out.contains("node btc"), "{}", out);
+    // the meaning is unchanged
+    let (_, _, _) = uol_core::lexer::lex_with_surfaces(&out).expect("relex");
+    assert_eq!(
+        parser::parse(src).expect("a").to_json(),
+        parser::parse(&out).expect("b").to_json()
+    );
+}

@@ -40,6 +40,17 @@ fn is_ident_continue(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
 
+/// One keyword as the author actually wrote it: which canonical keyword, and
+/// which surface form, on which line. This is what lets the printer give a
+/// French file French keywords and an Arabic file Arabic ones, without putting
+/// any of that into the canonical AST.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeywordUse {
+    pub line: usize,
+    pub canonical: &'static str,
+    pub surface: String,
+}
+
 /// A comment, kept as trivia so a formatter can print it back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Comment {
@@ -51,20 +62,26 @@ pub struct Comment {
 }
 
 pub fn lex(src: &str) -> Result<Vec<Token>> {
-    lex_full(src).map(|(tokens, _)| tokens)
+    lex_full(src).map(|(tokens, _, _)| tokens)
 }
 
 pub fn lex_with_comments(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
+    lex_full(src).map(|(t, c, _)| (t, c))
+}
+
+/// Tokens, comments and every keyword's surface form.
+pub fn lex_with_surfaces(src: &str) -> Result<(Vec<Token>, Vec<Comment>, Vec<KeywordUse>)> {
     lex_full(src)
 }
 
-fn lex_full(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
+fn lex_full(src: &str) -> Result<(Vec<Token>, Vec<Comment>, Vec<KeywordUse>)> {
     let chars: Vec<char> = src.chars().collect();
     let mut i = 0usize;
     let mut line = 1usize;
     let mut col = 1usize;
     let mut out: Vec<Token> = Vec::new();
     let mut comments: Vec<Comment> = Vec::new();
+    let mut keyword_uses: Vec<KeywordUse> = Vec::new();
     let mut code_on_line = false;
 
     macro_rules! bump {
@@ -214,7 +231,10 @@ fn lex_full(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
                 bump!();
             }
             let tok = match canonical_keyword(&text) {
-                Some(kw) => Tok::Kw(kw),
+                Some(kw) => {
+                    keyword_uses.push(KeywordUse { line: start_line, canonical: kw, surface: text.clone() });
+                    Tok::Kw(kw)
+                }
                 None => Tok::Ident(text),
             };
             out.push(Token { tok, line: start_line, col: start_col });
@@ -248,5 +268,5 @@ fn lex_full(src: &str) -> Result<(Vec<Token>, Vec<Comment>)> {
         }
     }
     out.push(Token { tok: Tok::Eof, line, col });
-    Ok((out, comments))
+    Ok((out, comments, keyword_uses))
 }

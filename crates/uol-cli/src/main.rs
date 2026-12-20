@@ -188,8 +188,16 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
     let source = positional(args).ok_or_else(|| "usage: uol fmt <file.uol> [--check | --write]".to_string())?;
     let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
     let program = uol_core::parser::parse(&src).map_err(|d| d.to_string())?;
-    let (_, comments) = uol_core::lexer::lex_with_comments(&src).map_err(|d| d.to_string())?;
-    let formatted = uol_core::print::program_with_comments(&program, &comments);
+    let (_, comments, uses) = uol_core::lexer::lex_with_surfaces(&src).map_err(|d| d.to_string())?;
+    // Each construct keeps the language its author wrote it in, unless the
+    // caller asked for the English surface explicitly.
+    let translate = flag_value(args, "--lang").as_deref() == Some("en");
+    let surfaces = if translate {
+        uol_core::print::Surfaces::empty()
+    } else {
+        uol_core::print::Surfaces::new(&uses)
+    };
+    let formatted = uol_core::print::program_with(&program, &comments, &surfaces);
     let reparsed = uol_core::parser::parse(&formatted)
         .map_err(|d| format!("UOL-FMT-001: the formatter produced text that does not parse: {}", d))?;
     // Two properties, both checked on every run: the program means the same
@@ -217,16 +225,6 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
             eprintln!("--- after ----\n{}", reparsed.to_canonical_string());
         }
         return Err("UOL-FMT-001: the formatter changed the program; refusing to write".to_string());
-    }
-    // The printer emits the English surface, so formatting a French or Arabic
-    // file would silently translate the source. That is a change to someone's
-    // file they did not ask for, so it needs the flag that says they know.
-    let lang = uol_core::detect_language(&src);
-    if lang != "en" && flag_value(args, "--lang").as_deref() != Some("en") {
-        return Err(format!(
-            "UOL-FMT-004: {} is written in {}; the canonical printer emits the English surface, so formatting it would translate the file (pass --lang en if that is what you want)",
-            source, lang
-        ));
     }
     let check = args.iter().any(|a| a == "--check");
     let write = args.iter().any(|a| a == "--write");

@@ -87,9 +87,9 @@ Last updated with the addendum of 20 December 2026.
 9. ~~Phase 4: agents, sandboxed~~ done as one construct: `agent` + `spawn` with
    a real sandbox. A runtime (scheduling, memory, inter-agent messages) is not
    built and is not claimed.
-10. Phase 5: tooling. `uol fmt` exists: canonical printer, meaning-preserving
-    and comment-preserving, both checked on every run, with a guard that refuses
-    to translate a French or Arabic file. `uol dbg` exists as a trace (no
+10. Phase 5: tooling. `uol fmt` exists: canonical printer, meaning-preserving,
+    comment-preserving and language-preserving (each construct keeps the keyword
+    its author wrote, mixed files included), all three checked on every run. `uol dbg` exists as a trace (no
     breakpoints, no stepping). `uol-lsp` and
     `uolpkg` are not started. `uolpkg` will not ship without signature
     verification, a pinned registry and SBOM provenance.
