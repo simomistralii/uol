@@ -32,13 +32,13 @@ for _sub in ("rpc-mesh", "registry-lab"):
 try:  # pragma: no cover - exercised by the import guard test
     import rpcmesh
     from rpcmesh import Mesh
-    from rpcmesh.chains import chain_from
+    from rpcmesh.chains import from_registry
 
     AVAILABLE = True
     VERSION = getattr(rpcmesh, "__version__", "unknown")
 except Exception:  # noqa: BLE001
     Mesh = None
-    chain_from = None
+    from_registry = None
     AVAILABLE = False
     VERSION = None
 
@@ -51,6 +51,7 @@ except Exception:  # noqa: BLE001
     REGISTRY_AVAILABLE = False
 
 _REGISTRY = None
+_MESH_REGISTRY = None
 
 
 def registry():
@@ -138,6 +139,18 @@ def network_of(chain: str) -> str | None:
     if "-" not in key:
         return None
     return key.split("-", 1)[1] or None
+
+
+def mesh_registry():
+    """registry-lab's data as rpc-mesh's registry, through rpc-mesh's adapter.
+
+    One registry, one adapter: UOL never converts an entry by hand, so a field
+    rpc-mesh learns to read from registry-lab is read here without an edit.
+    """
+    global _MESH_REGISTRY
+    if _MESH_REGISTRY is None:
+        _MESH_REGISTRY = from_registry(registry())
+    return _MESH_REGISTRY
 
 
 def is_mainnet(chain_id: int | None = None, key: str | None = None) -> bool:
@@ -256,13 +269,13 @@ def mesh_for(chain: str, network: str | None, urls: list, timeout: float = 5.0, 
         cache_key = (key, tuple(urls), timeout, True)
         if cache_key not in _CACHE:
             try:
-                entry = registry().chain(key)
-            except KeyError:
+                entry = mesh_registry().get(key)
+            except Exception:  # noqa: BLE001 - rpc-mesh's ConfigError for an unknown key
                 raise MeshRefused(
                     "UOL-CHAIN-004",
                     "registry-lab has no chain %r; add it there rather than guessing" % key,
                 ) from None
-            _CACHE[cache_key] = _build(chain_from(entry), urls, timeout)
+            _CACHE[cache_key] = _build(entry, urls, timeout)
         return _CACHE[cache_key]
     cache_key = (chain.lower(), network, tuple(urls), timeout, False)
     if cache_key not in _CACHE:

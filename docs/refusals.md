@@ -1,0 +1,242 @@
+# Refusal codes
+
+Every way UOL says no, with the message it prints and the file that raises it.
+The language's selling point is what it refuses, so this list is generated from the
+code (`python tools/refusals.py`) and a test fails if it is stale.
+
+115 codes in 24 groups.
+
+## AGENT
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-AGENT-001` | an agent used more than its budget of {} steps | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-002` | agent {:?} runs in mode {} but the program is {} | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-003` | agent {:?} declares another agent | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-004` | {:?} is already a function; an agent needs its own name | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-005` | agent {:?} takes {} argument(s), got {} | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-006` | agent body reads {:?}, which is @secret outside it | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-007` | an agent needs a budget above zero | `crates/uol-core/src/sema.rs` |
+
+## AIRGAP
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-AIRGAP-001` | _(message assembled at run time)_ | `sidecar/uol_sidecar.py` |
+
+## ARITY
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-ARITY-001` | function {:?} takes {} argument(s), got {} | `crates/uol-core/src/sema.rs` |
+
+## CAP
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-CAP-001` | {} is declared but this program is mode {} | `crates/uol-core/src/sema.rs` |
+
+## CFG
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-CFG-001` | unsupported table {:?}; only [node.<name>] is understood | `crates/uol-core/src/nodes.rs` |
+| `UOL-CFG-002` | expected key = value, got {:?} | `crates/uol-core/src/nodes.rs` |
+| `UOL-CFG-003` | key outside a [node.<name>] table | `crates/uol-core/src/nodes.rs` |
+| `UOL-CFG-004` | unknown key {:?} in [node.{}] | `crates/uol-core/src/nodes.rs` |
+| `UOL-CFG-005` | expected an array, got {:?} | `crates/uol-core/src/nodes.rs` |
+
+## CHAIN
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-CHAIN-002` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
+| `UOL-CHAIN-004` | rpc-mesh has no chain identity for %s on %s; add it to the registry rather than guessing | `sidecar/uol_mesh.py` |
+| `UOL-CHAIN-005` | chain %r names no network; a chain is a family plus a network (for example %s-regtest) | `sidecar/uol_mesh.py` |
+| `UOL-CHAIN-006` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
+
+## ENTROPY
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-ENTROPY-001` | this program generates key material without declaring an entropy source | `crates/uol-core/src/interp.rs` |
+| `UOL-ENTROPY-002` | deterministic entropy must be marked @test-only | `crates/uol-core/src/sema.rs` |
+| `UOL-ENTROPY-003` | unknown entropy source {:?} | `crates/uol-core/src/sema.rs` |
+
+## FMT
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-FMT-001` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-FMT-002` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-FMT-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+
+## HIST
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-HIST-001` | indexer-lab does not index %r; it covers %s | `sidecar/uol_indexer.py` |
+| `UOL-HIST-002` | no indexer database configured; set UOL_INDEXER_DB to the SQLite file indexer-lab wrote | `sidecar/uol_indexer.py` |
+| `UOL-HIST-003` | the index at %s does not say which chain it holds; refusing to guess | `sidecar/uol_indexer.py` |
+| `UOL-HIST-004` | refusing mainnet history: UOL is testnet, regtest and devnet only | `sidecar/uol_indexer.py` |
+| `UOL-HIST-005` | indexer-lab is not available in this build | `sidecar/uol_indexer.py` |
+| `UOL-HIST-006` | unknown kind(s) %s for a %s chain; known: %s | `sidecar/uol_indexer.py` |
+| `UOL-HIST-007` | before must look like <block>:<seq> | `sidecar/uol_indexer.py` |
+| `UOL-HIST-008` | _(message assembled at run time)_ | `sidecar/uol_indexer.py` |
+
+## KEY
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-KEY-001` | signing with a KeyHandle needs the device adapter for {:?}, which this build does not have | `crates/uol-core/src/interp.rs` |
+| `UOL-KEY-002` | a KeyHandle can never be exported into software: that is the point of the type | `crates/uol-core/src/interp.rs` |
+
+## LEX
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-LEX-001` | unterminated string literal | `crates/uol-core/src/lexer.rs` |
+| `UOL-LEX-002` | unterminated block comment | `crates/uol-core/src/lexer.rs` |
+| `UOL-LEX-003` | integer {:?} does not fit in 64 bits | `crates/uol-core/src/lexer.rs` |
+| `UOL-LEX-004` | unexpected character {:?} (U+{:04X}) | `crates/uol-core/src/lexer.rs` |
+
+## LOOP
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-LOOP-001` | the loop invariant does not hold after an iteration | `crates/uol-core/src/interp.rs` |
+| `UOL-LOOP-002` | a loop variant must be an Int, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-LOOP-003` | the loop variant did not decrease ({} then {}) | `crates/uol-core/src/interp.rs` |
+
+## MODE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-MODE-001` | this program declares no execution mode | `crates/uol-core/src/sema.rs` |
+| `UOL-MODE-002` | unknown mode {:?}; a program is read, sign or audit | `crates/uol-core/src/sema.rs` |
+| `UOL-MODE-003` | {} is not available in a {} program: {} | `crates/uol-core/src/sema.rs` |
+
+## NAME
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-NAME-001` | {:?} is already declared in this scope | `crates/uol-core/src/sema.rs` |
+| `UOL-NAME-002` | assignment to undeclared name {:?} | `crates/uol-core/src/interp.rs` |
+| `UOL-NAME-003` | unknown name {:?} | `crates/uol-core/src/interp.rs` |
+| `UOL-NAME-004` | call to unknown function {:?} | `crates/uol-core/src/interp.rs` |
+| `UOL-NAME-005` | unknown builtin {:?} | `crates/uol-core/src/interp.rs` |
+
+## NET
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-NET-002` | unknown network {:?} on node {:?} | `crates/uol-core/src/sema.rs` |
+| `UOL-NET-003` | node {:?} does not declare its network | `crates/uol-core/src/sema.rs` |
+| `UOL-NET-004` | node {:?} says network {:?} but chain {:?} carries network {:?} | `crates/uol-core/src/sema.rs` |
+
+## NODE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-NODE-001` | broadcast's first argument must be a declared node name | `crates/uol-core/src/sema.rs` |
+| `UOL-NODE-002` | node {:?} declares no chain | `crates/uol-core/src/sema.rs` |
+| `UOL-NODE-003` | unknown chain {:?} | `crates/uol-core/src/interp.rs` |
+| `UOL-NODE-004` | signing a transaction on {:?} needs a declared node for that chain | `crates/uol-core/src/interp.rs` |
+
+## PARSE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PARSE-001` | expected {:?}, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-002` | expected keyword {}, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-003` | expected a name, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-004` | expected a string literal, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-005` | expected rpc(...) after node {}, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-006` | unexpected {} at start of statement | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-007` | call target must be a plain name, got {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-008` | map key must be a name or string, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-009` | expected an expression, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-010` | unexpected {} in an annotation argument | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-011` | an annotation must precede let or fn, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-012` | expected a positive step budget, found {} | `crates/uol-core/src/parser.rs` |
+
+## PKG
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PKG-001` | the package is not signed: %s and %s are both required | `sidecar/uol_pkg.py` |
+| `UOL-PKG-002` | %s hashes to %s, the manifest says %s | `sidecar/uol_pkg.py` |
+| `UOL-PKG-003` | the manifest signature does not verify | `sidecar/uol_pkg.py` |
+| `UOL-PKG-004` | no trust anchor: pass the file listing the public keys you trust (a key inside the package proves nothing) | `sidecar/uol_pkg.py` |
+| `UOL-PKG-005` | unknown registry %r; this build knows: %s | `sidecar/uol_pkg.py` |
+| `UOL-PKG-006` | version %r floats; a package pins an exact version | `sidecar/uol_pkg.py` |
+| `UOL-PKG-007` | entry %r is not in the package | `sidecar/uol_pkg.py` |
+| `UOL-PKG-008` | the package has no files | `sidecar/uol_pkg.py` |
+| `UOL-PKG-009` | the signing seed must be 32 bytes of hex | `sidecar/uol_pkg.py` |
+| `UOL-PKG-010` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+
+## PROOF
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PROOF-001` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
+| `UOL-PROOF-002` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
+| `UOL-PROOF-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+
+## RPC
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-RPC-001` | could not start the sidecar ({}): {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-002` | could not encode request: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-003` | sidecar is not accepting input: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-004` | sidecar read failed: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-005` | the sidecar exited without answering | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-006` | sidecar sent a non-JSON line: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-007` | {} refused: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-011` | _(message assembled at run time)_ | `sidecar/uol_rpc.py` |
+| `UOL-RPC-012` | rpc-mesh is not available in this build | `sidecar/uol_mesh.py` |
+| `UOL-RPC-013` | no endpoint configured for %s | `sidecar/uol_mesh.py` |
+| `UOL-RPC-014` | registry-lab is not available in this build | `sidecar/uol_mesh.py` |
+
+## RUN
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-RUN-001` | assertion failed: {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-002` | cannot loop over a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-003` | cannot negate a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-004` | index {} out of range for a list of {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-005` | cannot index a {} with a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-006` | sign's payload must be hex or a transaction map, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-007` | watch's second argument must be a list of nodes, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-008` | address() expects a string or a derived account, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-009` | len() does not apply to a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-010` | cannot convert a {} to Int | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-011` | raw_rpc's third argument must be a list of parameters, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-012` | history's third argument must be a limit, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-013` | division by zero | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-014` | operator {:?} does not apply to {} and {} | `crates/uol-core/src/interp.rs` |
+
+## SEC
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SEC-001` | endpoint {:?} embeds credentials in the URL, which UOL refuses | `crates/uol-core/src/sema.rs` |
+| `UOL-SEC-002` | broadcast refuses a transaction that was not signed locally in this program | `crates/uol-core/src/sema.rs` |
+| `UOL-SEC-003` | {} touches key material and must be called inside a secure {{ ... }} block | `crates/uol-core/src/sema.rs` |
+
+## SECRET
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SECRET-001` | a conditional branch | `crates/uol-core/src/sema.rs` |
+| `UOL-SECRET-002` | an array index | `crates/uol-core/src/sema.rs` |
+| `UOL-SECRET-003` | {:?} receives key material and must be annotated @secret | `crates/uol-core/src/sema.rs` |
+
+## TYPE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-TYPE-001` | unknown type {:?} | `crates/uol-core/src/sema.rs` |
+| `UOL-TYPE-002` | type {:?} is declared in the specification but not implemented in this build | `crates/uol-core/src/sema.rs` |

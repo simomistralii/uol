@@ -240,6 +240,63 @@ class NetworkAndFinality(unittest.TestCase):
         self.assertIn("mainnet", r["error"]["message"])
 
 
+class DocsPages(unittest.TestCase):
+    """The README is a front page; the reference material lives in docs/."""
+
+    def setUp(self):
+        import os
+        self.root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def read(self, *parts):
+        import os
+        return open(os.path.join(self.root, *parts), encoding="utf-8").read()
+
+    def test_the_readme_points_at_the_reference_pages(self):
+        readme = self.read("README.md")
+        for page in ("docs/guide.md", "docs/limits.md", "docs/refusals.md",
+                     "docs/PROVENANCE.md", "docs/fr/index.md", "docs/ar/index.md"):
+            self.assertIn("(%s)" % page, readme, page)
+
+    def test_the_readme_is_a_front_page_not_the_manual(self):
+        self.assertLess(len(self.read("README.md").splitlines()), 120)
+
+    def test_the_french_and_arabic_pages_exist_and_point_at_the_reference(self):
+        for lang in ("fr", "ar"):
+            page = self.read("docs", lang, "index.md")
+            self.assertIn("../SPEC.md", page)
+            self.assertIn("../refusals.md", page)
+            refusals = self.read("docs", lang, "refusals.md")
+            self.assertIn("../refusals.md", refusals)
+
+
+class RefusalDoc(unittest.TestCase):
+    """docs/refusals.md is generated, and a stale copy is a test failure."""
+
+    def test_the_refusal_index_is_current(self):
+        import subprocess
+        import sys
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        proc = subprocess.run([sys.executable, os.path.join(root, "tools", "refusals.py"), "--check"],
+                              capture_output=True, text=True, cwd=root)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_every_code_the_compiler_can_print_is_in_the_index(self):
+        import os
+        import re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        doc = open(os.path.join(root, "docs", "refusals.md"), encoding="utf-8").read()
+        codes = set()
+        for base in ("crates/uol-core/src", "sidecar"):
+            for directory, _, names in os.walk(os.path.join(root, base)):
+                for name in names:
+                    if name.endswith((".rs", ".py")):
+                        codes |= set(re.findall(r"UOL-[A-Z]+-\d{3}",
+                                                open(os.path.join(directory, name), encoding="utf-8").read()))
+        missing = sorted(code for code in codes if "`%s`" % code not in doc)
+        self.assertEqual(missing, [], "codes missing from docs/refusals.md: %s" % missing)
+
+
 class ProvenanceDoc(unittest.TestCase):
     """docs/PROVENANCE.md cannot drift from the code it describes."""
 

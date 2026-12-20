@@ -1,0 +1,100 @@
+# Limits: what does not work, and what the tests actually prove
+
+Read this before believing anything in the guide.
+
+## What does not work yet
+
+Read this before believing anything above.
+
+- **History comes from a local indexer.** `UOL_INDEXER_DB` points at the SQLite
+  file indexer-lab wrote from your own nodes; UOL reads it, read-only, and never
+  runs a sync. It covers the EVM chains, the Bitcoin family and Solana; a family
+  indexer-lab does not index is refused with `UOL-HIST-001` naming the ones it
+  does, an index bound to a different chain or family is `UOL-HIST-003`, and
+  mainnet history is refused like everything else. "No transactions" and "not
+  indexed" never look the same.
+- **`uol pkg` has no registry.** It signs, verifies and installs from a local
+  directory into a local store. There is no fetch, no dependency resolution and
+  no version solver: those are refused with `UOL-PKG-011/012`, not silently
+  skipped. A signature is only accepted from a key listed in the trust file you
+  pass; a key carried inside the package proves nothing and is refused.
+- **The tooling is thin.** `uol fmt`, `uol dbg` and `uol pkg` exist. `uol dbg` is a
+  trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
+  or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
+- **The formatter keeps your language, and your comments.** Comments are kept
+  (the lexer carries them as trivia and the printer puts each one back: a comment
+  on its own line above the next statement, a trailing comment at the end of its
+  line, a header block at the top), and `uol fmt` refuses to write if a comment
+  would be lost (`UOL-FMT-003`). Each construct is printed with the keyword its
+  author wrote, so a French file formats as French, an Arabic file as Arabic, and
+  a file that mixes all three keeps every construct in the language it was
+  written in. The canonical AST stays language-free, so `uol ast` still prints
+  the same JSON for all three. `--lang en` is there when you want to translate a
+  file to the English surface on purpose.
+- **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
+  sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
+  from outside, no nesting) but there is no scheduling, no persistence, no
+  inter-agent messaging and no self-modification. The lifecycle the
+  specification describes (`plan`, `act`, `memory`) is not implemented.
+- **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
+  (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
+  integer, calls to functions whose body is a pure computation, and loops with
+  an `invariant` and a `variant`) with Farkas certificates from `pcc-lab`. It is
+  not Coq and not Lean. Strings, collections, the builtins that touch keys or
+  the network, `node`/`secure`/`entropy` declarations and a loop missing its
+  invariant or variant are refused with `UOL-PROOF-002` and the line, never
+  silently dropped from the proof. `docs/deviations.md` section 22 lists every
+  construct with its status: proved, or refused by name.
+- **Transaction assembly covers EVM and Bitcoin.** `sign` with a transaction map
+  builds and signs a real EIP-1559 transaction, and `broadcast` sends it: a test
+  starts anvil, sends the transaction and requires a mined receipt. Bitcoin
+  P2WPKH spends are built with BIP-143 signatures and proven the same way
+  against `bitcoind -regtest`: the node accepts the transaction, mines it, and
+  the locally computed txid matches the node's. Solana is a single-signer
+  transfer, proven on `solana-test-validator` (accepted, confirmed, recipient
+  balance checked). Mainnet is refused by chain id (EVM), by the node's own
+  `chain` field (Bitcoin) and by genesis hash (Solana) inside the sidecar.
+- **No real chain has been touched by this repository's tests.** The end-to-end
+  demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
+  nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a
+  real node is a config change, but it is unproven here and the README will not
+  pretend otherwise.
+- **The sidecar's crypto is pure Python.** It is correct against published
+  vectors and it is not constant-time. Do not sign real funds with it.
+- **The labs are wired through the index, not vendored.** `requirements.lock`
+  pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
+  `pcc-lab`. Derivation runs through `hd-wallet-lab` and, when it is installed,
+  the built-in implementation runs too: a disagreement between them is an error,
+  never a tie-break. `curvecheck` is **not published on PyPI**, so the curve
+  audit stays local. Without the packages installed the sidecar still works and
+  reports `backend: "uol builtin"`.
+
+## Tests, and what they prove
+
+- 56 Rust tests: the AST equality across the three languages, code-switching in
+  one file, bidi control characters, every refusal, arithmetic, loops,
+  recursion, string and list behaviour, and that the canonical AST carries no
+  source-language traces.
+- 40 crypto tests: BIP-39 Trezor vector, BIP-32 vector 1 (five paths), BIP-84
+  address vector, SLIP-0010 vector 1, RFC 8032 ed25519 vector 1, ECDSA
+  signatures verified against their own public key, RFC 6979 determinism and
+  low-s normalisation, keccak-256 and RIPEMD-160 known answers.
+- 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
+  fallback ordering, and that a derived private key never crosses the boundary.
+- 25 end-to-end tests: the demo in three languages, the chain table, the
+  fallback visible in output, every refusal, the audit log, `--airgap`, and
+  `--require-proof` both refusing an uncertified program and running a
+  certified one.
+- 12 transaction tests and 5 Solana tests: RLP encoding, the mainnet refusal,
+  the "not implemented" refusal for chains without a proven writer, and real
+  devnet runs that require anvil, `bitcoind -regtest` and
+  `solana-test-validator` to accept and mine the signed transactions.
+- 21 PCC tests: the translation, the certificate, verification, a tampered
+  certificate, a false assertion that must not certify, loops with a correct
+  invariant (certifies), a wrong one (fails and names the verification
+  condition) and none at all (refused with the syntax to add), pure-call
+  inlining, and each refusal.
+
+The addresses in the demo are checked against published vectors: the Bitcoin
+address is the BIP-84 test vector for that mnemonic, and the Ethereum address is
+the well-known first account of the `test ... junk` mnemonic.
