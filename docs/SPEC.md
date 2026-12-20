@@ -230,10 +230,13 @@ against the interpreter's, so the target is executed rather than described.
 compiler runs on the machine that builds UOL: integers (`long long`), floats
 (`double`), strings (`const char *`), booleans, functions with declared parameter
 and return types, `if`, `while`, `break`, `continue`, `return`, `assert` (a failed
-assertion writes to stderr and exits 1) and `print`. It emits no allocator, so a
-list, a map and string concatenation are refused by code (`UOL-CODEGEN-022`), and
-it has no chain, so a node, a key, an agent or a `mode sign` program is refused
-too.
+assertion writes to stderr and exits 1) and `print`. It compiles the pure builtins
+`len`, `str`, `int` and `type` on those scalars, and concatenation with a string
+(the interpreter's display concatenation, so `"a" + 1` is `"a1"`). Built strings
+live in a fixed arena of one megabyte and a program that fills it stops with
+`UOL-RUN-020` rather than writing past the end. A list, a map, `len` of a
+non-string, `int` of a string, a node, a key, an agent and a `mode sign` program
+are refused by code (`UOL-CODEGEN-022`, `-002`, `-003`, `-004`, `-005`).
 
 The operators follow section 5b: two ints stay integer arithmetic (`/` and `%`
 with the interpreter's zero check, `UOL-RUN-013`), anything else numeric widens

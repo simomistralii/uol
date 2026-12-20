@@ -537,6 +537,35 @@ class Codegen(unittest.TestCase):
         self.assertNotEqual(ran.returncode, 0)
         self.assertIn("UOL-RUN-013", ran.stderr)
 
+    def test_a_built_string_is_an_arena_and_says_so_when_it_is_full(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "grow.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nlet s = "xxxxxxxxxxxxxxxx"\n'
+                         'while len(s) < 4000000 do\n  s = s + s\nend\nprint(len(s))\n')
+        target = os.path.join(self.dir, "grow.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "grow")
+        subprocess.run([compiler, "-std=c11", "-o", binary, target], check=True,
+                       capture_output=True, text=True, timeout=120)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("UOL-RUN-020", ran.stderr)
+        self.assertIn("arena", ran.stderr)
+
+    def test_len_of_a_list_is_still_refused_in_c(self):
+        source = os.path.join(self.dir, "lenlist.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\nprint(len([1, 2]))\n")
+        built = subprocess.run([BIN, "build", source, "--target", "c"],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-CODEGEN-022", built.stderr)
+
     def test_a_c_program_that_fails_an_assertion_exits_nonzero(self):
         compiler = shutil.which("cc") or shutil.which("gcc")
         if compiler is None:
@@ -570,8 +599,7 @@ class Codegen(unittest.TestCase):
                      'print(1)\n', "UOL-CODEGEN-001"),
             "map": ('mode audit\nlet m = {"a": 1}\nprint(1)\n', "UOL-CODEGEN-022"),
             "list": ("mode audit\nlet xs = [1, 2]\nprint(1)\n", "UOL-CODEGEN-022"),
-            "concat": ('mode audit\nlet a = "x" + "y"\nprint(a)\n', "UOL-CODEGEN-022"),
-            "builtin": ("mode audit\nprint(len([1, 2]))\n", "UOL-CODEGEN-002"),
+            "builtin": ('mode audit\nprint(audit("secp256k1"))\n', "UOL-CODEGEN-002"),
             "untyped": ("mode audit\nfn f(a)\n  return a\nend\nprint(f(1))\n", "UOL-CODEGEN-021"),
             "sign": ('mode sign\nprint(1)\n', "UOL-CODEGEN-005"),
         }

@@ -831,10 +831,20 @@ strings, booleans, functions with declared types, `if`, `while`, `break`,
 -Wextra -Werror` over `examples/c.uol`, executes the binary and diffs the output
 against the interpreter's, so this is a target that runs rather than a claim.
 
-**It has no allocator.** A string is `const char *`, so a string that comes from
-a literal or from a parameter is fine and a string that would have to be built is
-not: concatenation refuses with `UOL-CODEGEN-022`, and so do lists, maps,
-indexing and `for`, which all need a memory model.
+**Strings are built in a fixed arena, and that is stated rather than hidden.** A
+string is `const char *`. A literal or a parameter is already a string;
+concatenation, `str()` and a float built as text allocate from a static one
+megabyte arena, and a program that fills it stops with `UOL-RUN-020` instead of
+writing past the end. The interpreter has no such limit, so this is a real
+difference between the target and the language: it is a resource ceiling, it is
+loud, and `docs/limits.md` says so. Lists, maps, indexing and `for` still need a
+memory model and still refuse with `UOL-CODEGEN-022`, as do `len` of a
+non-string and `int` of a string.
+
+Concatenation itself follows the interpreter, which displays the other side: `"a"
++ 1` is `"a1"`, `1.5 + "!"` is `"1.5!"`. The pure builtins `len`, `str`, `int`
+and `type` are compiled; `len` counts UTF-8 characters, not bytes, because the
+interpreter counts characters.
 
 **Floats compile, and they print the way the interpreter prints them.** C has no
 shortest-round-trip printer, so the generated file carries a formatter that

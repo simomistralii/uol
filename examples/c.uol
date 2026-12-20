@@ -1,14 +1,16 @@
 // c.uol - the subset the C backend compiles: integers, floats, strings,
-// booleans, functions with declared types, if, while, break, assert and print.
+// booleans, functions with declared types, if, while, break, assert, print, and
+// the pure builtins len/str/int/type on those scalars.
 //
 //   uol run examples/c.uol
 //   uol build examples/c.uol --target c --out /tmp/c.uol.c
 //   cc -std=c11 -o /tmp/c.uol /tmp/c.uol.c && /tmp/c.uol
 //
 // All three print the same lines, floats included: a float prints the way the
-// interpreter prints it, because both follow one formatting rule (spec 7b). A
-// list, a map, string concatenation, a node or a key is refused by code: this
-// backend emits no allocator and never sees a chain.
+// interpreter prints it, because both follow one formatting rule (spec 7b).
+// Built strings live in a fixed arena, so a program that builds more than a
+// megabyte of text stops with UOL-RUN-020 instead of corrupting memory. A list, a
+// map, a node or a key is still refused by code.
 mode audit
 
 fn add(a: int, b: int) -> int
@@ -48,3 +50,14 @@ print(2.5 - 1.25)
 print(4.0)
 print(half == 1.5)
 print(1 == 1.0)
+
+// Strings that are built at run time: concatenation with anything (the
+// interpreter's display concatenation), and the pure builtins.
+print(greeting + ", " + label("world"))
+print("total = " + total)
+print(len(greeting))
+print(len("héllo"))
+print(str(total) + "/" + str(2.5))
+print(type(total))
+print(type(2.5))
+print(int(2.9))

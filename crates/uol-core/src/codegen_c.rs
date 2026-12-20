@@ -140,6 +140,69 @@ const MOD_HELPER: &str = r#"static long long __uol_mod(long long a, long long b)
 
 "#;
 
+/// Strings that are built at run time live in a fixed arena. The interpreter has
+/// no such limit; a compiled program has to have one, so it is stated, sized, and
+/// loud when it runs out (`UOL-RUN-020`) rather than corrupting memory.
+///
+/// Every helper here is `static inline`, so the block can be emitted whenever any
+/// of it is used without -Wunused-function complaining about the rest.
+const STRING_ARENA: &str = r#"#define __UOL_ARENA_SIZE (1024 * 1024)
+static char __uol_arena[__UOL_ARENA_SIZE];
+static size_t __uol_arena_used = 0;
+
+static inline char *__uol_alloc(size_t n) {
+    if (__uol_arena_used + n > __UOL_ARENA_SIZE) {
+        fprintf(stderr, "UOL-RUN-020: the string arena is full (%d bytes); a compiled program cannot grow it\n", __UOL_ARENA_SIZE);
+        exit(1);
+    }
+    char *p = __uol_arena + __uol_arena_used;
+    __uol_arena_used += n;
+    return p;
+}
+
+static inline const char *__uol_concat(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    char *p = __uol_alloc(la + lb + 1);
+    memcpy(p, a, la);
+    memcpy(p + la, b, lb + 1);
+    return p;
+}
+
+static inline const char *__uol_str_int(long long v) {
+    char *p = __uol_alloc(24);
+    snprintf(p, 24, "%lld", v);
+    return p;
+}
+
+static inline const char *__uol_str_bool(bool v) {
+    return v ? "true" : "false";
+}
+
+static inline const char *__uol_str_double(double v) {
+    const char *text = __uol_fmt_double(v);
+    size_t n = strlen(text) + 1;
+    char *p = __uol_alloc(n);
+    memcpy(p, text, n);
+    return p;
+}
+
+static inline long long __uol_len_str(const char *s) {
+    long long n = 0;
+    for (; *s; s++) {
+        if (((unsigned char)*s & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+static inline long long __uol_int_of_double(double v) {
+    if (v != v) return 0;
+    if (v >= 9223372036854775807.0) return 9223372036854775807LL;
+    if (v <= -9223372036854775808.0) return (-9223372036854775807LL - 1);
+    return (long long)v;
+}
+
+"#;
+
 /// Remainder of two floats, computed without libm so the generated file needs no
 /// `-lm`. Subtracting powers of two from an exact value is exact, which is what
 /// makes this agree with the interpreter's `%`.
@@ -223,6 +286,10 @@ struct Emitter {
     uses_div: bool,
     uses_mod: bool,
     uses_fmod: bool,
+    /// any built string: concatenation, `str()`, a float built as text
+    uses_arena: bool,
+    uses_len_str: bool,
+    uses_int_of_double: bool,
 }
 
 /// Compile a whole program to one C translation unit.
@@ -248,6 +315,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         uses_div: false,
         uses_mod: false,
         uses_fmod: false,
+        uses_arena: false,
+        uses_len_str: false,
+        uses_int_of_double: false,
     };
 
     // A pre-pass, so a call can be typed from its declaration and a bad
@@ -309,6 +379,9 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     out.push_str("#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
     if emitter.uses_float {
         out.push_str(FLOAT_FORMATTER);
+    }
+    if emitter.uses_arena {
+        out.push_str(STRING_ARENA);
     }
     if emitter.uses_div {
         out.push_str(DIV_HELPER);
@@ -571,6 +644,20 @@ impl Emitter {
         Ok(())
     }
 
+    /// An expression as a C string, which is what the interpreter's display
+    /// concatenation does: `"a" + 1` is `"a1"`.
+    fn as_text(&mut self, text: String, ty: Ty) -> String {
+        match ty {
+            Ty::Str => text,
+            Ty::Int => format!("__uol_str_int({})", text),
+            Ty::Bool => format!("__uol_str_bool({})", text),
+            Ty::Float => {
+                self.uses_float = true;
+                format!("__uol_str_double({})", text)
+            }
+        }
+    }
+
     fn expr(&mut self, expr: &Expr) -> Result<(String, Ty)> {
         Ok(match expr {
             Expr::Int(v) => (format!("{}LL", v), Ty::Int),
@@ -621,12 +708,12 @@ impl Emitter {
                     BinOp::Or => (format!("({} || {})", l, r), Ty::Bool),
                     BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
                         if (lt == Ty::Str || rt == Ty::Str) && *op == BinOp::Add {
-                            return Err(refuse(
-                                "UOL-CODEGEN-022",
-                                "string concatenation needs an allocator, which this backend does not emit"
-                                    .to_string(),
-                                1,
-                            ));
+                            // the interpreter's `Add` with a string is display
+                            // concatenation: "a" + 1 is "a1"
+                            self.uses_arena = true;
+                            let left = self.as_text(l, lt);
+                            let right = self.as_text(r, rt);
+                            return Ok((format!("__uol_concat({}, {})", left, right), Ty::Str));
                         }
                         if !numeric(lt) || !numeric(rt) {
                             return Err(refuse(
@@ -755,12 +842,66 @@ impl Emitter {
                 }
                 (format!("uol_fn_{}({})", sanitize(name), parts.join(", ")), ret)
             }
-            Expr::Call(Callee::Builtin(name), _) => {
-                return Err(refuse(
-                    "UOL-CODEGEN-002",
-                    format!("{} needs the sidecar, a node or a key, so it has no C form", name.to_lowercase()),
-                    1,
-                ))
+            Expr::Call(Callee::Builtin(name), args) => {
+                // the pure builtins the JavaScript target also implements; the
+                // rest need the sidecar, a node or a key
+                let pure = matches!(*name, "LEN" | "STR" | "INT" | "TYPE");
+                if !pure {
+                    return Err(refuse(
+                        "UOL-CODEGEN-002",
+                        format!("{} needs the sidecar, a node or a key, so it has no C form", name.to_lowercase()),
+                        1,
+                    ));
+                }
+                if args.len() != 1 {
+                    return Err(refuse(
+                        "UOL-ARITY-001",
+                        format!("{} takes 1 argument(s), got {}", name, args.len()),
+                        1,
+                    ));
+                }
+                let (text, ty) = self.expr(&args[0])?;
+                match *name {
+                    "LEN" => {
+                        if ty != Ty::Str {
+                            return Err(refuse(
+                                "UOL-CODEGEN-022",
+                                "len() on anything but a string needs a memory model this backend does not have"
+                                    .to_string(),
+                                1,
+                            ));
+                        }
+                        self.uses_len_str = true;
+                        (format!("__uol_len_str({})", text), Ty::Int)
+                    }
+                    "STR" => {
+                        let text = self.as_text(text, ty);
+                        (text, Ty::Str)
+                    }
+                    "INT" => match ty {
+                        Ty::Int => (text, Ty::Int),
+                        Ty::Float => {
+                            self.uses_int_of_double = true;
+                            (format!("__uol_int_of_double({})", text), Ty::Int)
+                        }
+                        other => {
+                            return Err(refuse(
+                                "UOL-CODEGEN-022",
+                                format!("int() of a {} needs string parsing, which this backend does not emit", other.c()),
+                                1,
+                            ))
+                        }
+                    },
+                    _ => {
+                        let name = match ty {
+                            Ty::Int => "Int",
+                            Ty::Float => "Float",
+                            Ty::Str => "Str",
+                            Ty::Bool => "Bool",
+                        };
+                        (c_string(name), Ty::Str)
+                    }
+                }
             }
             Expr::List(_) | Expr::Map(_) => {
                 return Err(refuse(
