@@ -95,10 +95,17 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol keywords` | the keyword table in every supported language |
 | `uol doctor --nodes nodes.toml` | ask each configured node what it is |
 | `uol audit verify <file>` | recompute a hash-chained audit log written by `--audit-log` |
+| `uol sbom <path>` | write a deterministic software bill of materials for the tree |
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol fmt <file>` | print the program in canonical form, in the language it was written in; `--check` reports, `--write` rewrites, `--lang en` translates |
-| `uol dbg <file>` | run and print every binding with its line, then the program's output |
+| `uol dbg <file>` | run and print every binding with its line, the program's output, then the agent lifecycle record |
+| `uol build <file> --target js` | compile a program with no chain to an ES module that runs under `node` |
+| `uol build <file> --target wasm --out <path>` | compile the numeric subset to a WebAssembly module |
+| `uol build <file> --target c --out <path>` | compile to one C11 translation unit, which you build with `cc` |
+| `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
+| `uol lsp` | the language server, over stdio |
+| `uol run <file> --read-only` | refuse every builtin, agent and RPC method that is not a read (see `docs/deviations.md` 34) |
 | `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 |
 | `uol pkg verify <dir> --trust <keys>` | check the signature against a key you trust, then every file hash |
 | `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |
@@ -125,9 +132,15 @@ agent double(n: int) budget 20
   return d
 end
 
-let report = spawn double(21)   // {agent, steps, output, value}
+let report = spawn double(21)   // {agent, status, steps, output, value, error}
+print(report["status"])         // "finished"
 print(report["value"])          // 42
 ```
+
+An agent ends `finished` or `failed`, and a failure is a value rather than an end
+to the program: a runaway agent stops at its `budget` with `UOL-AGENT-001`, an
+assertion inside the body reports `UOL-RUN-001`, and the caller branches on
+`report["status"]`. `uol dbg` prints one line per run.
 
 ## What the language has
 
@@ -137,6 +150,30 @@ boolean operators, `assert`, and `secure { ... }` blocks.
 
 Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`,
 `audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`.
+
+A node may declare what a program is allowed to ask it, and a run may be
+read-only:
+
+```
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet" allow "eth_getBalance", "eth_call"
+```
+
+Both halves are opt-in while RFC 0001 is in Discussion: a node with no `allow`
+clause behaves as it always has, and `--read-only` is off unless asked for.
+
+## Other ways to run the same program
+
+| what | how |
+| --- | --- |
+| interpreted | `uol run program.uol` |
+| native | `uol build program.uol --target c --out program.c && cc -O2 -o program program.c` |
+| JavaScript | `uol build program.uol --target js --out program.mjs && node program.mjs` |
+| WebAssembly (numbers) | `uol build program.uol --target wasm --out program.wasm`, instantiated by your host |
+| from Python | `import uol; uol.load("program.uol").my_fn(2, 3)` (see `docs/bindings.md`) |
+| from JavaScript | `uol build module.uol --target js --exports --out module.mjs`, then `import { my_fn }` |
+
+Each compiled target is executed in CI and diffed against the interpreter, and the
+2x performance claim is measured in [`benchmarks.md`](benchmarks.md).
 
 ```
 secure {

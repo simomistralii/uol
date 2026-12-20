@@ -22,6 +22,11 @@ SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "crates/uol-abi/src", "s
 TARGET = os.path.join(ROOT, "docs", "refusals.md")
 #: the README quotes the count, and a hand-typed number drifts; this keeps it true
 README = os.path.join(ROOT, "README.md")
+#: the same count is quoted in the two "essentials" pages, in their own languages
+ALSO = (
+    (os.path.join(ROOT, "docs", "fr", "index.md"), re.compile(r"les \d+ codes de refus"), "les %d codes de refus"),
+    (os.path.join(ROOT, "docs", "ar", "index.md"), re.compile(r"الـ\d+"), "الـ%d"),
+)
 COUNT = re.compile(r"all \d+ refusal codes")
 
 CODE = re.compile(r"UOL-[A-Z]+-\d{3}")
@@ -79,6 +84,13 @@ def readme_with_count(text: str, count: int) -> str:
     return COUNT.sub("all %d refusal codes" % count, text)
 
 
+def also_with_count(path: str, text: str, count: int) -> str:
+    for target, pattern, replacement in ALSO:
+        if target == path:
+            return pattern.sub(replacement % count, text)
+    return text
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="exit 1 if the document is stale")
@@ -87,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     document = render(entries)
     readme_now = open(README, encoding="utf-8").read()
     readme_want = readme_with_count(readme_now, len(entries))
+    others = {path: (open(path, encoding="utf-8").read() if os.path.exists(path) else "")
+              for path, _, _ in ALSO}
     if args.check:
         stale = False
         current = open(TARGET, encoding="utf-8").read() if os.path.exists(TARGET) else ""
@@ -97,6 +111,11 @@ def main(argv: list[str] | None = None) -> int:
             print("README.md quotes a refusal count that is not the index's; run python tools/refusals.py",
                   file=sys.stderr)
             stale = True
+        for path, text in others.items():
+            if text != also_with_count(path, text, len(entries)):
+                print("%s quotes a refusal count that is not the index's" % os.path.relpath(path, ROOT),
+                      file=sys.stderr)
+                stale = True
         if stale:
             return 1
         print("docs/refusals.md is current, and the README count matches it")
@@ -106,6 +125,11 @@ def main(argv: list[str] | None = None) -> int:
     if readme_now != readme_want:
         with open(README, "w", encoding="utf-8") as handle:
             handle.write(readme_want)
+    for path, text in others.items():
+        want = also_with_count(path, text, len(entries))
+        if want != text:
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(want)
     print(f"wrote {TARGET} ({len(entries)} codes)")
     return 0
 
