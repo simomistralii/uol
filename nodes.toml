@@ -3,27 +3,27 @@
 # Nothing else is accepted: a public host in this file is refused at load time.
 
 [node.btc]
-chain = "btc"
+chain = "btc-regtest"
 network = "regtest"
 urls = ["http://127.0.0.1:8332"]
 
 [node.eth]
-chain = "eth"
+chain = "eth-devnet"
 network = "devnet"
 urls = ["http://127.0.0.1:8545"]
 fallback = ["http://127.0.0.1:8546"]
 
 [node.bnb]
-chain = "bnb"
+chain = "bnb-devnet"
 network = "devnet"
 urls = ["http://127.0.0.1:8547"]
 
 [node.polygon]
-chain = "polygon"
+chain = "polygon-devnet"
 network = "devnet"
 urls = ["http://127.0.0.1:8548"]
 
 [node.sol]
-chain = "sol"
+chain = "sol-devnet"
 network = "devnet"
 urls = ["http://127.0.0.1:8899"]

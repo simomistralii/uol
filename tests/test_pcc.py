@@ -72,7 +72,7 @@ class TranslationTests(unittest.TestCase):
         self.assertIn("invariant", str(caught.exception))
 
     def test_node_declaration_is_refused(self):
-        source = 'mode read\nnode eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"\n'
+        source = 'mode read\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
         with self.assertRaises(uol_pcc.Unsupported):
             uol_pcc.to_pcc_source(ast_of(source))
 

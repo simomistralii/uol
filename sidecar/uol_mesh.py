@@ -91,9 +91,21 @@ def available() -> bool:
     return AVAILABLE
 
 
-def mesh_key(chain: str, network: str | None) -> str:
-    """The rpc-mesh chain for this UOL chain and network, or a refusal."""
+def mesh_key(chain: str, network: str | None = None) -> str:
+    """The rpc-mesh chain for this UOL chain key, or a refusal. The network is
+    part of the key: a bare family name is refused, as it is everywhere."""
     key = chain.lower()
+    if "-" in key:
+        family, _, net = key.partition("-")
+        net = net or None
+        if (family, net) in _MAP:
+            return _MAP[(family, net)]
+        if (key, None) in _MAP:
+            return _MAP[(key, None)]
+        raise MeshRefused(
+            "UOL-CHAIN-004",
+            "rpc-mesh has no chain identity for %s; add it to the registry rather than guessing" % chain,
+        )
     net = (network or "").lower() or None
     if (key, net) in _MAP:
         return _MAP[(key, net)]

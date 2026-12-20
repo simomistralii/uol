@@ -3,17 +3,17 @@
 
 mode read
 
-nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc" réseau "regtest"
-nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth" réseau "devnet" secours ["http://127.0.0.1:8546"]
-nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb" réseau "devnet"
-nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon" réseau "devnet"
-nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol" réseau "devnet"
+nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc-regtest" réseau "regtest"
+nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth-devnet" réseau "devnet" secours ["http://127.0.0.1:8546"]
+nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb-devnet" réseau "devnet"
+nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon-devnet" réseau "devnet"
+nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol-devnet" réseau "devnet"
 
 sécurisé {
   @secret soit phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   afficher("UOL wallet demo: one mnemonic, five chains")
 
-  pour net dans ["btc", "eth", "bnb", "polygon", "sol"] faire
+  pour net dans ["btc-regtest", "eth-devnet", "bnb-devnet", "polygon-devnet", "sol-devnet"] faire
     soit account = dériver(phrase, net)
     afficher(net + " " + account["address"] + " " + account["path"])
   fin

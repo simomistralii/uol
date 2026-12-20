@@ -34,7 +34,7 @@ LOG = uol_auditlog.AuditLog(os.environ.get("UOL_AUDIT_LOG"))
 
 
 def _m_health(params):
-    return {"ok": True, "version": VERSION, "chains": sorted(uol_crypto.CHAINS), "methods": sorted(METHODS)}
+    return {"ok": True, "version": VERSION, "chains": uol_crypto.all_chains(), "methods": sorted(METHODS)}
 
 
 def _m_crypto_mnemonic(params):
@@ -122,9 +122,9 @@ def _m_node_watch(params):
 def _m_tx_build(params):
     chain = uol_crypto.normalize_chain(params["chain"])
     urls = params.get("urls") or []
-    if chain == "sol":
+    if uol_crypto.family_of(chain) == "sol":
         out = uol_sol.build(params["mnemonic"], chain, params["tx"], urls)
-    elif chain.startswith("btc") or chain in ("ltc", "doge"):
+    elif uol_crypto.family_of(chain) in ("btc", "ltc", "doge"):
         out = uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
     else:
         out = uol_tx.build(chain, params["mnemonic"], params["tx"], urls)
@@ -138,11 +138,11 @@ def _m_node_send_raw(params):
     chain = (params.get("chain") or "").lower()
     LOG.append("broadcast", {"chain": chain, "raw_sha256": __import__("hashlib").sha256(
         params["raw_tx"].encode()).hexdigest()})
-    if chain == "sol":
+    if uol_crypto.family_of(chain) == "sol":
         return uol_sol.send_raw(
             params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 20.0))
         )
-    if chain.startswith("btc"):
+    if uol_crypto.family_of(chain) == "btc":
         return uol_btc.send_raw(
             params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 15.0))
         )

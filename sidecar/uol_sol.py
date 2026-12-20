@@ -65,8 +65,8 @@ def cluster_of(urls: list, timeout: float = 5.0) -> str:
 
 
 def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
-    if chain != "sol":
-        raise ValueError("Solana construction applies to chain \"sol\", not %r" % chain)
+    if uol_crypto.family_of(chain) != "sol":
+        raise ValueError("Solana construction applies to the sol family, not %r" % chain)
     if not urls:
         raise ValueError("building a Solana transaction needs the node it is meant for")
     cluster = cluster_of(urls)

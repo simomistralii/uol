@@ -58,8 +58,8 @@ class EndToEnd(unittest.TestCase):
         lines = out.strip().splitlines()
         self.assertEqual(len(lines), 11)  # header + 5 addresses + 5 balances
         # the Bitcoin address is the published BIP-84 test vector for this mnemonic
-        self.assertIn("btc bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu m/84'/0'/0'/0/0", out)
-        for chain in ("btc", "eth", "bnb", "polygon", "sol"):
+        self.assertIn("btc-regtest bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx m/84'/0'/0'/0/0", out)
+        for chain in ("btc-regtest", "eth-devnet", "bnb-devnet", "polygon-devnet", "sol-devnet"):
             self.assertTrue(any(line.startswith(chain + " ") for line in lines[6:]), chain)
             self.assertTrue(any("via http://127.0.0.1" in line for line in lines[6:]), chain)
         for line in lines[6:]:
@@ -72,11 +72,11 @@ class EndToEnd(unittest.TestCase):
         with open(src, "w") as fh:
             fh.write(
                 'mode read\n'
-                'node eth = rpc("http://127.0.0.1:8549") chain "eth" network "devnet" '
+                'node eth = rpc("http://127.0.0.1:8549") chain "eth-devnet" network "devnet" '
                 'fallback ["http://127.0.0.1:8546"]\n'
                 'secure {\n'
                 '  let phrase = "test test test test test test test test test test test junk"\n'
-                '  let acct = derive(phrase, "eth")\n'
+                '  let acct = derive(phrase, "eth-devnet")\n'
                 '  let bal = balance(eth, acct["address"])\n'
                 '  print(bal["source"])\n'
                 '  print(len(bal["provenance"]))\n'
@@ -146,8 +146,10 @@ class EndToEnd(unittest.TestCase):
 
     def test_doctor_reports_each_endpoint(self):
         out = run_uol("doctor", "--nodes", NODES).stdout
-        for node in ("btc", "eth", "bnb", "polygon", "sol"):
-            self.assertIn(node + " [", out)
+        # doctor prints the node's name, then the chain key it declares
+        for node, chain in (("btc", "btc-regtest"), ("eth", "eth-devnet"), ("bnb", "bnb-devnet"),
+                            ("polygon", "polygon-devnet"), ("sol", "sol-devnet")):
+            self.assertIn("%s [%s]" % (node, chain), out)
 
     def test_run_json_mode(self):
         payload = json.loads(
@@ -329,8 +331,8 @@ class ElevenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "chains.uol")).stdout.strip().splitlines()
         self.assertEqual(len(out), 11, out)
         seen = [line.split()[0] for line in out]
-        self.assertEqual(seen, ["btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base",
-                                "avalanche", "sol"])
+        self.assertEqual(seen, ["btc-regtest", "ltc-regtest", "doge-regtest", "eth-devnet", "bnb-devnet", "polygon-devnet", "arbitrum-testnet", "optimism-testnet", "base-testnet",
+                                "avalanche-testnet", "sol-devnet"])
         for line in out:
             self.assertIn("/", line, line)
             self.assertNotIn("mainnet", line, line)

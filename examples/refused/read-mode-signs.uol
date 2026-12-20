@@ -3,6 +3,6 @@ mode read
 
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"
-  let signed = sign(phrase, "eth", "deadbeef")
+  let signed = sign(phrase, "eth-devnet", "deadbeef")
   print(signed["address"])
 }

@@ -83,7 +83,7 @@ def _to_bytes(value) -> bytes:
 def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = None) -> dict:
     """Build, sign and describe an EIP-1559 transaction. Nothing is sent here."""
     c = uol_crypto.normalize_chain(chain)
-    if c not in ("eth", "bnb", "polygon"):
+    if uol_crypto.family_of(c) not in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         raise ValueError("EIP-1559 is an EVM transaction; %s is not an EVM chain" % c)
     acct = uol_crypto.derive_account(mnemonic, c)
     from_addr = acct["address"]
@@ -148,17 +148,17 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
 
 #: chains whose writes this build has actually run against a real node. Adding a
 #: name here without a test that proves it would be a claim, not a fact.
-WRITE_PROVEN = {"eth"}
+WRITE_PROVEN = {"eth-devnet"}
 
 
 def build(chain: str, mnemonic: str, tx: dict, urls: list | None = None) -> dict:
     c = uol_crypto.normalize_chain(chain)
-    if c in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche") and c not in WRITE_PROVEN:
+    if uol_crypto.family_of(c) in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche") and c not in WRITE_PROVEN:
         raise ValueError(
             "UOL-CHAIN-002: writing on %s is not proven in this build (reads work); "
             "only %s has been run against a real node" % (c, ", ".join(sorted(WRITE_PROVEN)))
         )
-    if c in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
+    if uol_crypto.family_of(c) in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         return sign_evm_eip1559(mnemonic, c, tx, urls)
     raise ValueError(
         "raw transaction construction for %s is not implemented in this release (EVM EIP-1559 only); "

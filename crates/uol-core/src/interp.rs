@@ -10,30 +10,68 @@ use crate::nodes::NodeConfig;
 use crate::sidecar::Backend;
 use crate::value::Value;
 
-pub const CHAINS: &[&str] = &[
-    "btc", "btc-regtest", "btc-testnet", "ltc", "doge",
-    "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche",
-    "sol",
+/// A chain is always a family plus a network. The bare family name is not a
+/// chain, because "bitcoin" with no network is exactly how someone signs on
+/// mainnet by accident.
+pub const FAMILIES: &[&str] = &[
+    "btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche", "sol",
 ];
 
+pub const CHAINS: &[&str] = &[
+    "btc-mainnet", "btc-testnet", "btc-regtest",
+    "ltc-mainnet", "ltc-testnet", "ltc-regtest",
+    "doge-mainnet", "doge-testnet", "doge-regtest",
+    "eth-mainnet", "eth-sepolia", "eth-devnet",
+    "bnb-mainnet", "bnb-testnet", "bnb-devnet",
+    "polygon-mainnet", "polygon-amoy", "polygon-devnet",
+    "arbitrum-mainnet", "arbitrum-testnet", "arbitrum-devnet",
+    "optimism-mainnet", "optimism-testnet", "optimism-devnet",
+    "base-mainnet", "base-testnet", "base-devnet",
+    "avalanche-mainnet", "avalanche-fuji", "avalanche-testnet", "avalanche-devnet",
+    "sol-mainnet", "sol-testnet", "sol-devnet",
+];
+
+/// The network part of a chain key: everything after the family.
+pub fn chain_network(chain: &str) -> Option<String> {
+    let lower = chain.to_lowercase();
+    match lower.split_once('-') {
+        Some((_, network)) if !network.is_empty() => Some(network.to_string()),
+        _ => None,
+    }
+}
+
 pub fn known_chain(chain: &str) -> bool {
+    CHAINS.contains(&chain.to_lowercase().as_str())
+}
+
+/// Why a chain key is not usable, if it is not. `None` means the key names a
+/// family and a network, which is what the language requires.
+pub fn chain_refusal(chain: &str) -> Option<(&'static str, String, String)> {
     let c = chain.to_lowercase();
-    let c = match c.as_str() {
-        "bitcoin" => "btc",
-        "ethereum" => "eth",
-        "binance" => "bnb",
-        "matic" | "poly" => "polygon",
-        "solana" => "sol",
-        "regtest" => "btc-regtest",
-        "testnet" => "btc-testnet",
-        "litecoin" => "ltc",
-        "dogecoin" => "doge",
-        "arb" => "arbitrum",
-        "op" => "optimism",
-        "avax" => "avalanche",
-        other => other,
-    };
-    CHAINS.contains(&c)
+    if CHAINS.contains(&c.as_str()) {
+        return None;
+    }
+    if FAMILIES.contains(&c.as_str()) {
+        return Some((
+            "UOL-CHAIN-005",
+            format!("chain {:?} names no network", chain),
+            format!(
+                "a chain is a family plus a network: write {:?}, {:?} or another of its networks, never the bare family",
+                format!("{}-mainnet", c),
+                match c.as_str() {
+                    "btc" => "btc-regtest".to_string(),
+                    "eth" => "eth-devnet".to_string(),
+                    "sol" => "sol-devnet".to_string(),
+                    other => format!("{}-testnet", other),
+                }
+            ),
+        ));
+    }
+    Some((
+        "UOL-NODE-003",
+        format!("unknown chain {:?}", chain),
+        format!("known chains: {}", CHAINS.join(", ")),
+    ))
 }
 
 #[derive(Debug)]

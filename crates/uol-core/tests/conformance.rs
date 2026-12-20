@@ -167,20 +167,20 @@ fn every_canonical_keyword_has_three_surfaces() {
 #[test]
 fn refuses_hosted_provider() {
     expect_refusal(
-        r#"node eth = rpc("https://mainnet.infura.io/v3/abc") chain "eth""#,
+        r#"node eth = rpc("https://mainnet.infura.io/v3/abc") chain "eth-devnet""#,
         "UOL-SEC-001",
     );
     expect_refusal(
-        r#"node eth = rpc("https://api.etherscan.io/api") chain "eth""#,
+        r#"node eth = rpc("https://api.etherscan.io/api") chain "eth-devnet""#,
         "UOL-SEC-001",
     );
 }
 
 #[test]
 fn refuses_public_ip_and_credentials() {
-    expect_refusal(r#"node eth = rpc("http://54.12.34.56:8545") chain "eth""#, "UOL-SEC-001");
+    expect_refusal(r#"node eth = rpc("http://54.12.34.56:8545") chain "eth-devnet""#, "UOL-SEC-001");
     expect_refusal(
-        r#"node eth = rpc("http://user:pw@127.0.0.1:8545") chain "eth""#,
+        r#"node eth = rpc("http://user:pw@127.0.0.1:8545") chain "eth-devnet""#,
         "UOL-SEC-001",
     );
 }
@@ -196,7 +196,7 @@ fn accepts_private_and_loopback_endpoints() {
         "http://[::1]:8545",
         "http://node.local:8545",
     ] {
-        let src = format!("mode read\nnode eth = rpc(\"{}\") chain \"eth\" network \"devnet\"\nprint(1)", url);
+        let src = format!("mode read\nnode eth = rpc(\"{}\") chain \"eth-devnet\" network \"devnet\"\nprint(1)", url);
         parser::parse(&src).unwrap_or_else(|d| panic!("{} should parse: {}", url, d));
         analyze(&src).unwrap_or_else(|d| panic!("{} should be accepted: {}", url, d));
     }
@@ -205,7 +205,7 @@ fn accepts_private_and_loopback_endpoints() {
 #[test]
 fn refuses_unsigned_broadcast() {
     expect_refusal(
-        r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+        r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet"
 let tx = {"to": "0x00"}
 broadcast(eth, tx)"#,
         "UOL-SEC-002",
@@ -214,7 +214,7 @@ broadcast(eth, tx)"#,
 
 #[test]
 fn accepts_broadcast_of_a_local_signature() {
-    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet"
 secure {
   let phrase = "test test test test test test test test test test test junk"
   let signed = sign(phrase, "eth", "deadbeef")
@@ -288,7 +288,7 @@ print("done")
 
 #[test]
 fn derive_and_watch_go_through_the_backend() {
-    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth"
+    let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet"
 secure {
   let phrase = "test test test test test test test test test test test junk"
   let acct = derive(phrase, "eth")
@@ -373,7 +373,7 @@ fn mode_is_enforced() {
         "UOL-MODE-003",
     );
     expect_refusal(
-        "mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"\nbalance(eth, \"0x0\")",
+        "mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"\nbalance(eth, \"0x0\")",
         "UOL-MODE-003",
     );
     expect_refusal(
@@ -391,7 +391,7 @@ fn sign_mode_keeps_signing_available() {
 
 #[test]
 fn read_mode_still_reads() {
-    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"\nlet b = balance(eth, \"0xabc\")\nprint(b[\"amount\"])";
+    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"\nlet b = balance(eth, \"0xabc\")\nprint(b[\"amount\"])";
     let out = run(src);
     assert_eq!(out, vec!["1.5".to_string()]);
 }
@@ -494,8 +494,8 @@ fn deterministic_entropy_is_reproducible() {
 fn nodes_must_declare_a_known_network() {
     // these two must not go through the helper that fills in a network
     for (src, code) in [
-        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"", "UOL-NET-003"),
-        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"staging\"", "UOL-NET-002"),
+        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"", "UOL-NET-003"),
+        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"staging\"", "UOL-NET-002"),
     ] {
         match analyze(src) {
             Ok(_) => panic!("{} should be refused with {}", src, code),
@@ -503,7 +503,7 @@ fn nodes_must_declare_a_known_network() {
         }
     }
     // mainnet parses: it is refused at runtime, not by the parser
-    let ok = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"mainnet\"\nprint(1)");
+    let ok = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-mainnet\" network \"mainnet\"\nprint(1)");
     assert_eq!(ok.body.len(), 3, "mode, node and print");
 }
 
@@ -789,7 +789,7 @@ fn every_construct_round_trips() {
     round_trip(
         r#"
 mode read
-node btc = rpc("http://127.0.0.1:18443") chain "btc" network "regtest" fallback ["http://127.0.0.1:18444"]
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest" fallback ["http://127.0.0.1:18444"]
 @test-only entropy deterministic("seed")
 fn add(a: int, b: int) -> int
   return a + b
@@ -928,7 +928,7 @@ if x == 1 alors
   ليكن y = 2
   afficher(y)
 fin
-node btc = rpc("http://127.0.0.1:18443") chain "btc" network "regtest"
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
 "#;
     let out = print_with_surfaces(src);
     // French statement, English condition keyword mixed with French then,

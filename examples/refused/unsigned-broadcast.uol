@@ -1,6 +1,6 @@
 // Must be refused: the transaction was never signed in this program.
 mode sign
 
-node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
 let tx = {"to": "0x0000000000000000000000000000000000000000", "value": 1}
 broadcast(eth, tx)

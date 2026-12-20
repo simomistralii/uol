@@ -632,26 +632,85 @@ CHAINS = {
     "optimism": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "ETH", "decimals": 18},
     "base": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "ETH", "decimals": 18},
     "avalanche": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "AVAX", "decimals": 18},
-    # test networks: same keys and paths, different address encoding
-    "btc-regtest": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "bcrt", "unit": "BTC", "decimals": 8},
-    "btc-testnet": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "tb", "unit": "BTC", "decimals": 8},
 }
-CHAIN_ALIASES = {"bitcoin": "btc", "regtest": "btc-regtest", "testnet": "btc-testnet",
-                 "litecoin": "ltc", "dogecoin": "doge", "arb": "arbitrum", "arbitrum-one": "arbitrum",
-                 "op": "optimism", "op-mainnet": "optimism", "avax": "avalanche", "c-chain": "avalanche", "ethereum": "eth", "binance": "bnb", "matic": "polygon",
-                 "solana": "sol", "poly": "polygon"}
+#: a nickname for a family resolves to that family's MAINNET chain, never to the
+#: bare family: the bare family is not a chain.
+CHAIN_ALIASES = {"bitcoin": "btc-mainnet", "regtest": "btc-regtest", "testnet": "btc-testnet",
+                 "litecoin": "ltc-mainnet", "dogecoin": "doge-mainnet", "arb": "arbitrum-mainnet",
+                 "arbitrum-one": "arbitrum-mainnet", "op": "optimism-mainnet", "op-mainnet": "optimism-mainnet",
+                 "avax": "avalanche-mainnet", "c-chain": "avalanche-mainnet", "ethereum": "eth-mainnet",
+                 "binance": "bnb-mainnet", "matic": "polygon-mainnet", "poly": "polygon-mainnet",
+                 "solana": "sol-mainnet"}
+
+
+#: networks each family may be named on. A chain is always a family plus a
+#: network: the bare family is refused, because "bitcoin" with no network is
+#: exactly how someone signs on mainnet by accident.
+NETWORKS = {
+    "btc": ("mainnet", "testnet", "regtest"),
+    "ltc": ("mainnet", "testnet", "regtest"),
+    "doge": ("mainnet", "testnet", "regtest"),
+    "eth": ("mainnet", "sepolia", "devnet"),
+    "bnb": ("mainnet", "testnet", "devnet"),
+    "polygon": ("mainnet", "amoy", "devnet"),
+    "arbitrum": ("mainnet", "testnet", "devnet"),
+    "optimism": ("mainnet", "testnet", "devnet"),
+    "base": ("mainnet", "testnet", "devnet"),
+    "avalanche": ("mainnet", "fuji", "testnet", "devnet"),
+    "sol": ("mainnet", "testnet", "devnet"),
+}
+
+#: how a network changes the encoding of its family
+NETWORK_SPEC = {
+    ("btc", "mainnet"): {"hrp": "bc"},
+    ("btc", "testnet"): {"hrp": "tb"},
+    ("btc", "regtest"): {"hrp": "bcrt"},
+    ("ltc", "mainnet"): {"hrp": "ltc"},
+    ("ltc", "testnet"): {"hrp": "tltc"},
+    ("ltc", "regtest"): {"hrp": "rltc"},
+}
+
+
+def all_chains() -> list:
+    """Every chain key this build accepts: a family plus one of its networks."""
+    return sorted("%s-%s" % (family, network) for family, networks in NETWORKS.items() for network in networks)
+
+
+def family_of(chain: str) -> str:
+    return chain.strip().lower().split("-", 1)[0]
 
 
 def normalize_chain(chain: str) -> str:
     c = chain.strip().lower()
     c = CHAIN_ALIASES.get(c, c)
-    if c not in CHAINS:
-        raise ValueError("unknown chain %r (known: %s)" % (chain, ", ".join(sorted(CHAINS))))
+    if c in CHAINS:
+        raise ValueError(
+            "UOL-CHAIN-005: chain %r names no network; a chain is a family plus a network "
+            "(write %s-mainnet, or %s)" % (chain, c, "%s-%s" % (c, NETWORKS.get(c, ("testnet",))[-1]))
+        )
+    family, _, network = c.partition("-")
+    if family not in CHAINS:
+        raise ValueError("unknown chain %r (known families: %s)" % (chain, ", ".join(sorted(CHAINS))))
+    if network not in NETWORKS.get(family, ()):
+        raise ValueError(
+            "UOL-CHAIN-006: %r is not a network of %s (known: %s)"
+            % (network or "", family, ", ".join(NETWORKS.get(family, ())))
+        )
     return c
 
 
+def chain_spec(chain: str) -> dict:
+    """The derivation spec for a chain key: its family, plus the network's own
+    encoding rules."""
+    c = normalize_chain(chain)
+    family, _, network = c.partition("-")
+    spec = dict(CHAINS[family])
+    spec.update(NETWORK_SPEC.get((family, network), {}))
+    return spec
+
+
 def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
-    spec = CHAINS[c]
+    spec = chain_spec(c)
     seed = mnemonic_to_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
         priv, _chain_code = bip32_derive(seed, path)
@@ -659,7 +718,7 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
             pub = pubkey_compressed(priv)
             payload = bytes([spec["p2pkh_version"]]) + hash160(pub)
             addr = b58encode(payload + _dsha(payload)[:4])
-        elif c.startswith("btc") or c == "ltc":
+        elif spec.get("hrp"):
             pub = pubkey_compressed(priv)
             addr = bech32_encode(spec["hrp"], 0, hash160(pub))
         else:
@@ -684,7 +743,7 @@ def derive_account(mnemonic: str, chain: str, path: str | None = None, passphras
     if not validate_mnemonic(mnemonic):
         raise ValueError("invalid BIP-39 mnemonic (checksum or wordlist failure)")
     c = normalize_chain(chain)
-    spec = CHAINS[c]
+    spec = chain_spec(c)
     path = path or spec["path"]
     lab = None
     try:
@@ -791,7 +850,7 @@ def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None =
     acct = derive_account(mnemonic, chain, path)
     priv = bytes.fromhex(acct["private_key"])
     payload = bytes.fromhex(payload_hex)
-    if normalize_chain(chain) == "sol":
+    if family_of(normalize_chain(chain)) == "sol":
         sig = ed25519_sign(priv, payload)
         scheme = "ed25519"
     else:

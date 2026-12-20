@@ -18,9 +18,9 @@ BIN = os.path.join(ROOT, "target", "debug", "uol")
 class Chain(unittest.TestCase):
     def test_entries_chain_and_are_deterministic_given_the_same_events(self):
         log = uol_auditlog.AuditLog()
-        log.append("key_access", {"what": "derive", "chain": "eth"})
-        log.append("sign", {"chain": "eth"})
-        log.append("broadcast", {"chain": "eth"})
+        log.append("key_access", {"what": "derive", "chain": "eth-devnet"})
+        log.append("sign", {"chain": "eth-devnet"})
+        log.append("broadcast", {"chain": "eth-devnet"})
         self.assertEqual(len(log.entries), 3)
         prev = "0" * 64
         for entry in log.entries:
@@ -32,8 +32,8 @@ class Chain(unittest.TestCase):
 
     def test_editing_an_entry_breaks_the_chain(self):
         log = uol_auditlog.AuditLog()
-        log.append("sign", {"chain": "eth", "address": "0xabc"})
-        log.append("broadcast", {"chain": "eth"})
+        log.append("sign", {"chain": "eth-devnet", "address": "0xabc"})
+        log.append("broadcast", {"chain": "eth-devnet"})
         tampered = json.loads(json.dumps(log.entries))
         tampered[0]["detail"]["address"] = "0xattacker"
         body = {k: v for k, v in tampered[0].items() if k != "hash"}
@@ -59,7 +59,7 @@ class CliVerifier(unittest.TestCase):
         bad = "/tmp/uol-audit-bad.jsonl"
         log = uol_auditlog.AuditLog(good)
         log.append("key_access", {"what": "derive"})
-        log.append("sign", {"chain": "eth"})
+        log.append("sign", {"chain": "eth-devnet"})
         log.write(good)
         ok = subprocess.run([BIN, "audit", "verify", good], capture_output=True, text=True)
         self.assertEqual(ok.returncode, 0, ok.stderr)

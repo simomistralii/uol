@@ -57,14 +57,14 @@ class Guards(unittest.TestCase):
         uol_rpc.call_with_fallback = lambda urls, method, params, timeout=5.0: {"result": "0x1"}
         try:
             with self.assertRaises(ValueError) as ctx:
-                uol_tx.sign_evm_eip1559(MNEMONIC, "eth", {"to": TO, "value": 1}, ["http://127.0.0.1:8545"])
+                uol_tx.sign_evm_eip1559(MNEMONIC, "eth-devnet", {"to": TO, "value": 1}, ["http://127.0.0.1:8545"])
             self.assertIn("mainnet", str(ctx.exception))
         finally:
             uol_rpc.call_with_fallback = original
 
     def test_non_evm_chain_is_refused_not_faked(self):
         with self.assertRaises(ValueError) as ctx:
-            uol_tx.build("btc", MNEMONIC, {"to": TO}, ["http://127.0.0.1:8545"])
+            uol_tx.build("btc-mainnet", MNEMONIC, {"to": TO}, ["http://127.0.0.1:8545"])
         self.assertIn("not implemented", str(ctx.exception))
 
 
@@ -90,7 +90,7 @@ class Devnet(unittest.TestCase):
         cls.proc.wait(timeout=5)
 
     def test_signed_transaction_is_accepted_and_mined(self):
-        signed = uol_tx.build("eth", MNEMONIC, {"to": TO, "value": 10 ** 15}, self.urls)
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 10 ** 15}, self.urls)
         self.assertEqual(signed["chain_id"], 31337)
         self.assertEqual(signed["from"], "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
         result = uol_tx.send_raw(self.urls, signed["raw_tx"], signed["chain_id"])
@@ -99,7 +99,7 @@ class Devnet(unittest.TestCase):
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
 
     def test_bad_nonce_is_rejected_by_the_node_not_hidden(self):
-        signed = uol_tx.build("eth", MNEMONIC, {"to": TO, "value": 1}, self.urls)
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls)
         tampered = signed["raw_tx"][:-4] + ("0000" if signed["raw_tx"][-4:] != "0000" else "1111")
         with self.assertRaises(Exception):
             uol_tx.send_raw(self.urls, tampered, 31337)
@@ -129,7 +129,7 @@ class BitcoinEncoding(unittest.TestCase):
     def test_unproven_bitcoin_writes_are_refused_by_name(self):
         import uol_btc
         with self.assertRaises(ValueError) as ctx:
-            uol_btc.build(MNEMONIC, "btc", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:8332"])
+            uol_btc.build(MNEMONIC, "btc-mainnet", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:8332"])
         self.assertIn("UOL-CHAIN-002", str(ctx.exception))
 
     def test_a_mainnet_node_is_refused_even_for_a_proven_chain(self):

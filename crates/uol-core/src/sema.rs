@@ -451,14 +451,30 @@ impl Ctx {
                     )
                     .with_hint("write: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network devnet"));
                 }
-                if !crate::interp::known_chain(&n.chain) {
+                // the network clause must agree with the chain key: two places
+                // naming the network is how they end up disagreeing
+                if let Some(network) = crate::interp::chain_network(&n.chain) {
+                    if !n.network.is_empty() && n.network.to_lowercase() != network {
+                        return Err(Diagnostic::new(
+                            "UOL-NET-004",
+                            format!(
+                                "node {:?} says network {:?} but chain {:?} carries network {:?}",
+                                n.name, n.network, n.chain, network
+                            ),
+                            n.line,
+                            1,
+                        )
+                        .with_hint("the chain key is the network: drop the network clause or make it agree"));
+                    }
+                }
+                if let Some((code, message, hint)) = crate::interp::chain_refusal(&n.chain) {
                     return Err(Diagnostic::new(
-                        "UOL-NODE-003",
-                        format!("unknown chain {:?} on node {:?}", n.chain, n.name),
+                        code,
+                        format!("{} on node {:?}", message, n.name),
                         n.line,
                         1,
                     )
-                    .with_hint("known chains: btc, eth, bnb, polygon, sol"));
+                    .with_hint(hint));
                 }
             }
             Stmt::Secure(body, _) => {

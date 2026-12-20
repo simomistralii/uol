@@ -136,35 +136,35 @@ class Slip10(unittest.TestCase):
 class Addresses(unittest.TestCase):
     def test_bip84_vector(self):
         # BIP-84 test vector: mnemonic abandon...about, m/84'/0'/0'/0/0
-        self.assertEqual(c.derive_account(MNEMONIC, "btc")["address"], "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
+        self.assertEqual(c.derive_account(MNEMONIC, "btc-mainnet")["address"], "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu")
 
     def test_eth_hardhat_vector(self):
         # value produced by bip_utils 2.14.1 (Bip44Coins.ETHEREUM) for this mnemonic
         self.assertEqual(
-            c.derive_account(HARDHAT, "eth")["address"], "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+            c.derive_account(HARDHAT, "eth-devnet")["address"], "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
         )
 
     def test_evm_chains_share_an_account(self):
-        addrs = {c.derive_account(HARDHAT, ch)["address"] for ch in ("eth", "bnb", "polygon")}
+        addrs = {c.derive_account(HARDHAT, ch)["address"] for ch in ("eth-devnet", "bnb-mainnet", "polygon-mainnet")}
         self.assertEqual(len(addrs), 1)
 
     def test_solana_matches_ecosystem_implementation(self):
         # value produced by ed25519-hd-key + tweetnacl (the convention Phantom and
         # solana-cli follow), not by bip_utils, whose Solana preset differs
         self.assertEqual(
-            c.derive_account(HARDHAT, "sol")["address"], "oeYf6KAJkLYhBuR8CiGc6L4D4Xtfepr85fuDgA9kq96"
+            c.derive_account(HARDHAT, "sol-devnet")["address"], "oeYf6KAJkLYhBuR8CiGc6L4D4Xtfepr85fuDgA9kq96"
         )
 
     def test_paths_are_the_documented_ones(self):
-        self.assertEqual(c.derive_account(HARDHAT, "btc")["path"], "m/84'/0'/0'/0/0")
-        self.assertEqual(c.derive_account(HARDHAT, "eth")["path"], "m/44'/60'/0'/0/0")
-        self.assertEqual(c.derive_account(HARDHAT, "sol")["path"], "m/44'/501'/0'/0'")
+        self.assertEqual(c.derive_account(HARDHAT, "btc-mainnet")["path"], "m/84'/0'/0'/0/0")
+        self.assertEqual(c.derive_account(HARDHAT, "eth-devnet")["path"], "m/44'/60'/0'/0/0")
+        self.assertEqual(c.derive_account(HARDHAT, "sol-devnet")["path"], "m/44'/501'/0'/0'")
 
     def test_unknown_chain_and_bad_mnemonic(self):
         with self.assertRaises(ValueError):
             c.derive_account(HARDHAT, "shiba")
         with self.assertRaises(ValueError):
-            c.derive_account("abandon " * 12, "eth")
+            c.derive_account("abandon " * 12, "eth-devnet")
 
 
 class Signing(unittest.TestCase):
@@ -226,7 +226,7 @@ class Signing(unittest.TestCase):
         )
 
     def test_sign_payload_shape(self):
-        out = c.sign_payload(HARDHAT, "eth", "deadbeef")
+        out = c.sign_payload(HARDHAT, "eth-devnet", "deadbeef")
         self.assertEqual(out["scheme"], "ecdsa-secp256k1-rfc6979")
         self.assertEqual(out["address"], "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
         self.assertEqual(len(out["signature"]), 128)
@@ -303,7 +303,7 @@ class ChainSet(unittest.TestCase):
     """Every chain the explorer supports must derive, and the two new address
     families are checked against bip_utils 2.14.1, not against themselves."""
 
-    CHAINS = ["btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche", "sol"]
+    CHAINS = ["btc-mainnet", "ltc-mainnet", "doge-mainnet", "eth-devnet", "bnb-mainnet", "polygon-mainnet", "arbitrum-mainnet", "optimism-mainnet", "base-mainnet", "avalanche-mainnet", "sol-devnet"]
 
     def test_every_chain_derives(self):
         seen = {}
@@ -312,19 +312,19 @@ class ChainSet(unittest.TestCase):
             self.assertTrue(acct["address"], chain)
             seen[chain] = acct["address"]
         # the EVM family shares one account, by design
-        self.assertEqual(len({seen[c] for c in ["eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"]}), 1)
+        self.assertEqual(len({seen[c] for c in ["eth-devnet", "bnb-mainnet", "polygon-mainnet", "arbitrum-mainnet", "optimism-mainnet", "base-mainnet", "avalanche-mainnet"]}), 1)
 
     def test_litecoin_matches_bip84_vector(self):
         self.assertEqual(
-            c.derive_account(HARDHAT, "ltc")["address"], "ltc1q9kptqash0ft2jf6vrpwgj0c3lwldx6akpmw5t8"
+            c.derive_account(HARDHAT, "ltc-mainnet")["address"], "ltc1q9kptqash0ft2jf6vrpwgj0c3lwldx6akpmw5t8"
         )
-        self.assertEqual(c.derive_account(HARDHAT, "ltc")["path"], "m/84'/2'/0'/0/0")
+        self.assertEqual(c.derive_account(HARDHAT, "ltc-mainnet")["path"], "m/84'/2'/0'/0/0")
 
     def test_dogecoin_matches_bip44_vector(self):
-        self.assertEqual(c.derive_account(HARDHAT, "doge")["address"], "DT6SkrdLDPUAhjV8gbEJFouEMM9vZx686g")
-        self.assertEqual(c.derive_account(HARDHAT, "doge")["path"], "m/44'/3'/0'/0/0")
+        self.assertEqual(c.derive_account(HARDHAT, "doge-mainnet")["address"], "DT6SkrdLDPUAhjV8gbEJFouEMM9vZx686g")
+        self.assertEqual(c.derive_account(HARDHAT, "doge-mainnet")["path"], "m/44'/3'/0'/0/0")
 
     def test_aliases_resolve(self):
-        self.assertEqual(c.normalize_chain("litecoin"), "ltc")
-        self.assertEqual(c.normalize_chain("dogecoin"), "doge")
-        self.assertEqual(c.normalize_chain("avax"), "avalanche")
+        self.assertEqual(c.normalize_chain("litecoin"), "ltc-mainnet")
+        self.assertEqual(c.normalize_chain("dogecoin"), "doge-mainnet")
+        self.assertEqual(c.normalize_chain("avax"), "avalanche-mainnet")

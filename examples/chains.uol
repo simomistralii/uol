@@ -5,17 +5,17 @@
 // only; every other chain refuses a write with UOL-CHAIN-002.
 mode read
 
-node btc = rpc("http://127.0.0.1:8332") chain "btc" network "regtest"
-node ltc = rpc("http://127.0.0.1:9332") chain "ltc" network "regtest"
-node doge = rpc("http://127.0.0.1:22555") chain "doge" network "regtest"
-node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
-node bnb = rpc("http://127.0.0.1:8547") chain "bnb" network "devnet"
-node polygon = rpc("http://127.0.0.1:8548") chain "polygon" network "devnet"
-node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum" network "testnet"
-node optimism = rpc("http://127.0.0.1:8553") chain "optimism" network "testnet"
-node base = rpc("http://127.0.0.1:8554") chain "base" network "testnet"
-node avalanche = rpc("http://127.0.0.1:8555") chain "avalanche" network "testnet"
-node sol = rpc("http://127.0.0.1:8899") chain "sol" network "devnet"
+node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
+node ltc = rpc("http://127.0.0.1:9332") chain "ltc-regtest" network "regtest"
+node doge = rpc("http://127.0.0.1:22555") chain "doge-regtest" network "regtest"
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb-devnet" network "devnet"
+node polygon = rpc("http://127.0.0.1:8548") chain "polygon-devnet" network "devnet"
+node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum-testnet" network "testnet"
+node optimism = rpc("http://127.0.0.1:8553") chain "optimism-testnet" network "testnet"
+node base = rpc("http://127.0.0.1:8554") chain "base-testnet" network "testnet"
+node avalanche = rpc("http://127.0.0.1:8555") chain "avalanche-testnet" network "testnet"
+node sol = rpc("http://127.0.0.1:8899") chain "sol-devnet" network "devnet"
 
 secure {
   @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

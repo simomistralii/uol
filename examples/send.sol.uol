@@ -6,7 +6,7 @@
 // Mainnet is refused by genesis hash inside the sidecar.
 mode sign
 
-node sol = rpc("http://127.0.0.1:8899") chain "sol" network "devnet"
+node sol = rpc("http://127.0.0.1:8899") chain "sol-devnet" network "devnet"
 
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"
