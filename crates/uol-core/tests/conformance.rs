@@ -491,11 +491,16 @@ fn deterministic_entropy_is_reproducible() {
 
 #[test]
 fn nodes_must_declare_a_known_network() {
-    expect_refusal("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"", "UOL-NET-003");
-    expect_refusal(
-        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"staging\"",
-        "UOL-NET-002",
-    );
+    // these two must not go through the helper that fills in a network
+    for (src, code) in [
+        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"", "UOL-NET-003"),
+        ("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"staging\"", "UOL-NET-002"),
+    ] {
+        match analyze(src) {
+            Ok(_) => panic!("{} should be refused with {}", src, code),
+            Err(d) => assert_eq!(d.code, code, "{}", d),
+        }
+    }
     // mainnet parses: it is refused at runtime, not by the parser
     let ok = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"mainnet\"\nprint(1)");
     assert_eq!(ok.body.len(), 2);
