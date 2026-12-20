@@ -478,3 +478,25 @@ parsing and position mapping, neither of which exists), `uol-dbg` (a debugger
 needs breakpoints and a pause/resume protocol in the interpreter), and `uolpkg`
 (a package manager needs a registry, signature verification, a pinned lockfile
 and an SBOM story). They are listed as absent, not as partial.
+
+## 24. Phase 5, second tool: `uol dbg`
+
+`uol dbg <file>` runs the program and prints the sequence of bindings with their
+lines, then the program's own output prefixed with `out:`. Example:
+
+```
+line 11: let d = 42
+line 16: let report = {agent: double, steps: 3, output: 42, value: 42}
+out: agent: double
+```
+
+The trace is produced by the interpreter itself (`Interp::trace`), so it is the
+same execution as `uol run`, not a simulation: every `let`, every assignment and
+every `while` test that the program actually performed appears, in order, with
+the value it actually had. That is what answers "why is this variable that
+value" without editing the program.
+
+**What it is not:** a debugger. There are no breakpoints, no stepping, no pause
+or resume, no expression evaluation at a stop, and no way to inspect a running
+program from outside. Those need a pause/resume protocol in the interpreter and
+a client to drive it; neither exists.

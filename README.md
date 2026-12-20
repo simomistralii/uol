@@ -116,6 +116,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol fmt <file>` | print the program in canonical form; `--check` reports, `--write` rewrites |
+| `uol dbg <file>` | run and print every binding with its line, then the program's output |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 
 A loop that is meant to be certified carries its induction hypothesis and its
@@ -212,8 +213,9 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **Phase 5 is barely started.** `uol fmt` exists. There is no LSP, debugger or
-  package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
+- **Phase 5 is barely started.** `uol fmt` and `uol dbg` exist. `uol dbg` is a
+  trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
+  or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
 - **The formatter prints the English surface.** Comments are kept (the lexer
   carries them as trivia and the printer puts each one back: a comment on its own
   line above the next statement, a trailing comment at the end of its line, a
@@ -261,7 +263,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 51 Rust tests: the AST equality across the three languages, code-switching in
+- 52 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -271,7 +273,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 21 end-to-end tests: the demo in three languages, the chain table, the
+- 22 end-to-end tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one.

@@ -234,6 +234,11 @@ class Formatter(unittest.TestCase):
         # hand-written file is not canonical
         self.assertEqual(run_uol("fmt", src, "--check", expect_ok=False).returncode, 1)
 
+    def test_dbg_prints_the_bindings(self):
+        proc = run_uol("dbg", os.path.join(EXAMPLES, "agents.uol"))
+        self.assertIn("line 11: let d = 42", proc.stdout)
+        self.assertIn("out: value: 42", proc.stdout)
+
     def test_fmt_refuses_to_translate_a_french_file(self):
         proc = run_uol("fmt", os.path.join(EXAMPLES, "wallet.fr.uol"), "--check", expect_ok=False)
         self.assertEqual(proc.returncode, 1)

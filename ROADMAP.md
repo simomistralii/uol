@@ -89,7 +89,8 @@ Last updated with the addendum of 20 December 2026.
    built and is not claimed.
 10. Phase 5: tooling. `uol fmt` exists: canonical printer, meaning-preserving
     and comment-preserving, both checked on every run, with a guard that refuses
-    to translate a French or Arabic file. `uol-dbg` is next; `uol-lsp` and
+    to translate a French or Arabic file. `uol dbg` exists as a trace (no
+    breakpoints, no stepping). `uol-lsp` and
     `uolpkg` are not started. `uolpkg` will not ship without signature
     verification, a pinned registry and SBOM provenance.
 

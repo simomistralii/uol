@@ -864,3 +864,21 @@ fn every_comment_in_the_examples_survives_formatting() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// uol dbg: the trace
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_trace_records_every_binding_with_its_line() {
+    let (program, _) = analyze(&with_mode("let a = 1\nlet b = a + 1\nprint(b)\n")).expect("check");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.trace = Some(Vec::new());
+    interp.run(&program).expect("run");
+    let trace = interp.trace.clone().unwrap_or_default();
+    assert!(trace.iter().any(|l| l.contains("let a = 1")), "{:?}", trace);
+    assert!(trace.iter().any(|l| l.contains("let b = 2")), "{:?}", trace);
+    // the program's own output stays separate from the trace
+    assert_eq!(interp.output, vec!["2".to_string()]);
+}
