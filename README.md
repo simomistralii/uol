@@ -115,6 +115,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol audit verify <file>` | recompute a hash-chained audit log written by `--audit-log` |
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
+| `uol fmt <file>` | print the program in canonical form; `--check` reports, `--write` rewrites |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 
 A loop that is meant to be certified carries its induction hypothesis and its
@@ -211,8 +212,13 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **Phase 5 is not built.** No WASM/JS, Kotlin, Swift, C or OCI codegen, no LSP,
-  formatter, debugger or package manager.
+- **Phase 5 is barely started.** `uol fmt` exists. There is no LSP, debugger or
+  package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
+- **The formatter drops comments.** It prints the AST, and the AST has no
+  comments, so `uol fmt --write` deletes them. That is why it is not run over
+  the examples: they are written by hand and commented on purpose. What it does
+  guarantee is checked on every run: the printed text is parsed again and must
+  produce the same canonical AST, or it refuses to write.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
   sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
   from outside, no nesting) but there is no scheduling, no persistence, no
@@ -253,7 +259,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 46 Rust tests: the AST equality across the three languages, code-switching in
+- 49 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -263,7 +269,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 18 end-to-end tests: the demo in three languages, the chain table, the
+- 20 end-to-end tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one.

@@ -11,6 +11,7 @@ pub mod keyword;
 pub mod lexer;
 pub mod nodes;
 pub mod parser;
+pub mod print;
 pub mod sema;
 pub mod sidecar;
 pub mod value;

@@ -439,3 +439,30 @@ and the new `invariant`/`variant` clauses all execute and are covered by tests.
 The one thing the interpreter does not do is bound a loop that has no variant:
 an ordinary `while` can run forever, which is the same contract every mainstream
 language offers.
+
+## 23. Phase 5, first tool: `uol fmt`
+
+`uol fmt <file>` prints the program in canonical form (two-space indents, one
+statement per line, minimal parentheses, English surface). `--check` says whether
+a file is already canonical and exits non-zero if not; `--write` rewrites it.
+
+The property that makes a formatter safe is checked on every invocation, not
+just in tests: the printed text is parsed again, and if the canonical AST differs
+in any way the command refuses to write the file and reports `UOL-FMT-001`. Line
+numbers are excluded from that comparison, because formatting is allowed to move
+code; everything else must be identical. Printing is idempotent, and the tests
+assert both properties for every example in the repository plus one program that
+uses every construct (node with fallback, entropy, function, agent, loop with
+invariant and variant, for-each, if/else, secure block, assert, spawn).
+
+**What it does not do.** It drops comments. The AST has no comment nodes, so
+`--write` deletes every `//` line in the file. That is a real limitation, it is
+the reason the examples are not formatted, and the honest fix is a comment-carrying
+AST (or a formatting pass over tokens with the AST only for structure), which is
+not implemented.
+
+**Not started in Phase 5:** `uol-lsp` (a language server needs incremental
+parsing and position mapping, neither of which exists), `uol-dbg` (a debugger
+needs breakpoints and a pause/resume protocol in the interpreter), and `uolpkg`
+(a package manager needs a registry and a trust model). They are listed as
+absent, not as partial.

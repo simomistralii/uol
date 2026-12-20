@@ -754,3 +754,76 @@ print(outer(10))
 "#);
     assert_eq!(out, vec!["10".to_string()]);
 }
+
+// ---------------------------------------------------------------------------
+// The formatter: printing must never change meaning
+// ---------------------------------------------------------------------------
+
+fn round_trip(src: &str) {
+    let first = parser::parse(src).unwrap_or_else(|d| panic!("parse: {}", d));
+    let printed = uol_core::print::program(&first);
+    let second = parser::parse(&printed).unwrap_or_else(|d| panic!("reparse of:\n{}\n{}", printed, d));
+    assert_eq!(
+        first.to_json(),
+        second.to_json(),
+        "formatting changed the program:\n{}",
+        printed
+    );
+    // and printing is idempotent
+    assert_eq!(printed, uol_core::print::program(&second));
+}
+
+#[test]
+fn every_example_round_trips_through_the_formatter() {
+    for name in [
+        "wallet.en.uol", "wallet.fr.uol", "wallet.ar.uol", "chains.uol", "sign.en.uol",
+        "entropy.uol", "keyhandle.uol", "proof.uol", "agents.uol", "send.evm.uol",
+        "send.btc.uol", "send.sol.uol",
+    ] {
+        round_trip(&example(name));
+    }
+}
+
+#[test]
+fn every_construct_round_trips() {
+    round_trip(
+        r#"
+mode read
+node btc = rpc("http://127.0.0.1:18443") chain "btc" network "regtest" fallback ["http://127.0.0.1:18444"]
+@test-only entropy deterministic("seed")
+fn add(a: int, b: int) -> int
+  return a + b
+end
+agent survey(n: int) mode read budget 40
+  let d = add(n, n)
+  print(d)
+  return d
+end
+let i = 0
+let total = 0
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+for k in [1, 2, 3] do
+  if k == 2 then
+    continue
+  end
+end
+let report = spawn survey(21)
+print(report["value"])
+secure {
+  @secret let phrase = "abandon abandon"
+  print(phrase)
+}
+assert total == 6
+"#,
+    );
+}
+
+#[test]
+fn the_formatter_is_idempotent_on_its_own_output() {
+    let once = uol_core::print::program(&parse_ok(&example("agents.uol")));
+    let twice = uol_core::print::program(&parser::parse(&once).expect("reparse"));
+    assert_eq!(once, twice);
+}

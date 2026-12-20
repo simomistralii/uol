@@ -222,6 +222,25 @@ class AuditAndFlags(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class Formatter(unittest.TestCase):
+    def test_fmt_prints_and_check_reports(self):
+        src = os.path.join(EXAMPLES, "agents.uol")
+        printed = run_uol("fmt", src)
+        self.assertIn("agent double(n: int) budget 20", printed.stdout)
+        # the example carries comments, which the printer does not keep, so a
+        # hand-written file is not canonical
+        self.assertEqual(run_uol("fmt", src, "--check", expect_ok=False).returncode, 1)
+
+    def test_fmt_write_keeps_the_program_running(self):
+        import shutil
+        work = "/tmp/uol-fmt-agents.uol"
+        shutil.copy(os.path.join(EXAMPLES, "agents.uol"), work)
+        run_uol("fmt", work, "--write")
+        run_uol("fmt", work, "--check")
+        self.assertIn("value: 42", run_uol("run", work).stdout)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
 class Agents(unittest.TestCase):
     def test_the_agents_example_reports_back(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "agents.uol"))

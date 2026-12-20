@@ -43,6 +43,7 @@ fn main() -> ExitCode {
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
         "sbom" => cmd_sbom(rest),
+        "fmt" => cmd_fmt(rest),
         "certify" => cmd_certify(rest),
         "verify" => cmd_verify(rest),
         "version" | "--version" | "-V" => {
@@ -173,6 +174,48 @@ fn certify_source(src: &str, name: &str, sidecar: &str) -> Result<serde_json::Va
         "name": name,
     });
     backend.call("pcc.certify", params).map_err(|d| d.to_string())
+}
+
+/// `uol fmt`: print the program in canonical form.
+///
+/// The property that makes this safe is checked on every run: the formatted
+/// text is parsed again and must produce the same canonical AST (line numbers
+/// aside, since formatting moves code). A formatter that changes meaning is a
+/// bug, and this refuses to write the file when it happens.
+fn cmd_fmt(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    let source = positional(args).ok_or_else(|| "usage: uol fmt <file.uol> [--check | --write]".to_string())?;
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let program = uol_core::parser::parse(&src).map_err(|d| d.to_string())?;
+    let formatted = uol_core::print::program(&program);
+    let reparsed = uol_core::parser::parse(&formatted)
+        .map_err(|d| format!("UOL-FMT-001: the formatter produced text that does not parse: {}", d))?;
+    // Compare the canonical JSON, not the structs: the structs carry line
+    // numbers, and formatting is allowed to move code to different lines.
+    if reparsed.to_json() != program.to_json() {
+        if std::env::var("UOL_FMT_DEBUG").is_ok() {
+            eprintln!("{}", formatted);
+            eprintln!("--- before ---\n{}", program.to_canonical_string());
+            eprintln!("--- after ----\n{}", reparsed.to_canonical_string());
+        }
+        return Err("UOL-FMT-001: the formatter changed the program; refusing to write".to_string());
+    }
+    let check = args.iter().any(|a| a == "--check");
+    let write = args.iter().any(|a| a == "--write");
+    if check {
+        if formatted == src {
+            println!("{}: already canonical", source);
+            return Ok(());
+        }
+        return Err(format!("UOL-FMT-002: {} is not canonical (run: uol fmt {} --write)", source, source));
+    }
+    if write {
+        std::fs::write(&source, &formatted).map_err(|e| format!("{}: {}", source, e))?;
+        println!("{}: formatted", source);
+        return Ok(());
+    }
+    print!("{}", formatted);
+    Ok(())
 }
 
 fn cmd_certify(args: &[String]) -> Result<(), String> {

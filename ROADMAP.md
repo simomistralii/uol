@@ -87,7 +87,8 @@ Last updated with the addendum of 20 December 2026.
 9. ~~Phase 4: agents, sandboxed~~ done as one construct: `agent` + `spawn` with
    a real sandbox. A runtime (scheduling, memory, inter-agent messages) is not
    built and is not claimed.
-10. Phase 5: tooling (`uol-fmt`, `uol-lsp`, `uol-dbg`, `uolpkg`).
+10. Phase 5: tooling. `uol fmt` exists (canonical printer, round-trip checked);
+    `uol-lsp`, `uol-dbg` and `uolpkg` are not started.
 
 - **Chain set**: eleven chains (the explorerlab set) for reads, three families for
   writes (Ethereum on anvil, Bitcoin on regtest, Solana on a local validator).
