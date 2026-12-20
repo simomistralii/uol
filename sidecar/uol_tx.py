@@ -84,6 +84,10 @@ def _to_bytes(value) -> bytes:
     raise TypeError("not hex: %r" % (value,))
 
 
+#: default ceiling on gas x max fee: 0.1 of the chain's native unit
+MAX_FEE_TOTAL_WEI = 10 ** 17
+
+
 def check_destination(chain: str, tx: dict) -> str:
     """The recipient of an EVM transaction, validated, or "" for an explicit creation.
 
@@ -130,7 +134,11 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     gas = tx.get("gas")
     if gas is None:
         call = {"from": from_addr, "to": to or None, "value": hex(value), "data": "0x" + data.hex()}
-        estimate = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_estimateGas", [call])["result"]
+        try:
+            # estimating gas executes the call: a revert surfaces here
+            estimate = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_estimateGas", [call])["result"]
+        except RuntimeError as exc:
+            raise ValueError("UOL-SIM-003: the call reverts in simulation (%s); nothing was signed" % exc) from None
         gas = int(_hexint(estimate) * 12 // 10)  # 20% headroom
     else:
         gas = _hexint(gas)
@@ -144,6 +152,22 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     max_fee = _hexint(max_fee) if max_fee is not None else base_fee * 2 + tip
     if max_fee < base_fee + tip:
         raise ValueError("max_fee %d is below base_fee + tip (%d)" % (max_fee, base_fee + tip))
+    # the most this transaction can cost in fees, refused above a ceiling: a fee
+    # field typed in ether instead of gwei is the classic loss
+    ceiling = _hexint(tx.get("max_fee_total", MAX_FEE_TOTAL_WEI))
+    if gas * max_fee > ceiling:
+        raise ValueError(
+            "UOL-FEE-004: this transaction may cost up to %d wei in fees (gas %d x max fee %d), above the "
+            "ceiling of %d wei; if that is intended, say \"max_fee_total\" in the transaction"
+            % (gas * max_fee, gas, max_fee, ceiling))
+    if "gas" in tx:
+        # gas was given, so nothing has simulated the call yet: eth_call does,
+        # against the latest state, and a revert is refused before signing
+        call = {"from": from_addr, "to": to or None, "value": hex(value), "data": "0x" + data.hex()}
+        try:
+            uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_call", [call, "latest"])
+        except Exception as exc:  # noqa: BLE001 - a revert is the answer
+            raise ValueError("UOL-SIM-003: the call reverts in simulation (%s); nothing was signed" % exc) from None
 
     fields = [chain_id, nonce, tip, max_fee, gas, to, value, data, []]
     signing_payload = b"\x02" + rlp_encode(fields)

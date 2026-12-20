@@ -21,6 +21,16 @@ REGTEST_HRP = "bcrt"
 TESTNET_HRP = "tb"
 MAINNET_HRP = "bc"
 
+#: fee-rate bounds, in satoshis per virtual byte. Below the floor a node will not
+#: relay the transaction; above the ceiling the fee is almost certainly a typo
+#: (an amount typed into the fee field). A program raises the ceiling on purpose
+#: with "max_fee_rate".
+MIN_FEE_RATE = 1
+MAX_FEE_RATE = 1000
+#: change below this is uneconomic to spend and is added to the fee, which the
+#: result then reports
+DUST_CHANGE = 546
+
 
 def _dsha(data: bytes) -> bytes:
     return hashlib.sha256(hashlib.sha256(data).digest()).digest()
@@ -178,8 +188,11 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     ]
     outputs = [{"value": amount, "script": output_script(to, network)}]
     change = total - amount - fee
-    if change > 546:
+    absorbed = 0
+    if change > DUST_CHANGE:
         outputs.append({"value": change, "script": p2wpkh_script(pub)})
+    else:
+        absorbed = change
 
     witnesses = []
     for index, inp in enumerate(inputs):
@@ -188,20 +201,50 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         witnesses.append([der_signature(r, s), pub])
 
     raw = serialize(inputs, outputs, witnesses)
-    txid = _dsha(serialize(inputs, outputs, None))[::-1].hex()
+    stripped = serialize(inputs, outputs, None)
+    txid = _dsha(stripped)[::-1].hex()
+    paid = fee + absorbed
+    vsize = vsize_of(len(stripped), len(raw))
+    check_fee(paid, amount, vsize, tx)
     return {
         "raw_tx": raw.hex(),
         "hash": txid,
         "from": address,
         "to": to,
         "value": str(amount),
-        "fee": str(fee),
+        "fee": str(paid),
+        "fee_rate": round(paid / vsize, 2),
+        "vsize": vsize,
+        "change_absorbed": str(absorbed),
         "inputs": len(inputs),
         "outputs": len(outputs),
         "network": network,
         "type": "p2wpkh",
         "signed_locally": True,
     }
+
+
+def vsize_of(stripped_len: int, full_len: int) -> int:
+    """Virtual size (BIP-141): weight / 4, rounded up; weight = 3 * base + total."""
+    return (3 * stripped_len + full_len + 3) // 4
+
+
+def check_fee(fee: int, amount: int, vsize: int, tx: dict) -> None:
+    """Refuse a fee that cannot relay, or one that is almost certainly a typo."""
+    rate = fee / vsize
+    ceiling = float(tx.get("max_fee_rate", MAX_FEE_RATE))
+    if rate < MIN_FEE_RATE:
+        raise ValueError(
+            "UOL-FEE-001: a fee of %d sats is %.2f sat/vB for %d vbytes, below the %d sat/vB a node relays"
+            % (fee, rate, vsize, MIN_FEE_RATE))
+    if rate > ceiling:
+        raise ValueError(
+            "UOL-FEE-002: a fee of %d sats is %.0f sat/vB, above the ceiling of %g sat/vB; if that is "
+            "intended, say \"max_fee_rate\" in the transaction" % (fee, rate, ceiling))
+    if fee >= amount and not tx.get("allow_fee_above_amount"):
+        raise ValueError(
+            "UOL-FEE-003: the fee (%d sats) is not smaller than the amount sent (%d sats); "
+            "say \"allow_fee_above_amount\": true if that is intended" % (fee, amount))
 
 
 def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: float = 15.0) -> dict:
@@ -213,6 +256,14 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     expect_net = uol_rpc.NETWORK_ALIASES.get(expect_net, expect_net)
     if expect_net and chain_name != expect_net:
         raise ValueError("node is on %r but the transaction was built for %r" % (chain_name, expect_chain))
+    # the node judges the transaction before it is sent: a rejection here costs
+    # nothing, a rejection after broadcast can leave a half-known state
+    verdict = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "testmempoolaccept", [[raw_tx]],
+                                         timeout=timeout)["result"]
+    first = (verdict or [{}])[0]
+    if not first.get("allowed"):
+        raise ValueError("UOL-SIM-001: the node would reject this transaction (testmempoolaccept: %s); "
+                         "nothing was sent" % first.get("reject-reason", "no reason given"))
     out = uol_rpc.send_with_mesh(expect_chain or "btc-regtest", urls, "sendrawtransaction", [raw_tx], timeout=timeout)
     txid = out["result"]
     mined = False
@@ -242,4 +293,5 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
         "mined": mined,
         "block": block,
         "status": 1 if mined else None,
+        "simulated": True,
     }

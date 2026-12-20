@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-157 codes in 27 groups.
+164 codes in 29 groups.
 
 ## ADDR
 
@@ -120,6 +120,15 @@ raises, both fail the build.
 | `UOL-ENTROPY-001` | this program generates key material without declaring an entropy source | `crates/uol-core/src/interp.rs` |
 | `UOL-ENTROPY-002` | deterministic entropy must be marked @test-only | `crates/uol-core/src/sema.rs` |
 | `UOL-ENTROPY-003` | unknown entropy source {:?} | `crates/uol-core/src/sema.rs` |
+
+## FEE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-FEE-001` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
+| `UOL-FEE-002` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
+| `UOL-FEE-003` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
+| `UOL-FEE-004` | _(message assembled at run time)_ | `sidecar/uol_tx.py` |
 
 ## FMT
 
@@ -296,6 +305,14 @@ raises, both fail the build.
 | `UOL-SECRET-001` | a conditional branch | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-002` | an array index | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-003` | {:?} receives key material and must be annotated @secret | `crates/uol-core/src/sema.rs` |
+
+## SIM
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SIM-001` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
+| `UOL-SIM-002` | _(message assembled at run time)_ | `sidecar/uol_sol.py` |
+| `UOL-SIM-003` | _(message assembled at run time)_ | `sidecar/uol_tx.py` |
 
 ## TYPE
 
