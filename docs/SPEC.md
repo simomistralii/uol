@@ -145,6 +145,16 @@ malformed cursor, `UOL-HIST-008` the store rejected the query.
 
 Spellings: `history` (en), `historique` (fr), `سجل` (ar).
 
+## 7b. Number formatting (designed-not-specified)
+
+`print` renders a number the same way on every target: an integer prints as an
+integer (`5`), and a float prints as itself, so an integral float prints without
+a trailing `.0` (`1.5 + 2.5` prints `4`, `7 / 2` prints `3` because integer
+division is integer division). This is one rule for the interpreter and for any
+compiled target, because a language whose output depends on which target you
+chose is not one language. `type()` is unaffected and still reports `Float`,
+which is a question about the value rather than about its rendering.
+
 ## 8. Code generation: `uol build --target js|wasm` (designed-not-specified)
 
 `uol build <file.uol> --target js` compiles a program to an ES module that runs

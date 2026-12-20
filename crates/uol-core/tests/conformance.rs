@@ -392,13 +392,23 @@ fn a_program_with_no_chain_compiles_to_javascript() {
     let src = "mode audit\nfn twice(n: int) -> int\n  return n + n\nend\nprint(twice(21))\n";
     let program = parse_ok(src);
     let js = uol_core::codegen_js::compile(&program, "audit").expect("compiles");
-    assert!(js.contains("function twice(n)"), "{}", js);
+    // bindings carry a unique suffix, because a UOL `let` shadows like a block
+    // scope and a bare `let n = n + 1` would be a dead-zone error in JavaScript
+    assert!(js.contains("function twice(n__"), "{}", js);
     assert!(js.contains("console.log(__display(twice(21)))"), "{}", js);
     assert!(js.contains("__display"), "the display helper has to be emitted");
     // the two places JavaScript's own semantics differ from UOL's, both handled
     // by helpers rather than by hoping the difference does not show
     assert!(js.contains("const __type ="), "type() has to print UOL's names, not typeof's");
     assert!(js.contains("const __div ="), "7 / 2 has to be 3, as the interpreter does it");
+}
+
+#[test]
+fn an_integral_float_prints_without_a_fraction() {
+    // one formatting rule for every target; the module and the interpreter must
+    // agree, so the interpreter prints 4 for 1.5 + 2.5 and type() still says Float
+    let out = run("mode audit\nprint(1.5 + 2.5)\nprint(type(1.5))\nprint(7 / 2)\n");
+    assert_eq!(out, vec!["4".to_string(), "Float".to_string(), "3".to_string()]);
 }
 
 #[test]

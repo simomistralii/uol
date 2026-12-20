@@ -108,13 +108,11 @@ impl Value {
         match self {
             Value::Null => "null".to_string(),
             Value::Int(i) => i.to_string(),
-            Value::Float(f) => {
-                if f.fract() == 0.0 {
-                    format!("{:.1}", f)
-                } else {
-                    f.to_string()
-                }
-            }
+            // One number formatting rule for every target: an integral float
+            // prints without a fractional part, so `1.5 + 2.5` prints `4` here
+            // and `4` in the JavaScript module. `type()` still reports Float,
+            // which is the type question and stays separate from how it prints.
+            Value::Float(f) => f.to_string(),
             Value::Bool(b) => b.to_string(),
             Value::Str(s) => s.clone(),
             Value::List(items) => {

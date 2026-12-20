@@ -4,8 +4,10 @@
 //   uol run examples/pure.uol
 //   uol build examples/pure.uol --target js --out /tmp/pure.mjs && node /tmp/pure.mjs
 //
-// Both print the same four lines. A program that names a node, opens a secure
-// zone or calls the sidecar is refused by code, not silently compiled.
+// Both print the same lines, and a test diffs them: numbers (including an
+// integral float and integer division), strings, lists, maps, a nested function,
+// a recursive one, and iteration over each kind of collection. A program that
+// names a node, opens a secure zone or calls the sidecar is refused by code.
 mode audit
 
 fn fact(n: int) -> int
@@ -15,9 +17,25 @@ fn fact(n: int) -> int
   return n * fact(n - 1)
 end
 
+fn outer(n: int) -> int
+  fn inner(k: int) -> int
+    return k * 2
+  end
+  return inner(n) + 1
+end
+
 print(fact(5))
 print("hello" + " " + "world")
 let xs = [1, 2, 3]
 for x in xs do
   print(x * 2)
 end
+let m = {"a": 1, "b": 2}
+for k in m do
+  print(k + "=" + str(m[k]))
+end
+print(1.5 + 2.5)
+print(7 / 2)
+print(outer(5))
+print(len(m))
+print(type(1.5))

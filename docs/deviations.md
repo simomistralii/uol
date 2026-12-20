@@ -796,13 +796,12 @@ in a way that implies work in progress. What it would need, in order:
 Until those exist, `--target js` is the only target, and `--target wasm` exits
 non-zero with the reason.
 
-**One known output difference.** An integer-valued float prints as `4.0` under
-the interpreter and as `4` in the emitted module, because JavaScript has one
-number type and a `4.0` literal is indistinguishable from `4` at run time. The
-alternative was to box every float in an object and unwrap it in every operator,
-which trades a formatting difference for a much larger and slower module. It is
-listed here rather than discovered later; `type()` and integer division (`7 / 2`
-is `3`, not `3.5`) do match, and a test compares both.
+**Number formatting was a divergence and is not one any more.** The interpreter
+printed an integral float as `4.0` and the module printed `4`. Rather than box
+every float in the module, the interpreter changed: one formatting rule for every
+target (spec section 7b), so both print `4`, `type()` still reports `Float`, and
+`7 / 2` is `3` on both sides. A test builds the same program both ways and diffs
+the output, so a future divergence fails CI instead of appearing in a report.
 
 **Not built:** a type checker for the emitted JavaScript (the program is already
 checked by `uol check`, but the module is not), source maps, tree shaking,

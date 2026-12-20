@@ -90,7 +90,7 @@ impl Emitter {
         self.line("const __display = (v) => {");
         self.indent += 1;
         self.line("if (v === null || v === undefined) return \"null\";");
-        self.line("if (typeof v === \"number\") return Number.isInteger(v) ? String(v) : String(v);");
+        self.line("if (typeof v === \"number\") return String(v);");
         self.line("if (Array.isArray(v)) return \"[\" + v.map(__display).join(\", \") + \"]\";");
         self.line("if (typeof v === \"object\") {");
         self.indent += 1;
@@ -106,6 +106,7 @@ impl Emitter {
         self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : typeof v === \"object\" && v !== null ? Object.keys(v).length : 0;");
         self.line("const __type = (v) => v === null || v === undefined ? \"Null\" : Array.isArray(v) ? \"List\" : typeof v === \"number\" ? (Number.isInteger(v) ? \"Int\" : \"Float\") : typeof v === \"string\" ? \"Str\" : typeof v === \"boolean\" ? \"Bool\" : \"Map\";");
         self.line("const __div = (a, b) => (Number.isInteger(a) && Number.isInteger(b)) ? Math.trunc(a / b) : a / b;");
+        self.line("const __iter = (v) => Array.isArray(v) ? v : (typeof v === \"string\" ? Array.from(v) : Object.keys(v));");
         self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
         self.line("");
     }
@@ -166,7 +167,8 @@ impl Emitter {
             }
             Stmt::For { var, iter, body, .. } => {
                 let iter = self.expr(iter)?;
-                self.line(&format!("for (const {} of {}) {{", var, iter));
+                let js = self.declare(var);
+                self.line(&format!("for (const {} of __iter({})) {{", js, iter));
                 self.block(body)?;
                 self.line("}");
                 Ok(())
