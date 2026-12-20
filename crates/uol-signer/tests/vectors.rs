@@ -1,0 +1,124 @@
+//! Published test vectors, and checks that every signature verifies and
+//! recovers to the right key.
+
+use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+use uol_signer::*;
+
+const SEED1: &str = "000102030405060708090a0b0c0d0e0f";
+
+fn secret(hexstr: &str) -> [u8; 32] {
+    let v = unhex(hexstr).unwrap();
+    let mut k = [0u8; 32];
+    k.copy_from_slice(&v);
+    k
+}
+
+#[test]
+fn bip32_test_vector_1() {
+    let seed = unhex(SEED1).unwrap();
+    let cases = [
+        ("m/0H", "edb2e14f9ee77d26dd93b4ecede8d16ed408ce149b6cd80b0715a2d911a0afea"),
+        ("m/0H/1", "3c6cb8d0f6a264c91ea8b5030fadaa8e538b020f0a387421a12de9319dc93368"),
+        ("m/0H/1/2H/2/1000000000", "471b76e389e528d6de6d816857e012c5455051cad6660850e58372a6c3e6e7c8"),
+    ];
+    for (path, want) in cases {
+        let d = bip32_derive(&seed, path).unwrap();
+        assert_eq!(hex(&d.secret[..]), want, "{}", path);
+    }
+}
+
+#[test]
+fn slip10_ed25519_test_vector_1() {
+    let seed = unhex(SEED1).unwrap();
+    let d = slip10_derive(&seed, "m/0H").unwrap();
+    assert_eq!(hex(&d.secret[..]), "68e0fe46dfb67e368c75379acec591dad19df3cde26e63b93a8e704f1dade7a3");
+    assert_eq!(
+        hex(&public_key(&d.secret, Curve::Ed25519).unwrap()),
+        "8c8a13df77a28f3445213a0f432fde644acaa215fc72dcdf300d5efaa85d350c"
+    );
+    let d = slip10_derive(&seed, "m/0H/1H/2H/2H/1000000000H").unwrap();
+    assert_eq!(hex(&d.secret[..]), "8f94d394a8e8fd6b1bc2f3f49f5c47e385281d5c17e65324b0f62483e37e8793");
+}
+
+#[test]
+fn slip10_refuses_a_normal_index() {
+    let seed = unhex(SEED1).unwrap();
+    assert!(slip10_derive(&seed, "m/0H/1").is_err());
+}
+
+#[test]
+fn rfc8032_test_1() {
+    let k = secret("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+    assert_eq!(
+        hex(&public_key(&k, Curve::Ed25519).unwrap()),
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    );
+    assert_eq!(
+        hex(&sign_ed25519(&k, b"")),
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    );
+}
+
+#[test]
+fn anvil_account_zero() {
+    // The "test ... junk" mnemonic at m/44'/60'/0'/0/0 is the first anvil and
+    // hardhat account, whose private key is published with both tools.
+    let mnemonic = "test test test test test test test test test test test junk";
+    let mut seed = [0u8; 64];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha512>(mnemonic.as_bytes(), b"mnemonic", 2048, &mut seed);
+    let d = bip32_derive(&seed, "m/44'/60'/0'/0/0").unwrap();
+    assert_eq!(hex(&d.secret[..]), "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+    assert_eq!(public_key_uncompressed(&d.secret).unwrap().len(), 65);
+}
+
+#[test]
+fn ecdsa_signatures_are_low_s_verify_and_recover() {
+    let half_n = unhex("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0").unwrap();
+    for i in 1u8..=40 {
+        let mut k = [0u8; 32];
+        k[0] = 0x11;
+        k[31] = i;
+        let digest = {
+            use sha2::Digest;
+            sha2::Sha256::digest([i, 7, 9]).to_vec()
+        };
+        let (r, s, recid) = sign_ecdsa(&k, &digest).unwrap();
+        assert!(s.as_slice() <= half_n.as_slice(), "s is not low");
+        let mut rs = [0u8; 64];
+        rs[..32].copy_from_slice(&r);
+        rs[32..].copy_from_slice(&s);
+        let sig = Signature::from_slice(&rs).unwrap();
+        let vk = VerifyingKey::from_sec1_bytes(&public_key_uncompressed(&k).unwrap()).unwrap();
+        use k256::ecdsa::signature::hazmat::PrehashVerifier;
+        vk.verify_prehash(&digest, &sig).unwrap();
+        let rec = VerifyingKey::recover_from_prehash(&digest, &sig, RecoveryId::from_byte(recid).unwrap()).unwrap();
+        assert_eq!(rec, vk);
+        // deterministic
+        assert_eq!(sign_ecdsa(&k, &digest).unwrap(), (r, s, recid));
+    }
+}
+
+#[test]
+fn rfc6979_secp256k1_known_answer() {
+    // private key 1, SHA-256("Satoshi Nakamoto"), the widely published vector.
+    let mut k = [0u8; 32];
+    k[31] = 1;
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(b"Satoshi Nakamoto");
+    let (r, s, _) = sign_ecdsa(&k, &digest).unwrap();
+    assert_eq!(hex(&r), "934b1ea10a4b3c1757e2b0c017d0b6143ce3c9a7e6a4a49860d7a6ab210ee3d8");
+    assert_eq!(hex(&s), "2442ce9d2b916064108014783e923ec36b49743e2ffa1c4496f01a512aafd9e5");
+}
+
+#[test]
+fn bad_inputs_are_errors_not_panics() {
+    assert!(parse_path("m/x").is_err());
+    assert!(parse_path("m//1").is_err());
+    assert!(parse_path("m/2147483648").is_err());
+    assert!(sign_ecdsa(&[0u8; 32], &[0u8; 32]).is_err());
+    assert!(sign_ecdsa(&[1u8; 32], &[0u8; 31]).is_err());
+    let v = handle(&serde_json::json!({"op": "sign_ecdsa", "private_key": "zz", "digest": "00"}));
+    assert!(v["error"].as_str().is_some());
+    let v = handle(&serde_json::json!({"op": "nope"}));
+    assert!(v["error"].as_str().unwrap().contains("unknown op"));
+}

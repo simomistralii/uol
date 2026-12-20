@@ -19,11 +19,12 @@ What is here: a Rust lexer, parser, canonical AST, semantic checker and
 interpreter; every address decoded in full before it is signed or read; real raw
 transactions on regtest, anvil and a Solana validator; PCC certificates for the
 arithmetic fragment; agents in a sandbox; and the `fmt`/`dbg`/`pkg`/`lsp`
-tooling, with a Python sidecar for everything that touches a key or a socket.
+tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
+`ed25519-dalek`) for every secret.
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
 at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
 mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,
-and the sidecar's crypto is not constant-time.
+and no external audit or constant-time measurement has been done.
 
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml
@@ -94,7 +95,7 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 | [`docs/SPEC.md`](docs/SPEC.md) | the specification and its addenda |
 | [`docs/deviations.md`](docs/deviations.md) | every deviation, and why |
 | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | who decides each chain's identity, who carries it, what was proven |
-| [`docs/refusals.md`](docs/refusals.md) | all 165 refusal codes, generated from the code |
+| [`docs/refusals.md`](docs/refusals.md) | all 168 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
 | [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |

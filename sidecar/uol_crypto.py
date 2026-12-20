@@ -1,5 +1,11 @@
 """UOL sidecar crypto primitives - Python standard library only.
 
+Every operation on a secret (derivation, public keys, signatures) is sent to
+uol-signer, the Rust process built from k256 and ed25519-dalek, when it is
+built (see uol_signer.py). The arithmetic below is then a readable reference
+that tests compare against; it is not constant time, and it answers alone only
+when uol-signer is absent, in which case every result says so.
+
 Implements BIP-39, BIP-32/44/84, SLIP-0010 (ed25519), secp256k1 point
 arithmetic, ed25519 public keys, keccak-256, RIPEMD-160, base58, bech32 and
 EIP-55 checksums. No third-party package is imported, so the sidecar runs on a
@@ -17,6 +23,8 @@ import hmac
 import os
 import sys
 import unicodedata
+
+import uol_signer
 
 # --------------------------------------------------------------------------
 # hashes
@@ -312,14 +320,14 @@ def point_mul(k: int, p=Point((GX, GY))):
     return result
 
 
-def pubkey_compressed(priv: bytes) -> bytes:
+def _ref_pubkey_compressed(priv: bytes) -> bytes:
     pt = point_mul(int.from_bytes(priv, "big"))
     if pt is None:
         raise ValueError("invalid private key")
     return bytes([2 + (pt[1] & 1)]) + pt[0].to_bytes(32, "big")
 
 
-def pubkey_uncompressed(priv: bytes) -> bytes:
+def _ref_pubkey_uncompressed(priv: bytes) -> bytes:
     pt = point_mul(int.from_bytes(priv, "big"))
     if pt is None:
         raise ValueError("invalid private key")
@@ -368,7 +376,7 @@ def _ed_mul(s: int, p=_ED_B):
     return q
 
 
-def ed25519_pubkey(seed: bytes) -> bytes:
+def _ref_ed25519_pubkey(seed: bytes) -> bytes:
     if len(seed) != 32:
         raise ValueError("ed25519 seed must be 32 bytes")
     h = hashlib.sha512(seed).digest()
@@ -575,7 +583,7 @@ def bip32_ckd_priv(key: bytes, chain: bytes, index: int):
     if index >= _HARDENED:
         data = b"\x00" + key + index.to_bytes(4, "big")
     else:
-        data = pubkey_compressed(key) + index.to_bytes(4, "big")
+        data = _ref_pubkey_compressed(key) + index.to_bytes(4, "big")
     i = hmac_sha512(chain, data)
     il, ir = i[:32], i[32:]
     k = (int.from_bytes(il, "big") + int.from_bytes(key, "big")) % N_SECP
@@ -713,27 +721,40 @@ def chain_spec(chain: str) -> dict:
     return spec
 
 
+def _derive_keys(seed: bytes, path: str, curve: str):
+    """The private key and public keys at `path`: from uol-signer when it is
+    there, otherwise from the Python reference."""
+    if uol_signer.available():
+        out = uol_signer.call("derive", seed=seed.hex(), path=path, curve=curve)
+        return (bytes.fromhex(out["private_key"]), bytes.fromhex(out["public_key"]),
+                bytes.fromhex(out.get("public_key_uncompressed", "")))
+    if curve == "secp256k1":
+        priv, _chain_code = bip32_derive(seed, path)
+        return priv, _ref_pubkey_compressed(priv), _ref_pubkey_uncompressed(priv)
+    priv, _chain_code = slip10_derive(seed, path)
+    return priv, _ref_ed25519_pubkey(priv), b""
+
+
 def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
     spec = chain_spec(c)
     seed = mnemonic_to_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
-        priv, _chain_code = bip32_derive(seed, path)
+        priv, compressed, uncompressed = _derive_keys(seed, path, "secp256k1")
         if "p2pkh_version" in spec:
-            pub = pubkey_compressed(priv)
+            pub = compressed
             payload = bytes([spec["p2pkh_version"]]) + hash160(pub)
             addr = b58encode(payload + _dsha(payload)[:4])
         elif spec.get("hrp"):
-            pub = pubkey_compressed(priv)
+            pub = compressed
             addr = bech32_encode(spec["hrp"], 0, hash160(pub))
         else:
-            pub = pubkey_uncompressed(priv)
+            pub = uncompressed
             addr = eip55(keccak256(pub[1:])[-20:].hex())
     else:
-        priv, _chain_code = slip10_derive(seed, path)
-        pub = ed25519_pubkey(priv)
+        priv, pub, _ = _derive_keys(seed, path, "ed25519")
         addr = b58encode(pub)
     return {"chain": c, "path": path, "private_key": priv.hex(), "public_key": pub.hex(),
-            "address": addr, "backend": "uol builtin"}
+            "address": addr, "backend": "uol builtin", "signer": uol_signer.name()}
 
 
 def derive_account(mnemonic: str, chain: str, path: str | None = None, passphrase: str = ""):
@@ -799,7 +820,7 @@ def _rfc6979_nonces(priv: bytes, digest: bytes):
         v = hmac_sha256(k, v)
 
 
-def ecdsa_sign_secp256k1(priv: bytes, digest: bytes) -> bytes:
+def _ref_ecdsa_sign_secp256k1(priv: bytes, digest: bytes) -> bytes:
     """Deterministic (RFC 6979) ECDSA over a 32-byte digest, low-s normalised."""
     z = int.from_bytes(digest, "big") % N_SECP
     d = int.from_bytes(priv, "big")
@@ -819,12 +840,12 @@ def ecdsa_sign_secp256k1(priv: bytes, digest: bytes) -> bytes:
     raise RuntimeError("unreachable")
 
 
-def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+def _ref_ed25519_sign(seed: bytes, message: bytes) -> bytes:
     h = hashlib.sha512(seed).digest()
     a = int.from_bytes(h[:32], "little")
     a &= (1 << 254) - 8
     a |= 1 << 254
-    pub = ed25519_pubkey(seed)
+    pub = _ref_ed25519_pubkey(seed)
     order = 2 ** 252 + 27742317777372353535851937790883648493  # ed25519 group order L
     r = int.from_bytes(hashlib.sha512(h[32:] + message).digest(), "little") % order
     rp = _ed_mul(r)
@@ -834,7 +855,7 @@ def ed25519_sign(seed: bytes, message: bytes) -> bytes:
     return rp_bytes + int.to_bytes(s, 32, "little")
 
 
-def ecdsa_sign_recoverable(priv: bytes, digest: bytes):
+def _ref_ecdsa_sign_recoverable(priv: bytes, digest: bytes):
     """ECDSA with the recovery bit EIP-1559 needs, low-s normalised."""
     z = int.from_bytes(digest, "big") % N_SECP
     d = int.from_bytes(priv, "big")
@@ -856,6 +877,54 @@ def ecdsa_sign_recoverable(priv: bytes, digest: bytes):
     raise RuntimeError("unreachable")
 
 
+# --------------------------------------------------------------------------
+# the public entry points: uol-signer first, the reference when it is absent
+# --------------------------------------------------------------------------
+
+
+def pubkey_compressed(priv: bytes) -> bytes:
+    if uol_signer.available():
+        return bytes.fromhex(uol_signer.call("public_key", private_key=priv.hex(), curve="secp256k1")["public_key"])
+    return _ref_pubkey_compressed(priv)
+
+
+def pubkey_uncompressed(priv: bytes) -> bytes:
+    if uol_signer.available():
+        out = uol_signer.call("public_key", private_key=priv.hex(), curve="secp256k1")
+        return bytes.fromhex(out["public_key_uncompressed"])
+    return _ref_pubkey_uncompressed(priv)
+
+
+def ed25519_pubkey(seed: bytes) -> bytes:
+    if len(seed) != 32:
+        raise ValueError("ed25519 seed must be 32 bytes")
+    if uol_signer.available():
+        return bytes.fromhex(uol_signer.call("public_key", private_key=seed.hex(), curve="ed25519")["public_key"])
+    return _ref_ed25519_pubkey(seed)
+
+
+def ecdsa_sign_recoverable(priv: bytes, digest: bytes):
+    """ECDSA with the recovery bit EIP-1559 needs, low-s normalised."""
+    if uol_signer.available():
+        out = uol_signer.call("sign_ecdsa", private_key=priv.hex(), digest=digest.hex())
+        return int(out["r"], 16), int(out["s"], 16), int(out["recid"])
+    return _ref_ecdsa_sign_recoverable(priv, digest)
+
+
+def ecdsa_sign_secp256k1(priv: bytes, digest: bytes) -> bytes:
+    """Deterministic (RFC 6979) ECDSA over a 32-byte digest, low-s normalised."""
+    if uol_signer.available():
+        out = uol_signer.call("sign_ecdsa", private_key=priv.hex(), digest=digest.hex())
+        return bytes.fromhex(out["r"]) + bytes.fromhex(out["s"])
+    return _ref_ecdsa_sign_secp256k1(priv, digest)
+
+
+def ed25519_sign(seed: bytes, message: bytes) -> bytes:
+    if uol_signer.available():
+        return bytes.fromhex(uol_signer.call("sign_ed25519", private_key=seed.hex(), message=message.hex())["signature"])
+    return _ref_ed25519_sign(seed, message)
+
+
 def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None = None) -> dict:
     acct = derive_account(mnemonic, chain, path)
     priv = bytes.fromhex(acct["private_key"])
@@ -867,4 +936,5 @@ def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None =
         digest = sha256(payload) if len(payload) != 32 else payload
         sig = ecdsa_sign_secp256k1(priv, digest)
         scheme = "ecdsa-secp256k1-rfc6979"
-    return {"signature": sig.hex(), "scheme": scheme, "address": acct["address"], "path": acct["path"]}
+    return {"signature": sig.hex(), "scheme": scheme, "address": acct["address"], "path": acct["path"],
+            "signer": uol_signer.name()}

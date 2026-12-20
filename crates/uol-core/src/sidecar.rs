@@ -23,8 +23,20 @@ pub struct Sidecar {
 
 impl Sidecar {
     pub fn spawn(script: &Path) -> Result<Self> {
-        let mut child = Command::new("python3")
-            .arg(script)
+        let mut cmd = Command::new("python3");
+        cmd.arg(script);
+        // Every derivation and signature goes to uol-signer (k256 and
+        // ed25519-dalek). It is built next to this binary; tell the sidecar
+        // where, unless the caller already did.
+        if std::env::var_os("UOL_SIGNER").is_none() {
+            if let Some(dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+                let signer = dir.join(if cfg!(windows) { "uol-signer.exe" } else { "uol-signer" });
+                if signer.is_file() {
+                    cmd.env("UOL_SIGNER", signer);
+                }
+            }
+        }
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
