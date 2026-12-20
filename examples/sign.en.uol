@@ -7,7 +7,7 @@
 
 mode sign
 
-node eth = rpc("http://127.0.0.1:8545") chain "eth"
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
 
 fn describe(n: int) -> str
   if n > 0 then

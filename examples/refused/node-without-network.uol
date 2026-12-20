@@ -1,0 +1,5 @@
+// Must be refused: a node must say which network it is on.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth"
+print(1)

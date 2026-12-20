@@ -3,11 +3,11 @@
 
 mode read
 
-nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc"
-nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth" secours ["http://127.0.0.1:8546"]
-nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb"
-nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon"
-nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol"
+nœud btc = rpc("http://127.0.0.1:8332") chaîne "btc" réseau "regtest"
+nœud eth = rpc("http://127.0.0.1:8545") chaîne "eth" réseau "devnet" secours ["http://127.0.0.1:8546"]
+nœud bnb = rpc("http://127.0.0.1:8547") chaîne "bnb" réseau "devnet"
+nœud polygon = rpc("http://127.0.0.1:8548") chaîne "polygon" réseau "devnet"
+nœud sol = rpc("http://127.0.0.1:8899") chaîne "sol" réseau "devnet"
 
 sécurisé {
   @secret soit phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -20,6 +20,6 @@ sécurisé {
 
   soit report = surveiller(phrase, [btc, eth, bnb, polygon, sol])
   pour row dans report faire
-    afficher(row["chain"] + " " + row["amount"] + " " + row["unit"] + " via " + row["source"])
+    afficher(row["chain"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"] + " via " + row["source"])
   fin
 }

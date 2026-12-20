@@ -1,0 +1,5 @@
+// Must be refused: the network is a selector, not free text.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "staging"
+print(1)

@@ -415,8 +415,14 @@ impl Parser {
                 let url = self.expect_string()?;
                 self.expect_punct(")")?;
                 let mut chain = String::new();
+                let mut network = String::new();
                 let mut fallback = Vec::new();
                 loop {
+                    if self.check_kw("NETWORK") {
+                        self.advance();
+                        network = self.expect_string()?;
+                        continue;
+                    }
                     if self.check_kw("CHAIN") {
                         self.advance();
                         chain = self.expect_string()?;
@@ -437,7 +443,7 @@ impl Parser {
                     break;
                 }
                 self.eat_punct(";");
-                Ok(Stmt::Node(NodeDecl { name, chain, urls: vec![url], fallback, line }))
+                Ok(Stmt::Node(NodeDecl { name, chain, network, urls: vec![url], fallback, line }))
             }
             Tok::Ident(name) => {
                 // assignment or expression statement

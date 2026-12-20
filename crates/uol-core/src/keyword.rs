@@ -29,6 +29,7 @@ const TABLE: &[(&str, &[&str])] = &[
     ("RPC", &["rpc"]),
     ("FALLBACK", &["fallback", "secours", "احتياطي"]),
     ("CHAIN", &["chain", "chaine", "chaîne", "سلسلة"]),
+    ("NETWORK", &["network", "reseau", "réseau", "شبكة"]),
     ("SECURE", &["secure", "securise", "sécurisé", "آمن"]),
     ("BREAK", &["break", "interrompre", "توقف"]),
     ("CONTINUE", &["continue", "continuer", "تابع"]),

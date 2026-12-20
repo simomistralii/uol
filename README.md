@@ -19,11 +19,11 @@ eth 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
 bnb 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
 polygon 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
 sol HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk m/44'/501'/0'/0'
-btc 4.8003945 BTC via http://127.0.0.1:8332
-eth 9.494146505859544889 ETH via http://127.0.0.1:8545
-bnb 9.494146505859544889 BNB via http://127.0.0.1:8547
-polygon 9.494146505859544889 POL via http://127.0.0.1:8548
-sol 4.02964449 SOL via http://127.0.0.1:8899
+btc 4.8003945 BTC regtest/rooted via http://127.0.0.1:8332
+eth 9.494146505859544889 ETH devnet/unfinalized via http://127.0.0.1:8545
+bnb 9.494146505859544889 BNB devnet/unfinalized via http://127.0.0.1:8547
+polygon 9.494146505859544889 POL devnet/unfinalized via http://127.0.0.1:8548
+sol 4.02964449 SOL devnet/finalized via http://127.0.0.1:8899
 ```
 
 The same program in French (`examples/wallet.fr.uol`) and Arabic

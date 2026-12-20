@@ -9,7 +9,7 @@ pub enum Value {
     Str(String),
     List(Vec<Value>),
     Map(Vec<(String, Value)>),
-    NodeRef { name: String, chain: String, urls: Vec<String> },
+    NodeRef { name: String, chain: String, network: String, urls: Vec<String> },
 }
 
 impl Value {
@@ -87,7 +87,9 @@ impl Value {
                 }
                 J::Object(map)
             }
-            Value::NodeRef { name, chain, urls } => json!({"node": name, "chain": chain, "urls": urls}),
+            Value::NodeRef { name, chain, network, urls } => {
+                json!({"node": name, "chain": chain, "network": network, "urls": urls})
+            }
         }
     }
 
@@ -132,8 +134,8 @@ impl Value {
                 }
                 out
             }
-            Value::NodeRef { name, chain, urls } => {
-                format!("node {} [{}] {}", name, chain, urls.join(", "))
+            Value::NodeRef { name, chain, network, urls } => {
+                format!("node {} [{} {}] {}", name, chain, network, urls.join(", "))
             }
         }
     }

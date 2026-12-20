@@ -62,6 +62,8 @@ class EndToEnd(unittest.TestCase):
         for chain in ("btc", "eth", "bnb", "polygon", "sol"):
             self.assertTrue(any(line.startswith(chain + " ") for line in lines[6:]), chain)
             self.assertTrue(any("via http://127.0.0.1" in line for line in lines[6:]), chain)
+        for line in lines[6:]:
+            self.assertIn("/", line, "each balance must carry its network and finality: %s" % line)
 
     def test_fallback_is_visible_in_the_output(self):
         # eth's first endpoint is 8545 (alive). Point it at a dead port and the
@@ -70,7 +72,8 @@ class EndToEnd(unittest.TestCase):
         with open(src, "w") as fh:
             fh.write(
                 'mode read\n'
-                'node eth = rpc("http://127.0.0.1:8549") chain "eth" fallback ["http://127.0.0.1:8546"]\n'
+                'node eth = rpc("http://127.0.0.1:8549") chain "eth" network "devnet" '
+                'fallback ["http://127.0.0.1:8546"]\n'
                 'secure {\n'
                 '  let phrase = "test test test test test test test test test test test junk"\n'
                 '  let acct = derive(phrase, "eth")\n'
@@ -105,6 +108,8 @@ class EndToEnd(unittest.TestCase):
             "secret-in-branch.uol": "UOL-SECRET-001",
             "secret-as-index.uol": "UOL-SECRET-002",
             "unannotated-key-material.uol": "UOL-SECRET-003",
+            "node-without-network.uol": "UOL-NET-003",
+            "unknown-network.uol": "UOL-NET-002",
         }
         for name, code in cases.items():
             proc = run_uol("run", os.path.join(EXAMPLES, "refused", name), expect_ok=False)

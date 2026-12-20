@@ -66,11 +66,30 @@ fn example(name: &str) -> String {
 /// Test sources that are not about modes get `mode sign`, which permits every
 /// builtin; the dedicated mode tests call `analyze` on raw sources instead.
 fn with_mode(src: &str) -> String {
-    if src.contains("mode read") || src.contains("mode sign") || src.contains("mode audit") || src.trim_start().starts_with("mode nonsense") {
+    let mut out = if src.contains("mode read")
+        || src.contains("mode sign")
+        || src.contains("mode audit")
+        || src.trim_start().starts_with("mode nonsense")
+    {
         src.to_string()
     } else {
         format!("mode sign\n{}", src)
+    };
+    // node declarations in tests get a network unless the test is about networks
+    if out.contains("node ") && !out.contains("network \"") {
+        out = out
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("node ") && line.contains("chain \"") {
+                    format!("{} network \"devnet\"", line)
+                } else {
+                    line.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
     }
+    out
 }
 
 fn parse_ok(src: &str) -> Program {
@@ -177,7 +196,7 @@ fn accepts_private_and_loopback_endpoints() {
         "http://[::1]:8545",
         "http://node.local:8545",
     ] {
-        let src = format!("mode read\nnode eth = rpc(\"{}\") chain \"eth\"\nprint(1)", url);
+        let src = format!("mode read\nnode eth = rpc(\"{}\") chain \"eth\" network \"devnet\"\nprint(1)", url);
         parser::parse(&src).unwrap_or_else(|d| panic!("{} should parse: {}", url, d));
         analyze(&src).unwrap_or_else(|d| panic!("{} should be accepted: {}", url, d));
     }
@@ -468,4 +487,24 @@ fn deterministic_entropy_is_reproducible() {
     assert_eq!(first, second, "deterministic entropy must give the same mnemonic");
     assert_eq!(first.len(), 1);
     assert!(first[0].starts_with("0x"), "{}", first[0]);
+}
+
+#[test]
+fn nodes_must_declare_a_known_network() {
+    expect_refusal("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\"", "UOL-NET-003");
+    expect_refusal(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"staging\"",
+        "UOL-NET-002",
+    );
+    // mainnet parses: it is refused at runtime, not by the parser
+    let ok = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network \"mainnet\"\nprint(1)");
+    assert_eq!(ok.body.len(), 2);
+}
+
+#[test]
+fn node_declarations_carry_the_network_into_the_ast() {
+    let program = parse_ok(&example("wallet.en.uol"));
+    let text = serde_json::to_string(&program.to_json()).unwrap();
+    assert!(text.contains("\"network\":\"regtest\""), "{}", text);
+    assert!(text.contains("\"network\":\"devnet\""), "{}", text);
 }

@@ -3,6 +3,7 @@
 //! ```toml
 //! [node.eth]
 //! chain = "eth"
+//! network = "devnet"
 //! urls = ["http://127.0.0.1:8545"]
 //! fallback = ["http://127.0.0.1:8546"]
 //! ```
@@ -15,6 +16,7 @@ use crate::diag::{Diagnostic, Result};
 pub struct NodeConfig {
     pub name: String,
     pub chain: String,
+    pub network: String,
     pub urls: Vec<String>,
     pub fallback: Vec<String>,
 }
@@ -39,7 +41,13 @@ pub fn parse(src: &str) -> Result<Vec<NodeConfig>> {
             })?;
             out.insert(
                 name.to_string(),
-                NodeConfig { name: name.to_string(), chain: String::new(), urls: Vec::new(), fallback: Vec::new() },
+                NodeConfig {
+                    name: name.to_string(),
+                    chain: String::new(),
+                    network: String::new(),
+                    urls: Vec::new(),
+                    fallback: Vec::new(),
+                },
             );
             current = Some(name.to_string());
             continue;
@@ -55,6 +63,7 @@ pub fn parse(src: &str) -> Result<Vec<NodeConfig>> {
         let value = value.trim();
         match key {
             "chain" => entry.chain = unquote(value),
+            "network" => entry.network = unquote(value),
             "urls" => entry.urls = string_array(value, idx + 1)?,
             "fallback" => entry.fallback = string_array(value, idx + 1)?,
             other => {

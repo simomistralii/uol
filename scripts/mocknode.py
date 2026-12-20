@@ -7,8 +7,8 @@ no Bitcoin Core, Geth or solana-test-validator. Point UOL at real local nodes by
 changing nodes.toml; nothing in the language or the sidecar knows the difference.
 
 Ports (all loopback):
-  8545 ethereum (chainId 1)    8547 bnb (chainId 56)     8548 polygon (chainId 137)
-  8546 ethereum fallback       8332 bitcoin             8899 solana
+  8545 ethereum devnet (31337)  8547 bnb devnet (31338)  8548 polygon devnet (31339)
+  8546 ethereum fallback        8332 bitcoin regtest     8899 solana localnet
 """
 
 from __future__ import annotations
@@ -20,10 +20,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORTS = {
-    8545: ("evm", 1),
-    8546: ("evm", 1),
-    8547: ("evm", 56),
-    8548: ("evm", 137),
+    # devnet chain ids on purpose: the stub must not claim to be mainnet, because
+    # UOL refuses a mainnet node before it reads anything from it
+    8545: ("evm", 31337),
+    8546: ("evm", 31337),
+    8547: ("evm", 31338),
+    8548: ("evm", 31339),
     8332: ("btc", None),
     8899: ("sol", None),
 }
@@ -72,11 +74,18 @@ class Handler(BaseHTTPRequestHandler):
                 addr = params[0]
                 wei = _balance_units(addr.lower(), 10 ** 17, 10 ** 19)
                 return hex(wei)
+            if method == "eth_getBlockByNumber":
+                tag = params[0] if params else "latest"
+                if tag == "finalized":
+                    return {"number": hex(19_000_000 + self.chain_id - 64), "hash": "0x" + "11" * 32}
+                return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
             if method == "eth_call":
                 return "0x" + "00" * 32
             if method == "web3_clientVersion":
                 return "uol-mocknode/0.1.0"
         if self.kind == "btc":
+            if method == "getblockchaininfo":
+                return {"chain": "regtest", "blocks": 870_000, "bestblockhash": "0" * 64}
             if method == "getblockcount":
                 return 870_000
             if method == "getblockhash":

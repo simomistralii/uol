@@ -4,21 +4,26 @@
 
 [node.btc]
 chain = "btc"
+network = "regtest"
 urls = ["http://127.0.0.1:8332"]
 
 [node.eth]
 chain = "eth"
+network = "devnet"
 urls = ["http://127.0.0.1:8545"]
 fallback = ["http://127.0.0.1:8546"]
 
 [node.bnb]
 chain = "bnb"
+network = "devnet"
 urls = ["http://127.0.0.1:8547"]
 
 [node.polygon]
 chain = "polygon"
+network = "devnet"
 urls = ["http://127.0.0.1:8548"]
 
 [node.sol]
 chain = "sol"
+network = "devnet"
 urls = ["http://127.0.0.1:8899"]

@@ -138,17 +138,84 @@ def _fmt_units(amount: int, decimals: int) -> str:
 
 
 CHAIN_UNITS = {"btc": ("BTC", 8), "eth": ("ETH", 18), "bnb": ("BNB", 18), "polygon": ("POL", 18), "sol": ("SOL", 9)}
+EVM_NETWORK_BY_ID = {
+    1: "mainnet", 56: "mainnet", 137: "mainnet",
+    11155111: "testnet", 17000: "testnet", 97: "testnet", 80001: "testnet", 80002: "testnet",
+    31337: "devnet", 1337: "devnet",
+}
+NETWORKS = ("mainnet", "testnet", "regtest", "devnet")
+FINALITY = ("unfinalized", "finalized", "rooted")
+
+
+class NetworkRefused(Exception):
+    pass
+
+
+def node_network(chain: str, urls: list, timeout: float = 5.0) -> str:
+    """What network the node itself says it is on."""
+    if chain in EVM_CHAIN_IDS:
+        chain_id = int(call_with_fallback(urls, "eth_chainId", [], timeout=timeout)["result"], 16)
+        return EVM_NETWORK_BY_ID.get(chain_id, "devnet")
+    if chain.startswith("btc"):
+        info = call_with_fallback(urls, "getblockchaininfo", [], timeout=timeout)["result"]
+        return {"main": "mainnet", "test": "testnet", "regtest": "regtest", "signet": "testnet"}.get(
+            info.get("chain"), "devnet"
+        )
+    return "devnet"  # solana: the node does not name its cluster over RPC
+
+
+def check_network(chain: str, declared: str | None, urls: list, timeout: float = 5.0) -> str:
+    """Refuse mainnet, and refuse a node that is not the network the program named."""
+    declared = (declared or "").lower()
+    actual = node_network(chain, urls, timeout)
+    if declared and declared not in NETWORKS:
+        raise NetworkRefused("unknown network %r (mainnet, testnet, regtest, devnet)" % declared)
+    if actual == "mainnet" or declared == "mainnet":
+        raise NetworkRefused(
+            "refusing a mainnet node: UOL is testnet, regtest and devnet only (chain %s, network %s)"
+            % (chain, actual)
+        )
+    if declared and declared != actual:
+        raise NetworkRefused("node reports network %r but the program declared %r" % (actual, declared))
+    return actual
+
+
+def finality_of(chain: str, urls: list, timeout: float = 5.0) -> str:
+    """Finality of the state a read answered from.
+
+    Mapping (documented in docs/SPEC.md): an EVM read is finalized when the
+    latest block is at or below the node's own `finalized` tag, otherwise
+    unfinalized. A Bitcoin balance is read from the tip, so it is unfinalized
+    unless the scanned height is six blocks behind the tip. A Solana read asks
+    for finalized commitment, so it is finalized.
+    """
+    try:
+        if chain in EVM_CHAIN_IDS:
+            latest = int(call_with_fallback(urls, "eth_blockNumber", [], timeout=timeout)["result"], 16)
+            fin = call_with_fallback(urls, "eth_getBlockByNumber", ["finalized", False], timeout=timeout)["result"]
+            if not fin:
+                return "unfinalized"
+            return "finalized" if latest <= int(fin["number"], 16) else "unfinalized"
+        if chain.startswith("btc"):
+            tip = call_with_fallback(urls, "getblockcount", [], timeout=timeout)["result"]
+            return "rooted" if tip >= 6 else "unfinalized"
+        return "finalized"
+    except Exception:  # noqa: BLE001 - an unanswerable finality is not a success
+        return "unfinalized"
 EVM_CHAIN_IDS = {"eth": 1, "bnb": 56, "polygon": 137}
 
 
-def balance(chain: str, address: str, urls: list, timeout: float = 5.0) -> dict:
+def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network: str | None = None) -> dict:
     chain = chain.lower()
+    net = check_network(chain, network, urls, timeout)
+    finality = finality_of(chain, urls, timeout)
     if chain in EVM_CHAIN_IDS:
         out = call_with_fallback(urls, "eth_getBalance", [address, "latest"], timeout=timeout)
         wei = int(out["result"], 16)
         unit, decimals = CHAIN_UNITS[chain]
         return {"chain": chain, "address": address, "amount": _fmt_units(wei, decimals), "raw": str(wei),
-                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+                "unit": unit, "network": net, "finality": finality,
+                "source": out["source"], "provenance": out["provenance"]}
     if chain == "btc":
         out = call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout)
         res = out["result"]
@@ -156,13 +223,15 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0) -> dict:
         sats = int(round(float(total) * 10 ** 8))
         unit, _ = CHAIN_UNITS[chain]
         return {"chain": chain, "address": address, "amount": _fmt_units(sats, 8), "raw": str(sats),
-                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+                "unit": unit, "network": net, "finality": finality,
+                "source": out["source"], "provenance": out["provenance"]}
     if chain == "sol":
-        out = call_with_fallback(urls, "getBalance", [address], timeout=timeout)
+        out = call_with_fallback(urls, "getBalance", [address, {"commitment": "finalized"}], timeout=timeout)
         lamports = int(out["result"]["value"])
         unit, _ = CHAIN_UNITS[chain]
         return {"chain": chain, "address": address, "amount": _fmt_units(lamports, 9), "raw": str(lamports),
-                "unit": unit, "source": out["source"], "provenance": out["provenance"]}
+                "unit": unit, "network": net, "finality": finality,
+                "source": out["source"], "provenance": out["provenance"]}
     raise ValueError("unknown chain %r" % chain)
 
 

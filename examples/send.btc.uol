@@ -7,7 +7,7 @@
 
 mode sign
 
-node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest"
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
 
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"

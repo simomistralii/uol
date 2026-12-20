@@ -57,7 +57,7 @@ impl<'a> Interp<'a> {
             urls.extend(n.fallback.iter().cloned());
             nodes.insert(
                 n.name.clone(),
-                Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), urls },
+                Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), network: n.network.clone(), urls },
             );
         }
         Interp {
@@ -234,7 +234,7 @@ impl<'a> Interp<'a> {
                 urls.extend(n.fallback.iter().cloned());
                 self.nodes.insert(
                     n.name.clone(),
-                    Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), urls },
+                    Value::NodeRef { name: n.name.clone(), chain: n.chain.clone(), network: n.network.clone(), urls },
                 );
                 Ok(Flow::Normal)
             }
@@ -381,6 +381,11 @@ impl<'a> Interp<'a> {
     }
 
     fn node_of(&self, e: &Expr, argname: &str) -> Result<(String, String, Vec<String>)> {
+        let (name, chain, _network, urls) = self.node_full(e, argname)?;
+        Ok((name, chain, urls))
+    }
+
+    fn node_full(&self, e: &Expr, argname: &str) -> Result<(String, String, String, Vec<String>)> {
         let v = match e {
             Expr::Var(name) => self
                 .lookup(name)
@@ -389,7 +394,7 @@ impl<'a> Interp<'a> {
             _ => return Err(Diagnostic::new("UOL-NODE-001", format!("{} must be a node name", argname), 1, 1)),
         };
         match v {
-            Value::NodeRef { name, chain, urls } => Ok((name, chain, urls)),
+            Value::NodeRef { name, chain, network, urls } => Ok((name, chain, network, urls)),
             other => Err(Diagnostic::new(
                 "UOL-NODE-001",
                 format!("{} must be a node, got a {}", argname, other.type_name()),
@@ -543,9 +548,9 @@ impl<'a> Interp<'a> {
                 ]))
             }
             "BALANCE" => {
-                let (_node, chain, urls) = self.node_of(&args[0], "balance's node")?;
+                let (_node, chain, network, urls) = self.node_full(&args[0], "balance's node")?;
                 let address = self.str_arg(&args[1], "balance's address")?;
-                let params = json!({"chain": chain, "address": address, "urls": urls});
+                let params = json!({"chain": chain, "address": address, "urls": urls, "network": network});
                 Ok(Value::from_json(&self.backend.call("node.balance", params)?))
             }
             "WATCH" => {
@@ -565,8 +570,8 @@ impl<'a> Interp<'a> {
                 let mut targets = Vec::new();
                 for n in nodes {
                     match n {
-                        Value::NodeRef { chain, urls, .. } => {
-                            targets.push(json!({"chain": chain, "urls": urls}));
+                        Value::NodeRef { chain, network, urls, .. } => {
+                            targets.push(json!({"chain": chain, "network": network, "urls": urls}));
                         }
                         other => {
                             return Err(Diagnostic::new(

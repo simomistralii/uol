@@ -155,3 +155,27 @@ the sidecar refuses the call again at runtime. `deterministic` without
 element and no hardware RNG in this build, and the docs say so rather than
 letting the word imply one. `seed_file` hashes the file's bytes, so a short or
 unreadable file is an error, not a silent weak key.
+
+## 14. Network and finality: the mapping is this build's
+
+The addendum requires `Finality` (unfinalized | finalized | rooted) and
+`Chain.network` (mainnet | testnet | regtest | devnet) as real types. This build
+enforces the network at the node boundary and returns both fields on every read.
+
+**Enforced:** a node must declare `network "..."` (`UOL-NET-003`); an unknown
+network name is refused (`UOL-NET-002`); the sidecar asks the node what network
+it is on and refuses a mismatch; mainnet is refused at runtime even when the
+program declares it, because a declared value cannot make a mainnet node
+acceptable.
+
+**The finality mapping, which the owner did not specify:** an EVM read is
+`finalized` when the latest block is at or below the node's own `finalized` tag,
+otherwise `unfinalized`; a Bitcoin balance is read from the tip, so it is
+`rooted` once the chain is deeper than six blocks and `unfinalized` before that;
+a Solana read asks for `finalized` commitment and reports `finalized`. This is
+**designed-not-specified** and is the first thing to revisit if his intent
+differs.
+
+**Not done:** finality is a field on a read result, not yet a type that a
+program can branch on, and no `Reorg`, `SyncState` or `NodeHealth` value exists.
+Those names are still refused with `UOL-TYPE-002`.

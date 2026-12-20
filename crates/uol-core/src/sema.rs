@@ -408,6 +408,25 @@ impl Ctx {
                     )
                     .with_hint("write: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\""));
                 }
+                let networks = ["mainnet", "testnet", "regtest", "devnet"];
+                if !n.network.is_empty() && !networks.contains(&n.network.to_lowercase().as_str()) {
+                    return Err(Diagnostic::new(
+                        "UOL-NET-002",
+                        format!("unknown network {:?} on node {:?}", n.network, n.name),
+                        n.line,
+                        1,
+                    )
+                    .with_hint("known networks: mainnet, testnet, regtest, devnet"));
+                }
+                if n.network.is_empty() {
+                    return Err(Diagnostic::new(
+                        "UOL-NET-003",
+                        format!("node {:?} does not declare its network", n.name),
+                        n.line,
+                        1,
+                    )
+                    .with_hint("write: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\" network devnet"));
+                }
                 if !crate::interp::known_chain(&n.chain) {
                     return Err(Diagnostic::new(
                         "UOL-NODE-003",

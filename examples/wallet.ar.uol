@@ -3,11 +3,11 @@
 
 mode read
 
-عقدة btc = rpc("http://127.0.0.1:8332") سلسلة "btc"
-عقدة eth = rpc("http://127.0.0.1:8545") سلسلة "eth" احتياطي ["http://127.0.0.1:8546"]
-عقدة bnb = rpc("http://127.0.0.1:8547") سلسلة "bnb"
-عقدة polygon = rpc("http://127.0.0.1:8548") سلسلة "polygon"
-عقدة sol = rpc("http://127.0.0.1:8899") سلسلة "sol"
+عقدة btc = rpc("http://127.0.0.1:8332") سلسلة "btc" شبكة "regtest"
+عقدة eth = rpc("http://127.0.0.1:8545") سلسلة "eth" شبكة "devnet" احتياطي ["http://127.0.0.1:8546"]
+عقدة bnb = rpc("http://127.0.0.1:8547") سلسلة "bnb" شبكة "devnet"
+عقدة polygon = rpc("http://127.0.0.1:8548") سلسلة "polygon" شبكة "devnet"
+عقدة sol = rpc("http://127.0.0.1:8899") سلسلة "sol" شبكة "devnet"
 
 آمن {
   @secret ليكن phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -20,6 +20,6 @@ mode read
 
   ليكن report = راقب(phrase, [btc, eth, bnb, polygon, sol])
   لكل row في report افعل
-    اطبع(row["chain"] + " " + row["amount"] + " " + row["unit"] + " via " + row["source"])
+    اطبع(row["chain"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"] + " via " + row["source"])
   نهاية
 }

@@ -76,7 +76,8 @@ def _m_node_call(params):
 
 def _m_node_balance(params):
     return uol_rpc.balance(
-        params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0))
+        params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0)),
+        params.get("network"),
     )
 
 
@@ -84,7 +85,10 @@ def _m_node_watch(params):
     rows = []
     for target in params["targets"]:
         acct = uol_crypto.derive_account(params["mnemonic"], target["chain"], target.get("path"))
-        bal = uol_rpc.balance(target["chain"], acct["address"], target["urls"], float(params.get("timeout", 5.0)))
+        bal = uol_rpc.balance(
+            target["chain"], acct["address"], target["urls"], float(params.get("timeout", 5.0)),
+            target.get("network"),
+        )
         bal["path"] = acct["path"]
         rows.append(bal)
     return {"balances": rows}

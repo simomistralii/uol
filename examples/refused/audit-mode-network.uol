@@ -1,6 +1,6 @@
 // Must be refused: an audit program has no network access.
 mode audit
 
-node eth = rpc("http://127.0.0.1:8545") chain "eth"
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
 let bal = balance(eth, "0x0000000000000000000000000000000000000000")
 print(bal["amount"])

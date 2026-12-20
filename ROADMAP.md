@@ -21,6 +21,8 @@ Last updated with the addendum of 20 December 2026.
   (accepted, mined, receipt read back). Mainnet refused by chain id.
 - **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
   against `bitcoind -regtest` (accepted, mined, txid matches the node's).
+- **Addendum, increment 4**: network and finality on every node read, with the
+  mainnet refusal and the mismatch check.
 - **Addendum, increment 2**: `@secret` with the branch and index rules, plus
   `UOL-CAP-001` for a capability outside its mode.
 - **Addendum, increment 3**: declared entropy sources, no implicit randomness.
@@ -34,8 +36,10 @@ Last updated with the addendum of 20 December 2026.
    statement in docs of what is enforced statically and what is not.
 2. ~~Increment 3: explicit `EntropySource`~~ done: `entropy hardware |
    seed_file | @test-only deterministic`, refused at check time without one.
-3. Increment 4: `Finality` and `Network` as real types on every block, header
-   and transaction the language returns.
+3. ~~Increment 4: `Finality` and `Network`~~ done for node reads: every balance
+   carries `network` and `finality`, mainnet is refused at runtime, a network
+   mismatch is refused. Blocks, headers and transactions come with Phase 2
+   readers.
 4. Increment 5: `KeyHandle` as an opaque, non-serialisable type.
 5. Increment 6: hash-chained audit log for sign, broadcast, key access and RPC.
 6. Increment 7: reproducible build and SBOM.

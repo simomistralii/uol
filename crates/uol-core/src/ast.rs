@@ -110,6 +110,7 @@ impl Expr {
 pub struct NodeDecl {
     pub name: String,
     pub chain: String,
+    pub network: String,
     pub urls: Vec<String>,
     pub fallback: Vec<String>,
     pub line: usize,
@@ -199,6 +200,7 @@ impl Stmt {
                 "kind": "node",
                 "name": n.name,
                 "chain": n.chain,
+                "network": n.network,
                 "urls": n.urls,
                 "fallback": n.fallback
             }),

@@ -6,7 +6,7 @@
 
 mode sign
 
-node eth = rpc("http://127.0.0.1:8545") chain "eth"
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
 
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"

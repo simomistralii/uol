@@ -1,5 +1,5 @@
 // Must be refused: a public IP is still a third party.
 mode read
 
-node eth = rpc("http://54.12.34.56:8545") chain "eth"
+node eth = rpc("http://54.12.34.56:8545") chain "eth" network "devnet"
 print("this program never runs")

@@ -198,3 +198,42 @@ class NodeReads(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NetworkAndFinality(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            import socket
+            try:
+                with socket.create_connection(("127.0.0.1", 8545), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        cls.sc = SidecarClient()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sc.close()
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_balance_carries_network_and_finality(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0xabc",
+                                          "urls": ["http://127.0.0.1:8545"], "network": "devnet"})
+        res = r["result"]
+        self.assertEqual(res["network"], "devnet")
+        self.assertIn(res["finality"], ("unfinalized", "finalized", "rooted"))
+
+    def test_network_mismatch_is_refused(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0xabc",
+                                          "urls": ["http://127.0.0.1:8545"], "network": "testnet"})
+        self.assertIn("error", r)
+        self.assertIn("reports network", r["error"]["message"])
+
+    def test_mainnet_is_refused_even_if_declared(self):
+        r = self.sc.call("node.balance", {"chain": "eth", "address": "0xabc",
+                                          "urls": ["http://127.0.0.1:8545"], "network": "mainnet"})
+        self.assertIn("error", r)
+        self.assertIn("mainnet", r["error"]["message"])
