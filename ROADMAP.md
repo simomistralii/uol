@@ -90,9 +90,10 @@ Last updated with the addendum of 20 December 2026.
 10. Phase 5: tooling. `uol fmt` exists: canonical printer, meaning-preserving,
     comment-preserving and language-preserving (each construct keeps the keyword
     its author wrote, mixed files included), all three checked on every run. `uol dbg` exists as a trace (no
-    breakpoints, no stepping). `uol-lsp` and
-    `uolpkg` are not started. `uolpkg` will not ship without signature
-    verification, a pinned registry and SBOM provenance.
+    breakpoints, no stepping). `uol pkg` signs, verifies and installs local
+    packages with Ed25519, an exact version and a caller-supplied trust file;
+    a registry client, dependency resolution and transitive trust are
+    documented refusals. `uol-lsp` is not started.
 
 - **Chain set**: eleven chains (the explorerlab set) for reads, three families for
   writes (Ethereum on anvil, Bitcoin on regtest, Solana on a local validator).
