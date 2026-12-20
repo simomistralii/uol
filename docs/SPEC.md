@@ -223,7 +223,6 @@ backend:
 | `UOL-CODEGEN-003` | an agent or `spawn`: the sandbox is not emitted |
 | `UOL-CODEGEN-004` | a secure zone or entropy: key material never reaches this backend |
 | `UOL-CODEGEN-005` | `mode sign`: signing and broadcasting are not compiled |
-| `UOL-CODEGEN-010` | reserved: the WebAssembly target was not implemented (it now is, for numbers) |
 | `UOL-CODEGEN-011` | a function: the WebAssembly backend emits no frames |
 | `UOL-CODEGEN-012` | a string, float, list, map or `for`: no memory model |
 | `UOL-CODEGEN-013` | a name with no local slot |

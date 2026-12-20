@@ -2,7 +2,10 @@
 
 Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
-code (`python tools/refusals.py`) and a test fails if it is stale.
+code (`python tools/refusals.py`) and a test fails if it is stale. The same test
+compares the page with the whole repository in both directions: a code raised in a
+binding or an example that is missing here, and a page that names a code nothing
+raises, both fail the build.
 
 148 codes in 26 groups.
 

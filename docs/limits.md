@@ -15,8 +15,9 @@ Read this before believing anything above.
   indexed" never look the same.
 - **`uol pkg` has no registry.** It signs, verifies and installs from a local
   directory into a local store. There is no fetch, no dependency resolution and
-  no version solver: those are refused with `UOL-PKG-011/012`, not silently
-  skipped. A signature is only accepted from a key listed in the trust file you
+  no version solver: `uol pkg` knows three actions, and any other action is
+  refused with `UOL-PKG-010` naming the three, while a version that floats is
+  `UOL-PKG-006`. Nothing is silently skipped. A signature is only accepted from a key listed in the trust file you
   pass; a key carried inside the package proves nothing and is refused.
 - **The tooling is thin.** `uol fmt`, `uol dbg`, `uol pkg` and `uol lsp` exist.
   `uol dbg` is a trace, not a debugger: no breakpoints, no stepping, no pause.
@@ -95,7 +96,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 246 Python tests: the demo in three languages, the chain table, the
+- 250 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
