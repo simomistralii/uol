@@ -29,6 +29,15 @@ Last updated with the addendum of 20 December 2026.
   --require-proof` refuses a program with no certificate and refuses one whose
   source changed after certification. The certifiable fragment and every
   refusal are listed in `docs/deviations.md` section 20.
+- **Phase 4**: agents. `agent name(params) mode M budget N ... end` declares a
+  sandboxed body; `spawn name(args)` runs it and returns `{agent, steps, output,
+  value}`. Enforced: a fresh scope (no caller variables), no access to the
+  caller's `@secret` values (`UOL-AGENT-006`), a step budget (`UOL-AGENT-001`),
+  a mode ceiling (`UOL-AGENT-002`), no nested agents and no spawning from an
+  agent (`UOL-AGENT-003`), unknown agent (`UOL-AGENT-004`), arity
+  (`UOL-AGENT-005`), and the agent's own prints captured instead of written to
+  the program's output. Not implemented: scheduling, persistence, inter-agent
+  messaging, self-modification.
 - **Addendum, increment 7**: reproducible build (verified by hashing two builds)
   and a deterministic SBOM.
 - **Addendum, increment 6**: hash-chained audit log with an independent verifier.
@@ -65,7 +74,9 @@ Last updated with the addendum of 20 December 2026.
 8. ~~Phase 3: PCC integration through `pcc-lab`~~ done: `certify`, `verify` and
    a `--require-proof` that refuses an uncertified program, with the fragment
    and its refusals documented and tested.
-9. Phase 4: agents, sandboxed.
+9. ~~Phase 4: agents, sandboxed~~ done as one construct: `agent` + `spawn` with
+   a real sandbox. A runtime (scheduling, memory, inter-agent messages) is not
+   built and is not claimed.
 10. Phase 5: tooling (`uol-fmt`, `uol-lsp`, `uol-dbg`, `uolpkg`).
 
 - **Chain set**: eleven chains (the explorerlab set) for reads, three families for

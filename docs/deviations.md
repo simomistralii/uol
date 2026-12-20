@@ -327,3 +327,41 @@ certificate has content.
 refuse with `UOL-PROOF-001`. They do not fall back to a built-in prover,
 because a second prover would be a second thing to trust and the point of a
 certificate is that it can be checked independently.
+
+## 21. Phase 4: what the agent sandbox actually enforces
+
+`agent name(params) mode M budget N <body> end` declares a body; `spawn
+name(args)` runs it once and returns a map: `{agent, steps, output, value}`.
+
+Enforced, each with a test:
+
+| rule | refusal |
+| --- | --- |
+| the body gets a fresh scope: it sees its parameters, never the caller's variables | `UOL-NAME-003` |
+| it may not read a `@secret` that lives outside it | `UOL-AGENT-006` |
+| its mode may not exceed the program's (`read`/`audit` < `sign`) | `UOL-AGENT-002` |
+| it stops after `budget` statements (default 200) | `UOL-AGENT-001` |
+| it may not declare or spawn another agent | `UOL-AGENT-003` |
+| the agent must exist, with that arity | `UOL-AGENT-004`, `UOL-AGENT-005` |
+| its prints are captured into the report, not written to the program's output | behaviour |
+
+What this is: a deterministic, in-process sandbox. The step budget bounds work,
+the fresh scope bounds data, the mode ceiling bounds authority, and the
+no-nesting rule stops an agent turning into a fork bomb or a self-replicating
+one.
+
+What this is not:
+
+- **Not a process, not a thread, not a separate machine.** It runs in the same
+  interpreter, so a bug in the interpreter is a bug in the sandbox.
+- **No wall-clock limit.** Only steps are counted. A single sidecar call inside
+  an agent can still block for as long as the node takes; the budget does not
+  interrupt it.
+- **No scheduling, persistence, memory or inter-agent messaging.** The
+  specification's lifecycle (`plan`, `act`, `memory`) is design, not code, and
+  the README says so.
+- **No self-modification.** `propose_patch` in the spec would need code
+  generation and a second semantic pass; neither exists.
+- **Agents are outside the certified fragment.** `uol certify` refuses an agent
+  or a spawn with `UOL-PROOF-002`, because a budget and a scope are runtime
+  facts the arithmetic fragment cannot express.

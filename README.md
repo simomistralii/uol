@@ -97,7 +97,7 @@ the endpoint is a mock or a real node.
 
 ```bash
 cargo test                                   # 17 core tests
-python3 -m unittest discover -s tests        # 62 sidecar, crypto, tx and end-to-end tests
+python3 -m unittest discover -s tests        # 111 sidecar, crypto, pcc, tx and end-to-end tests
 python3 -m pip install -r requirements.lock  # optional: the published labs
 ```
 
@@ -116,6 +116,21 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
+
+`agent` declares a sandboxed body and `spawn` runs it:
+
+```
+mode read
+
+agent double(n: int) budget 20
+  let d = n + n
+  print(d)
+  return d
+end
+
+let report = spawn double(21)   // {agent, steps, output, value}
+print(report["value"])          // 42
+```
 
 ## What the language has (Phase 1 subset)
 
@@ -186,8 +201,13 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **Phases 4 and 5 are not built.** No agents, no WASM/JS, Kotlin, Swift, C or
-  OCI codegen, no LSP, formatter, debugger or package manager.
+- **Phase 5 is not built.** No WASM/JS, Kotlin, Swift, C or OCI codegen, no LSP,
+  formatter, debugger or package manager.
+- **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
+  sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
+  from outside, no nesting) but there is no scheduling, no persistence, no
+  inter-agent messaging and no self-modification. The lifecycle the
+  specification describes (`plan`, `act`, `memory`) is not implemented.
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, functions with `int` parameters) with Farkas certificates from
@@ -223,7 +243,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 33 Rust tests: the AST equality across the three languages, code-switching in
+- 41 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -233,7 +253,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 16 end-to-end tests: the demo in three languages, the chain table, the
+- 18 end-to-end tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one.

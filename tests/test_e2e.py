@@ -222,6 +222,21 @@ class AuditAndFlags(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class Agents(unittest.TestCase):
+    def test_the_agents_example_reports_back(self):
+        proc = run_uol("run", os.path.join(EXAMPLES, "agents.uol"))
+        self.assertIn("agent: double", proc.stdout)
+        self.assertIn("value: 42", proc.stdout)
+        self.assertIn("captured: 42", proc.stdout)
+
+    def test_an_agent_is_outside_the_certified_fragment(self):
+        proc = run_uol("certify", os.path.join(EXAMPLES, "agents.uol"), expect_ok=False)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-PROOF-002", proc.stderr)
+        self.assertIn("agent", proc.stderr)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
 class ElevenChains(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

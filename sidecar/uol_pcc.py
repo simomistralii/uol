@@ -53,6 +53,8 @@ def _expr(node: dict, lines: list) -> str:
         if op is None:
             raise Unsupported("operator %r" % node["op"], lines[0] if lines else 0)
         return "(%s %s %s)" % (_expr(node["left"], lines), op, _expr(node["right"], lines))
+    if kind == "spawn":
+        raise Unsupported("a spawn of an agent (agents are outside the certified fragment)", lines[0] if lines else 0)
     if kind == "str":
         raise Unsupported("a string literal", lines[0] if lines else 0)
     if kind == "list":
@@ -99,6 +101,8 @@ def _stmt(node: dict, indent: str) -> list:
         # pcc needs an invariant per loop and UOL has no syntax for one yet.
         # Refusing beats certifying a loop by pretending its invariant is true.
         raise Unsupported("a while loop (UOL has no invariant syntax yet)", line)
+    if kind == "agent":
+        raise Unsupported("an agent declaration (agents are outside the certified fragment)", line)
     if kind == "print":
         # pcc has a print of its own; an integer expression is inside the fragment
         return ["%sprint %s;" % (indent, _expr(node["value"], [line]))]

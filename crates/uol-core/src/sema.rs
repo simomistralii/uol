@@ -76,6 +76,7 @@ pub struct Report {
     pub entropy: Option<String>,
     pub nodes: Vec<String>,
     pub functions: Vec<String>,
+    pub agents: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -88,6 +89,13 @@ struct Ctx {
     functions: HashMap<String, usize>,
     secure_depth: usize,
     uses_mnemonic: bool,
+    /// name -> arity of every declared agent
+    agents: HashMap<String, usize>,
+    /// set while checking an agent body: no nested agents, no spawning, and no
+    /// reaching the caller's secrets
+    in_agent: bool,
+    /// secrets that exist outside the agent being checked
+    outer_secrets: HashSet<String>,
     report: Report,
 }
 
@@ -120,6 +128,9 @@ pub fn check(prog: &Program) -> Result<Report> {
         functions: HashMap::new(),
         secure_depth: 0,
         uses_mnemonic: false,
+        agents: HashMap::new(),
+        in_agent: false,
+        outer_secrets: HashSet::new(),
         report: Report::default(),
     };
     // pre-pass: nodes and function signatures are visible before use
@@ -157,6 +168,10 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                 Stmt::If { then_body, else_body, .. } => {
                     walk(then_body, ctx);
                     walk(else_body, ctx);
+                }
+                Stmt::Agent { name, params, .. } => {
+                    ctx.agents.insert(name.clone(), params.len());
+                    ctx.report.agents.push(name.clone());
                 }
                 Stmt::While { body, .. } | Stmt::For { body, .. } | Stmt::Secure(body, _) => walk(body, ctx),
                 _ => {}
@@ -281,6 +296,9 @@ impl Ctx {
     }
 
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
+        if let Stmt::Agent { name, params, mode, budget, body, line } = stmt {
+            return self.agent(name, params, mode.as_deref(), *budget, body, *line);
+        }
         match stmt {
             Stmt::Let { name, ty, value, annotations, line } => {
                 self.annotations(annotations)?;
@@ -446,6 +464,8 @@ impl Ctx {
                 self.scopes.pop();
                 self.secure_depth -= 1;
             }
+            // handled by the early return at the top of this function
+            Stmt::Agent { .. } => {}
             Stmt::Break(_) | Stmt::Continue(_) | Stmt::Mode(_, _) => {}
             Stmt::Entropy { kind, test_only, line, .. } => {
                 let known = ["hardware", "seed_file", "deterministic"];
@@ -475,6 +495,94 @@ impl Ctx {
         Ok(())
     }
 
+    /// An agent is checked in its own right: its mode may not exceed the
+    /// program's, it may not contain another agent, and its body may not name
+    /// the caller's secrets.
+    fn agent(
+        &mut self,
+        name: &str,
+        params: &[(String, Option<String>)],
+        mode: Option<&str>,
+        budget: Option<usize>,
+        body: &[Stmt],
+        line: usize,
+    ) -> Result<()> {
+        if self.in_agent {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-003",
+                format!("agent {:?} declares another agent", name),
+                line,
+                1,
+            )
+            .with_hint("agents do not spawn agents: that is how a sandbox turns into a fork bomb"));
+        }
+        if self.functions.contains_key(name) {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-004",
+                format!("{:?} is already a function; an agent needs its own name", name),
+                line,
+                1,
+            ));
+        }
+        let agent_mode = match mode {
+            None => self.mode,
+            Some(m) => Mode::parse(m).ok_or_else(|| {
+                Diagnostic::new("UOL-MODE-002", format!("unknown mode {:?}; a program is read, sign or audit", m), line, 1)
+            })?,
+        };
+        if rank(agent_mode) > rank(self.mode) {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-002",
+                format!(
+                    "agent {:?} runs in mode {} but the program is {}",
+                    name,
+                    agent_mode.name(),
+                    self.mode.name()
+                ),
+                line,
+                1,
+            )
+            .with_hint("an agent may not do more than the program that spawns it"));
+        }
+        if let Some(b) = budget {
+            if b == 0 {
+                return Err(Diagnostic::new("UOL-AGENT-007", "an agent needs a budget above zero".to_string(), line, 1));
+            }
+        }
+
+        // a fresh scope stack: the agent sees its parameters and nothing else
+        let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashSet::new()]);
+        let saved_mode = self.mode;
+        let saved_in_agent = self.in_agent;
+        let saved_outer = std::mem::take(&mut self.outer_secrets);
+        let saved_secrets = std::mem::take(&mut self.secrets);
+        self.mode = agent_mode;
+        self.in_agent = true;
+        self.outer_secrets = saved_secrets.clone();
+        for (pname, pty) in params {
+            if let Some(t) = pty {
+                let lower = t.to_lowercase();
+                if !NOMINAL_TYPES.contains(&lower.as_str()) {
+                    return Err(Diagnostic::new("UOL-TYPE-001", format!("unknown type {:?}", t), line, 1));
+                }
+            }
+            self.declare(pname, line)?;
+        }
+        let mut result = Ok(());
+        for s in body {
+            if let Err(d) = self.stmt(s) {
+                result = Err(d);
+                break;
+            }
+        }
+        self.mode = saved_mode;
+        self.in_agent = saved_in_agent;
+        self.outer_secrets = saved_outer;
+        self.secrets = saved_secrets;
+        self.scopes = saved_scopes;
+        result
+    }
+
     fn expr(&mut self, e: &Expr) -> Result<()> {
         match e {
             Expr::Str(s) => check_endpoint_literal(s, 1, 1)?,
@@ -499,7 +607,49 @@ impl Ctx {
                 self.expr(idx)?;
             }
             Expr::Field(base, _) => self.expr(base)?,
+            Expr::Spawn { name, args, line } => {
+                if self.in_agent {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-003",
+                        format!("agent body spawns {:?}", name),
+                        *line,
+                        1,
+                    )
+                    .with_hint("agents do not spawn agents"));
+                }
+                for a in args {
+                    self.expr(a)?;
+                }
+                match self.agents.get(name).copied() {
+                    None => {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-004",
+                            format!("spawn of unknown agent {:?}", name),
+                            *line,
+                            1,
+                        ))
+                    }
+                    Some(arity) if arity != args.len() => {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-005",
+                            format!("agent {:?} takes {} argument(s), got {}", name, arity, args.len()),
+                            *line,
+                            1,
+                        ))
+                    }
+                    Some(_) => {}
+                }
+            }
             Expr::Var(name) => {
+                if self.in_agent && self.outer_secrets.contains(name) {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-006",
+                        format!("agent body reads {:?}, which is @secret outside it", name),
+                        1,
+                        1,
+                    )
+                    .with_hint("an agent gets what it is passed, never the caller's key material"));
+                }
                 if !self.defined(name) && !self.nodes.contains_key(name) {
                     return Err(Diagnostic::new("UOL-NAME-003", format!("unknown name {:?}", name), 1, 1));
                 }
@@ -683,5 +833,14 @@ fn secret_in(e: &Expr, secrets: &HashSet<String>) -> Option<String> {
         Expr::Map(entries) => entries.iter().find_map(|(_, v)| secret_in(v, secrets)),
         Expr::Call(_, args) => args.iter().find_map(|a| secret_in(a, secrets)),
         _ => None,
+    }
+}
+
+/// How much an agent is allowed to do, relative to the program that spawns it.
+fn rank(m: Mode) -> u8 {
+    match m {
+        Mode::Read => 1,
+        Mode::Audit => 1,
+        Mode::Sign => 2,
     }
 }

@@ -546,3 +546,120 @@ fn keyhandle_is_an_implemented_type_now() {
     let program = parse_ok("mode sign\nsecure {\n @secret let h: KeyHandle = key_handle(\"ledger\")\n print(type(h))\n}");
     assert!(!program.body.is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: agents, and the sandbox they run in
+// ---------------------------------------------------------------------------
+
+#[test]
+fn an_agent_runs_in_its_own_scope_and_reports_back() {
+    let out = run(r#"
+agent double(n: int) budget 20
+  let d = n + n
+  print(d)
+  return d
+end
+let r = spawn double(21)
+print(r["agent"])
+print(r["value"])
+print(r["output"])
+"#);
+    // the agent's own print is captured, not written to the program's output
+    assert_eq!(out, vec!["double".to_string(), "42".to_string(), "42".to_string()]);
+}
+
+#[test]
+fn an_agent_cannot_see_the_callers_variables() {
+    expect_refusal(
+        r#"
+let hidden = 5
+agent peek()
+  print(hidden)
+end
+print(spawn peek()["steps"])
+"#,
+        "UOL-NAME-003",
+    );
+}
+
+#[test]
+fn an_agent_cannot_read_a_secret_from_outside() {
+    expect_refusal(
+        r#"
+mode read
+@secret let phrase = "abandon abandon"
+agent peek()
+  print(phrase)
+end
+print(spawn peek()["steps"])
+"#,
+        "UOL-AGENT-006",
+    );
+}
+
+#[test]
+fn an_agent_may_not_outrun_the_programs_mode() {
+    expect_refusal(
+        r#"
+mode read
+agent bad() mode sign
+  print(1)
+end
+print(spawn bad()["steps"])
+"#,
+        "UOL-AGENT-002",
+    );
+}
+
+#[test]
+fn agents_do_not_nest() {
+    expect_refusal(
+        r#"
+agent outer()
+  agent inner()
+    print(1)
+  end
+end
+print(spawn outer()["steps"])
+"#,
+        "UOL-AGENT-003",
+    );
+}
+
+#[test]
+fn an_agent_cannot_spawn() {
+    expect_refusal(
+        r#"
+agent a()
+  print(spawn a()["steps"])
+end
+print(spawn a()["steps"])
+"#,
+        "UOL-AGENT-003",
+    );
+}
+
+#[test]
+fn spawning_an_unknown_agent_is_refused() {
+    expect_refusal(r#"print(spawn ghost()["steps"])"#, "UOL-AGENT-004");
+}
+
+#[test]
+fn the_step_budget_is_enforced() {
+    let src = with_mode(
+        r#"
+agent spin() budget 3
+  let i = 0
+  while i < 100 do
+    i = i + 1
+  end
+end
+print(spawn spin()["steps"])
+"#,
+    );
+    let (program, _) = analyze(&src).expect("check");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).expect_err("the budget must stop the loop");
+    assert_eq!(err.code, "UOL-AGENT-001", "{}", err);
+}

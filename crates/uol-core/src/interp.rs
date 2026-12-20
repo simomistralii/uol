@@ -49,12 +49,29 @@ struct FnDef {
     body: Vec<Stmt>,
 }
 
+#[derive(Clone)]
+struct AgentDef {
+    params: Vec<String>,
+    budget: usize,
+    body: Vec<Stmt>,
+}
+
+/// The step budget an agent gets when it does not declare one.
+const DEFAULT_AGENT_BUDGET: usize = 200;
+
 pub struct Interp<'a> {
     backend: &'a mut dyn Backend,
     nodes: HashMap<String, Value>,
     functions: HashMap<String, FnDef>,
     scopes: Vec<HashMap<String, Value>>,
     entropy: Option<crate::ast::EntropyDecl>,
+    agents: HashMap<String, AgentDef>,
+    /// set while an agent body runs: a step budget, its captured output, and
+    /// the depth that stops an agent from spawning another
+    steps: usize,
+    budget: Option<usize>,
+    capture: Option<Vec<String>>,
+    depth: usize,
     pub output: Vec<String>,
 }
 
@@ -75,12 +92,29 @@ impl<'a> Interp<'a> {
             functions: HashMap::new(),
             scopes: vec![HashMap::new()],
             entropy: None,
+            agents: HashMap::new(),
+            steps: 0,
+            budget: None,
+            capture: None,
+            depth: 0,
             output: Vec::new(),
         }
     }
 
     pub fn run(&mut self, prog: &Program) -> Result<()> {
         self.entropy = prog.entropy.clone();
+        for stmt in &prog.body {
+            if let Stmt::Agent { name, params, budget, body, .. } = stmt {
+                self.agents.insert(
+                    name.clone(),
+                    AgentDef {
+                        params: params.iter().map(|(n, _)| n.clone()).collect(),
+                        budget: budget.unwrap_or(DEFAULT_AGENT_BUDGET),
+                        body: body.clone(),
+                    },
+                );
+            }
+        }
         self.exec_block(&prog.body)?;
         Ok(())
     }
@@ -127,7 +161,21 @@ impl<'a> Interp<'a> {
     }
 
     fn exec_stmt(&mut self, stmt: &Stmt) -> Result<Flow> {
+        if let Some(limit) = self.budget {
+            self.steps += 1;
+            if self.steps > limit {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-001",
+                    format!("an agent used more than its budget of {} steps", limit),
+                    stmt.line(),
+                    1,
+                )
+                .with_hint("raise it with: agent name(...) budget N"));
+            }
+        }
         match stmt {
+            // declarations run when they are spawned, not where they are written
+            Stmt::Agent { .. } => Ok(Flow::Normal),
             Stmt::Let { name, value, .. } => {
                 let v = self.eval(value)?;
                 self.declare(name, v);
@@ -148,7 +196,10 @@ impl<'a> Interp<'a> {
                         1,
                     ));
                 }
-                self.output.push(v.display());
+                match &mut self.capture {
+                    Some(buf) => buf.push(v.display()),
+                    None => self.output.push(v.display()),
+                }
                 Ok(Flow::Normal)
             }
             Stmt::Assert(e, line) => {
@@ -277,6 +328,60 @@ impl<'a> Interp<'a> {
                     out.push((k.clone(), self.eval(v)?));
                 }
                 Ok(Value::Map(out))
+            }
+            Expr::Spawn { name, args, line } => {
+                if self.depth > 0 {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-003",
+                        format!("agent body spawns {:?}", name),
+                        *line,
+                        1,
+                    )
+                    .with_hint("agents do not spawn agents"));
+                }
+                let def = self.agents.get(name).cloned().ok_or_else(|| {
+                    Diagnostic::new("UOL-AGENT-004", format!("spawn of unknown agent {:?}", name), *line, 1)
+                })?;
+                if def.params.len() != args.len() {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-005",
+                        format!("agent {:?} takes {} argument(s), got {}", name, def.params.len(), args.len()),
+                        *line,
+                        1,
+                    ));
+                }
+                let mut bound = Vec::with_capacity(args.len());
+                for a in args {
+                    bound.push(self.eval(a)?);
+                }
+                // the sandbox: a fresh scope stack, its own output buffer, its
+                // own step budget, and no way back into the caller's scopes
+                let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+                let saved_capture = self.capture.replace(Vec::new());
+                let saved_budget = self.budget.replace(def.budget);
+                let saved_steps = std::mem::replace(&mut self.steps, 0);
+                self.depth += 1;
+                for (p, v) in def.params.iter().zip(bound) {
+                    self.declare(p, v);
+                }
+                let flow = self.exec_block(&def.body);
+                let used = self.steps;
+                let captured = self.capture.take().unwrap_or_default();
+                self.depth -= 1;
+                self.scopes = saved_scopes;
+                self.capture = saved_capture;
+                self.budget = saved_budget;
+                self.steps = saved_steps;
+                let value = match flow? {
+                    Flow::Return(v) => v,
+                    _ => Value::Null,
+                };
+                Ok(Value::Map(vec![
+                    ("agent".to_string(), Value::Str(name.clone())),
+                    ("steps".to_string(), Value::Int(used as i64)),
+                    ("output".to_string(), Value::Str(captured.join("\n"))),
+                    ("value".to_string(), value),
+                ]))
             }
             Expr::Var(name) => {
                 if let Some(v) = self.lookup(name) {

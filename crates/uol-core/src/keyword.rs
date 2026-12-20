@@ -36,6 +36,9 @@ const TABLE: &[(&str, &[&str])] = &[
     ("ASSERT", &["assert", "verifier", "vérifier", "تحقق"]),
     ("MODE", &["mode", "نمط", "وضع"]),
     ("ENTROPY", &["entropy", "entropie", "entropía", "عشوائية"]),
+    ("AGENT", &["agent", "موكل", "وكيل"]),
+    ("SPAWN", &["spawn", "lance", "أطلق"]),
+    ("BUDGET", &["budget", "plafond", "ميزانية"]),
 ];
 
 /// Builtin functions are localized too, so `solde(adresse)` and

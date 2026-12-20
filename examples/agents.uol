@@ -1,0 +1,20 @@
+// agents.uol - a sandboxed agent.
+//
+// An agent body runs in its own scope with its own step budget and its own
+// output buffer. It cannot see the caller's variables or secrets, it cannot
+// spawn another agent, and it may not run in a stronger mode than the program
+// that spawns it. Everything it prints comes back in the report, not in the
+// program's output.
+mode read
+
+agent double(n: int) budget 20
+  let d = n + n
+  print(d)
+  return d
+end
+
+let report = spawn double(21)
+print("agent: " + report["agent"])
+print("steps: " + str(report["steps"]))
+print("value: " + str(report["value"]))
+print("captured: " + report["output"])

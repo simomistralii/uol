@@ -239,7 +239,14 @@ agent propose_patch(program)      self-repair, never self-deploy
 
 Agents are values with a lifecycle (`plan`, `act`, `memory`), they run under the
 same egress rules as ordinary code, and any code they generate is checked by the
-same semantic pass before it runs. Nothing in this section exists yet.
+same semantic pass before it runs.
+
+Status: one construct exists. `agent name(params) mode M budget N ... end` plus
+`spawn name(args)` runs a body in a fresh scope with a step budget, a mode
+ceiling, no access to the caller's secrets and no nesting; see
+`docs/deviations.md` section 21 for what is enforced and what is not. The
+lifecycle, persistence, scheduling, inter-agent messaging and self-modification
+are still design.
 
 ## 9. Certificate model *(designed, Phase 3)*
 

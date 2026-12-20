@@ -66,6 +66,9 @@ pub enum Expr {
     Call(Callee, Vec<Expr>),
     Index(Box<Expr>, Box<Expr>),
     Field(Box<Expr>, String),
+    /// `spawn name(args)`: run a declared agent in its own sandbox and return
+    /// its report as a map.
+    Spawn { name: String, args: Vec<Expr>, line: usize },
 }
 
 impl Expr {
@@ -102,6 +105,11 @@ impl Expr {
             }),
             Expr::Index(base, idx) => json!({"kind": "index", "base": base.to_json(), "index": idx.to_json()}),
             Expr::Field(base, name) => json!({"kind": "field", "base": base.to_json(), "name": name}),
+            Expr::Spawn { name, args, .. } => json!({
+                "kind": "spawn",
+                "agent": name,
+                "args": args.iter().map(|a| a.to_json()).collect::<Vec<_>>()
+            }),
         }
     }
 }
@@ -141,6 +149,16 @@ pub enum Stmt {
     Assert(Expr, usize),
     Mode(String, usize),
     Entropy { kind: String, arg: Option<String>, test_only: bool, line: usize },
+    /// A sandboxed agent: a body that runs with its own scope, its own mode
+    /// ceiling and a step budget, and cannot reach the caller's secrets.
+    Agent {
+        name: String,
+        params: Vec<(String, Option<String>)>,
+        mode: Option<String>,
+        budget: Option<usize>,
+        body: Vec<Stmt>,
+        line: usize,
+    },
 }
 
 impl Stmt {
@@ -155,7 +173,8 @@ impl Stmt {
             | Stmt::Secure(_, line)
             | Stmt::Break(line)
             | Stmt::Continue(line)
-            | Stmt::Assert(_, line) => *line,
+            | Stmt::Assert(_, line)
+            | Stmt::Agent { line, .. } => *line,
             Stmt::Return(_, line) | Stmt::Print(_, line) | Stmt::ExprStmt(_, line) => *line,
             Stmt::Mode(_, line) | Stmt::Entropy { line, .. } => *line,
             Stmt::Node(n) => n.line,
@@ -215,6 +234,14 @@ impl Stmt {
             Stmt::Entropy { kind, arg, test_only, .. } => {
                 json!({"kind": "entropy", "source": kind, "arg": arg, "test_only": test_only})
             }
+            Stmt::Agent { name, params, mode, budget, body, .. } => json!({
+                "kind": "agent",
+                "name": name,
+                "params": params.iter().map(|(n, t)| json!({"name": n, "type": t})).collect::<Vec<_>>(),
+                "mode": mode,
+                "budget": budget,
+                "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
+            }),
         }
     }
 }

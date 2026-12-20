@@ -386,6 +386,52 @@ impl Parser {
                 self.eat_punct(";");
                 Ok(Stmt::Mode(name, line))
             }
+            Tok::Kw("AGENT") => {
+                self.advance();
+                let name = self.expect_ident()?;
+                self.expect_punct("(")?;
+                let mut params = Vec::new();
+                if !self.check_punct(")") {
+                    loop {
+                        let pname = self.expect_ident()?;
+                        let mut pty = None;
+                        if self.eat_punct(":") {
+                            pty = Some(self.expect_ident()?);
+                        }
+                        params.push((pname, pty));
+                        if !self.eat_punct(",") {
+                            break;
+                        }
+                    }
+                }
+                self.expect_punct(")")?;
+                let mut agent_mode = None;
+                if self.check_kw("MODE") {
+                    self.advance();
+                    agent_mode = Some(self.expect_ident()?);
+                }
+                let mut budget = None;
+                if self.check_kw("BUDGET") {
+                    self.advance();
+                    match self.peek().clone() {
+                        Tok::Int(v) if v > 0 => {
+                            self.advance();
+                            budget = Some(v as usize);
+                        }
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-PARSE-012",
+                                format!("expected a positive step budget, found {}", describe(&other)),
+                                line,
+                                self.col(),
+                            ))
+                        }
+                    }
+                }
+                let body = self.parse_block()?;
+                self.expect_kw("END")?;
+                Ok(Stmt::Agent { name, params, mode: agent_mode, budget, body, line })
+            }
             Tok::Kw("SECURE") => {
                 self.advance();
                 self.expect_punct("{")?;
@@ -664,6 +710,22 @@ impl Parser {
             Tok::Kw("FALSE") => {
                 self.advance();
                 Ok(Expr::Bool(false))
+            }
+            Tok::Kw("SPAWN") => {
+                self.advance();
+                let name = self.expect_ident()?;
+                self.expect_punct("(")?;
+                let mut args = Vec::new();
+                if !self.check_punct(")") {
+                    loop {
+                        args.push(self.parse_expr()?);
+                        if !self.eat_punct(",") {
+                            break;
+                        }
+                    }
+                }
+                self.expect_punct(")")?;
+                Ok(Expr::Spawn { name, args, line: self.line() })
             }
             Tok::Ident(name) => {
                 self.advance();
