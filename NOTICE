@@ -1,0 +1,13 @@
+UOL
+Copyright 2026 Simo Ka
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Parts of this repository carry their own licence and are not covered by it:
+
+- vendor/rpc-mesh, vendor/registry-lab, vendor/indexer-lab: MIT, each with its
+  own LICENSE file. They are the standard library's backends, and the
+  specification keeps the standard library under MIT.
+
+Versions of UOL up to and including 0.2.0 were released under the MIT licence,
+and those releases stay under it.

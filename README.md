@@ -106,4 +106,10 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+Apache-2.0, as the specification asks for the compiler and its tooling: the
+compiler, the CLI, the runtime and sidecar, `uol-signer`, the bindings, the tools
+and the documentation. See [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+The standard library stays MIT, as the specification asks: its backends are the
+lab repositories vendored under [`vendor/`](vendor/VENDOR.md), each with its own
+MIT licence. Releases up to and including 0.2.0 were MIT and stay so.

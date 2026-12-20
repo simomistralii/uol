@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Licence: Apache-2.0 for the compiler and its tooling**, as the
+  specification asks; the standard library's backends (the vendored labs) stay
+  MIT. Releases up to and including 0.2.0 stay MIT (`NOTICE`,
+  `docs/deviations.md` section 56).
+
 ### Fixed
 
 - **Found by the parser fuzz.** A PSBT summary showed a negative fee and

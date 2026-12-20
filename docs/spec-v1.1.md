@@ -10,8 +10,9 @@ Each amendment below says what 1.0 said, what 1.1 says, and where the build
 stands. Where 1.1 is silent, 1.0 holds. A French version is in
 [`fr/spec-v1.1.md`](fr/spec-v1.1.md).
 
-One question stays open for the owner: the licence. 1.0 asks for Apache-2.0 for
-the compiler and MIT for the standard library; the repository is MIT today.
+The licence is decided as 1.0 asks: Apache-2.0 for the compiler and its tooling,
+MIT for the standard library (its backends are the MIT lab repositories). The
+owner agreed on 20 December 2026; releases up to 0.2.0 stay MIT.
 
 ## The goal, restated
 
@@ -137,7 +138,7 @@ sync-committee light client. BNB and Polygon have no standard equivalent. Solana
 has no header-verifying light client; the honest substitute is a node of your
 own plus a quorum. *Built:* the quorum.
 
-**§17, §19, §20 to §27.** Unchanged, apart from the licence question above.
+**§17, §19, §20 to §27.** Unchanged; the licence is settled as 1.0 asks (see above).
 
 ## The order of work in 1.1
 

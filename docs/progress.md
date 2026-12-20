@@ -62,15 +62,16 @@ hardening).
 | 24 | async, streaming, errors | 15 % |
 | 25 | execution modes | 100 % |
 | 26 | recovery and rotation | 30 % |
-| 27 | governance and licence | 55 % |
+| 27 | governance and licence | 60 % |
 
 ## What the specification itself needs corrected
 
 Building against the specification surfaced places where it is wrong or cannot
 be built as written. The owner approved these corrections on 20 December 2026;
 they are applied in [`spec-v1.1.md`](spec-v1.1.md), with the order of work that
-follows from them. The licence (Apache-2.0 and MIT in the specification, MIT in
-this repository) is still the owner's to decide.
+follows from them. The licence was decided on the same day: Apache-2.0 for the
+compiler and its tooling, MIT for the standard library's backends, as the
+specification asks (`LICENSE`, `NOTICE`, `docs/deviations.md` section 56).
 
 **Technically wrong**
 
