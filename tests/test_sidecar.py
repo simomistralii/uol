@@ -454,3 +454,29 @@ class AllChainsRead(unittest.TestCase):
                                           "urls": ["http://127.0.0.1:%d" % port]})
             self.assertIn("error", r, chain)
             self.assertIn("UOL-CHAIN-002", r["error"]["message"], chain)
+
+
+class RefusalIsNotATraceback(unittest.TestCase):
+    """A refusal prints its code and message, not a Python stack."""
+
+    def test_a_failing_node_call_prints_no_traceback(self):
+        import subprocess
+        import sys
+        import tempfile
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        binary = os.path.join(root, "target", "debug", "uol")
+        if not os.path.exists(binary):
+            self.skipTest("build first: cargo build")
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as handle:
+            handle.write('mode read\nnode eth = rpc("http://127.0.0.1:1") chain "eth-devnet" '
+                         'network "devnet"\n'
+                         'print(balance(eth, "0x0000000000000000000000000000000000000000"))\n')
+            source = handle.name
+        try:
+            ran = subprocess.run([binary, "run", source], capture_output=True, text=True,
+                                 cwd=root, timeout=120)
+        finally:
+            os.unlink(source)
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("UOL-RPC-007", ran.stderr)
+        self.assertNotIn("Traceback (most recent call last)", ran.stderr)
