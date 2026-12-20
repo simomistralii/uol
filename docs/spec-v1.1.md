@@ -142,8 +142,9 @@ own plus a quorum. *Built:* the quorum.
 
 1. **The safe core** (done or nearly): addresses, simulation, fee bounds, modes,
    refusals, `watch` by address, `quorum`, localised refusals.
-2. **Signing in Rust** with audited crates, constant time inside them.
+2. **Signing in Rust** with audited crates, constant time inside them. Built.
 3. **PSBT** (BIP-174/370) and **Taproot** (BIP-86), the air-gapped workflow.
+   PSBT version 0 for P2WPKH is built.
 4. **Finality and node health as types**: `Finality`, `Reorg`, `NodeHealth`, a
    reorg on regtest detected and shown.
 5. **Hardware wallets** over their own protocols.

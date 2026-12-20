@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-168 codes in 29 groups.
+176 codes in 30 groups.
 
 ## ADDR
 
@@ -252,6 +252,19 @@ raises, both fail the build.
 | `UOL-PROOF-001` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-002` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+
+## PSBT
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PSBT-001` | the PSBT has no unsigned transaction (version 2 PSBTs are not read yet) | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-002` | the PSBT's transaction must be unsigned | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-003` | input %d: the previous transaction does not hash to the txid it spends | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-004` | input %d says nothing about the output it spends, so its amount is unknown | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-005` | no input of this PSBT spends %s, so there is nothing for this key to sign | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-006` | the sending address must be P2WPKH (bc1q... with 20 bytes) for now | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-007` | input %d asks for sighash type %d; UOL signs SIGHASH_ALL only | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-008` | sign's \ | `crates/uol-core/src/interp.rs` |
 
 ## RPC
 

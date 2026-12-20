@@ -1416,3 +1416,49 @@ proofs sign through it.
 - No dudect or ctgrind measurement has been run on it yet. The constant-time
   claim is the crates' own, not one this repository has measured.
 
+## 46. PSBT: built online with no key, signed offline with no node
+
+**What the specification asks.** A minimal PSBT on Bitcoin testnet in Phase 1;
+PSBT as the air-gapped signing primitive (requirements 15 and 19); "uol sign
+--airgap produces a signed artefact that a second, online machine can check".
+
+**What this build does.** Two halves, in the language:
+
+- `psbt(node, from, tx)` (`معاملة_جزئية`) runs on the online machine, in
+  `mode read` and under `--read-only`, with no key. It reads the sender's UTXOs,
+  chooses inputs, pays `tx["to"]` and returns change to the sender, checks the
+  fee bounds of section 41 on an estimated size, and writes an unsigned PSBT
+  (BIP-174, version 0) with each input's witness UTXO and, when the node has
+  `-txindex`, the whole previous transaction.
+- `sign(key, chain, {"psbt": text})` runs on the offline machine, under
+  `--airgap`. It asks no node anything. It decodes the PSBT, refuses an input
+  whose previous transaction does not hash to its txid or disagrees with its
+  witness UTXO (`UOL-PSBT-003`), refuses any sighash type but `SIGHASH_ALL`
+  (`UOL-PSBT-007`), shows every output as an address with its amount and marks
+  the change, applies the fee bounds, signs the inputs that are this key's
+  (P2WPKH, through `uol-signer`), and, when every input is signed, finalises the
+  PSBT and extracts the raw transaction. A PSBT that another wallet built is
+  accepted: inputs that are not this key's stay as they were, and the PSBT comes
+  back partially signed. Unknown keys are kept, as BIP-174 asks.
+
+The proofs: the offline signature produces byte for byte the same transaction
+as a direct send of the same payment; on regtest, bitcoind decodes the PSBT,
+reports the right fee, finalises UOL's signature to the same hex and accepts it
+in `testmempoolaccept`; and UOL signs a PSBT that bitcoind built with
+`createpsbt` and `utxoupdatepsbt`, which bitcoind then finalises and accepts.
+
+**What it is not.**
+- P2WPKH inputs only. Taproot (BIP-86) is the next step; P2SH-wrapped, legacy
+  and multisig inputs are not signed.
+- PSBT version 2 (BIP-370) is not read yet.
+- No BIP-32 derivation paths are written into the PSBT, so a hardware wallet
+  cannot tell which of its keys to use; UOL's own signer matches inputs by
+  script.
+- When the PSBT carries only witness UTXOs, the amounts are asserted rather
+  than proven (BIP-143 signs the amount it is told, the reason hardware wallets
+  ask for the previous transaction). The result says so in `amounts_proven`.
+- The online machine does not yet broadcast, inside the language, a PSBT signed
+  elsewhere: `broadcast` still accepts only what this program signed. The raw
+  transaction can be sent with the node's own tools until a `broadcast` that
+  re-checks every signature against the PSBT's own outputs exists.
+

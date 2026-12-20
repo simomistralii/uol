@@ -1,0 +1,14 @@
+// psbt.uol - the online half of the air-gapped workflow: no key at all.
+//
+// This machine reads the sender's UTXOs from its node and writes an unsigned
+// PSBT (BIP-174). It is mode read and holds no mnemonic, so it runs under
+// --read-only. The PSBT goes to an offline machine, which signs it with
+// sign(key, chain, {"psbt": ...}) under --airgap and asks no node anything.
+mode read
+
+node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
+
+let unsigned = psbt(btc, "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", {"to": "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk", "amount": 20000, "fee": 1000})
+print("inputs " + unsigned["inputs"] + ", outputs " + unsigned["outputs"] + ", fee " + unsigned["fee"] + " sats")
+print("amounts proven: " + unsigned["amounts_proven"])
+print(unsigned["psbt"])

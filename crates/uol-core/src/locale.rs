@@ -56,6 +56,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "خطأ نحوي: البرنامج لا يتبع القواعد."),
     ("PKG", "Paquet refusé : signature absente ou non fiable, contenu modifié ou version flottante.",
      "حزمة مرفوضة: توقيع غائب أو غير موثوق، أو محتوى معدَّل، أو إصدار غير ثابت."),
+    ("PSBT", "PSBT refusée : illisible, montant non prouvé ou contradictoire, aucune entrée à cette clé, ou type de signature autre que SIGHASH_ALL.",
+     "PSBT مرفوضة: غير مقروءة، أو مبلغ غير مثبت أو متناقض، أو لا مدخل لهذا المفتاح، أو نوع توقيع غير SIGHASH_ALL."),
     ("PROOF", "Preuve PCC refusée : construction hors du fragment certifiable, ou certificat absent ou périmé.",
      "برهان مرفوض: بنية خارج الجزء القابل للإثبات، أو شهادة غائبة أو قديمة."),
     ("RPC", "Appel de nœud refusé : point d'accès injoignable, méthode non autorisée ou réponse invalide.",

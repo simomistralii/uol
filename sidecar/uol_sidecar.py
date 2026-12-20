@@ -26,6 +26,7 @@ import uol_indexer
 import uol_pkg
 import uol_btc
 import uol_mesh
+import uol_psbt
 import uol_crypto
 import uol_rpc
 import uol_sol
@@ -157,6 +158,27 @@ def _m_tx_build(params):
     return out
 
 
+def _m_psbt_create(params):
+    """An unsigned PSBT, built online with no key (the air-gapped workflow)."""
+    _airgap()
+    chain = uol_crypto.normalize_chain(params["chain"])
+    for url in params.get("urls") or []:
+        uol_rpc.check_url(url)
+    out = uol_psbt.create(chain, params["from"], params["tx"], params.get("urls") or [])
+    LOG.append("psbt", {"what": "create", "chain": chain, "from": out["from"], "to": out["to"],
+                        "value": out["value"], "fee": out["fee"]})
+    return out
+
+
+def _m_psbt_sign(params):
+    """Sign a PSBT offline: no node is asked anything, so this runs under --airgap."""
+    chain = uol_crypto.normalize_chain(params["chain"])
+    out = uol_psbt.sign(params["mnemonic"], chain, params["psbt"], params.get("tx") or {})
+    LOG.append("sign", {"what": "psbt", "chain": chain, "hash": out.get("hash"), "fee": out["fee"],
+                        "outputs": out["outputs"], "complete": out["complete"]})
+    return out
+
+
 def _m_node_send_raw(params):
     _airgap()
     chain = (params.get("chain") or "").lower()
@@ -197,6 +219,8 @@ METHODS = {
     "node.quorum": _m_node_quorum,
     "node.probe": _m_node_probe,
     "tx.build": _m_tx_build,
+    "psbt.create": _m_psbt_create,
+    "psbt.sign": _m_psbt_sign,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
     "indexer.history": lambda params: uol_indexer.history(

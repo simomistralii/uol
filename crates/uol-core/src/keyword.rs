@@ -55,6 +55,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("RAW_RPC", &["raw_rpc", "rpc_brut", "استدعاء_خام"]),
     ("QUORUM", &["quorum", "إجماع"]),
     ("HISTORY", &["history", "historique", "سجل"]),
+    ("PSBT", &["psbt", "معاملة_جزئية"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

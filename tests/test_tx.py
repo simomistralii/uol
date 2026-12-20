@@ -243,6 +243,56 @@ class Regtest(unittest.TestCase):
         self.assertEqual(raw["confirmations"], 1)
         self.assertEqual(raw["vout"][0]["value"], 0.001)
 
+    def test_psbt_built_online_signed_offline_is_accepted(self):
+        # the air-gapped workflow: the online side has no key, the offline side
+        # asks no node, and bitcoind reads, finalises and accepts the result
+        import uol_crypto
+        import uol_psbt
+        import uol_rpc
+        our = uol_crypto.derive_account(MNEMONIC, "btc-regtest")["address"]
+        self.cli_call("-rpcwallet=test", "sendtoaddress", our, "0.7")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        made = uol_psbt.create("btc-regtest", our, {"to": self.miner, "amount": 70000, "fee": 2000}, self.urls)
+        self.assertTrue(made["amounts_proven"], "with -txindex the previous transaction is included")
+        decoded = json.loads(self.cli_call("decodepsbt", made["psbt"]))
+        self.assertEqual(decoded["fee"], 0.00002)
+        analysis = json.loads(self.cli_call("analyzepsbt", made["psbt"]))
+        # bitcoind sees every input's UTXO and nothing final; it asks for an
+        # "updater" because the PSBT carries no BIP-32 paths (deviations 46)
+        self.assertNotIn("error", analysis)
+        self.assertTrue(all(i["has_utxo"] and not i["is_final"] for i in analysis["inputs"]), analysis)
+
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline"))
+        try:
+            signed = uol_psbt.sign(MNEMONIC, "btc-regtest", made["psbt"])
+        finally:
+            uol_rpc.call_with_fallback = original
+        self.assertTrue(signed["complete"])
+        final = json.loads(self.cli_call("finalizepsbt", signed["psbt"]))
+        self.assertTrue(final["complete"])
+        self.assertEqual(final["hex"], signed["raw_tx"])
+        accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([signed["raw_tx"]])))
+        self.assertTrue(accepted[0]["allowed"], accepted)
+
+    def test_uol_signs_a_psbt_that_bitcoind_built(self):
+        import uol_crypto
+        import uol_psbt
+        our = uol_crypto.derive_account(MNEMONIC, "btc-regtest")["address"]
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", our, "0.3")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        tx = json.loads(self.cli_call("getrawtransaction", txid, "true"))
+        vout = next(o["n"] for o in tx["vout"] if o["scriptPubKey"].get("address") == our)
+        psbt = self.cli_call("createpsbt", json.dumps([{"txid": txid, "vout": vout}]),
+                             json.dumps([{self.miner: 0.2999}]))
+        psbt = self.cli_call("utxoupdatepsbt", psbt, json.dumps(["addr(%s)" % our]))
+        signed = uol_psbt.sign(MNEMONIC, "btc-regtest", psbt)
+        self.assertTrue(signed["complete"])
+        final = json.loads(self.cli_call("finalizepsbt", signed["psbt"]))
+        self.assertTrue(final["complete"])
+        accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([final["hex"]])))
+        self.assertTrue(accepted[0]["allowed"], accepted)
+
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc
         import uol_crypto

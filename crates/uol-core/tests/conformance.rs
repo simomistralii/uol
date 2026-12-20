@@ -35,6 +35,8 @@ impl Backend for Fake {
             }),
             "node.call" => json!({"result": "0x1"}),
             "node.quorum" => json!({"result": "0x7a69", "quorum": {"ok": true, "agreed": 2, "asked": 2}}),
+            "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
+            "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
             "node.balance" => json!({
                 "chain": params["chain"],
                 "address": params["address"],
@@ -1383,6 +1385,71 @@ fn quorum_is_for_reads_with_two_endpoints_or_more() {
 fn quorum_has_its_arabic_name() {
     let en = parse_ok(&format!("{}print(quorum(eth, \"eth_chainId\"))", TWO_ENDPOINTS)).to_json();
     let ar = parse_ok(&format!("{}print(إجماع(eth, \"eth_chainId\"))", TWO_ENDPOINTS)).to_json();
+    assert_eq!(en, ar);
+}
+
+// ------------------------------------------------------------------ psbt
+
+const BTC_NODE: &str = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+const BTC_FROM: &str = "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx";
+const BTC_TO: &str = "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk";
+
+#[test]
+fn psbt_is_built_in_mode_read_with_no_key() {
+    let src = format!(
+        "mode read\n{}let p = psbt(btc, \"{}\", {{\"to\": \"{}\", \"amount\": 20000}})\nprint(p[\"fee\"])",
+        BTC_NODE, BTC_FROM, BTC_TO
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert_eq!(interp.output, vec!["1000"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "psbt.create").expect("psbt.create called");
+    assert_eq!(params["from"], BTC_FROM);
+    assert!(params.get("mnemonic").is_none(), "no key goes to the online half");
+}
+
+#[test]
+fn psbt_checks_both_addresses_and_has_no_place_in_audit() {
+    // a recipient with a bad checksum is refused before any node is asked
+    let bad_to = format!(
+        "mode read\n{}print(psbt(btc, \"{}\", {{\"to\": \"bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppl\", \"amount\": 1}}))",
+        BTC_NODE, BTC_FROM
+    );
+    expect_refusal(&bad_to, "UOL-ADDR-001");
+    // an Ethereum address is not a Bitcoin sender
+    let wrong_chain = format!(
+        "mode read\n{}print(psbt(btc, \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\", {{\"to\": \"{}\", \"amount\": 1}}))",
+        BTC_NODE, BTC_TO
+    );
+    assert!(analyze(&wrong_chain).is_err());
+    expect_refusal(&format!("mode audit\n{}print(psbt(btc, \"{}\", {{}}))", BTC_NODE, BTC_FROM), "UOL-MODE-003");
+    expect_refusal(&format!("mode read\nprint(psbt(1, \"{}\", {{}}))", BTC_FROM), "UOL-NODE-001");
+}
+
+#[test]
+fn a_psbt_is_signed_with_no_node_at_all() {
+    let src = "mode sign\nsecure {\n  @secret let k = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n  let s = sign(k, \"btc-regtest\", {\"psbt\": \"cHNidP8=\"})\n  print(s[\"complete\"])\n}";
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert_eq!(interp.output, vec!["true"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "psbt.sign").expect("psbt.sign called");
+    assert!(params.get("urls").is_none(), "signing a PSBT names no node");
+    let bad = "mode sign\nsecure {\n  @secret let k = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n  print(sign(k, \"btc-regtest\", {\"psbt\": 5}))\n}";
+    let (program, _) = analyze(bad).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-PSBT-008");
+}
+
+#[test]
+fn psbt_has_its_arabic_name() {
+    let tail = format!("(btc, \"{}\", {{\"to\": \"{}\", \"amount\": 1}}))", BTC_FROM, BTC_TO);
+    let en = parse_ok(&format!("mode read\n{}print(psbt{}", BTC_NODE, tail)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}print(معاملة_جزئية{}", BTC_NODE, tail)).to_json();
     assert_eq!(en, ar);
 }
 
