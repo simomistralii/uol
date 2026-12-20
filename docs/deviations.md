@@ -1336,6 +1336,29 @@ and needs `secure`. A name the checker cannot see into is checked again when the
 program runs: a value with spaces outside `secure` is refused with `UOL-SEC-003`
 before anything is sent.
 
+## 43. `quorum(node, method, params)`: the quorum, in the language
+
+**What was missing.** The specification asks for an optional quorum mode on EVM
+reads: ask several nodes in parallel and detect one that lags or lies. The
+sidecar had it (rpc-mesh's quorum), but no program could ask for it (issue #4).
+
+**What happens now.** `quorum(node, method, params)` (`إجماع` in Arabic) sends
+the same read to every endpoint of the node, its first URL and its fallbacks,
+after each endpoint's identity is checked against the registry. rpc-mesh pins
+"latest" to one height so the nodes answer the same question, groups the
+answers by digest and believes the majority. The result is the value and the
+vote: `quorum.agreed`, `quorum.asked`, `quorum.ok`, who agreed and who did not.
+
+**What it refuses.** A method that is not on the read table (`UOL-RPC-023`),
+because a write sent to several nodes is sent several times; a node with one
+endpoint (`UOL-RPC-024`), because a quorum of one is a single node; an audit
+program, which has no network. A node's `allow` clause applies as for
+`raw_rpc`.
+
+**What it is not.** Agreement is evidence, not proof: nodes you run from the
+same snapshot can agree on the same mistake. The vote is only as independent as
+the nodes are.
+
 ## 44. `--locale fr|ar`: what a refusal means, in the reader's language
 
 **What the specification asks.** Compiler and runtime messages localised in

@@ -155,7 +155,7 @@ Variables with optional type annotations, `if`/`then`/`else`, `while`, `for ...
 in`, functions with `return`, lists, maps, string concatenation, comparison and
 boolean operators, `assert`, and `secure { ... }` blocks.
 
-Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`,
+Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`, `quorum`,
 `audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`.
 
 A node may declare what a program is allowed to ask it, and a run may be

@@ -25,6 +25,7 @@ import uol_pcc
 import uol_indexer
 import uol_pkg
 import uol_btc
+import uol_mesh
 import uol_crypto
 import uol_rpc
 import uol_sol
@@ -97,6 +98,17 @@ def _m_node_call(params):
     return uol_rpc.call_with_fallback(
         params.get("chain"), params["urls"], params["method"], params.get("params", []),
         float(params.get("timeout", 5.0)), params.get("network"),
+    )
+
+
+def _m_node_quorum(params):
+    _airgap()
+    LOG.append("rpc", {"method": "quorum:" + params["method"], "urls": params["urls"]})
+    for url in params["urls"]:
+        uol_rpc.check_url(url)  # the egress rule first, as for every node call
+    return uol_mesh.quorum(
+        params["chain"], params.get("network"), params["urls"], params["method"], params.get("params", []),
+        float(params.get("timeout", 5.0)),
     )
 
 
@@ -182,6 +194,7 @@ METHODS = {
     "node.call": _m_node_call,
     "node.balance": _m_node_balance,
     "node.watch": _m_node_watch,
+    "node.quorum": _m_node_quorum,
     "node.probe": _m_node_probe,
     "tx.build": _m_tx_build,
     "node.send_raw": _m_node_send_raw,
