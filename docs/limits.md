@@ -18,9 +18,12 @@ Read this before believing anything above.
   no version solver: those are refused with `UOL-PKG-011/012`, not silently
   skipped. A signature is only accepted from a key listed in the trust file you
   pass; a key carried inside the package proves nothing and is refused.
-- **The tooling is thin.** `uol fmt`, `uol dbg` and `uol pkg` exist. `uol dbg` is a
-  trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
-  or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
+- **The tooling is thin.** `uol fmt`, `uol dbg`, `uol pkg` and `uol lsp` exist.
+  `uol dbg` is a trace, not a debugger: no breakpoints, no stepping, no pause.
+  There is no package manager with a registry (see the `uol pkg` entry above).
+  Code generation exists for JavaScript, WebAssembly (numbers only) and C, and
+  bindings for Python and JavaScript; Kotlin and Swift refuse by name with the
+  reason, and there is no OCI codegen.
 - **The formatter keeps your language, and your comments.** Comments are kept
   (the lexer carries them as trivia and the printer puts each one back: a comment
   on its own line above the next statement, a trailing comment at the end of its
@@ -31,6 +34,8 @@ Read this before believing anything above.
   written in. The canonical AST stays language-free, so `uol ast` still prints
   the same JSON for all three. `--lang en` is there when you want to translate a
   file to the English surface on purpose.
+- **What is next, and why.** [`roadmap.md`](roadmap.md) lists the decided pieces
+  of work with their reasons; the signing path in C is first.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
   sandbox (own scope, own output buffer, step budget, mode ceiling, no secrets
   from outside, no nesting) but there is no scheduling, no persistence, no
@@ -71,7 +76,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 56 Rust tests: the AST equality across the three languages, code-switching in
+- 64 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -81,10 +86,11 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 25 end-to-end tests: the demo in three languages, the chain table, the
+- 231 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
-  certified one.
+  certified one, the code generation targets (each compiled and run, then diffed
+  against the interpreter), the bindings, and the refusals each of them makes.
 - 12 transaction tests and 5 Solana tests: RLP encoding, the mainnet refusal,
   the "not implemented" refusal for chains without a proven writer, and real
   devnet runs that require anvil, `bitcoind -regtest` and
@@ -103,6 +109,16 @@ the interpreter has no such ceiling, so a program that runs there can stop here.
 That is a resource limit, not a language difference, and it fails loudly rather
 than writing past the end. Everything else the C target cannot compile is refused
 when it is built, with a code, before any binary exists.
+
+The C target refuses maps on purpose, and it is a boundary rather than a debt.
+In the interpreter `m["missing"]` is `Null`, so a map's value type is "a value or
+null"; C has no such type without a tagged value model. A map returning `0` for a
+missing key would be a lie and one that errored would be a divergence, so the
+target refuses with `UOL-CODEGEN-022` and says which of the two it is avoiding.
+Maps, and heterogeneous lists, are what a tagged value model would unlock; that is
+a redesign of this backend's representation, not an increment, and it is not on
+the roadmap because C's reason to exist is the key-and-signature path, not
+collections. See [`roadmap.md`](roadmap.md).
 
 The JavaScript target decides integer versus float division from the types the
 source settles; a division whose sides it cannot type is refused with
