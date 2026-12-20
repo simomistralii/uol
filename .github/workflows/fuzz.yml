@@ -1,0 +1,30 @@
+name: fuzz
+
+# The differential sweep, larger than the one every push runs. A push runs 40
+# cases in tests/test_fuzz.py; this runs a few thousand over a different seed each
+# week, so the corpus keeps moving without making every push slow.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build
+      - name: Sweep
+        run: python3 fuzz/run.py --cases 1500 --seed ${{ github.run_number }}
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-report
+          path: |
+            fuzz/report.json
+            fuzz/cases/

@@ -66,6 +66,10 @@ so the list cannot drift.
   the SBOM is deterministic; CI diffs it.
 - **Test counts, refusal counts, the target table and the provenance rows** are
   each compared with the code by a test, so a hand-typed number cannot drift.
+- **Target parity.** A generated program, run through the interpreter and both
+  compiled targets, has to behave identically: same exit status, same code, same
+  output. 40 cases on every push, 1500 a week, and a divergence is shrunk to a
+  permanent case ([`fuzz.md`](fuzz.md)).
 
 ## What a scheduled machine proves
 
@@ -97,6 +101,7 @@ python3 -m unittest discover -s tests       # the language, the targets, the cha
 python3 tools/refusals.py --check           # the refusal index matches the code
 python3 tools/counts.py --check             # the numbers on the pages match the tests
 python3 tools/targets.py --check            # the target table matches `uol build`
+python3 fuzz/run.py --cases 40              # the differential sweep, small and seeded
 ```
 
 The pages behind this one, in the order a sceptic should read them:

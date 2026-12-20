@@ -1,0 +1,12 @@
+{
+ "cases": 40,
+ "divergences": [],
+ "known": 0,
+ "new": 0,
+ "seed": 0,
+ "targets": [
+  "c",
+  "js"
+ ],
+ "tool": "fuzz/run.py"
+}

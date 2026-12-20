@@ -96,7 +96,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 267 Python tests: the demo in three languages, the chain table, the
+- 269 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -128,7 +128,8 @@ going. JavaScript now checks each one and stops with the same code, and a
 non-finite float prints `inf`, `-inf` and `NaN` there as it does in the
 interpreter instead of `Infinity`.
 
-Every runtime refusal is checked the same way. `tests/test_conformance_runtime.py`
+Every runtime refusal is checked the same way, and the programs nobody wrote by
+hand are checked by a seeded differential sweep ([`fuzz.md`](fuzz.md)). `tests/test_conformance_runtime.py`
 holds the smallest program that makes the interpreter stop with each code the
 compiled targets can reach - the `UOL-RUN-*` family, the loop checks and arity -
 and runs each one through the interpreter, the C binary and node, comparing the
