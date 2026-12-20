@@ -1,0 +1,572 @@
+//! C backend: the subset that needs no chain, no key and no allocation.
+//!
+//! C has no dynamic typing, so this backend infers a type for every expression
+//! from the program itself: an integer literal is `long long`, a string literal
+//! is `const char *`, a comparison is `bool`. Anything it cannot type, and
+//! anything that would need a memory model (lists, maps, string concatenation,
+//! float formatting), is refused by code rather than guessed at.
+//!
+//! Every UOL name is mangled on the way out. A UOL function called `main` and a
+//! C function called `main` are different things, and a variable that shadows
+//! another one in an inner scope has to be a different C variable, so the
+//! emitter keeps a scope stack mapping source names to C identifiers.
+
+use std::collections::HashMap;
+
+use crate::ast::*;
+use crate::diag::{Diagnostic, Result};
+
+fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
+    Diagnostic::new(code, message, line.max(1), 1)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Ty {
+    Int,
+    Str,
+    Bool,
+}
+
+impl Ty {
+    fn c(self) -> &'static str {
+        match self {
+            Ty::Int => "long long",
+            Ty::Str => "const char *",
+            Ty::Bool => "bool",
+        }
+    }
+
+    fn named(name: &str) -> Option<Ty> {
+        match name {
+            "int" => Some(Ty::Int),
+            "str" => Some(Ty::Str),
+            "bool" => Some(Ty::Bool),
+            _ => None,
+        }
+    }
+}
+
+/// A C string literal for `s`, with only C escapes. Non-ASCII bytes go out as
+/// three-digit octal escapes, which cannot swallow the character after them the
+/// way `\x` can.
+fn c_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for b in s.bytes() {
+        match b {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\t' => out.push_str("\\t"),
+            b'\r' => out.push_str("\\r"),
+            0x20..=0x7e => out.push(b as char),
+            _ => out.push_str(&format!("\\{:03o}", b)),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A C identifier fragment for a UOL name.
+fn sanitize(name: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in name.chars().enumerate() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            if i == 0 && ch.is_ascii_digit() {
+                out.push('_');
+            }
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    out
+}
+
+#[derive(Clone)]
+struct FnSig {
+    ret: Ty,
+    params: Vec<Ty>,
+}
+
+struct Emitter {
+    out: String,
+    indent: usize,
+    /// source name -> (C identifier, type), innermost scope last
+    scopes: Vec<HashMap<String, (String, Ty)>>,
+    next: usize,
+    fns: HashMap<String, FnSig>,
+    loops: usize,
+    in_main: bool,
+}
+
+/// Compile a whole program to one C translation unit.
+pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    if mode == "sign" {
+        return Err(refuse(
+            "UOL-CODEGEN-005",
+            "mode sign programs sign and broadcast, and this backend has no key and no chain; \
+             compile a mode read or mode audit program instead"
+                .to_string(),
+            1,
+        ));
+    }
+    let mut emitter = Emitter {
+        out: String::new(),
+        indent: 0,
+        scopes: vec![HashMap::new()],
+        next: 0,
+        fns: HashMap::new(),
+        loops: 0,
+        in_main: false,
+    };
+
+    // A pre-pass, so a call can be typed from its declaration and a bad
+    // signature is reported before any C is written.
+    for stmt in &program.body {
+        if let Stmt::Fn { name, params, ret, line, .. } = stmt {
+            let ret_ty = match ret.as_deref() {
+                None => Ty::Int,
+                Some(name) => Ty::named(name).ok_or_else(|| {
+                    refuse(
+                        "UOL-CODEGEN-021",
+                        format!("fn {:?} returns {:?}, which has no C type here", name, name),
+                        *line,
+                    )
+                })?,
+            };
+            let mut types = Vec::new();
+            for (param, ty) in params {
+                let ty = ty.as_deref().and_then(Ty::named).ok_or_else(|| {
+                    refuse(
+                        "UOL-CODEGEN-021",
+                        format!("fn {:?} parameter {:?} has no C type; C needs one declared", name, param),
+                        *line,
+                    )
+                })?;
+                types.push(ty);
+            }
+            if emitter.fns.insert(name.clone(), FnSig { ret: ret_ty, params: types }).is_some() {
+                return Err(refuse(
+                    "UOL-CODEGEN-024",
+                    format!("fn {:?} is declared twice, and C has one definition per name", name),
+                    *line,
+                ));
+            }
+        }
+    }
+
+    emitter.out.push_str("/* Generated by `uol build --target c`. Do not edit. */\n");
+    emitter.out.push_str("#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n\n");
+
+    // functions first, so a call can appear before the definition
+    for stmt in &program.body {
+        if let Stmt::Fn { .. } = stmt {
+            emitter.function(stmt)?;
+        }
+    }
+    emitter.out.push_str("int main(void) {\n");
+    emitter.indent = 1;
+    emitter.in_main = true;
+    for stmt in &program.body {
+        if !matches!(stmt, Stmt::Fn { .. }) {
+            emitter.stmt(stmt)?;
+        }
+    }
+    emitter.line("return 0;");
+    emitter.out.push_str("}\n");
+    Ok(emitter.out)
+}
+
+impl Emitter {
+    fn line(&mut self, text: &str) {
+        for _ in 0..self.indent {
+            self.out.push_str("    ");
+        }
+        self.out.push_str(text);
+        self.out.push('\n');
+    }
+
+    /// Bind a source name in the current scope and return its C identifier.
+    fn declare(&mut self, name: &str, ty: Ty) -> String {
+        self.next += 1;
+        let c = format!("{}_{}", sanitize(name), self.next);
+        self.scopes
+            .last_mut()
+            .expect("a scope")
+            .insert(name.to_string(), (c.clone(), ty));
+        c
+    }
+
+    /// Bind a source name to a fixed C identifier (function parameters, whose
+    /// C names are already unique inside their own function).
+    fn bind(&mut self, name: &str, c: String, ty: Ty) {
+        self.scopes
+            .last_mut()
+            .expect("a scope")
+            .insert(name.to_string(), (c, ty));
+    }
+
+    fn lookup(&self, name: &str) -> Option<&(String, Ty)> {
+        self.scopes.iter().rev().find_map(|scope| scope.get(name))
+    }
+
+    fn function(&mut self, stmt: &Stmt) -> Result<()> {
+        let Stmt::Fn { name, params, body, .. } = stmt else { unreachable!() };
+        let sig = self.fns.get(name).expect("pre-pass").clone();
+        let mut signature = format!("{} uol_fn_{}(", sig.ret.c(), sanitize(name));
+        self.scopes.push(HashMap::new());
+        let mut args: Vec<String> = Vec::new();
+        for (index, ((param, _), ty)) in params.iter().zip(sig.params.iter()).enumerate() {
+            let c = format!("p_{}_{}", sanitize(param), index);
+            self.bind(param, c.clone(), *ty);
+            args.push(format!("{} {}", ty.c(), c));
+        }
+        signature.push_str(&args.join(", "));
+        signature.push_str(") {");
+        self.line(&signature);
+        self.indent += 1;
+        self.loops = 0;
+        self.in_main = false;
+        for inner in body {
+            self.stmt(inner)?;
+        }
+        // a function that falls off its end still has to return its type
+        if !matches!(body.last(), Some(Stmt::Return(..))) {
+            match sig.ret {
+                Ty::Int => self.line("return 0;"),
+                Ty::Str => self.line("return \"\";"),
+                Ty::Bool => self.line("return false;"),
+            }
+        }
+        self.indent -= 1;
+        self.line("}");
+        self.scopes.pop();
+        Ok(())
+    }
+
+    fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
+        match stmt {
+            Stmt::Mode(_, _) => Ok(()),
+            Stmt::Let { name, ty, value, line, .. } => {
+                let (text, inferred) = self.expr(value)?;
+                let ty = match ty.as_deref() {
+                    None => inferred,
+                    Some(declared) => {
+                        let declared_ty = Ty::named(declared).ok_or_else(|| {
+                            refuse(
+                                "UOL-CODEGEN-021",
+                                format!("let {:?} has type {:?}, which has no C type here", name, declared),
+                                *line,
+                            )
+                        })?;
+                        if declared_ty != inferred {
+                            return Err(refuse(
+                                "UOL-CODEGEN-025",
+                                format!(
+                                    "let {:?} is declared {:?} but its value is {:?}; C cannot widen that silently",
+                                    name,
+                                    declared_ty.c(),
+                                    inferred.c()
+                                ),
+                                *line,
+                            ));
+                        }
+                        declared_ty
+                    }
+                };
+                let c = self.declare(name, ty);
+                self.line(&format!("{} {} = {};", ty.c(), c, text));
+                Ok(())
+            }
+            Stmt::Assign { name, value, line } => {
+                let (text, ty) = self.expr(value)?;
+                let (c, declared) = self
+                    .lookup(name)
+                    .ok_or_else(|| {
+                        refuse("UOL-CODEGEN-013", format!("{} is assigned but never declared here", name), *line)
+                    })?
+                    .clone();
+                if declared != ty {
+                    return Err(refuse(
+                        "UOL-CODEGEN-025",
+                        format!("{} holds {} and cannot be assigned a {}", name, declared.c(), ty.c()),
+                        *line,
+                    ));
+                }
+                self.line(&format!("{} = {};", c, text));
+                Ok(())
+            }
+            Stmt::Print(expr, _) => {
+                let (text, ty) = self.expr(expr)?;
+                match ty {
+                    Ty::Int => self.line(&format!("printf(\"%lld\\n\", (long long)({}));", text)),
+                    Ty::Str => self.line(&format!("printf(\"%s\\n\", {});", text)),
+                    Ty::Bool => {
+                        self.line(&format!("printf(\"%s\\n\", ({}) ? \"true\" : \"false\");", text))
+                    }
+                }
+                Ok(())
+            }
+            Stmt::ExprStmt(expr, _) => {
+                let (text, _) = self.expr(expr)?;
+                self.line(&format!("(void)({});", text));
+                Ok(())
+            }
+            Stmt::Assert(expr, line) => {
+                let (text, _) = self.expr(expr)?;
+                self.line(&format!(
+                    "if (!({})) {{ fprintf(stderr, \"assert failed at line {}\\n\"); exit(1); }}",
+                    text, line
+                ));
+                Ok(())
+            }
+            Stmt::If { cond, then_body, else_body, .. } => {
+                let (text, _) = self.expr(cond)?;
+                self.line(&format!("if ({}) {{", text));
+                self.block(then_body)?;
+                if else_body.is_empty() {
+                    self.line("}");
+                } else {
+                    self.line("} else {");
+                    self.block(else_body)?;
+                    self.line("}");
+                }
+                Ok(())
+            }
+            Stmt::While { cond, body, .. } => {
+                let (text, _) = self.expr(cond)?;
+                self.line(&format!("while ({}) {{", text));
+                self.loops += 1;
+                self.block(body)?;
+                self.loops -= 1;
+                self.line("}");
+                Ok(())
+            }
+            Stmt::Break(line) => {
+                if self.loops == 0 {
+                    return Err(refuse(
+                        "UOL-CODEGEN-023",
+                        "break outside a loop has no C form".to_string(),
+                        *line,
+                    ));
+                }
+                self.line("break;");
+                Ok(())
+            }
+            Stmt::Continue(line) => {
+                if self.loops == 0 {
+                    return Err(refuse(
+                        "UOL-CODEGEN-023",
+                        "continue outside a loop has no C form".to_string(),
+                        *line,
+                    ));
+                }
+                self.line("continue;");
+                Ok(())
+            }
+            Stmt::Fn { .. } => Ok(()), // emitted before main
+            Stmt::Return(expr, line) => {
+                match expr {
+                    Some(expr) => {
+                        let (text, ty) = self.expr(expr)?;
+                        if self.in_main && ty != Ty::Int {
+                            return Err(refuse(
+                                "UOL-CODEGEN-025",
+                                format!("main returns an int, and this returns a {}", ty.c()),
+                                *line,
+                            ));
+                        }
+                        self.line(&format!("return {};", text));
+                    }
+                    None => self.line("return 0;"),
+                }
+                Ok(())
+            }
+            Stmt::Node(node) => Err(refuse(
+                "UOL-CODEGEN-001",
+                format!("node {:?} needs a chain: this backend compiles programs with no network", node.name),
+                node.line,
+            )),
+            Stmt::Secure(_, line) => Err(refuse(
+                "UOL-CODEGEN-004",
+                "a secure zone holds key material, which this backend never sees".to_string(),
+                *line,
+            )),
+            Stmt::Entropy { line, .. } => Err(refuse(
+                "UOL-CODEGEN-004",
+                "entropy produces key material, which this backend never sees".to_string(),
+                *line,
+            )),
+            Stmt::Agent { name, line, .. } => Err(refuse(
+                "UOL-CODEGEN-003",
+                format!("agent {:?} runs in a sandbox this backend does not emit", name),
+                *line,
+            )),
+            Stmt::For { line, .. } => Err(refuse(
+                "UOL-CODEGEN-022",
+                "iteration needs a collection, and collections need a memory model".to_string(),
+                *line,
+            )),
+            other => Err(refuse(
+                "UOL-CODEGEN-006",
+                format!("this statement has no C form yet: {:?}", other),
+                1,
+            )),
+        }
+    }
+
+    fn block(&mut self, body: &[Stmt]) -> Result<()> {
+        self.indent += 1;
+        self.scopes.push(HashMap::new());
+        for stmt in body {
+            self.stmt(stmt)?;
+        }
+        self.scopes.pop();
+        self.indent -= 1;
+        Ok(())
+    }
+
+    fn expr(&mut self, expr: &Expr) -> Result<(String, Ty)> {
+        Ok(match expr {
+            Expr::Int(v) => (format!("{}LL", v), Ty::Int),
+            Expr::Bool(v) => (v.to_string(), Ty::Bool),
+            Expr::Str(s) => (c_string(s), Ty::Str),
+            Expr::Float(_) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-022",
+                    "a float's formatting has to match the interpreter exactly; this backend does not do that yet"
+                        .to_string(),
+                    1,
+                ))
+            }
+            Expr::Var(name) => {
+                let (c, ty) = self
+                    .lookup(name)
+                    .ok_or_else(|| {
+                        refuse("UOL-CODEGEN-013", format!("{} has no declared type here", name), 1)
+                    })?
+                    .clone();
+                (c, ty)
+            }
+            Expr::Unary(UnOp::Neg, inner) => {
+                let (text, ty) = self.expr(inner)?;
+                if ty != Ty::Int {
+                    return Err(refuse("UOL-CODEGEN-022", "only an integer can be negated here".to_string(), 1));
+                }
+                (format!("(-({}))", text), Ty::Int)
+            }
+            Expr::Unary(UnOp::Not, inner) => {
+                let (text, _) = self.expr(inner)?;
+                (format!("(!({}))", text), Ty::Bool)
+            }
+            Expr::Binary(op, left, right) => {
+                let (l, lt) = self.expr(left)?;
+                let (r, rt) = self.expr(right)?;
+                match op {
+                    BinOp::Add if lt == Ty::Str || rt == Ty::Str => {
+                        return Err(refuse(
+                            "UOL-CODEGEN-022",
+                            "string concatenation needs an allocator, which this backend does not emit"
+                                .to_string(),
+                            1,
+                        ))
+                    }
+                    BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
+                        if lt != Ty::Int || rt != Ty::Int {
+                            return Err(refuse(
+                                "UOL-CODEGEN-022",
+                                format!("arithmetic on {} and {} has no C form here", lt.c(), rt.c()),
+                                1,
+                            ));
+                        }
+                        let c = match op {
+                            BinOp::Add => "+",
+                            BinOp::Sub => "-",
+                            BinOp::Mul => "*",
+                            BinOp::Div => "/",
+                            _ => "%",
+                        };
+                        (format!("({} {} {})", l, c, r), Ty::Int)
+                    }
+                    BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
+                        let c = match op {
+                            BinOp::Eq => "==",
+                            BinOp::Ne => "!=",
+                            BinOp::Lt => "<",
+                            BinOp::Gt => ">",
+                            BinOp::Le => "<=",
+                            _ => ">=",
+                        };
+                        (format!("({} {} {})", l, c, r), Ty::Bool)
+                    }
+                    BinOp::And => (format!("({} && {})", l, r), Ty::Bool),
+                    BinOp::Or => (format!("({} || {})", l, r), Ty::Bool),
+                }
+            }
+            Expr::Call(Callee::Fn(name), args) => {
+                let sig = self
+                    .fns
+                    .get(name)
+                    .ok_or_else(|| {
+                        refuse("UOL-CODEGEN-026", format!("{} is called but never declared", name), 1)
+                    })?
+                    .clone();
+                if sig.params.len() != args.len() {
+                    return Err(refuse(
+                        "UOL-CODEGEN-026",
+                        format!(
+                            "{} takes {} argument(s) and is called with {}",
+                            name,
+                            sig.params.len(),
+                            args.len()
+                        ),
+                        1,
+                    ));
+                }
+                let ret = sig.ret;
+                let mut parts: Vec<String> = Vec::new();
+                for (arg, want) in args.iter().zip(sig.params.iter()) {
+                    let (text, got) = self.expr(arg)?;
+                    if got != *want {
+                        return Err(refuse(
+                            "UOL-CODEGEN-026",
+                            format!("{} wants a {} here and got a {}", name, want.c(), got.c()),
+                            1,
+                        ));
+                    }
+                    parts.push(text);
+                }
+                (format!("uol_fn_{}({})", sanitize(name), parts.join(", ")), ret)
+            }
+            Expr::Call(Callee::Builtin(name), _) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-002",
+                    format!("{} needs the sidecar, a node or a key, so it has no C form", name.to_lowercase()),
+                    1,
+                ))
+            }
+            Expr::List(_) | Expr::Map(_) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-022",
+                    "a collection needs a memory model this backend does not have".to_string(),
+                    1,
+                ))
+            }
+            Expr::Index(..) | Expr::Field(..) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-022",
+                    "indexing and field access need a collection, which this backend does not have"
+                        .to_string(),
+                    1,
+                ))
+            }
+            Expr::Spawn { name, line, .. } => {
+                return Err(refuse(
+                    "UOL-CODEGEN-003",
+                    format!("spawn {:?} runs an agent, and this backend emits no sandbox", name),
+                    *line,
+                ))
+            }
+        })
+    }
+}

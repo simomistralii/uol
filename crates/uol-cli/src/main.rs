@@ -21,7 +21,8 @@ uol - Universal One Language (Phase 1)
   uol certify <file.uol> [--out proof.json]   certify the arithmetic fragment with pcc-lab
   uol verify <proof.json> [--source file.uol] re-check a certificate independently
   uol build <file.uol> --target js [--out PATH]   compile a program with no chain to JavaScript
-  uol build <file.uol> --target wasm              refused by name: UOL-CODEGEN-010
+  uol build <file.uol> --target wasm              compile a program with no chain to a WASM module
+  uol build <file.uol> --target c [--out PATH]    compile a program with no chain to C
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
@@ -280,12 +281,12 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
 /// run. What it cannot compile it refuses by code; it never drops a call.
 fn cmd_build(args: &[String]) -> Result<(), String> {
     let source = positional(args).ok_or_else(|| {
-        "usage: uol build <file.uol> --target js|wasm [--out PATH]".to_string()
+        "usage: uol build <file.uol> --target js|wasm|c [--out PATH]".to_string()
     })?;
     let target = flag_value(args, "--target").unwrap_or_else(|| "js".to_string());
-    if target != "js" && target != "wasm" {
+    if target != "js" && target != "wasm" && target != "c" {
         return Err(format!(
-            "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm",
+            "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c",
             target
         ));
     }
@@ -300,7 +301,11 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         eprintln!("wrote {} ({} bytes)", path, module.len());
         return Ok(());
     }
-    let module = uol_core::codegen_js::compile(&program, &report.mode).map_err(|d| d.to_string())?;
+    let module = if target == "c" {
+        uol_core::codegen_c::compile(&program, &report.mode).map_err(|d| d.to_string())?
+    } else {
+        uol_core::codegen_js::compile(&program, &report.mode).map_err(|d| d.to_string())?
+    };
     match flag_value(args, "--out") {
         Some(path) => {
             std::fs::write(&path, &module).map_err(|e| format!("{}: {}", path, e))?;
@@ -515,8 +520,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     let mut backend = Sidecar::spawn(&path).map_err(|d| d.to_string())?;
     let script = backend.script().to_string();
     let mut interp = Interp::new(&mut backend, &config);
-    interp.run(&program).map_err(|d| d.to_string())?;
+    let outcome = interp.run(&program);
     if has_flag(args, "--json") {
+        outcome.map_err(|d| d.to_string())?;
         let payload = json!({
             "ok": true,
             "language": detected,
@@ -525,9 +531,13 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     } else {
+        // A program that prints and then fails has printed. The lines come out
+        // before the diagnostic, because a compiled target writes as it goes and
+        // the interpreter is not allowed to be a different language.
         for line in &interp.output {
             println!("{}", line);
         }
+        outcome.map_err(|d| d.to_string())?;
     }
     Ok(())
 }

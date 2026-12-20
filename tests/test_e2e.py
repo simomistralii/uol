@@ -7,8 +7,9 @@ AST and the same output.
 
 import json
 import os
-import tempfile
+import shutil
 import socket
+import tempfile
 import subprocess
 import sys
 import time
@@ -416,6 +417,88 @@ class Codegen(unittest.TestCase):
         node = subprocess.run(["node", "-e", runner, target], capture_output=True, text=True, timeout=60)
         self.assertEqual(node.returncode, 0, node.stderr)
         self.assertEqual(node.stdout, interpreted)
+
+    def test_the_c_build_prints_what_the_interpreter_prints(self):
+        """The C target is executed here: cc compiles it and the binary runs."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(EXAMPLES, "c.uol")
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "c.uol.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "c.uol")
+        compile_ = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target],
+                                  capture_output=True, text=True, timeout=120)
+        self.assertEqual(compile_.returncode, 0, compile_.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, interpreted)
+
+    def test_a_c_program_that_fails_an_assertion_exits_nonzero(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "fails.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\nprint(1)\nassert 1 == 2\nprint(2)\n")
+        target = os.path.join(self.dir, "fails.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "fails")
+        subprocess.run([compiler, "-std=c11", "-o", binary, target], check=True,
+                       capture_output=True, text=True, timeout=120)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("assert failed at line 3", ran.stderr)
+        self.assertEqual(ran.stdout, "1\n")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertNotEqual(interpreted.returncode, 0)
+        self.assertIn("UOL-RUN-001", interpreted.stderr)
+        self.assertEqual(interpreted.stdout, ran.stdout)
+
+    def test_c_refusals_name_the_construct(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        cases = {
+            "node": ('mode audit\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
+                     'print(1)\n', "UOL-CODEGEN-001"),
+            "float": ("mode audit\nlet x = 1.5\nprint(x)\n", "UOL-CODEGEN-022"),
+            "list": ("mode audit\nlet xs = [1, 2]\nprint(1)\n", "UOL-CODEGEN-022"),
+            "concat": ('mode audit\nlet a = "x" + "y"\nprint(a)\n', "UOL-CODEGEN-022"),
+            "builtin": ("mode audit\nprint(len([1, 2]))\n", "UOL-CODEGEN-002"),
+            "untyped": ("mode audit\nfn f(a)\n  return a\nend\nprint(f(1))\n", "UOL-CODEGEN-021"),
+            "sign": ('mode sign\nprint(1)\n', "UOL-CODEGEN-005"),
+        }
+        for name, (text, code) in cases.items():
+            source = os.path.join(self.dir, name + ".uol")
+            with open(source, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            proc = subprocess.run([BIN, "build", source, "--target", "c",
+                                   "--out", os.path.join(self.dir, name + ".c")],
+                                  capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(proc.returncode, 0, name + " should refuse")
+            self.assertIn(code, proc.stderr, name)
+            self.assertFalse(os.path.exists(os.path.join(self.dir, name + ".c")),
+                             name + " should not leave a half-written file")
+
+    def test_a_c_type_error_is_refused_rather_than_widened(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "mismatch.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nlet n = 1\nn = "two"\nprint(n)\n')
+        proc = subprocess.run([BIN, "build", source, "--target", "c"],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("UOL-CODEGEN-025", proc.stderr)
 
     def test_a_wasm_program_with_a_string_is_refused_by_code(self):
         source = os.path.join(self.dir, "strings.uol")

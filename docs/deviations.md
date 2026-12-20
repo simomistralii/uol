@@ -801,9 +801,10 @@ What it does **not** compile, each refused by code rather than dropped:
 | a name with no local slot | `UOL-CODEGEN-013` | it cannot happen through the checker; if it does, it says so |
 | `--target wasm` without `--out` | `UOL-CODEGEN-014` | it writes a binary, not text |
 
-**Next target: C**, before Kotlin and Swift, because a C compiler runs here and a
-backend nobody has executed is a claim. Kotlin and Swift have no toolchain in
-this environment, so they will refuse by name until one does.
+**C is next**, before Kotlin and Swift, because a C compiler runs here and a
+backend nobody has executed is a claim. It exists now: section 31. Kotlin and
+Swift have no toolchain in this environment, so they will refuse by name until
+one does.
 
 **Number formatting was a divergence and is not one any more.** The interpreter
 printed an integral float as `4.0` and the module printed `4`. Rather than box
@@ -815,3 +816,65 @@ the output, so a future divergence fails CI instead of appearing in a report.
 **Not built:** a type checker for the emitted JavaScript (the program is already
 checked by `uol check`, but the module is not), source maps, tree shaking,
 `--target` for any other platform, and any form of linking against the sidecar.
+
+## 31. C: what a memory model costs, and why the output still matches
+
+`uol build --target c` writes one C11 translation unit. It compiles integers,
+strings, booleans, functions with declared types, `if`, `while`, `break`,
+`continue`, `return`, `assert` and `print`. The test runs `cc -std=c11 -Wall
+-Wextra -Werror` over `examples/c.uol`, executes the binary and diffs the output
+against the interpreter's, so this is a target that runs rather than a claim.
+
+**It has no allocator.** A string is `const char *`, so a string that comes from
+a literal or from a parameter is fine and a string that would have to be built is
+not: concatenation refuses with `UOL-CODEGEN-022`, and so do lists, maps,
+indexing and `for`, which all need a memory model. A float refuses for the same
+family of reasons: C's `printf("%g")` and UOL's formatting rule (spec 7b) do not
+agree in general, and a formatter that agrees in general needs code this backend
+does not have. The refusal is the honest form of "not yet".
+
+**Type inference, not a type checker.** C needs a type for every name. The
+backend infers one per expression: an integer literal is `long long`, a string
+literal is `const char *`, a comparison is `bool`, and a function's type comes
+from its declaration. A value whose type does not match the binding it is given
+is refused (`UOL-CODEGEN-025`) rather than widened, because the interpreter
+would have failed on it and C would have silently converted. A function with an
+untyped parameter is refused (`UOL-CODEGEN-021`): the interpreter lets you write
+`fn f(a)` and the C backend cannot guess what `a` holds.
+
+**Names are mangled.** A UOL function called `main` is not C's `main`, and a
+variable shadowed in an inner block is a distinct C variable, so every UOL name
+becomes a C identifier with a suffix (`uol_fn_add`, `n_2`). Function parameters
+get their own prefix (`p_a_0`), because a parameter and a local of the same name
+in the same function must not collide.
+
+**Output before a failure is output.** The interpreter used to collect printed
+lines and emit them only if the program finished, so a program that printed and
+then failed printed nothing, while every compiled target printed as it went.
+That is the same class of divergence as the float formatting in section 30, and
+it was fixed the same way: in the language, not in the backend. `uol run` now
+writes the lines produced before the diagnostic, and the test asserts the
+compiled binary and the interpreter produce the same partial output and both
+exit non-zero.
+
+**What it refuses, and why each is a refusal rather than a gap:**
+
+| construct | code |
+| --- | --- |
+| a node declaration | `UOL-CODEGEN-001`: no chain in a C program |
+| a sidecar builtin | `UOL-CODEGEN-002`: needs a node, a key or the sidecar |
+| an agent, `spawn` | `UOL-CODEGEN-003`: no sandbox is emitted |
+| a secure zone, entropy | `UOL-CODEGEN-004`: key material never reaches this backend |
+| `mode sign` | `UOL-CODEGEN-005`: signing and broadcasting are not compiled |
+| a float, list, map, concatenation, `for`, indexing | `UOL-CODEGEN-022` |
+| an untyped parameter or return | `UOL-CODEGEN-021` |
+| a type mismatch | `UOL-CODEGEN-025` |
+| a call to an undeclared function, or with the wrong arguments | `UOL-CODEGEN-026` |
+| two functions with the same name | `UOL-CODEGEN-024` |
+| `break` or `continue` outside a loop | `UOL-CODEGEN-023` |
+
+**Not built:** linking against the sidecar, a runtime with an allocator (which is
+what would unlock strings, collections and floats), structs, and any use of C's
+preprocessor or headers beyond `stdbool`, `stdio` and `stdlib`. The generated
+file is a single unit with no build system; the caller runs `cc` on it, which is
+what the test and `examples/c.uol` show.

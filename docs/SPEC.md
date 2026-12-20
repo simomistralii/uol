@@ -155,7 +155,7 @@ compiled target, because a language whose output depends on which target you
 chose is not one language. `type()` is unaffected and still reports `Float`,
 which is a question about the value rather than about its rendering.
 
-## 8. Code generation: `uol build --target js|wasm` (designed-not-specified)
+## 8. Code generation: `uol build --target js|wasm|c` (designed-not-specified)
 
 `uol build <file.uol> --target js` compiles a program to an ES module that runs
 under `node`. The only programs it accepts are ones with **no chain, no key and
@@ -177,6 +177,12 @@ backend:
 | `UOL-CODEGEN-013` | a name with no local slot |
 | `UOL-CODEGEN-014` | `--target wasm` without `--out`: it writes a binary |
 | `UOL-CODEGEN-000` | an unknown target |
+| `UOL-CODEGEN-021` | a value with no C type: a function whose return or parameter type is missing or unknown |
+| `UOL-CODEGEN-022` | a construct with no C form: a float, a list, a map, string concatenation, `for`, indexing |
+| `UOL-CODEGEN-023` | `break` or `continue` outside a loop |
+| `UOL-CODEGEN-024` | two functions with the same name |
+| `UOL-CODEGEN-025` | a value whose type does not match the binding it is given |
+| `UOL-CODEGEN-026` | a call to an undeclared function, or with the wrong arguments |
 
 The emitted module carries its own `__display`, `__truthy`, `__len` and
 `__range` helpers so that `print` renders exactly as the interpreter renders it;
@@ -189,3 +195,20 @@ The module exports `run`. Everything else is refused by code (`UOL-CODEGEN-011`
 to `-014`), because strings and collections need a linear-memory model that does
 not exist yet. A test instantiates the module under node and diffs its output
 against the interpreter's, so the target is executed rather than described.
+
+`--target c` emits one C11 translation unit for a larger subset, because a C
+compiler runs on the machine that builds UOL: integers (`long long`), strings
+(`const char *`), booleans, functions with declared parameter and return types,
+`if`, `while`, `break`, `continue`, `return`, `assert` (a failed assertion writes
+to stderr and exits 1) and `print`. It emits no allocator, so a float, a list, a
+map and string concatenation are refused by code (`UOL-CODEGEN-022`), and it has
+no chain, so a node, a key, an agent or a `mode sign` program is refused too.
+
+Two rules make the C output safe to compile rather than merely plausible. Every
+UOL name is mangled (`uol_fn_add`, `n_2`), so a UOL function called `main` is not
+C's `main` and a shadowed variable is a distinct C variable. And a value whose
+type does not match its binding is an error (`UOL-CODEGEN-025`) rather than a
+silent widening, because the interpreter would have failed on it anyway.
+
+The test compiles `examples/c.uol` with `cc -std=c11 -Wall -Wextra -Werror`,
+runs the binary, and diffs its output against the interpreter's.

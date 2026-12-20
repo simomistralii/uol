@@ -5,6 +5,7 @@
 //! sidecar (`sidecar::Backend`), so this crate never touches key material.
 
 pub mod ast;
+pub mod codegen_c;
 pub mod codegen_js;
 pub mod codegen_wasm;
 pub mod diag;

@@ -1,0 +1,38 @@
+// c.uol - the subset the C backend compiles: integers, strings, booleans,
+// functions with declared types, if, while, break, assert and print.
+//
+//   uol run examples/c.uol
+//   uol build examples/c.uol --target c --out /tmp/c.uol.c
+//   cc -std=c11 -o /tmp/c.uol /tmp/c.uol.c && /tmp/c.uol
+//
+// All three print the same lines. A list, a map, a float, string concatenation,
+// a node or a key is refused by code: this backend emits no allocator and never
+// sees a chain.
+mode audit
+
+fn add(a: int, b: int) -> int
+  return a + b
+end
+
+fn label(name: str) -> str
+  return name
+end
+
+let greeting = "hello"
+print(greeting)
+print(label("uol"))
+print(add(20, 22))
+
+let total = 0
+let i = 0
+while i < 4 do
+  i = i + 1
+  if i == 3 then
+    break
+  end
+  total = total + i
+end
+print(total)
+print(total > 2)
+
+assert add(1, 1) == 2

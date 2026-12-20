@@ -40,6 +40,13 @@ $ cargo build --release
 $ ./target/release/uol run examples/wallet.en.uol --nodes nodes.toml
 ```
 
+A program with no chain, no key and no network can also be compiled instead of
+run: `--target js` emits an ES module, `--target wasm` a WebAssembly module for
+numbers, `--target c` a C11 translation unit (`examples/c.uol`). Every target is
+executed in CI and diffed against the interpreter; a construct a target cannot
+compile is refused with a code rather than dropped. See
+[`docs/deviations.md`](docs/deviations.md) sections 30 and 31.
+
 The nodes are local: `bitcoind` in regtest, `anvil`, `solana-test-validator`. No
 hosted RPC provider is accepted (`SEC-001`). To bring the whole stack up with one
 command, [orchestra-lab](https://github.com/simomistralii/orchestra-lab) starts

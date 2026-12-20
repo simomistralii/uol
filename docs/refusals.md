@@ -4,7 +4,7 @@ Every way UOL says no, with the message it prints and the file that raises it.
 The language's selling point is what it refuses, so this list is generated from the
 code (`python tools/refusals.py`) and a test fails if it is stale.
 
-127 codes in 25 groups.
+132 codes in 25 groups.
 
 ## AGENT
 
@@ -62,16 +62,21 @@ code (`python tools/refusals.py`) and a test fails if it is stale.
 | `UOL-CODEGEN-000` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-001` | node {:?} needs a chain: this backend compiles programs with no node and no network | `crates/uol-core/src/codegen_js.rs` |
 | `UOL-CODEGEN-002` | {} needs the sidecar, a node or a key, so it has no JavaScript form | `crates/uol-core/src/codegen_js.rs` |
-| `UOL-CODEGEN-003` | agent {:?} runs in a sandbox this backend does not emit | `crates/uol-core/src/codegen_js.rs` |
-| `UOL-CODEGEN-004` | a secure zone holds key material, which this backend never sees | `crates/uol-core/src/codegen_js.rs` |
-| `UOL-CODEGEN-005` | mode sign programs sign and broadcast, which this backend cannot do; \
-             compile a mode read or mode audit program instead | `crates/uol-core/src/codegen_js.rs` |
+| `UOL-CODEGEN-003` | spawn {:?} runs an agent, and this backend emits no sandbox | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-004` | a secure zone holds key material, which this backend never sees | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-005` | mode sign programs sign and broadcast, and this backend has no key and no chain; \
+             compile a mode read or mode audit program instead | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-006` | this statement has no WebAssembly form yet: {:?} | `crates/uol-core/src/codegen_wasm.rs` |
-| `UOL-CODEGEN-010` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-011` | fn {:?} needs a function type and a frame this backend does not emit | `crates/uol-core/src/codegen_wasm.rs` |
 | `UOL-CODEGEN-012` | a float would change the value's type; this backend is 64-bit integers only | `crates/uol-core/src/codegen_wasm.rs` |
-| `UOL-CODEGEN-013` | {} has no local slot | `crates/uol-core/src/codegen_wasm.rs` |
+| `UOL-CODEGEN-013` | {} is assigned but never declared here | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-014` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-CODEGEN-021` | fn {:?} parameter {:?} has no C type; C needs one declared | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-022` | a float's formatting has to match the interpreter exactly; this backend does not do that yet | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-023` | continue outside a loop has no C form | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-024` | fn {:?} is declared twice, and C has one definition per name | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-025` | let {:?} is declared {:?} but its value is {:?}; C cannot widen that silently | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-026` | {} takes {} argument(s) and is called with {} | `crates/uol-core/src/codegen_c.rs` |
 
 ## ENTROPY
 
