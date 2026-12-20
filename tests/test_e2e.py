@@ -550,8 +550,12 @@ class Codegen(unittest.TestCase):
                                capture_output=True, text=True, cwd=ROOT, timeout=120)
         self.assertEqual(build.returncode, 0, build.stderr)
         binary = os.path.join(self.dir, "grow")
-        subprocess.run([compiler, "-std=c11", "-o", binary, target], check=True,
-                       capture_output=True, text=True, timeout=120)
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        # -Werror here on purpose: a helper that is emitted without its
+        # dependency is an implicit declaration, which older compilers warn about
+        # and newer ones refuse
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
         ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
         self.assertNotEqual(ran.returncode, 0)
         self.assertIn("UOL-RUN-020", ran.stderr)
