@@ -38,6 +38,7 @@ impl Backend for Fake {
             "node.tip" => json!({"height": 100, "hash": "aa", "hashes": {"100": "aa", "99": "bb"}}),
             "node.reorg" => json!({"reorged": true, "depth": 3, "common_height": 96}),
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
+            "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
             "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
@@ -1556,6 +1557,25 @@ fn lookalike_runs_in_audit_and_has_its_names() {
     let ar = parse_ok("mode audit\nprint(مشابه(\"0xab\", [\"0xac\"]))").to_json();
     assert_eq!(parse_ok(en).to_json(), fr);
     assert_eq!(fr, ar);
+}
+
+#[test]
+fn inspect_reads_evm_code_only_and_never_in_audit() {
+    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(inspect(eth, \"0x000000000000000000000000000000000000c0de\")[\"flags\"][0])";
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["selfdestruct"]);
+    let btc = format!("mode read\n{}print(inspect(btc, \"{}\"))", BTC_NODE, BTC_FROM);
+    let (program, _) = analyze(&btc).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-SCAM-002");
+    expect_refusal("mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(inspect(eth, \"0x000000000000000000000000000000000000c0de\"))", "UOL-MODE-003");
+    let en = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(inspect(eth, \"0x00\"))").to_json();
+    let ar = parse_ok("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(افحص(eth, \"0x00\"))").to_json();
+    assert_eq!(en, ar);
 }
 
 // ------------------------------------------------------------------ locale

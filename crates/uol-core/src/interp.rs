@@ -901,7 +901,7 @@ impl<'a> Interp<'a> {
         // watch is a read when it is given an address, which it decides itself
         if self.read_only
             && !is_read_builtin(name)
-            && !matches!(name, "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH")
+            && !matches!(name, "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT")
         {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
@@ -1135,6 +1135,23 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
+            }
+            "INSPECT" => {
+                // inspect(node, address): the code at an EVM address, read on the
+                // user's node and analysed locally (no explorer, no list)
+                let (_node, chain, network, urls) = self.node_full(&args[0], "inspect's node")?;
+                let addr = self.str_arg(&args[1], "inspect's address")?;
+                if !matches!(address::validate(&chain, &addr, false), Ok(Some(ref c)) if c.family == "evm") {
+                    check_address(&chain, &addr, false)?;
+                    return Err(Diagnostic::new(
+                        "UOL-SCAM-002",
+                        format!("inspect reads EVM contract code, and {} is not an EVM chain", chain),
+                        1,
+                        1,
+                    ));
+                }
+                let params = json!({"chain": chain, "network": network, "address": addr, "urls": urls});
+                Ok(Value::from_json(&self.backend.call("node.inspect", params)?))
             }
             "TIP" | "HEALTH" => {
                 // tip(node): height, hash and the hashes just below, for reorg.

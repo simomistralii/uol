@@ -62,7 +62,7 @@ impl Mode {
             (Mode::Audit, "RAW_RPC") => Some("audit programs have no network access"),
             (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
             (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
-            (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") => {
+            (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -792,7 +792,7 @@ impl Ctx {
                     }
                 }
             }
-            "BALANCE" | "HISTORY" => {
+            "BALANCE" | "HISTORY" | "INSPECT" => {
                 if let (Expr::Var(node), Expr::Str(addr)) = (&args[0], &args[1]) {
                     if let Some(chain) = self.nodes.get(node) {
                         check(chain, addr, false)?;
@@ -840,6 +840,7 @@ impl Ctx {
             "TIP" | "HEALTH" => (1, 1),
             "REORG" => (2, 2),
             "LOOKALIKE" => (2, 2),
+            "INSPECT" => (2, 2),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -933,7 +934,7 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH");
+        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT");
         if node_first || name == "WATCH" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {

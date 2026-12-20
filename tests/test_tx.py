@@ -98,6 +98,25 @@ class Devnet(unittest.TestCase):
         self.assertEqual(result["status"], 1)
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
 
+    def test_inspect_reads_a_deployed_contract_and_a_7702_delegation(self):
+        import uol_bytecode
+        import uol_rpc
+        acct = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        # init code that returns the runtime 0x63f2fde38b1433ff:
+        # PUSH4 transferOwnership EQ CALLER SELFDESTRUCT
+        runtime = "63f2fde38b1433ff"
+        init = "67" + runtime + "60005260086018f3"
+        txh = uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction", [{"from": acct, "data": "0x" + init}])
+        receipt = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionReceipt", [txh])
+        out = uol_bytecode.inspect("eth-devnet", receipt["contractAddress"], self.urls)
+        self.assertEqual(out["kind"], "contract")
+        self.assertEqual(out["flags"], ["owner_controls", "selfdestruct"])
+        victim = "0x90F79bf6EB2c4f870365E785982E1f101E93b906"
+        self.assertEqual(uol_bytecode.inspect("eth-devnet", victim, self.urls)["kind"], "account")
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [victim, "0xef0100" + receipt["contractAddress"][2:]])
+        out = uol_bytecode.inspect("eth-devnet", victim, self.urls)
+        self.assertEqual((out["kind"], out["delegate"].lower()), ("delegated", receipt["contractAddress"].lower()))
+
     def test_bad_nonce_is_rejected_by_the_node_not_hidden(self):
         signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls)
         tampered = signed["raw_tx"][:-4] + ("0000" if signed["raw_tx"][-4:] != "0000" else "1111")

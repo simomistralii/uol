@@ -9,11 +9,11 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, and look-alike address detection.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, and contract code inspection.
 
 ## The answer
 
-About **40 %**: 40 % as the plain average of the 27 requirements, 42 % over
+About **40 %**: 41 % as the plain average of the 27 requirements, 42 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
@@ -52,12 +52,12 @@ hardening).
 | 14 | entropy | 85 % |
 | 15 | hardware wallets, HSM | 15 % |
 | 16 | light clients | 0 % |
-| 17 | contracts without an explorer | 5 % |
+| 17 | contracts without an explorer | 10 % |
 | 18 | capabilities | 50 % |
 | 19 | air-gapped workflow | 50 % |
 | 20 | audit log | 90 % |
 | 21 | supply chain | 50 % |
-| 22 | scam detection | 35 % |
+| 22 | scam detection | 60 % |
 | 23 | bindings | 45 % |
 | 24 | async, streaming, errors | 15 % |
 | 25 | execution modes | 100 % |

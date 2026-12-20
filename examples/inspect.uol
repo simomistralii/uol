@@ -1,0 +1,18 @@
+// inspect.uol - what an address holds, read from its code on your own node.
+//
+// inspect(node, address) asks the node for the code at an address and reads it
+// here: a plain account, a contract with its risky abilities (selfdestruct,
+// delegatecall, upgradeable, owner controls), or an account that delegated its
+// code under EIP-7702. No explorer and no signature database are asked.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+for a in ["0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "0x000000000000000000000000000000000000c0de", "0x0000000000000000000000000000000000007702"] do
+  let r = inspect(eth, a)
+  let line = a + " " + r["kind"]
+  for f in r["flags"] do
+    line = line + " " + f
+  end
+  print(line)
+end

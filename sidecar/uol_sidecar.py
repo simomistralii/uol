@@ -25,6 +25,7 @@ import uol_pcc
 import uol_indexer
 import uol_pkg
 import uol_btc
+import uol_bytecode
 import uol_chainstate
 import uol_mesh
 import uol_psbt
@@ -150,6 +151,15 @@ def _m_node_health(params):
     return uol_chainstate.health(params["chain"], params["urls"], timeout)
 
 
+def _m_node_inspect(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "inspect", "chain": params["chain"], "urls": params["urls"]})
+    return uol_bytecode.inspect(params["chain"], params["address"], params["urls"],
+                                float(params.get("timeout", 5.0)), params.get("network"))
+
+
 def _m_node_watch(params):
     _airgap()
     rows = []
@@ -251,6 +261,7 @@ METHODS = {
     "node.tip": _m_node_tip,
     "node.reorg": _m_node_reorg,
     "node.health": _m_node_health,
+    "node.inspect": _m_node_inspect,
     "psbt.sign": _m_psbt_sign,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,

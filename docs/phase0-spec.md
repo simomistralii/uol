@@ -142,6 +142,7 @@ Builtin names are localized by the same mechanism:
 | REORG | reorg | réorganisation | إعادة_تنظيم |
 | HEALTH | health | santé | صحة |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
+| INSPECT | inspect | inspecter | افحص |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

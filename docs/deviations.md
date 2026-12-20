@@ -1549,3 +1549,33 @@ known addresses, not every bad address. The thresholds are a judgement; the
 chance that two unrelated hex addresses share three characters at each end is
 about one in sixteen million.
 
+## 50. `inspect(node, address)`: contract code read on the user's node
+
+**What the specification asks.** Static analysis of bytecode for malicious
+contracts (self-destruct, unprotected upgrade, unlimited owner), with no
+external API (requirement 22); EIP-7702 delegation, which specification v1.1
+adds as a phishing vector the scam detector must cover.
+
+**What this build does.** `inspect(node, address)` (`inspecter`, `افحص`)
+asks the user's node for the code at an EVM address (`eth_getCode`) and reads
+it in the sidecar, instruction by instruction, skipping the bytes that PUSH1 to
+PUSH32 carry, so a constant that happens to contain 0xff is not a SELFDESTRUCT.
+It answers `kind` (`account`, `contract`, or `delegated` with the `delegate`
+for an EIP-7702 designator) and `flags`: `selfdestruct`, `delegatecall`
+(DELEGATECALL or CALLCODE), `create2`, `upgradeable` (an EIP-1967 slot or an
+upgrade selector in the code) and `owner_controls` (selectors of ownership
+transfer, mint, pause or blacklist functions), with the `functions` it named.
+It is a read: every mode but `audit`, and `--read-only`. Non-EVM chains are
+refused with `UOL-SCAM-002`.
+
+The proofs: the push-data rule and each flag on hand-written code; on anvil, a
+contract deployed with an owner-transfer selector and SELFDESTRUCT reads as
+exactly that, and an account whose code `anvil_setCode` replaces with a 7702
+designator reads as delegated to that contract.
+
+**What it is not.** Flags are abilities the code has, not proof of intent: a
+proxy needs DELEGATECALL, and most tokens have an owner. Selectors are matched
+against a short built-in list, so a function with another name is not named.
+No source is recompiled and compared with the bytecode, and the flags do not
+yet stop a `sign` on their own: a program decides what to do with them.
+

@@ -96,6 +96,15 @@ class Handler(BaseHTTPRequestHandler):
                 return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
             if method == "eth_call":
                 return "0x" + "00" * 32
+            if method == "eth_getCode":
+                # an address ending in c0de holds a small contract with an owner
+                # transfer and a SELFDESTRUCT; one ending in 7702 has delegated
+                addr = params[0].lower()
+                if addr.endswith("c0de"):
+                    return "0x63f2fde38b1433ff"
+                if addr.endswith("7702"):
+                    return "0xef0100" + "ab" * 20
+                return "0x"
             if method == "web3_clientVersion":
                 return "uol-mocknode/0.1.0"
         if self.kind == "btc":
