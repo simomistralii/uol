@@ -41,6 +41,12 @@ def keccak(b: bytes) -> bytes:
 
 # ------------------------------------------------------------------ RLP
 
+#: how deep RLP lists may nest. A trie node holds at most a node embedded in it, and a
+#: header or an account is flat, so real proofs stay far below this; without a limit
+#: a proof of a few kilobytes of nested lists overflows the decoder's stack.
+MAX_DEPTH = 32
+
+
 def rlp_decode(data: bytes):
     item, end = _rlp(data, 0)
     if end != len(data):
@@ -48,7 +54,19 @@ def rlp_decode(data: bytes):
     return item
 
 
-def _rlp(data: bytes, pos: int):
+def _long_length(data: bytes, pos: int, ll: int) -> int:
+    raw = _take(data, pos, ll)
+    if raw[0] == 0:
+        raise _err("UOL-PROOF-101", "an RLP length with a leading zero (not canonical)")
+    n = int.from_bytes(raw, "big")
+    if n < 56:
+        raise _err("UOL-PROOF-101", "a long RLP length for %d bytes, which fit the short form (not canonical)" % n)
+    return n
+
+
+def _rlp(data: bytes, pos: int, depth: int = 0):
+    """Decode one item. Only the canonical encoding is read, as Ethereum clients do,
+    so an item has one encoding and re-encodes to the same bytes."""
     if pos >= len(data):
         raise _err("UOL-PROOF-101", "RLP ends early")
     b = data[pos]
@@ -56,23 +74,28 @@ def _rlp(data: bytes, pos: int):
         return data[pos:pos + 1], pos + 1
     if b < 0xB8:
         n = b - 0x80
-        return _take(data, pos + 1, n), pos + 1 + n
+        item = _take(data, pos + 1, n)
+        if n == 1 and item[0] < 0x80:
+            raise _err("UOL-PROOF-101", "a single byte below 0x80 written as a string (not canonical)")
+        return item, pos + 1 + n
     if b < 0xC0:
         ll = b - 0xB7
-        n = int.from_bytes(_take(data, pos + 1, ll), "big")
+        n = _long_length(data, pos + 1, ll)
         return _take(data, pos + 1 + ll, n), pos + 1 + ll + n
+    if depth >= MAX_DEPTH:
+        raise _err("UOL-PROOF-101", "RLP lists nested more than %d deep" % MAX_DEPTH)
     if b < 0xF8:
         n = b - 0xC0
         start, end = pos + 1, pos + 1 + n
     else:
         ll = b - 0xF7
-        n = int.from_bytes(_take(data, pos + 1, ll), "big")
+        n = _long_length(data, pos + 1, ll)
         start, end = pos + 1 + ll, pos + 1 + ll + n
     if end > len(data):
         raise _err("UOL-PROOF-101", "RLP list longer than its data")
     items, p = [], start
     while p < end:
-        it, p = _rlp(data, p)
+        it, p = _rlp(data, p, depth + 1)
         items.append(it)
     if p != end:
         raise _err("UOL-PROOF-101", "RLP list items overrun the list")
@@ -117,12 +140,39 @@ def _nibbles(b: bytes):
 
 def _hp(path: bytes):
     """Hex-prefix decode: (nibbles, is_leaf)."""
-    if not path:
-        raise _err("UOL-PROOF-102", "an empty hex-prefix path")
+    if not isinstance(path, bytes) or not path:
+        raise _err("UOL-PROOF-102", "a trie node whose path is not a hex-prefix string")
     flag = path[0] >> 4
+    if flag > 3 or (not flag & 1 and path[0] & 15):
+        raise _err("UOL-PROOF-102", "a hex-prefix path with flag byte 0x%02x" % path[0])
     nib = _nibbles(path)
     nib = nib[1:] if flag & 1 else nib[2:]
     return nib, bool(flag & 2)
+
+
+def _check_node(node) -> None:
+    """A trie node is a branch (17 items) or a leaf or extension (2 items), every child
+    a 32-byte hash, an empty string or an embedded node, and every value a string."""
+    if not isinstance(node, list) or len(node) not in (2, 17):
+        raise _err("UOL-PROOF-102", "a trie node that is neither a branch nor a leaf or extension")
+    if len(node) == 2:
+        _nib, leaf = _hp(node[0])
+        if leaf:
+            if not isinstance(node[1], bytes):
+                raise _err("UOL-PROOF-102", "a leaf whose value is not a string")
+            return
+        children = [node[1]]
+        if isinstance(node[1], bytes) and len(node[1]) != 32:
+            raise _err("UOL-PROOF-102", "an extension whose child is %d bytes, not a hash" % len(node[1]))
+    else:
+        children = node[:16]
+        if not isinstance(node[16], bytes):
+            raise _err("UOL-PROOF-102", "a branch whose value is not a string")
+    for child in children:
+        if isinstance(child, bytes) and len(child) not in (0, 32):
+            raise _err("UOL-PROOF-102", "a branch child of %d bytes, neither a hash nor empty" % len(child))
+        if isinstance(child, list):
+            _check_node(child)
 
 
 def verify_path(root: bytes, key: bytes, proof: list):
@@ -143,6 +193,7 @@ def verify_path(root: bytes, key: bytes, proof: list):
             elif raw != want:
                 raise _err("UOL-PROOF-102", "trie node %d is not the node its parent embeds" % n)
             node = rlp_decode(raw)
+        _check_node(node)
         while True:
             if len(node) == 17:
                 if i == len(path):
@@ -168,11 +219,15 @@ def verify_path(root: bytes, key: bytes, proof: list):
                         raise _err("UOL-PROOF-102", "a leaf before the end of the path")
                     if n != len(proof) - 1:
                         raise _err("UOL-PROOF-102", "nodes after the leaf")
+                    if not isinstance(node[1], bytes):
+                        raise _err("UOL-PROOF-102", "a leaf whose value is not a string")
                     return node[1]
                 child = node[1]
                 if isinstance(child, list):
                     node = child
                     continue
+                if len(child) != 32:
+                    raise _err("UOL-PROOF-102", "an extension whose child is %d bytes, not a hash" % len(child))
                 want = child
                 break
             raise _err("UOL-PROOF-102", "a trie node with %d items" % len(node))

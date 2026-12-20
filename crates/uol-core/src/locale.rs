@@ -84,6 +84,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "نوع التوقيع المطلوب غير مدعوم: يوقّع UOL بـ SIGHASH_ALL فقط (وSIGHASH_DEFAULT لـ Taproot)."),
     ("UOL-PSBT-008", "Le champ \"psbt\" donné à sign doit être le texte base64 de la PSBT.",
      "الحقل \"psbt\" المعطى لـ sign يجب أن يكون نص PSBT بترميز base64."),
+    ("UOL-PSBT-009", "Montants impossibles : des sorties plus grandes que les entrées, ou plus de 21 millions de BTC. Rien n'est montré ni signé.",
+     "مبالغ مستحيلة: مخرجات أكبر من المدخلات، أو أكثر من 21 مليون بيتكوين. لا يُعرض ولا يُوقَّع شيء."),
     ("UOL-SPV-001", "Preuve de Merkle ou identifiant de transaction mal formé : rien ne peut être vérifié.",
      "إثبات ميركل أو معرّف المعاملة غير سليم: لا يمكن التحقق من شيء."),
     ("UOL-SPV-002", "Preuve de travail insuffisante, ou cible plus facile que ce que le réseau permet : le bloc n'est pas cru.",

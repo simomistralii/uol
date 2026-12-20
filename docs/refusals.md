@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-191 codes in 33 groups.
+192 codes in 33 groups.
 
 ## ADDR
 
@@ -252,8 +252,8 @@ raises, both fail the build.
 | `UOL-PROOF-001` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-002` | _(message assembled at run time)_ | `sidecar/uol_pcc.py` |
 | `UOL-PROOF-003` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
-| `UOL-PROOF-101` | bytes left over after an RLP item | `sidecar/uol_mpt.py` |
-| `UOL-PROOF-102` | trie node %d is not the node its parent embeds | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-101` | a long RLP length for %d bytes, which fit the short form (not canonical) | `sidecar/uol_mpt.py` |
+| `UOL-PROOF-102` | a trie node that is neither a branch nor a leaf or extension | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-103` | a header field of %d bytes where %d are expected | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-104` | the proof says the account is absent, the node says it holds something | `sidecar/uol_mpt.py` |
 | `UOL-PROOF-105` | account_proof proves EVM state, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
@@ -270,6 +270,7 @@ raises, both fail the build.
 | `UOL-PSBT-006` | the sending address must be P2WPKH or Taproot (P2TR) for now | `sidecar/uol_psbt.py` |
 | `UOL-PSBT-007` | input %d asks for sighash type %d; UOL signs %s only | `sidecar/uol_psbt.py` |
 | `UOL-PSBT-008` | the psbt field given to sign must be the PSBT's base64 text | `crates/uol-core/src/interp.rs` |
+| `UOL-PSBT-009` | %s %d claims %d sats, more than all the bitcoin there will ever be | `sidecar/uol_psbt.py` |
 
 ## REORG
 
