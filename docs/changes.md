@@ -26,9 +26,9 @@ proposed. The process had its first real use on 2026-12-20:
 | --- | --- | --- |
 | [0001](https://github.com/simomistralii/governance/pull/1) | a per-node method allowlist, and a read-only run | Discussion; maintainer position posted 20 December, window to 27 December |
 | [0002](https://github.com/simomistralii/governance/pull/2) | what happens when a proposal gets no response | Discussion; maintainer position posted 20 December |
-| [0003](https://github.com/simomistralii/governance/pull/4) | threshold signatures with MuSig2 | Discussion, filed 20 December |
-| [0004](https://github.com/simomistralii/governance/pull/5) | Bitcoin inclusion proofs, verified locally | Discussion, filed 20 December |
-| [0006](https://github.com/simomistralii/governance/pull/6) | signing through a KeyHandle in a compiled target | Discussion, filed 20 December |
+| [0003](https://github.com/simomistralii/governance/pull/4) | threshold signatures with MuSig2 | Discussion; maintainer position 20 December: lean accept |
+| [0004](https://github.com/simomistralii/governance/pull/5) | Bitcoin inclusion proofs, verified locally | Discussion; maintainer position 20 December: lean accept |
+| [0006](https://github.com/simomistralii/governance/pull/6) | signing through a KeyHandle in a compiled target | Discussion; maintainer position 20 December: lean defer, until a host adapter can be tested against something real |
 
 None of the last three has any code behind it, and none will until it is accepted:
 each is a language-surface change, and the process says so. RFC 0006 is the one
