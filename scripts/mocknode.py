@@ -28,6 +28,14 @@ PORTS = {
     8548: ("evm", 31339),
     8332: ("btc", None),
     8899: ("sol", None),
+    # the rest of the explorerlab chain set, on testnet chain ids so the stub is
+    # never mistaken for mainnet
+    8552: ("evm", 421614),    # arbitrum sepolia
+    8553: ("evm", 11155420),  # op sepolia
+    8554: ("evm", 84532),     # base sepolia
+    8555: ("evm", 43113),     # avalanche fuji
+    9332: ("btc", None),      # litecoin-shaped stub
+    22555: ("btc", None),     # dogecoin-shaped stub
 }
 
 

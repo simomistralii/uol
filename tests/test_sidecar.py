@@ -63,7 +63,9 @@ class SidecarProtocol(unittest.TestCase):
         self.assertTrue(r["result"]["ok"])
         self.assertIn("wallet.derive", r["result"]["methods"])
         self.assertEqual(
-            sorted(r["result"]["chains"]), ["bnb", "btc", "btc-regtest", "btc-testnet", "eth", "polygon", "sol"]
+            sorted(r["result"]["chains"]),
+            ["arbitrum", "avalanche", "base", "bnb", "btc", "btc-regtest", "btc-testnet", "doge", "eth",
+             "ltc", "optimism", "polygon", "sol"],
         )
 
     def test_mnemonic_and_validate(self):
@@ -237,3 +239,48 @@ class NetworkAndFinality(unittest.TestCase):
                                           "urls": ["http://127.0.0.1:8545"], "network": "mainnet"})
         self.assertIn("error", r)
         self.assertIn("mainnet", r["error"]["message"])
+
+
+class AllChainsRead(unittest.TestCase):
+    PORTS = {"btc": 8332, "ltc": 9332, "doge": 22555, "eth": 8545, "bnb": 8547, "polygon": 8548,
+             "arbitrum": 8552, "optimism": 8553, "base": 8554, "avalanche": 8555, "sol": 8899}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(50):
+            import socket
+            try:
+                with socket.create_connection(("127.0.0.1", 8899), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        cls.sc = SidecarClient()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sc.close()
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_every_chain_answers_a_balance_with_network_and_finality(self):
+        phrase = "test test test test test test test test test test test junk"
+        for chain, port in self.PORTS.items():
+            r = self.sc.call("node.balance", {"chain": chain, "address": "x",
+                                              "urls": ["http://127.0.0.1:%d" % port]})
+            self.assertIn("result", r, "%s failed: %s" % (chain, r.get("error")))
+            res = r["result"]
+            self.assertEqual(res["chain"], chain)
+            self.assertIn(res["network"], ("mainnet", "testnet", "regtest", "devnet"))
+            self.assertIn(res["finality"], ("unfinalized", "finalized", "rooted"))
+            self.assertNotEqual(res["network"], "mainnet", chain)
+
+    def test_writes_are_refused_by_name_where_unproven(self):
+        phrase = "test test test test test test test test test test test junk"
+        for chain, port in [("arbitrum", 8552), ("optimism", 8553), ("base", 8554), ("avalanche", 8555),
+                            ("bnb", 8547), ("polygon", 8548), ("ltc", 9332), ("doge", 22555)]:
+            r = self.sc.call("tx.build", {"chain": chain, "mnemonic": phrase,
+                                          "tx": {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1},
+                                          "urls": ["http://127.0.0.1:%d" % port]})
+            self.assertIn("error", r, chain)
+            self.assertIn("UOL-CHAIN-002", r["error"]["message"], chain)

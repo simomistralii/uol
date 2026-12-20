@@ -198,3 +198,36 @@ class AuditAndFlags(unittest.TestCase):
             proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), flag, expect_ok=False)
             self.assertEqual(proc.returncode, 1, flag)
             self.assertIn("documented refusal", proc.stderr, flag)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class ElevenChains(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mock = subprocess.Popen([sys.executable, MOCKNODE], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(60):
+            try:
+                with socket.create_connection(("127.0.0.1", 22555), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mock.terminate()
+        cls.mock.wait(timeout=5)
+
+    def test_all_eleven_chains_read_in_one_program(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "chains.uol")).stdout.strip().splitlines()
+        self.assertEqual(len(out), 11, out)
+        seen = [line.split()[0] for line in out]
+        self.assertEqual(seen, ["btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base",
+                                "avalanche", "sol"])
+        for line in out:
+            self.assertIn("/", line, line)
+            self.assertNotIn("mainnet", line, line)
+
+    def test_writing_an_unproven_chain_is_refused(self):
+        proc = run_uol("run", os.path.join(EXAMPLES, "refused", "write-on-unproven-chain.uol"), expect_ok=False)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-CHAIN-002", proc.stderr)

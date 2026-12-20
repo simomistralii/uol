@@ -60,6 +60,10 @@ Last updated with the addendum of 20 December 2026.
 9. Phase 4: agents, sandboxed.
 10. Phase 5: tooling (`uol-fmt`, `uol-lsp`, `uol-dbg`, `uolpkg`).
 
+- **Chain set**: eleven chains (the explorerlab set) for reads, three families for
+  writes (Ethereum on anvil, Bitcoin on regtest, Solana on a local validator).
+  Per-chain table in `docs/deviations.md` section 19.
+
 ## Deliberately not started
 
 - **Mainnet support.** Refused at runtime by chain id and by the node's own

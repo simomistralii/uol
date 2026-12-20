@@ -237,7 +237,7 @@ sign(phrase, "eth", "00")"#,
 
 #[test]
 fn refuses_unknown_chain_and_missing_chain() {
-    expect_refusal(r#"node x = rpc("http://127.0.0.1:1") chain "doge""#, "UOL-NODE-003");
+    expect_refusal(r#"node x = rpc("http://127.0.0.1:1") chain "shiba""#, "UOL-NODE-003");
     expect_refusal(r#"node x = rpc("http://127.0.0.1:1")"#, "UOL-NODE-002");
 }
 

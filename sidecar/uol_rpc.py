@@ -137,10 +137,16 @@ def _fmt_units(amount: int, decimals: int) -> str:
     return sign + str(whole) + ("." + frac_s if frac_s else "")
 
 
-CHAIN_UNITS = {"btc": ("BTC", 8), "eth": ("ETH", 18), "bnb": ("BNB", 18), "polygon": ("POL", 18), "sol": ("SOL", 9)}
+CHAIN_UNITS = {
+    "btc": ("BTC", 8), "ltc": ("LTC", 8), "doge": ("DOGE", 8),
+    "eth": ("ETH", 18), "bnb": ("BNB", 18), "polygon": ("POL", 18),
+    "arbitrum": ("ETH", 18), "optimism": ("ETH", 18), "base": ("ETH", 18), "avalanche": ("AVAX", 18),
+    "sol": ("SOL", 9),
+}
 EVM_NETWORK_BY_ID = {
-    1: "mainnet", 56: "mainnet", 137: "mainnet",
+    1: "mainnet", 56: "mainnet", 137: "mainnet", 42161: "mainnet", 10: "mainnet", 8453: "mainnet", 43114: "mainnet",
     11155111: "testnet", 17000: "testnet", 97: "testnet", 80001: "testnet", 80002: "testnet",
+    421614: "testnet", 11155420: "testnet", 84532: "testnet", 43113: "testnet",
     31337: "devnet", 1337: "devnet",
 }
 NETWORKS = ("mainnet", "testnet", "regtest", "devnet")
@@ -156,7 +162,7 @@ def node_network(chain: str, urls: list, timeout: float = 5.0) -> str:
     if chain in EVM_CHAIN_IDS:
         chain_id = int(call_with_fallback(urls, "eth_chainId", [], timeout=timeout)["result"], 16)
         return EVM_NETWORK_BY_ID.get(chain_id, "devnet")
-    if chain.startswith("btc"):
+    if chain in BITCOIN_FAMILY:
         info = call_with_fallback(urls, "getblockchaininfo", [], timeout=timeout)["result"]
         return {"main": "mainnet", "test": "testnet", "regtest": "regtest", "signet": "testnet"}.get(
             info.get("chain"), "devnet"
@@ -196,13 +202,15 @@ def finality_of(chain: str, urls: list, timeout: float = 5.0) -> str:
             if not fin:
                 return "unfinalized"
             return "finalized" if latest <= int(fin["number"], 16) else "unfinalized"
-        if chain.startswith("btc"):
+        if chain in BITCOIN_FAMILY:
             tip = call_with_fallback(urls, "getblockcount", [], timeout=timeout)["result"]
             return "rooted" if tip >= 6 else "unfinalized"
         return "finalized"
     except Exception:  # noqa: BLE001 - an unanswerable finality is not a success
         return "unfinalized"
-EVM_CHAIN_IDS = {"eth": 1, "bnb": 56, "polygon": 137}
+EVM_CHAIN_IDS = {"eth": 1, "bnb": 56, "polygon": 137, "arbitrum": 42161, "optimism": 10, "base": 8453,
+                 "avalanche": 43114}
+BITCOIN_FAMILY = ("btc", "ltc", "doge")
 
 
 def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network: str | None = None) -> dict:
@@ -216,7 +224,7 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network:
         return {"chain": chain, "address": address, "amount": _fmt_units(wei, decimals), "raw": str(wei),
                 "unit": unit, "network": net, "finality": finality,
                 "source": out["source"], "provenance": out["provenance"]}
-    if chain == "btc":
+    if chain in BITCOIN_FAMILY:
         out = call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout)
         res = out["result"]
         total = res.get("total_amount", 0)

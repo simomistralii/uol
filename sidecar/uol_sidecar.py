@@ -122,7 +122,7 @@ def _m_tx_build(params):
     urls = params.get("urls") or []
     if chain == "sol":
         out = uol_sol.build(params["mnemonic"], chain, params["tx"], urls)
-    elif chain.startswith("btc"):
+    elif chain.startswith("btc") or chain in ("ltc", "doge"):
         out = uol_btc.build(params["mnemonic"], chain, params["tx"], urls)
     else:
         out = uol_tx.build(chain, params["mnemonic"], params["tx"], urls)

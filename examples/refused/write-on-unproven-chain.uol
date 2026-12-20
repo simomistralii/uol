@@ -1,0 +1,12 @@
+// Must be refused: writes on Arbitrum are not proven in this build, so the
+// family refuses by name instead of pretending. Reads on Arbitrum work.
+mode sign
+
+node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum" network "testnet"
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let tx = {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1}
+  let signed = sign(phrase, "arbitrum", tx)
+  print(signed["hash"])
+}

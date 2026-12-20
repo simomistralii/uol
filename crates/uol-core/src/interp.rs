@@ -10,7 +10,11 @@ use crate::nodes::NodeConfig;
 use crate::sidecar::Backend;
 use crate::value::Value;
 
-pub const CHAINS: &[&str] = &["btc", "btc-regtest", "btc-testnet", "eth", "bnb", "polygon", "sol"];
+pub const CHAINS: &[&str] = &[
+    "btc", "btc-regtest", "btc-testnet", "ltc", "doge",
+    "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche",
+    "sol",
+];
 
 pub fn known_chain(chain: &str) -> bool {
     let c = chain.to_lowercase();
@@ -22,6 +26,11 @@ pub fn known_chain(chain: &str) -> bool {
         "solana" => "sol",
         "regtest" => "btc-regtest",
         "testnet" => "btc-testnet",
+        "litecoin" => "ltc",
+        "dogecoin" => "doge",
+        "arb" => "arbitrum",
+        "op" => "optimism",
+        "avax" => "avalanche",
         other => other,
     };
     CHAINS.contains(&c)

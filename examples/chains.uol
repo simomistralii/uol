@@ -1,0 +1,26 @@
+// chains.uol - reads on the full explorerlab chain set, one mnemonic.
+//
+// Reads only: this program is mode read, so it cannot sign or broadcast even if
+// someone edits the body. Writes exist for Ethereum, Bitcoin regtest and Solana
+// only; every other chain refuses a write with UOL-CHAIN-002.
+mode read
+
+node btc = rpc("http://127.0.0.1:8332") chain "btc" network "regtest"
+node ltc = rpc("http://127.0.0.1:9332") chain "ltc" network "regtest"
+node doge = rpc("http://127.0.0.1:22555") chain "doge" network "regtest"
+node eth = rpc("http://127.0.0.1:8545") chain "eth" network "devnet"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb" network "devnet"
+node polygon = rpc("http://127.0.0.1:8548") chain "polygon" network "devnet"
+node arbitrum = rpc("http://127.0.0.1:8552") chain "arbitrum" network "testnet"
+node optimism = rpc("http://127.0.0.1:8553") chain "optimism" network "testnet"
+node base = rpc("http://127.0.0.1:8554") chain "base" network "testnet"
+node avalanche = rpc("http://127.0.0.1:8555") chain "avalanche" network "testnet"
+node sol = rpc("http://127.0.0.1:8899") chain "sol" network "devnet"
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  let nodes = [btc, ltc, doge, eth, bnb, polygon, arbitrum, optimism, base, avalanche, sol]
+  for row in watch(phrase, nodes) do
+    print(row["chain"] + " " + row["address"] + " " + row["amount"] + " " + row["unit"] + " " + row["network"] + "/" + row["finality"])
+  end
+}

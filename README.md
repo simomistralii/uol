@@ -134,6 +134,16 @@ secure {
 }
 ```
 
+## Chains
+
+Eleven, matching the explorerlab set: `btc`, `ltc`, `doge`, `eth`, `bnb`,
+`polygon`, `arbitrum`, `optimism`, `base`, `avalanche`, `sol`. Reads work for
+all of them. Writes are proven for three families only (Ethereum on anvil,
+Bitcoin on regtest, Solana on a local validator); every other chain refuses a
+write with `UOL-CHAIN-002` and says which chains are proven. The per-chain
+table, including what was actually run, is in
+[`docs/deviations.md`](docs/deviations.md) section 19.
+
 ## Architecture
 
 ```

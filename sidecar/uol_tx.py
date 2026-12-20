@@ -146,9 +146,19 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     }
 
 
+#: chains whose writes this build has actually run against a real node. Adding a
+#: name here without a test that proves it would be a claim, not a fact.
+WRITE_PROVEN = {"eth"}
+
+
 def build(chain: str, mnemonic: str, tx: dict, urls: list | None = None) -> dict:
     c = uol_crypto.normalize_chain(chain)
-    if c in ("eth", "bnb", "polygon"):
+    if c in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche") and c not in WRITE_PROVEN:
+        raise ValueError(
+            "UOL-CHAIN-002: writing on %s is not proven in this build (reads work); "
+            "only %s has been run against a real node" % (c, ", ".join(sorted(WRITE_PROVEN)))
+        )
+    if c in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         return sign_evm_eip1559(mnemonic, c, tx, urls)
     raise ValueError(
         "raw transaction construction for %s is not implemented in this release (EVM EIP-1559 only); "

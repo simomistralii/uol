@@ -23,6 +23,10 @@ import unicodedata
 # --------------------------------------------------------------------------
 
 
+def _dsha(data: bytes) -> bytes:
+    return sha256(sha256(data))
+
+
 def sha256(data: bytes) -> bytes:
     return hashlib.sha256(data).digest()
 
@@ -574,11 +578,20 @@ CHAINS = {
     "bnb": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "BNB", "decimals": 18},
     "polygon": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "POL", "decimals": 18},
     "sol": {"family": "ed25519", "path": "m/44'/501'/0'/0'", "unit": "SOL", "decimals": 9},
+    # the rest of the explorerlab chain set: reads only for now
+    "ltc": {"family": "secp256k1", "path": "m/84'/2'/0'/0/0", "hrp": "ltc", "unit": "LTC", "decimals": 8},
+    "doge": {"family": "secp256k1", "path": "m/44'/3'/0'/0/0", "p2pkh_version": 30, "unit": "DOGE", "decimals": 8},
+    "arbitrum": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "ETH", "decimals": 18},
+    "optimism": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "ETH", "decimals": 18},
+    "base": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "ETH", "decimals": 18},
+    "avalanche": {"family": "secp256k1", "path": "m/44'/60'/0'/0/0", "unit": "AVAX", "decimals": 18},
     # test networks: same keys and paths, different address encoding
     "btc-regtest": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "bcrt", "unit": "BTC", "decimals": 8},
     "btc-testnet": {"family": "secp256k1", "path": "m/84'/0'/0'/0/0", "hrp": "tb", "unit": "BTC", "decimals": 8},
 }
-CHAIN_ALIASES = {"bitcoin": "btc", "regtest": "btc-regtest", "testnet": "btc-testnet", "ethereum": "eth", "binance": "bnb", "matic": "polygon",
+CHAIN_ALIASES = {"bitcoin": "btc", "regtest": "btc-regtest", "testnet": "btc-testnet",
+                 "litecoin": "ltc", "dogecoin": "doge", "arb": "arbitrum", "arbitrum-one": "arbitrum",
+                 "op": "optimism", "op-mainnet": "optimism", "avax": "avalanche", "c-chain": "avalanche", "ethereum": "eth", "binance": "bnb", "matic": "polygon",
                  "solana": "sol", "poly": "polygon"}
 
 
@@ -595,7 +608,11 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
     seed = mnemonic_to_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
         priv, _chain_code = bip32_derive(seed, path)
-        if c.startswith("btc"):
+        if "p2pkh_version" in spec:
+            pub = pubkey_compressed(priv)
+            payload = bytes([spec["p2pkh_version"]]) + hash160(pub)
+            addr = b58encode(payload + _dsha(payload)[:4])
+        elif c.startswith("btc") or c == "ltc":
             pub = pubkey_compressed(priv)
             addr = bech32_encode(spec["hrp"], 0, hash160(pub))
         else:

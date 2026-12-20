@@ -131,7 +131,15 @@ def _network_of(chain: str) -> str:
     return "mainnet"
 
 
+WRITE_PROVEN = {"btc-regtest"}
+
+
 def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
+    if chain not in WRITE_PROVEN:
+        raise ValueError(
+            "UOL-CHAIN-002: writing on %s is not proven in this build (reads work); "
+            "only %s has been run against a real node" % (chain, ", ".join(sorted(WRITE_PROVEN)))
+        )
     network = _network_of(chain)
     if network == "mainnet":
         raise ValueError("refusing to build a Bitcoin mainnet transaction: UOL is testnet and regtest only")

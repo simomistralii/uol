@@ -162,7 +162,7 @@ class Addresses(unittest.TestCase):
 
     def test_unknown_chain_and_bad_mnemonic(self):
         with self.assertRaises(ValueError):
-            c.derive_account(HARDHAT, "doge")
+            c.derive_account(HARDHAT, "shiba")
         with self.assertRaises(ValueError):
             c.derive_account("abandon " * 12, "eth")
 
@@ -297,3 +297,34 @@ class Entropy(unittest.TestCase):
         a = c.generate_mnemonic(12, {"kind": "hardware"})
         b = c.generate_mnemonic(12, {"kind": "hardware"})
         self.assertNotEqual(a, b)
+
+
+class ChainSet(unittest.TestCase):
+    """Every chain the explorer supports must derive, and the two new address
+    families are checked against bip_utils 2.14.1, not against themselves."""
+
+    CHAINS = ["btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche", "sol"]
+
+    def test_every_chain_derives(self):
+        seen = {}
+        for chain in self.CHAINS:
+            acct = c.derive_account(HARDHAT, chain)
+            self.assertTrue(acct["address"], chain)
+            seen[chain] = acct["address"]
+        # the EVM family shares one account, by design
+        self.assertEqual(len({seen[c] for c in ["eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"]}), 1)
+
+    def test_litecoin_matches_bip84_vector(self):
+        self.assertEqual(
+            c.derive_account(HARDHAT, "ltc")["address"], "ltc1q9kptqash0ft2jf6vrpwgj0c3lwldx6akpmw5t8"
+        )
+        self.assertEqual(c.derive_account(HARDHAT, "ltc")["path"], "m/84'/2'/0'/0/0")
+
+    def test_dogecoin_matches_bip44_vector(self):
+        self.assertEqual(c.derive_account(HARDHAT, "doge")["address"], "DT6SkrdLDPUAhjV8gbEJFouEMM9vZx686g")
+        self.assertEqual(c.derive_account(HARDHAT, "doge")["path"], "m/44'/3'/0'/0/0")
+
+    def test_aliases_resolve(self):
+        self.assertEqual(c.normalize_chain("litecoin"), "ltc")
+        self.assertEqual(c.normalize_chain("dogecoin"), "doge")
+        self.assertEqual(c.normalize_chain("avax"), "avalanche")

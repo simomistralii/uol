@@ -126,11 +126,23 @@ class BitcoinEncoding(unittest.TestCase):
         self.assertEqual(uol_btc._varint(0xFD).hex(), "fdfd00")
         self.assertEqual(uol_btc._varint(0x10000).hex(), "fe00000100")
 
-    def test_mainnet_is_refused_before_a_socket(self):
+    def test_unproven_bitcoin_writes_are_refused_by_name(self):
         import uol_btc
         with self.assertRaises(ValueError) as ctx:
             uol_btc.build(MNEMONIC, "btc", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:8332"])
-        self.assertIn("mainnet", str(ctx.exception))
+        self.assertIn("UOL-CHAIN-002", str(ctx.exception))
+
+    def test_a_mainnet_node_is_refused_even_for_a_proven_chain(self):
+        import uol_btc
+        import uol_rpc
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: {"result": {"chain": "main"}}
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                uol_btc.build(MNEMONIC, "btc-regtest", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:18443"])
+            self.assertIn("mainnet", str(ctx.exception))
+        finally:
+            uol_rpc.call_with_fallback = original
 
 
 def find_bitcoind():

@@ -251,3 +251,31 @@ field is now checked before the status, and a test covers it.
 
 **Scope:** one instruction, one signer, no versioned messages, no address lookup
 tables, no SPL tokens.
+
+## 19. The chain set: eleven, and the table that keeps it honest
+
+The chain list comes from `explorerlab` at commit `210993c1` (`src/explorerlab/chains.py`,
+`DEFAULT_NETWORKS`): bitcoin, litecoin, dogecoin, ethereum, bnb, polygon, arbitrum,
+optimism, base, avalanche, solana. UOL uses the short names below.
+
+| chain | reads | writes | what proves it | refused |
+| --- | --- | --- | --- | --- |
+| `btc` | yes | yes (regtest) | `bitcoind` 27.1 regtest accepted, mined, txid matched | mainnet; `btc` and `btc-testnet` writes are `UOL-CHAIN-002` |
+| `ltc` | yes (stub node) | no | no litecoind ran here | `UOL-CHAIN-002` |
+| `doge` | yes (stub node) | no | no dogecoind ran here | `UOL-CHAIN-002` |
+| `eth` | yes (anvil and stub) | yes | anvil chain id 31337 mined the transaction | mainnet by chain id |
+| `bnb` | yes (stub node) | no | no BSC node ran here | `UOL-CHAIN-002`; mainnet id 56 |
+| `polygon` | yes (stub node) | no | no bor node ran here | `UOL-CHAIN-002`; mainnet id 137 |
+| `arbitrum` | yes (stub node) | no | no nitro node ran here | `UOL-CHAIN-002`; mainnet id 42161 |
+| `optimism` | yes (stub node) | no | no op-geth ran here | `UOL-CHAIN-002`; mainnet id 10 |
+| `base` | yes (stub node) | no | no OP Stack node ran here | `UOL-CHAIN-002`; mainnet id 8453 |
+| `avalanche` | yes (stub node) | no | no avalanchego ran here | `UOL-CHAIN-002`; mainnet id 43114 |
+| `sol` | yes | yes | `solana-test-validator` 4.4.2 confirmed, recipient credited | mainnet by genesis hash |
+
+"Stub node" means `scripts/mocknode.py`, which answers the exact RPC methods UOL
+calls. A read proven only against the stub is a proven code path, not a proven
+chain: the README says so and this table is the reason it can.
+
+`WRITE_PROVEN` in `sidecar/uol_tx.py` and `sidecar/uol_btc.py` is the gate. Adding
+a chain there without a test that runs against a real node of that chain would
+turn a table into a claim.
