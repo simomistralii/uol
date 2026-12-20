@@ -145,6 +145,7 @@ Builtin names are localized by the same mechanism:
 | INSPECT | inspect | inspecter | افحص |
 | INCLUSION | inclusion | inclusion | إثبات_إدراج |
 | ACCOUNT_PROOF | account_proof | preuve_compte | إثبات_حساب |
+| MUSIG_KEY | musig_key | clé_musig | مفتاح_مشترك |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

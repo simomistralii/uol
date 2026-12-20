@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-192 codes in 33 groups.
+195 codes in 34 groups.
 
 ## ADDR
 
@@ -186,6 +186,14 @@ raises, both fail the build.
 | `UOL-MODE-002` | unknown mode {:?}; a program is read, sign or audit | `crates/uol-core/src/sema.rs` |
 | `UOL-MODE-003` | {} is not available in a {} program: {} | `crates/uol-core/src/sema.rs` |
 
+## MUSIG
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-MUSIG-001` | _(message assembled at run time)_ | `sidecar/uol_musig.py` |
+| `UOL-MUSIG-002` | _(message assembled at run time)_ | `sidecar/uol_musig.py` |
+| `UOL-MUSIG-003` | several keys sign a transaction map ({\ | `crates/uol-core/src/interp.rs` |
+
 ## NAME
 
 | code | message | raised in |
@@ -309,7 +317,7 @@ raises, both fail the build.
 | `UOL-RUN-003` | cannot negate a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-004` | index {} out of range for a list of {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-005` | cannot index a {} with a {} | `crates/uol-core/src/interp.rs` |
-| `UOL-RUN-006` | sign's payload must be hex or a transaction map, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-006` | musig_key's second argument must be a list of public keys, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-007` | watch's second argument must be a list of nodes, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-008` | address() expects a string or a derived account, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-009` | len() does not apply to a {} | `crates/uol-core/src/interp.rs` |

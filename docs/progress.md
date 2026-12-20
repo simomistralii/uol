@@ -9,11 +9,11 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, and parser fuzzing.
+Measured on 20 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, and MuSig2 (BIP-327).
 
 ## The answer
 
-About **44 %**: 44 % as the plain average of the 27 requirements, 46 % over
+About **45 %**: 45 % as the plain average of the 27 requirements, 47 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
@@ -30,7 +30,7 @@ hardening).
 | 3. Verification | 15 % | 45 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules, secrets handled by `k256` and `ed25519-dalek` | Z3/CVC5, TLA+, a real curvecheck call, dudect/ctgrind, a key handle that keeps the key out of Python |
 | 4. Agents | 10 % | 20 % | `agent` + `spawn` in a sandbox, budgets, a run record, the look-alike check a `scam_detector` would run | none of the seven crypto agents, `plan`/`act`/`memory` |
 | 5. Tooling | 10 % | 45 % | `fmt`, `dbg` (a trace), `pkg` (signed, local), `lsp`, Python and JS bindings | a package registry, a real debugger, a localised LSP, Go bindings |
-| 6. Hardening | 20 % | 15 % | the differential fuzz of the compiled targets, a mutation fuzz of every parser of outside bytes, an 11-block reorg on regtest, an offline-signed PSBT accepted by bitcoind | coverage-guided fuzzing, PQC, threshold, an external audit, SLSA 3 |
+| 6. Hardening | 20 % | 20 % | the differential fuzz of the compiled targets, a mutation fuzz of every parser of outside bytes, an 11-block reorg on regtest, an offline-signed PSBT accepted by bitcoind, a MuSig2 spend accepted by bitcoind | coverage-guided fuzzing, PQC, FROST and MuSig2 across machines, an external audit, SLSA 3 |
 
 ## By requirement
 
@@ -46,7 +46,7 @@ hardening).
 | 8 | declarative and imperative | 50 % |
 | 9 | AI-native agents | 15 % |
 | 10 | post-quantum | 0 % |
-| 11 | threshold and multisig | 0 % |
+| 11 | threshold and multisig | 20 % |
 | 12 | zero knowledge | 0 % |
 | 13 | constant time | 40 % |
 | 14 | entropy | 85 % |
