@@ -1,0 +1,200 @@
+# UOL: Universal One Language
+
+One source file, readable by a person and executable by a machine, for wallets,
+nodes and chains. Written in English, French, Arabic or any mix of them, it
+parses to **one canonical AST** and runs the same way.
+
+This repository is **Phase 1**: a working lexer, parser, canonical AST,
+semantic checker and interpreter in Rust, with a Python sidecar for everything
+that touches a key or a socket. Phases 2 to 5 of the specification (codegen
+backends, PCC certificates, agents, tooling) are designed in
+[`docs/phase0-spec.md`](docs/phase0-spec.md) and **not built**. The section
+[What does not work yet](#what-does-not-work-yet) lists the gaps in detail.
+
+```
+$ uol run examples/wallet.en.uol --nodes nodes.toml
+UOL wallet demo: one mnemonic, five chains
+btc bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu m/84'/0'/0'/0/0
+eth 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+bnb 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+polygon 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
+sol HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk m/44'/501'/0'/0'
+btc 4.8003945 BTC via http://127.0.0.1:8332
+eth 9.494146505859544889 ETH via http://127.0.0.1:8545
+bnb 9.494146505859544889 BNB via http://127.0.0.1:8547
+polygon 9.494146505859544889 POL via http://127.0.0.1:8548
+sol 4.02964449 SOL via http://127.0.0.1:8899
+```
+
+The same program in French (`examples/wallet.fr.uol`) and Arabic
+(`examples/wallet.ar.uol`) prints exactly the same lines, and `uol ast` prints
+byte-identical JSON for all three. A test asserts both.
+
+## The idea
+
+Three things make this more than a parser exercise.
+
+**The language is one language.** Keywords and builtin names are localized
+through a table (`LET` is `let`, `soit`, `ليكن`), and the table is global, so a
+single file can switch languages mid-block. Nothing downstream sees the
+difference: the AST is canonical, and `uol tokens` shows French keywords
+arriving as `Kw("NODE")`.
+
+**Refusals are part of the language.** Three checks are not warnings:
+
+- `UOL-SEC-001`: a hosted RPC provider (Infura, Alchemy, Etherscan, QuickNode,
+  Blockstream, Solscan and friends) or any host that is not loopback or private
+  is refused at check time. A node is something you run.
+- `UOL-SEC-002`: `broadcast` refuses a value that was not signed locally by
+  `sign(...)` in this same program.
+- `UOL-SEC-003`: `mnemonic`, `sign` and `watch` are refused outside a
+  `secure { ... }` block.
+
+```
+$ uol run examples/refused/third-party-endpoint.uol
+2:1: UOL-SEC-001: string "https://mainnet.infura.io/v3/..." names the hosted provider "infura", which UOL refuses
+  hint: point the program at your own node, e.g. rpc("http://127.0.0.1:8545")
+```
+
+**Provenance is printed, not implied.** Every balance carries the endpoint that
+answered and the endpoints that failed before it, and the fallback order is in
+the output rather than in a log file you will never read.
+
+## Build and run
+
+Requires Rust (1.75+) and Python 3.10+. No third-party Python package.
+
+```bash
+cargo build --release
+
+# a stub that answers the exact RPC methods UOL calls, so the demo is
+# reproducible without Bitcoin Core, Geth or a Solana validator
+python3 scripts/mocknode.py &
+
+./target/release/uol run examples/wallet.en.uol --nodes nodes.toml
+./target/release/uol run examples/wallet.fr.uol --nodes nodes.toml
+./target/release/uol run examples/wallet.ar.uol --nodes nodes.toml
+```
+
+Against real nodes, edit `nodes.toml` (the ports are already the standard ones)
+and run the same command. Nothing in the language or the sidecar knows whether
+the endpoint is a mock or a real node.
+
+```bash
+cargo test                                   # 17 core tests
+python3 -m unittest discover -s tests        # 56 sidecar, crypto and end-to-end tests
+```
+
+## Commands
+
+| command | what it does |
+| --- | --- |
+| `uol run <file>` | check and execute; `--json` for machine-readable output |
+| `uol check <file>` | parse and run the semantic checks, execute nothing |
+| `uol ast <file>` | print the canonical AST as JSON |
+| `uol describe <file>` | the program as a machine-readable description (language, nodes, functions, AST) |
+| `uol tokens <file>` | the token stream, which is how you see the lexer is language-blind |
+| `uol keywords` | the keyword table in every supported language |
+| `uol doctor --nodes nodes.toml` | ask each configured node what it is |
+
+## What the language has (Phase 1 subset)
+
+Variables with optional type annotations, `if`/`then`/`else`, `while`, `for ...
+in`, functions with `return`, lists, maps, string concatenation, comparison and
+boolean operators, `assert`, and `secure { ... }` blocks.
+
+Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`,
+`audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`.
+
+```
+secure {
+  let phrase = mnemonic(12)
+  let acct = derive(phrase, "eth")
+  print(acct["address"])
+  let sig = sign(phrase, "eth", "deadbeef")
+  let out = broadcast(eth, sig)
+  print(out["broadcast"])      // false: see below
+}
+```
+
+## Architecture
+
+```
+  source (.uol, any language)
+        |
+        v
+  [ uol-core: lexer -> parser -> canonical AST -> semantic checks -> interpreter ]
+        |                                                   |
+        |  no key material, no sockets                      | JSON-RPC over stdio
+        v                                                   v
+  [ uol-cli ]                                   [ sidecar: crypto + node client ]
+                                                            |
+                                                            v
+                                                  [ your nodes: 127.0.0.1 ]
+```
+
+The split is deliberate. The compiler core can be audited without ever seeing a
+private key, and the node policy lives in one place (`sidecar/uol_rpc.py`), where
+it is enforced again on every call, not only at compile time.
+
+| path | what it is |
+| --- | --- |
+| `crates/uol-core` | lexer, parser, AST, semantic checks, interpreter |
+| `crates/uol-cli` | the `uol` binary |
+| `sidecar/uol_crypto.py` | BIP-39/32/44/84, SLIP-0010, secp256k1, ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55 |
+| `sidecar/uol_rpc.py` | node client: egress allowlist, sequential fallback, provenance |
+| `sidecar/uol_audit.py` | the `audit(curve)` report: parameters, primality, embedding degree, rho cost |
+| `sidecar/uol_sidecar.py` | JSON-RPC server over stdio (also `--http 127.0.0.1:PORT`) |
+| `scripts/mocknode.py` | deterministic stub nodes for the demo and the tests |
+| `docs/phase0-spec.md` | the canonical specification: grammar, types, chain and node model, agents, certificates |
+| `docs/deviations.md` | every place this build departs from the specification, and why |
+
+## What does not work yet
+
+Read this before believing anything above.
+
+- **Phases 2 to 5 are not built.** No WASM/JS, Kotlin, Swift, C or OCI codegen.
+  No LSP, formatter, debugger or package manager. No agents.
+- **No PCC.** There is no `certify` and no `verify`. The specification's Phase 3
+  is a demonstration-grade proof system, not Coq or Lean, and it does not exist
+  in this repository at all.
+- **No transaction assembly.** `sign` produces a real signature over the bytes
+  you give it; `broadcast` refuses to send, because building and transmitting a
+  raw transaction is Phase 2 work. A stub that claimed to have sent something
+  would be worse than this refusal.
+- **No real chain has been touched by this repository's tests.** The end-to-end
+  demo runs against `scripts/mocknode.py`. The RPC methods are the ones real
+  nodes serve (`eth_getBalance`, `scantxoutset`, `getBalance`), so pointing at a
+  real node is a config change, but it is unproven here and the README will not
+  pretend otherwise.
+- **The sidecar's crypto is pure Python.** It is correct against published
+  vectors and it is not constant-time. Do not sign real funds with it.
+- **The labs are not wired in.** `np-lab`, `ecdlp-lab`, `hd-wallet-lab`,
+  `chainlab`, `watchlab` and `curvecheck` are separate repositories. This build
+  implements the primitives it needs directly in the sidecar instead of calling
+  them, because they were not reachable from this build environment. The
+  sidecar's method names (`wallet.derive`, `node.balance`, `audit.curve`) are the
+  seam where they plug in. See [`docs/deviations.md`](docs/deviations.md).
+
+## Tests, and what they prove
+
+- 17 Rust tests: the AST equality across the three languages, code-switching in
+  one file, bidi control characters, every refusal, arithmetic, loops,
+  recursion, string and list behaviour, and that the canonical AST carries no
+  source-language traces.
+- 32 crypto tests: BIP-39 Trezor vector, BIP-32 vector 1 (five paths), BIP-84
+  address vector, SLIP-0010 vector 1, RFC 8032 ed25519 vector 1, ECDSA
+  signatures verified against their own public key, RFC 6979 determinism and
+  low-s normalisation, keccak-256 and RIPEMD-160 known answers.
+- 15 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
+  fallback ordering, and that a derived private key never crosses the boundary.
+- 9 end-to-end tests: the demo in three languages, five addresses and five
+  balances, the fallback visible in output, and every refusal.
+
+The addresses in the demo are checked against published vectors: the Bitcoin
+address is the BIP-84 test vector for that mnemonic, and the Ethereum address is
+the well-known first account of the `test ... junk` mnemonic.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
