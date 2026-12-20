@@ -177,6 +177,8 @@ backend:
 | `UOL-CODEGEN-013` | a name with no local slot |
 | `UOL-CODEGEN-014` | `--target wasm` without `--out`: it writes a binary |
 | `UOL-CODEGEN-000` | an unknown target |
+| `UOL-CODEGEN-030` | `--target kotlin`: named refusal, no Kotlin toolchain here to run it with |
+| `UOL-CODEGEN-031` | `--target swift`: named refusal, no Swift toolchain here to run it with |
 | `UOL-CODEGEN-021` | a value with no C type: a function whose return or parameter type is missing or unknown |
 | `UOL-CODEGEN-022` | a construct with no C form: a float, a list, a map, string concatenation, `for`, indexing |
 | `UOL-CODEGEN-023` | `break` or `continue` outside a loop |

@@ -488,6 +488,22 @@ class Codegen(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(self.dir, name + ".c")),
                              name + " should not leave a half-written file")
 
+    def test_kotlin_and_swift_refuse_by_name_with_the_reason(self):
+        source = os.path.join(EXAMPLES, "pure.uol")
+        for target, code in (("kotlin", "UOL-CODEGEN-030"), ("swift", "UOL-CODEGEN-031")):
+            proc = subprocess.run([BIN, "build", source, "--target", target],
+                                  capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(proc.returncode, 0, target)
+            self.assertIn(code, proc.stderr, target)
+            self.assertIn("toolchain", proc.stderr, target)
+            self.assertIn("js, wasm, c", proc.stderr, target)
+
+    def test_an_unknown_target_is_still_an_unknown_target(self):
+        proc = subprocess.run([BIN, "build", os.path.join(EXAMPLES, "pure.uol"), "--target", "cobol"],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("UOL-CODEGEN-000", proc.stderr)
+
     def test_a_c_type_error_is_refused_rather_than_widened(self):
         compiler = shutil.which("cc") or shutil.which("gcc")
         if compiler is None:

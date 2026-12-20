@@ -285,11 +285,34 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         "usage: uol build <file.uol> --target js|wasm|c [--out PATH]".to_string()
     })?;
     let target = flag_value(args, "--target").unwrap_or_else(|| "js".to_string());
-    if target != "js" && target != "wasm" && target != "c" {
-        return Err(format!(
-            "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c",
-            target
-        ));
+    // A target either runs in CI or refuses by name with the reason. Kotlin and
+    // Swift are named here rather than left to fall through as "unknown": they
+    // are wanted, and the honest answer is that there is no toolchain for them
+    // in this environment, so a backend would be code nobody has executed.
+    match target.as_str() {
+        "js" | "wasm" | "c" => {}
+        "kotlin" => {
+            return Err(
+                "UOL-CODEGEN-030: --target kotlin is not implemented: there is no Kotlin toolchain \
+                 in this environment, so a Kotlin backend could not be run here and would be a \
+                 claim rather than a feature. Targets that run in CI: js, wasm, c"
+                    .to_string(),
+            )
+        }
+        "swift" => {
+            return Err(
+                "UOL-CODEGEN-031: --target swift is not implemented: there is no Swift toolchain \
+                 in this environment, so a Swift backend could not be run here and would be a \
+                 claim rather than a feature. Targets that run in CI: js, wasm, c"
+                    .to_string(),
+            )
+        }
+        other => {
+            return Err(format!(
+                "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c, and named refusals: kotlin, swift",
+                other
+            ))
+        }
     }
     let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
     let (program, report) = analyze(&src).map_err(|d| d.to_string())?;

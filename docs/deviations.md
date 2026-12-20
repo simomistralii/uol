@@ -802,9 +802,15 @@ What it does **not** compile, each refused by code rather than dropped:
 | `--target wasm` without `--out` | `UOL-CODEGEN-014` | it writes a binary, not text |
 
 **C is next**, before Kotlin and Swift, because a C compiler runs here and a
-backend nobody has executed is a claim. It exists now: section 31. Kotlin and
-Swift have no toolchain in this environment, so they will refuse by name until
-one does.
+backend nobody has executed is a claim. It exists now: section 31.
+
+**Kotlin and Swift refuse by name.** `--target kotlin` is `UOL-CODEGEN-030` and
+`--target swift` is `UOL-CODEGEN-031`, each saying that there is no toolchain for
+it in this environment, so a backend could not be run here and would be a claim
+rather than a feature. They are named rather than left to fall through as
+"unknown target", because the difference matters: an unknown target is a typo, a
+named refusal is a decision with a reason, and the reason is the same rule that
+made C come before them.
 
 **Number formatting was a divergence and is not one any more.** The interpreter
 printed an integral float as `4.0` and the module printed `4`. Rather than box
