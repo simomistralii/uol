@@ -97,7 +97,7 @@ the endpoint is a mock or a real node.
 
 ```bash
 cargo test                                   # 17 core tests
-python3 -m unittest discover -s tests        # 121 sidecar, crypto, pcc, tx and end-to-end tests
+python3 -m unittest discover -s tests        # 139 sidecar, crypto, pcc, pkg, tx and end-to-end tests
 python3 -m pip install -r requirements.lock  # optional: the published labs
 ```
 
@@ -117,6 +117,9 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol fmt <file>` | print the program in canonical form, in the language it was written in; `--check` reports, `--write` rewrites, `--lang en` translates |
 | `uol dbg <file>` | run and print every binding with its line, then the program's output |
+| `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 |
+| `uol pkg verify <dir> --trust <keys>` | check the signature against a key you trust, then every file hash |
+| `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 
 A loop that is meant to be certified carries its induction hypothesis and its
@@ -213,7 +216,12 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
-- **Phase 5 is barely started.** `uol fmt` and `uol dbg` exist. `uol dbg` is a
+- **`uol pkg` has no registry.** It signs, verifies and installs from a local
+  directory into a local store. There is no fetch, no dependency resolution and
+  no version solver: those are refused with `UOL-PKG-011/012`, not silently
+  skipped. A signature is only accepted from a key listed in the trust file you
+  pass; a key carried inside the package proves nothing and is refused.
+- **Phase 5 is barely started.** `uol fmt`, `uol dbg` and `uol pkg` exist. `uol dbg` is a
   trace, not a debugger: no breakpoints, no stepping, no pause. There is no LSP
   or package manager, and no WASM/JS, Kotlin, Swift, C or OCI codegen.
 - **The formatter keeps your language, and your comments.** Comments are kept
@@ -276,7 +284,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 24 end-to-end tests: the demo in three languages, the chain table, the
+- 25 end-to-end tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one.

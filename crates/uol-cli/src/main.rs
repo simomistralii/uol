@@ -44,6 +44,7 @@ fn main() -> ExitCode {
         "audit" => cmd_audit(rest),
         "sbom" => cmd_sbom(rest),
         "fmt" => cmd_fmt(rest),
+        "pkg" => cmd_pkg(rest),
         "dbg" => cmd_dbg(rest),
         "certify" => cmd_certify(rest),
         "verify" => cmd_verify(rest),
@@ -175,6 +176,88 @@ fn certify_source(src: &str, name: &str, sidecar: &str) -> Result<serde_json::Va
         "name": name,
     });
     backend.call("pcc.certify", params).map_err(|d| d.to_string())
+}
+
+/// `uol pkg`: sign, verify and install a package.
+///
+/// The rule this command enforces: nothing is installed that has not been
+/// verified against a public key the caller already trusts. `install` verifies
+/// first and copies afterwards, and there is no flag that skips it.
+fn cmd_pkg(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    let action = positional(args).ok_or_else(|| {
+        "usage: uol pkg sign <dir> --key-file <seed> --name N --version V --entry F [--registry local]
+       uol pkg verify <dir> --trust <keys.txt>
+       uol pkg install <dir> --trust <keys.txt> --store <dir>".to_string()
+    })?;
+    let dir = args
+        .iter()
+        .skip_while(|a| *a != &action)
+        .nth(1)
+        .cloned()
+        .ok_or_else(|| format!("usage: uol pkg {} <dir> ...", action))?;
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    match action.as_str() {
+        "sign" => {
+            let key_file = flag_value(args, "--key-file").ok_or("uol pkg sign needs --key-file <hex seed file>")?;
+            let seed = std::fs::read_to_string(&key_file)
+                .map_err(|e| format!("{}: {}", key_file, e))?
+                .trim()
+                .to_string();
+            let name = flag_value(args, "--name").ok_or("uol pkg sign needs --name")?;
+            let version = flag_value(args, "--version").ok_or("uol pkg sign needs --version")?;
+            let entry = flag_value(args, "--entry").ok_or("uol pkg sign needs --entry")?;
+            let registry = flag_value(args, "--registry").unwrap_or_else(|| "local".to_string());
+            let out = backend
+                .call(
+                    "pkg.sign",
+                    json!({"dir": dir, "seed": seed, "name": name, "version": version, "entry": entry, "registry": registry}),
+                )
+                .map_err(|d| d.to_string())?;
+            println!(
+                "signed: {} {} ({} file(s)) with {}",
+                out["name"].as_str().unwrap_or("?"),
+                out["version"].as_str().unwrap_or("?"),
+                out["files"].as_u64().unwrap_or(0),
+                out["public_key"].as_str().unwrap_or("?")
+            );
+            println!("manifest sha256: {}", out["manifest_sha256"].as_str().unwrap_or("?"));
+            Ok(())
+        }
+        "verify" | "install" => {
+            let trust = flag_value(args, "--trust")
+                .ok_or("uol pkg verify needs --trust <file of trusted public keys>")?;
+            let out = backend
+                .call("pkg.verify", json!({"dir": dir, "trust": trust}))
+                .map_err(|d| d.to_string())?;
+            println!(
+                "verified: {} {} ({} file(s)), signed by {}",
+                out["name"].as_str().unwrap_or("?"),
+                out["version"].as_str().unwrap_or("?"),
+                out["files"].as_u64().unwrap_or(0),
+                out["public_key"].as_str().unwrap_or("?")
+            );
+            if action == "install" {
+                let store = flag_value(args, "--store").ok_or("uol pkg install needs --store <dir>")?;
+                let target = std::path::Path::new(&store).join(out["name"].as_str().unwrap_or("package"));
+                std::fs::create_dir_all(&target).map_err(|e| format!("{}: {}", store, e))?;
+                for entry in std::fs::read_dir(&dir).map_err(|e| format!("{}: {}", dir, e))? {
+                    let entry = entry.map_err(|e| e.to_string())?;
+                    if entry.path().is_file() {
+                        let name = entry.file_name();
+                        std::fs::copy(entry.path(), target.join(name)).map_err(|e| e.to_string())?;
+                    }
+                }
+                println!("installed into {}", target.display());
+            }
+            Ok(())
+        }
+        other => Err(format!(
+            "UOL-PKG-010: unknown pkg action {:?}; this build has sign, verify and install",
+            other
+        )),
+    }
 }
 
 /// `uol fmt`: print the program in canonical form.

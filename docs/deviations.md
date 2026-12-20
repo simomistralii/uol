@@ -505,3 +505,52 @@ value" without editing the program.
 or resume, no expression evaluation at a stop, and no way to inspect a running
 program from outside. Those need a pause/resume protocol in the interpreter and
 a client to drive it; neither exists.
+
+## 25. Phase 5, third tool: `uol pkg`
+
+A package is a directory with `uolpkg.json` (format, name, exact version, entry,
+registry, and the sha256 of every payload file) and `uolpkg.sig` (Ed25519 public
+key and signature over the manifest's canonical bytes: sorted keys, no
+whitespace, UTF-8).
+
+`uol pkg sign <dir> --key-file <seed> --name --version --entry [--registry local]`
+builds the manifest and signs it. `uol pkg verify <dir> --trust <keys>` checks the
+signature against a key the caller lists, then re-hashes every file.
+`uol pkg install <dir> --trust <keys> --store <dir>` verifies and only then
+copies. There is no flag that skips verification, and no code path that installs
+an unverified package.
+
+**Why the trust file is separate from the package.** A public key shipped inside
+the package proves only that whoever built the package also signed it, which is
+exactly the attacker's position. So verification requires a trust anchor the
+caller supplies, and a package signed by any other key is refused.
+
+Refusals, each with a test:
+
+| case | code |
+| --- | --- |
+| no manifest or no signature | `UOL-PKG-001` |
+| a file changed, missing or added after signing | `UOL-PKG-002` |
+| the manifest was edited after signing, or the signature is malformed | `UOL-PKG-003` |
+| signed by a key that is not in the trust file, or no trust file given | `UOL-PKG-004` |
+| an unknown registry | `UOL-PKG-005` |
+| a floating version (`^1.0.0`, `~1.0.0`, `*`, `latest`) | `UOL-PKG-006` |
+| the entry file is not in the package | `UOL-PKG-007` |
+| the package has no files | `UOL-PKG-008` |
+| a signing seed that is not 32 bytes | `UOL-PKG-009` |
+
+**Ed25519 verification is now implemented**, in `sidecar/uol_crypto.py`, on the
+same curve code the signer uses: decode the point, reject `S >= L`, and check
+`[S]B == R + [k]A`. It is tested against the RFC 8032 test vector (public key,
+signature and verification) and against a tampered message, a tampered signature
+and the wrong key.
+
+**Not built, and refused rather than faked:** a registry client (there is no
+fetch, no HTTP, no mirror), dependency resolution and a version solver, and
+transitive trust (a package cannot vouch for another package). The local store is
+a directory copy of the verified files; it is not a content-addressed cache.
+
+**What this does not protect against:** a compromised signer key, a trust file
+that lists a key it should not, and the fact that the sidecar's crypto is pure
+Python and not constant-time. Those are stated here because a package manager
+that overstates its guarantees is worse than one with a small honest one.

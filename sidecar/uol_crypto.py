@@ -379,6 +379,53 @@ def ed25519_pubkey(seed: bytes) -> bytes:
     return int.to_bytes(y | ((x & 1) << 255), 32, "little")
 
 
+_ED_L = 2 ** 252 + 27742317777372353535851937790883648493
+
+
+def _ed_decode(s: bytes):
+    """Decompress a 32-byte Ed25519 point, or return None if it is not one."""
+    if len(s) != 32:
+        return None
+    y = int.from_bytes(s, "little")
+    sign = (y >> 255) & 1
+    y &= (1 << 255) - 1
+    if y >= _ED_P:
+        return None
+    xx = (y * y - 1) * pow(_ED_D * y * y + 1, _ED_P - 2, _ED_P)
+    x = pow(xx, (_ED_P + 3) // 8, _ED_P)
+    if (x * x - xx) % _ED_P != 0:
+        x = (x * _ED_I) % _ED_P
+    if (x * x - xx) % _ED_P != 0:
+        return None
+    if x % 2 != sign:
+        x = _ED_P - x
+    return (x % _ED_P, y)
+
+
+def _ed_encode(pt) -> bytes:
+    x, y = pt
+    return int.to_bytes(y | ((x & 1) << 255), 32, "little")
+
+
+def ed25519_verify(pubkey: bytes, message: bytes, signature: bytes) -> bool:
+    """Verify an Ed25519 signature. Pure Python, same curve code as signing."""
+    if len(pubkey) != 32 or len(signature) != 64:
+        return False
+    r_bytes, s_bytes = signature[:32], signature[32:]
+    s_int = int.from_bytes(s_bytes, "little")
+    if s_int >= _ED_L:
+        return False
+    a_point = _ed_decode(pubkey)
+    r_point = _ed_decode(r_bytes)
+    if a_point is None or r_point is None:
+        return False
+    k = int.from_bytes(hashlib.sha512(r_bytes + pubkey + message).digest(), "little") % _ED_L
+    # [S]B must equal R + [k]A
+    left = _ed_mul(s_int)
+    right = _ed_add(r_point, _ed_mul(k, a_point))
+    return left == right
+
+
 # --------------------------------------------------------------------------
 # BIP-39
 # --------------------------------------------------------------------------

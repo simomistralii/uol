@@ -265,6 +265,35 @@ class Formatter(unittest.TestCase):
 
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class Packages(unittest.TestCase):
+    def test_sign_verify_install_and_a_tampered_package(self):
+        import shutil
+        work = "/tmp/uol-pkg-e2e"
+        store = "/tmp/uol-pkg-store"
+        for path in (work, store):
+            shutil.rmtree(path, ignore_errors=True)
+        os.makedirs(work)
+        with open(os.path.join(work, "main.uol"), "w") as fh:
+            fh.write("mode read\nprint(1)\n")
+        seed = "/tmp/uol-pkg-seed.txt"
+        with open(seed, "w") as fh:
+            fh.write("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60\n")
+        signed = run_uol("pkg", "sign", work, "--key-file", seed, "--name", "demo",
+                         "--version", "1.0.0", "--entry", "main.uol")
+        self.assertIn("signed: demo 1.0.0", signed.stdout)
+        trust = "/tmp/uol-pkg-trust.txt"
+        with open(trust, "w") as fh:
+            fh.write("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a\n")
+        self.assertIn("verified: demo", run_uol("pkg", "verify", work, "--trust", trust).stdout)
+        self.assertIn("installed into", run_uol("pkg", "install", work, "--trust", trust, "--store", store).stdout)
+        with open(os.path.join(work, "main.uol"), "a") as fh:
+            fh.write("print(2)\n")
+        refused = run_uol("pkg", "verify", work, "--trust", trust, expect_ok=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("UOL-PKG-002", refused.stderr)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
 class Agents(unittest.TestCase):
     def test_the_agents_example_reports_back(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "agents.uol"))

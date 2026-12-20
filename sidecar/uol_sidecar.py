@@ -22,6 +22,7 @@ import os
 import uol_audit
 import uol_auditlog
 import uol_pcc
+import uol_pkg
 import uol_btc
 import uol_crypto
 import uol_rpc
@@ -173,6 +174,10 @@ METHODS = {
     "tx.build": _m_tx_build,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
+    "pkg.sign": lambda params: uol_pkg.sign(
+        params["dir"], params["seed"], params["name"], params["version"], params["entry"],
+        params.get("registry", "local")),
+    "pkg.verify": lambda params: uol_pkg.verify(params["dir"], params.get("trust")),
     "pcc.certify": lambda params: uol_pcc.certify(params["program"], params["source"], params["name"]),
     "pcc.verify": lambda params: uol_pcc.verify(params["source"], params["proof"]),
     "audit.summary": lambda params: LOG.summary(),
