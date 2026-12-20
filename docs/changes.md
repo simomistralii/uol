@@ -24,10 +24,13 @@ proposed. The process had its first real use on 2026-12-20:
 
 | RFC | what it proposes | status |
 | --- | --- | --- |
-| [0001](https://github.com/simomistralii/governance/blob/main/rfcs/0001-node-method-allowlist.md) | a per-node method allowlist, and a read-only run | Discussion |
+| [0001](https://github.com/simomistralii/governance/pull/1) | a per-node method allowlist, and a read-only run | Discussion, in pull request 1 |
 
 It proposes a new clause on the node declaration, which is a change to the
 language's surface and to what a program may contact, so it is exactly the kind
-of change that has to go through this process before it lands here. The
-implementation in UOL waits for the RFC to be accepted, and this page will say so
-when it is.
+of change that has to go through this process before it lands here.
+
+The implementation exists already and is opt-in: a node with no `allow` clause
+behaves exactly as it does today, and `--read-only` is off unless a run asks for
+it. Acceptance flips the default, and that is the only behaviour the discussion
+decides. Until it is accepted, nothing here calls either half protection.
