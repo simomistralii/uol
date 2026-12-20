@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 import uol_crypto
+import uol_mesh
 from urllib.parse import urlsplit
 
 ALLOWED_HOSTS = {"localhost", "localhost.localdomain", "ip6-localhost"}
@@ -109,25 +110,48 @@ def rpc_call(url: str, method: str, params: list, timeout: float = 5.0, rpc_id: 
     return payload.get("result") if isinstance(payload, dict) else payload
 
 
-def call_with_fallback(urls: list, method: str, params: list, timeout: float = 5.0) -> dict:
-    """Try each endpoint in order; return the first result plus full provenance."""
-    provenance = []
-    for i, url in enumerate(urls):
-        started = time.time()
-        entry = {"url": url, "ok": False, "ms": 0.0, "error": None}
-        try:
-            result = rpc_call(url, method, params, timeout=timeout, rpc_id=i + 1)
-            entry["ok"] = True
-            entry["ms"] = round((time.time() - started) * 1000, 2)
-            provenance.append(entry)
-            return {"result": result, "source": url, "provenance": provenance}
-        except Exception as exc:  # noqa: BLE001 - every failure must be reported, not hidden
-            entry["ms"] = round((time.time() - started) * 1000, 2)
-            entry["error"] = "%s: %s" % (type(exc).__name__, exc)
-            provenance.append(entry)
-    raise RuntimeError(
-        "all endpoints failed for %s: %s" % (method, "; ".join("%s -> %s" % (p["url"], p["error"]) for p in provenance))
-    )
+def call_with_fallback(chain: str, urls: list, method: str, params: list, timeout: float = 5.0,
+                       network: str | None = None, verify_identity: bool = True) -> dict:
+    """A node call, through rpc-mesh: it owns fallback, rotation, health checks
+    and the breaker, and UOL owns the egress rule and the wording.
+
+    There is no second fallback implementation here. If rpc-mesh cannot serve
+    the chain, this refuses with a code instead of quietly doing something else.
+    """
+    # the egress rule, in UOL's own words, before anything else: a hosted
+    # provider is refused even when the call is malformed in other ways
+    for url in urls:
+        check_url(url)
+    if not chain:
+        raise RuntimeError("UOL-RPC-011: a node call must name its chain, or its identity cannot be checked")
+    try:
+        out = uol_mesh.call(chain, network, urls, method, params, timeout, verify_identity)
+    except uol_mesh.MeshRefused as exc:
+        raise RuntimeError(str(exc)) from None
+    except Exception as exc:  # noqa: BLE001 - every failure is reported, never hidden
+        raise RuntimeError(_fallback_message(method, urls, exc)) from None
+    return out
+
+
+def send_with_mesh(chain: str, urls: list, method: str, params: list, timeout: float = 10.0,
+                   network: str | None = None) -> dict:
+    """A broadcast, through rpc-mesh's safe send: one node, no re-send."""
+    for url in urls:
+        check_url(url)
+    try:
+        return uol_mesh.send(chain, network, urls, method, params, timeout)
+    except uol_mesh.MeshRefused as exc:
+        raise RuntimeError(str(exc)) from None
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(_fallback_message(method, urls, exc)) from None
+
+
+def _fallback_message(method: str, urls: list, exc: Exception) -> str:
+    """UOL's wording for a call no node could answer, from rpc-mesh's attempts."""
+    text = str(exc)
+    if "all endpoints failed" in text or "no endpoint for" in text:
+        return "all endpoints failed for %s: %s" % (method, text)
+    return "%s: %s" % (type(exc).__name__, text)
 
 
 def _fmt_units(amount: int, decimals: int) -> str:
@@ -152,6 +176,12 @@ EVM_NETWORK_BY_ID = {
     31337: "devnet", 1337: "devnet",
 }
 NETWORKS = ("mainnet", "testnet", "regtest", "devnet")
+#: the language names some testnets by their own name (polygon-amoy,
+#: avalanche-fuji); they are testnets, and the node says "testnet"
+NETWORK_ALIASES = {"amoy": "testnet", "fuji": "testnet", "sepolia": "testnet", "holesky": "testnet"}
+#: the only genesis hash that means mainnet; any other Solana genesis is a
+#: cluster UOL may touch (a local validator has one of its own)
+SOLANA_MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
 FINALITY = ("unfinalized", "finalized", "rooted")
 
 
@@ -162,22 +192,32 @@ class NetworkRefused(Exception):
 def node_network(chain: str, urls: list, timeout: float = 5.0) -> str:
     """What network the node itself says it is on."""
     if uol_crypto.family_of(chain) in EVM_CHAIN_IDS:
-        chain_id = int(call_with_fallback(urls, "eth_chainId", [], timeout=timeout)["result"], 16)
+        chain_id = int(call_with_fallback(chain, urls, "eth_chainId", [], timeout=timeout, verify_identity=False)["result"], 16)
         return EVM_NETWORK_BY_ID.get(chain_id, "devnet")
     if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
-        info = call_with_fallback(urls, "getblockchaininfo", [], timeout=timeout)["result"]
+        info = call_with_fallback(chain, urls, "getblockchaininfo", [], timeout=timeout, verify_identity=False)["result"]
         return {"main": "mainnet", "test": "testnet", "regtest": "regtest", "signet": "testnet"}.get(
             info.get("chain"), "devnet"
         )
-    return "devnet"  # solana: the node does not name its cluster over RPC
+    if uol_crypto.family_of(chain) == "sol":
+        # the node does not name its cluster, but its genesis hash identifies it
+        genesis = call_with_fallback(chain, urls, "getGenesisHash", [], timeout=timeout, verify_identity=False)["result"]
+        return "mainnet" if genesis == SOLANA_MAINNET_GENESIS else "devnet"
+    return "devnet"
 
 
 def check_network(chain: str, declared: str | None, urls: list, timeout: float = 5.0) -> str:
     """Refuse mainnet, and refuse a node that is not the network the program named."""
     declared = (declared or "").lower()
+    declared = NETWORK_ALIASES.get(declared, declared)
     actual = node_network(chain, urls, timeout)
     if declared and declared not in NETWORKS:
         raise NetworkRefused("unknown network %r (mainnet, testnet, regtest, devnet)" % declared)
+    named = NETWORK_ALIASES.get(uol_mesh.network_of(chain) or "", uol_mesh.network_of(chain))
+    if named and named != actual:
+        raise NetworkRefused(
+            "UOL-NET-004: the chain key %r names %r but the node is on %r" % (chain, named, actual)
+        )
     if actual == "mainnet" or declared == "mainnet":
         raise NetworkRefused(
             "refusing a mainnet node: UOL is testnet, regtest and devnet only (chain %s, network %s)"
@@ -188,7 +228,7 @@ def check_network(chain: str, declared: str | None, urls: list, timeout: float =
     return actual
 
 
-def finality_of(chain: str, urls: list, timeout: float = 5.0) -> str:
+def finality_of(chain: str, urls: list, timeout: float = 5.0, network: str | None = None) -> str:
     """Finality of the state a read answered from.
 
     Mapping (documented in docs/SPEC.md): an EVM read is finalized when the
@@ -199,13 +239,13 @@ def finality_of(chain: str, urls: list, timeout: float = 5.0) -> str:
     """
     try:
         if uol_crypto.family_of(chain) in EVM_CHAIN_IDS:
-            latest = int(call_with_fallback(urls, "eth_blockNumber", [], timeout=timeout)["result"], 16)
-            fin = call_with_fallback(urls, "eth_getBlockByNumber", ["finalized", False], timeout=timeout)["result"]
+            latest = int(call_with_fallback(chain, urls, "eth_blockNumber", [], timeout=timeout, network=network)["result"], 16)
+            fin = call_with_fallback(chain, urls, "eth_getBlockByNumber", ["finalized", False], timeout=timeout, network=network)["result"]
             if not fin:
                 return "unfinalized"
             return "finalized" if latest <= int(fin["number"], 16) else "unfinalized"
         if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
-            tip = call_with_fallback(urls, "getblockcount", [], timeout=timeout)["result"]
+            tip = call_with_fallback(chain, urls, "getblockcount", [], timeout=timeout, network=network)["result"]
             return "rooted" if tip >= 6 else "unfinalized"
         return "finalized"
     except Exception:  # noqa: BLE001 - an unanswerable finality is not a success
@@ -220,16 +260,16 @@ BITCOIN_FAMILY = ("btc", "ltc", "doge")
 def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network: str | None = None) -> dict:
     chain = chain.lower()
     net = check_network(chain, network, urls, timeout)
-    finality = finality_of(chain, urls, timeout)
+    finality = finality_of(chain, urls, timeout, network)
     if uol_crypto.family_of(chain) in EVM_CHAIN_IDS:
-        out = call_with_fallback(urls, "eth_getBalance", [address, "latest"], timeout=timeout)
+        out = call_with_fallback(chain, urls, "eth_getBalance", [address, "latest"], timeout=timeout, network=network)
         wei = int(out["result"], 16)
         unit, decimals = CHAIN_UNITS[uol_crypto.family_of(chain)]
         return {"chain": chain, "address": address, "amount": _fmt_units(wei, decimals), "raw": str(wei),
                 "unit": unit, "network": net, "finality": finality,
                 "source": out["source"], "provenance": out["provenance"]}
     if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
-        out = call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout)
+        out = call_with_fallback(chain, urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout, network=network)
         res = out["result"]
         total = res.get("total_amount", 0)
         sats = int(round(float(total) * 10 ** 8))
@@ -238,7 +278,7 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network:
                 "unit": unit, "network": net, "finality": finality,
                 "source": out["source"], "provenance": out["provenance"]}
     if uol_crypto.family_of(chain) == "sol":
-        out = call_with_fallback(urls, "getBalance", [address, {"commitment": "finalized"}], timeout=timeout)
+        out = call_with_fallback(chain, urls, "getBalance", [address, {"commitment": "finalized"}], timeout=timeout, network=network)
         lamports = int(out["result"]["value"])
         unit, _ = CHAIN_UNITS[uol_crypto.family_of(chain)]
         return {"chain": chain, "address": address, "amount": _fmt_units(lamports, 9), "raw": str(lamports),

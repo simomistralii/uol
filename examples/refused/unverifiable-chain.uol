@@ -1,0 +1,13 @@
+// A chain key the vendored registry has no identity for is refused by code.
+// Nothing here trusts the port: a litecoin-shaped node is not a litecoin node
+// until something independent says it is, and registry-lab does not say so.
+mode read
+
+node ltc = rpc("http://127.0.0.1:9332") chain "ltc-regtest" network "regtest"
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  for row in watch(phrase, [ltc]) do
+    print(row["chain"])
+  end
+}

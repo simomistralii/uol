@@ -92,12 +92,12 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     urls = urls or []
     if not urls:
         raise ValueError("signing a transaction needs the node it is meant for, to read nonce and chain id")
-    chain_id = _hexint(uol_rpc.call_with_fallback(urls, "eth_chainId", [])["result"])
+    chain_id = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_chainId", [])["result"])
     if chain_id in MAINNET_CHAIN_IDS:
         raise ValueError(
             "refusing to build a transaction for mainnet (chain id %d): UOL is testnet and regtest only" % chain_id
         )
-    nonce = _hexint(uol_rpc.call_with_fallback(urls, "eth_getTransactionCount", [from_addr, "pending"])["result"])
+    nonce = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getTransactionCount", [from_addr, "pending"])["result"])
 
     to = tx.get("to") or ""
     if to and not (isinstance(to, str) and to.startswith("0x") and len(to) == 42):
@@ -108,12 +108,12 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     gas = tx.get("gas")
     if gas is None:
         call = {"from": from_addr, "to": to or None, "value": hex(value), "data": "0x" + data.hex()}
-        estimate = uol_rpc.call_with_fallback(urls, "eth_estimateGas", [call])["result"]
+        estimate = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_estimateGas", [call])["result"]
         gas = int(_hexint(estimate) * 12 // 10)  # 20% headroom
     else:
         gas = _hexint(gas)
 
-    block = uol_rpc.call_with_fallback(urls, "eth_getBlockByNumber", ["latest", False])["result"]
+    block = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getBlockByNumber", ["latest", False])["result"]
     base_fee = _hexint(block.get("baseFeePerGas", "0x0"))
     if base_fee == 0:
         raise ValueError("this node reports no base fee; it is not an EIP-1559 chain")
@@ -166,18 +166,19 @@ def build(chain: str, mnemonic: str, tx: dict, urls: list | None = None) -> dict
     )
 
 
-def send_raw(urls: list, raw_tx: str, expect_chain_id: int | None = None, timeout: float = 10.0) -> dict:
+def send_raw(urls: list, raw_tx: str, expect_chain_id: int | None = None, timeout: float = 10.0,
+             chain: str = "eth-devnet") -> dict:
     """Send a signed raw transaction, refusing mainnet and any chain mismatch."""
-    chain_id = _hexint(uol_rpc.call_with_fallback(urls, "eth_chainId", [], timeout=timeout)["result"])
+    chain_id = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_chainId", [], timeout=timeout)["result"])
     if chain_id in MAINNET_CHAIN_IDS:
         raise ValueError("refusing to broadcast to mainnet (chain id %d)" % chain_id)
     if expect_chain_id is not None and chain_id != expect_chain_id:
         raise ValueError("node reports chain id %d but the transaction was built for %d" % (chain_id, expect_chain_id))
-    out = uol_rpc.call_with_fallback(urls, "eth_sendRawTransaction", [raw_tx], timeout=timeout)
+    out = uol_rpc.send_with_mesh(chain, urls, "eth_sendRawTransaction", [raw_tx], timeout=timeout)
     tx_hash = out["result"]
     receipt = None
     for _ in range(20):
-        r = uol_rpc.call_with_fallback(urls, "eth_getTransactionReceipt", [tx_hash], timeout=timeout)
+        r = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getTransactionReceipt", [tx_hash], timeout=timeout)
         if r["result"]:
             receipt = r["result"]
             break

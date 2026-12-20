@@ -12,15 +12,15 @@ mode read
 
 node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
 node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet" fallback ["http://127.0.0.1:8546"]
-node bnb = rpc("http://127.0.0.1:8547") chain "bnb-devnet" network "devnet"
-node polygon = rpc("http://127.0.0.1:8548") chain "polygon-devnet" network "devnet"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb-testnet" network "testnet"
+node polygon = rpc("http://127.0.0.1:8548") chain "polygon-amoy" network "amoy"
 node sol = rpc("http://127.0.0.1:8899") chain "sol-devnet" network "devnet"
 
 secure {
   @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   print("UOL wallet demo: one mnemonic, five chains")
 
-  for net in ["btc-regtest", "eth-devnet", "bnb-devnet", "polygon-devnet", "sol-devnet"] do
+  for net in ["btc-regtest", "eth-devnet", "bnb-testnet", "polygon-amoy", "sol-devnet"] do
     let account = derive(phrase, net)
     print(net + " " + account["address"] + " " + account["path"])
   end

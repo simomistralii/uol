@@ -14,13 +14,13 @@ urls = ["http://127.0.0.1:8545"]
 fallback = ["http://127.0.0.1:8546"]
 
 [node.bnb]
-chain = "bnb-devnet"
-network = "devnet"
+chain = "bnb-testnet"
+network = "testnet"
 urls = ["http://127.0.0.1:8547"]
 
 [node.polygon]
-chain = "polygon-devnet"
-network = "devnet"
+chain = "polygon-amoy"
+network = "amoy"
 urls = ["http://127.0.0.1:8548"]
 
 [node.sol]

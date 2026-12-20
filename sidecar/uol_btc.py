@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 
 import uol_crypto
+import uol_mesh
 import uol_rpc
 
 REGTEST_HRP = "bcrt"
@@ -145,7 +146,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         raise ValueError("refusing to build a Bitcoin mainnet transaction: UOL is testnet and regtest only")
     if not urls:
         raise ValueError("building a Bitcoin transaction needs the node it is meant for, to read its UTXOs")
-    info = uol_rpc.call_with_fallback(urls, "getblockchaininfo", [])["result"]
+    info = uol_rpc.call_with_fallback(chain, urls, "getblockchaininfo", [])["result"]
     if info.get("chain") == "main":
         raise ValueError("the node reports chain 'main': UOL refuses to build a mainnet transaction")
     if info.get("chain") != network:
@@ -165,7 +166,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if amount <= 0:
         raise ValueError("amount must be positive satoshis")
 
-    scan = uol_rpc.call_with_fallback(urls, "scantxoutset", ["start", ["addr(%s)" % address]])["result"]
+    scan = uol_rpc.call_with_fallback(chain, urls, "scantxoutset", ["start", ["addr(%s)" % address]])["result"]
     utxos = sorted(scan.get("unspents", []), key=lambda u: u["amount"], reverse=True)
     if not utxos:
         raise ValueError("no spendable output for %s on this node" % address)
@@ -216,19 +217,20 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
 
 
 def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: float = 15.0) -> dict:
-    info = uol_rpc.call_with_fallback(urls, "getblockchaininfo", [], timeout=timeout)["result"]
+    info = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "getblockchaininfo", [], timeout=timeout)["result"]
     chain_name = info.get("chain")
     if chain_name == "main":
         raise ValueError("refusing to broadcast to Bitcoin mainnet")
-    if expect_chain and chain_name != expect_chain:
+    expect_net = uol_mesh.network_of(expect_chain) if expect_chain else None
+    if expect_net and chain_name != expect_net:
         raise ValueError("node is on %r but the transaction was built for %r" % (chain_name, expect_chain))
-    out = uol_rpc.call_with_fallback(urls, "sendrawtransaction", [raw_tx], timeout=timeout)
+    out = uol_rpc.send_with_mesh(expect_chain or "btc-regtest", urls, "sendrawtransaction", [raw_tx], timeout=timeout)
     txid = out["result"]
     mined = False
     block = None
     for _ in range(6):
         try:
-            entry = uol_rpc.call_with_fallback(urls, "getmempoolentry", [txid], timeout=timeout)["result"]
+            entry = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "getmempoolentry", [txid], timeout=timeout)["result"]
             if entry:
                 break
         except Exception:  # noqa: BLE001 - not in mempool yet is not an error here
@@ -237,10 +239,10 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
 
         _t.sleep(0.5)
     try:
-        raw = uol_rpc.call_with_fallback(urls, "getrawtransaction", [txid, True], timeout=timeout)["result"]
+        raw = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "getrawtransaction", [txid, True], timeout=timeout)["result"]
         if raw.get("blockhash"):
             mined = True
-            block = uol_rpc.call_with_fallback(urls, "getblock", [raw["blockhash"]], timeout=timeout)["result"].get("height")
+            block = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "getblock", [raw["blockhash"]], timeout=timeout)["result"].get("height")
     except Exception:  # noqa: BLE001
         pass
     return {

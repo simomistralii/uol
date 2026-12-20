@@ -203,7 +203,7 @@ class Regtest(unittest.TestCase):
 
         signed = uol_btc.build(MNEMONIC, "btc-regtest",
                                {"to": self.miner, "amount": 100000, "fee": 2000}, self.urls)
-        result = uol_btc.send_raw(self.urls, signed["raw_tx"], "regtest")
+        result = uol_btc.send_raw(self.urls, signed["raw_tx"], "btc-regtest")
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower(),
                          "the locally computed txid must match the node's")
         self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
@@ -221,4 +221,4 @@ class Regtest(unittest.TestCase):
                                {"to": self.miner, "amount": 50000, "fee": 2000}, self.urls)
         raw = signed["raw_tx"][:-10] + ("0" * 10 if signed["raw_tx"][-10:] != "0" * 10 else "1" * 10)
         with self.assertRaises(Exception):
-            uol_btc.send_raw(self.urls, raw, "regtest")
+            uol_btc.send_raw(self.urls, raw, "btc-regtest")

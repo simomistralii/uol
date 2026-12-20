@@ -68,11 +68,13 @@ _MAP = {
     ("bnb", "testnet"): "bnb-testnet",
     ("polygon", "mainnet"): "polygon",
     ("polygon", "testnet"): "polygon-amoy",
+    ("polygon", "amoy"): "polygon-amoy",
     ("arbitrum", "mainnet"): "arbitrum",
     ("optimism", "mainnet"): "optimism",
     ("base", "mainnet"): "base",
     ("avalanche", "mainnet"): "avalanche",
     ("avalanche", "testnet"): "avalanche-fuji",
+    ("avalanche", "fuji"): "avalanche-fuji",
     ("sol", "mainnet"): "solana",
     ("sol", "testnet"): "solana-testnet",
     ("sol", "devnet"): "solana-devnet",
@@ -91,6 +93,14 @@ def available() -> bool:
     return AVAILABLE
 
 
+def network_of(chain: str) -> str | None:
+    """The network part of a chain key ("btc-regtest" -> "regtest"), or None."""
+    key = (chain or "").lower()
+    if "-" not in key:
+        return None
+    return key.split("-", 1)[1] or None
+
+
 def mesh_key(chain: str, network: str | None = None) -> str:
     """The rpc-mesh chain for this UOL chain key, or a refusal. The network is
     part of the key: a bare family name is refused, as it is everywhere."""
@@ -107,11 +117,15 @@ def mesh_key(chain: str, network: str | None = None) -> str:
             "rpc-mesh has no chain identity for %s; add it to the registry rather than guessing" % chain,
         )
     net = (network or "").lower() or None
+    if net is None:
+        # a bare family name is not a chain: "bitcoin" with no network is how
+        # someone signs on mainnet by accident, so it is refused, never defaulted
+        raise MeshRefused(
+            "UOL-CHAIN-005",
+            "chain %r names no network; a chain is a family plus a network (for example %s-regtest)"
+            % (chain, key),
+        )
     if (key, net) in _MAP:
-        return _MAP[(key, net)]
-    if net is None and (key, _DEFAULT_NETWORK.get(key)) in _MAP:
-        return _MAP[(key, _DEFAULT_NETWORK[key])]
-    if net is not None and (key, net) in _MAP:
         return _MAP[(key, net)]
     raise MeshRefused(
         "UOL-CHAIN-004",
@@ -120,20 +134,77 @@ def mesh_key(chain: str, network: str | None = None) -> str:
     )
 
 
-def mesh_for(chain: str, network: str | None, urls: list, timeout: float = 5.0):
+def _family_chain(chain: str, network: str | None):
+    """A chain with no identity checks, for the calls that are discovering
+    identity themselves (asking a node which network it is). UOL's own guards
+    stay the check there; nothing else uses this."""
+    from rpcmesh.chains import ChainInfo
+
+    key = chain.lower().split("-", 1)[0]
+    family = "evm" if key in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche") else (
+        "solana" if key == "sol" else "bitcoin")
+    return ChainInfo(key="%s-%s" % (key, network or "any"), family=family, name=key, network=network or "")
+
+
+def _credentials(url: str):
+    """Per-endpoint credentials from UOL_RPC_AUTH, as {"user": ..., "password": ...}.
+
+    A Bitcoin Core node needs them; keeping them in the environment means a .uol
+    file never carries a credential. rpc-mesh's transport takes them per endpoint,
+    so this only translates the table it already reads.
+    """
+    import json
+    import os
+
+    raw = os.environ.get("UOL_RPC_AUTH")
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw).get(url)
+    except Exception:  # noqa: BLE001 - a broken table means no credentials, not a crash
+        return None
+    if not value or ":" not in value:
+        return None
+    user, password = value.split(":", 1)
+    return {"username": user, "password": password}
+
+
+def mesh_for(chain: str, network: str | None, urls: list, timeout: float = 5.0, verify_identity: bool = True):
     """One Mesh per (chain, network, endpoints): the only place nodes are built."""
     if not AVAILABLE:
         raise MeshRefused("UOL-RPC-012", "rpc-mesh is not available in this build")
     if not urls:
         raise MeshRefused("UOL-RPC-013", "no endpoint configured for %s" % chain)
-    key = mesh_key(chain, network)
-    cache_key = (key, tuple(urls), timeout)
+    # Solana's identity in the registry is a genesis hash, and a local validator
+    # has a genesis of its own, so the registry check cannot apply there: UOL
+    # checks the mainnet genesis itself (uol_rpc.node_network) and refuses it.
+    # Every other family is checked against the registry here.
+    solana = chain.lower().split("-", 1)[0] == "sol"
+    if verify_identity and not solana:
+        key = mesh_key(chain, network)
+        cache_key = (key, tuple(urls), timeout, True)
+        if cache_key not in _CACHE:
+            _CACHE[cache_key] = _build(builtin_registry().get(key), urls, timeout)
+        return _CACHE[cache_key]
+    cache_key = (chain.lower(), network, tuple(urls), timeout, False)
     if cache_key not in _CACHE:
-        registry = builtin_registry()
-        _CACHE[cache_key] = Mesh.from_urls(
-            registry.get(key), list(urls), allow_nonlocal=True, timeout=timeout
-        )
+        _CACHE[cache_key] = _build(_family_chain(chain, network), urls, timeout)
     return _CACHE[cache_key]
+
+
+def _build(chain_info, urls: list, timeout: float):
+    """A Mesh whose transports carry the credentials each endpoint needs."""
+    from rpcmesh.transport import HttpTransport
+
+    transports = []
+    for url in urls:
+        creds = _credentials(url) or {}
+        transports.append(HttpTransport(url, allow_nonlocal=True, timeout=timeout, **creds))
+    # "priority": the first healthy endpoint in the order the operator wrote it,
+    # which is what the sidecar's own fallback did and what makes a run
+    # reproducible. "fastest" would race two identical nodes and print whichever
+    # won, so two runs of the same program could name different sources.
+    return Mesh(chain_info, transports, strategy="priority", timeout=timeout)
 
 
 def _provenance(mesh, urls: list) -> tuple[list, str | None]:
@@ -157,10 +228,23 @@ def _provenance(mesh, urls: list) -> tuple[list, str | None]:
 
 
 def call(chain: str, network: str | None, urls: list, method: str, params: list,
-         timeout: float = 5.0) -> dict:
+         timeout: float = 5.0, verify_identity: bool = True) -> dict:
     """A read through the mesh: first healthy node, full provenance."""
-    mesh = mesh_for(chain, network, urls, timeout)
+    mesh = mesh_for(chain, network, urls, timeout, verify_identity)
     result = mesh.call(method, *params)
+    provenance, answered_by = _provenance(mesh, urls)
+    source = next((p["url"] for p in provenance if p["ok"] and p["url"]), None)
+    if source is None and answered_by:
+        source = next((u for u in urls if u.split("://", 1)[-1].rstrip("/") == answered_by), answered_by)
+    return {"result": result, "source": source or (urls[0] if urls else ""), "provenance": provenance}
+
+
+def send(chain: str, network: str | None, urls: list, method: str, params: list,
+         timeout: float = 10.0) -> dict:
+    """Broadcast a signed transaction through the mesh: one node, never re-sent
+    after an ambiguous failure. That is rpc-mesh's rule and UOL's."""
+    mesh = mesh_for(chain, network, urls, timeout)
+    result = mesh.send(method, *params)
     provenance, answered_by = _provenance(mesh, urls)
     return {"result": result, "source": answered_by or (urls[0] if urls else ""), "provenance": provenance}
 

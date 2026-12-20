@@ -5,15 +5,15 @@ mode read
 
 عقدة btc = rpc("http://127.0.0.1:8332") سلسلة "btc-regtest" شبكة "regtest"
 عقدة eth = rpc("http://127.0.0.1:8545") سلسلة "eth-devnet" شبكة "devnet" احتياطي ["http://127.0.0.1:8546"]
-عقدة bnb = rpc("http://127.0.0.1:8547") سلسلة "bnb-devnet" شبكة "devnet"
-عقدة polygon = rpc("http://127.0.0.1:8548") سلسلة "polygon-devnet" شبكة "devnet"
+عقدة bnb = rpc("http://127.0.0.1:8547") سلسلة "bnb-testnet" شبكة "testnet"
+عقدة polygon = rpc("http://127.0.0.1:8548") سلسلة "polygon-amoy" شبكة "amoy"
 عقدة sol = rpc("http://127.0.0.1:8899") سلسلة "sol-devnet" شبكة "devnet"
 
 آمن {
   @secret ليكن phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   اطبع("UOL wallet demo: one mnemonic, five chains")
 
-  لكل net في ["btc-regtest", "eth-devnet", "bnb-devnet", "polygon-devnet", "sol-devnet"] افعل
+  لكل net في ["btc-regtest", "eth-devnet", "bnb-testnet", "polygon-amoy", "sol-devnet"] افعل
     ليكن account = اشتق(phrase, net)
     اطبع(net + " " + account["address"] + " " + account["path"])
   نهاية

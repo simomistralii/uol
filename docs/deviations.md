@@ -252,7 +252,10 @@ field is now checked before the status, and a test covers it.
 **Scope:** one instruction, one signer, no versioned messages, no address lookup
 tables, no SPL tokens.
 
-## 19. The chain set: eleven, and the table that keeps it honest
+## 19. The chain set: eleven named, six whose identity is checked
+
+Amended by entry 28: with registry-backed identities, six of these eleven are
+provable against a local node and the other five refuse with `UOL-CHAIN-004`.
 
 The chain list comes from `explorerlab` at commit `210993c1` (`src/explorerlab/chains.py`,
 `DEFAULT_NETWORKS`): bitcoin, litecoin, dogecoin, ethereum, bnb, polygon, arbitrum,
@@ -625,3 +628,73 @@ otherwise.
 **Not built:** starting or scheduling a sync, querying the indexer's HTTP server
 (the store is read directly), and any dependency resolution between an index and
 a transaction UOL is about to sign.
+
+## 28. One fallback implementation: rpc-mesh, and the chain identities it can check
+
+The sidecar used to carry its own sequential fallback, its own provenance list and
+its own health logic. Two fallback implementations can disagree about which node
+answered, so the sidecar's own is gone: `sidecar/uol_mesh.py` delegates every
+read, quorum and broadcast to `rpcmesh.Mesh`, and `uol_rpc.call_with_fallback`
+keeps only what is UOL's: the egress rule, the wording, and the code-shaped
+refusals.
+
+What the mesh does now, and the sidecar no longer does: endpoint health, circuit
+breaking, quorum with liars quarantined, and a broadcast that is never re-sent
+after an ambiguous failure (`Mesh.send`). A transaction is sent through `Mesh.send`
+on purpose; routing it through `Mesh.call` is refused by rpc-mesh, because a call
+may be retried and a send may not.
+
+**The strategy is `priority`, not rpc-mesh's default `fastest`.** UOL's promise is
+that the same program prints the same provenance twice; two identical local nodes
+racing under `fastest` made the printed source alternate between runs. `priority`
+is the first healthy endpoint in the order the operator wrote it, which is what
+the sidecar's own fallback did, so this is not a behaviour change.
+
+**Chain identity now comes from registry-lab, and that shrinks the proven set.**
+The chain key is a family plus a network, and the mesh asks the vendored registry
+what that network's identity is: genesis hash for the Bitcoin family, chain id for
+EVM, genesis hash for Solana. Before this, UOL trusted the operator's port. The
+registry pins identities for six of the eleven chains in the explorerlab set:
+
+| proven against a local node | how the identity is checked |
+| --- | --- |
+| `btc-regtest` | genesis hash `0f9188f1…2206` |
+| `eth-devnet` | chain id 31337 |
+| `bnb-testnet` | chain id 97 |
+| `polygon-amoy` | chain id 80002 |
+| `avalanche-fuji` | chain id 43113 |
+| `sol-devnet` | UOL's own check, see below |
+
+The other five (litecoin, dogecoin, arbitrum, optimism, base) have no testnet
+identity in the registry, and their mainnet identities are refused by the guard,
+so a call on them is refused with `UOL-CHAIN-004` instead of trusting the port.
+This is a reduction in what `examples/chains.uol` demonstrates, and it is the
+honest direction: the eleven-chain demo was reading nodes whose identity nothing
+had checked. `examples/refused/unverifiable-chain.uol` shows the refusal.
+
+**Solana's identity check is UOL's, not the mesh's.** The registry identifies
+Solana by genesis hash, and a local `solana-test-validator` has a genesis of its
+own that no registry can pin. So for the sol family UOL asks the node for its
+genesis and refuses the one hash that means mainnet (`uol_rpc.SOLANA_MAINNET_GENESIS`);
+every other genesis is a cluster UOL may touch. This is a documented weakening
+relative to the registry check and it is the only family where it happens.
+
+**A chain key and the node must name the same network.** `UOL-NET-004` refuses a
+chain key whose network the node contradicts: a regtest node called `doge-mainnet`
+is refused by that check even where the registry has no genesis to compare. The
+language names some testnets by their own name (`polygon-amoy`, `avalanche-fuji`,
+`eth-sepolia`); those are testnets, and the network clause may say either.
+
+**Refusals, each with a test:**
+
+| case | code |
+| --- | --- |
+| a bare family name (`btc`, `eth`, `sol`): a chain is a family plus a network | `UOL-CHAIN-005` |
+| a chain key the registry has no identity for | `UOL-CHAIN-004` |
+| a node whose identity contradicts the chain key | `UOL-CHAIN-004` / `UOL-NET-004` |
+| a node call with no chain named | `UOL-RPC-011` |
+| rpc-mesh missing from the build | `UOL-RPC-012` |
+| no endpoint configured | `UOL-RPC-013` |
+
+**Not built:** a UOL-side registry of extra chain identities. Adding one would be
+UOL inventing identity data again, which is what this entry removes.

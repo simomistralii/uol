@@ -7,7 +7,7 @@ no Bitcoin Core, Geth or solana-test-validator. Point UOL at real local nodes by
 changing nodes.toml; nothing in the language or the sidecar knows the difference.
 
 Ports (all loopback):
-  8545 ethereum devnet (31337)  8547 bnb devnet (31338)  8548 polygon devnet (31339)
+  8545 ethereum devnet (31337)  8547 bnb testnet (97)  8548 polygon amoy (80002)
   8546 ethereum fallback        8332 bitcoin regtest     8899 solana localnet
 """
 
@@ -24,8 +24,8 @@ PORTS = {
     # UOL refuses a mainnet node before it reads anything from it
     8545: ("evm", 31337),
     8546: ("evm", 31337),
-    8547: ("evm", 31338),
-    8548: ("evm", 31339),
+    8547: ("evm", 97),        # bnb testnet: the identity the registry knows
+    8548: ("evm", 80002),     # polygon amoy
     8332: ("btc", "regtest"),
     8899: ("sol", None),
     # the rest of the explorerlab chain set, on testnet chain ids so the stub is

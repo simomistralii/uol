@@ -92,8 +92,11 @@ def _airgap():
 def _m_node_call(params):
     _airgap()
     LOG.append("rpc", {"method": params["method"], "urls": params["urls"]})
+    # the egress rule comes first, inside uol_rpc, so a hosted provider is
+    # refused by name even when the rest of the call is incomplete
     return uol_rpc.call_with_fallback(
-        params["urls"], params["method"], params.get("params", []), float(params.get("timeout", 5.0))
+        params.get("chain"), params["urls"], params["method"], params.get("params", []),
+        float(params.get("timeout", 5.0)), params.get("network"),
     )
 
 

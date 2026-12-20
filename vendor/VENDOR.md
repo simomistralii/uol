@@ -1,7 +1,8 @@
 # Vendored components
 
-Two of the user's own lab repositories are vendored here, at a pinned commit,
-because neither is published on PyPI and UOL must build without network access.
+Three of the user's own lab repositories are vendored here, at a pinned commit,
+because none of them is published on PyPI and UOL must build without network
+access.
 
 | directory | repository | commit | license |
 | --- | --- | --- | --- |
@@ -11,8 +12,9 @@ because neither is published on PyPI and UOL must build without network access.
 
 Only the source trees are kept: documentation assets are omitted. `rpc-mesh` and
 `registry-lab` drop their `tools/` directories; `indexer-lab` keeps
-`tools/fakechain.py`, because UOL's tests build a real index against that fake
-chain rather than against a hand-written database. Each directory keeps its `LICENSE`, its tests and its
+both of its `tools/` files (`fakechain.py` and `figures.py`), because UOL's
+tests build a real index against that fake chain rather than against a
+hand-written database, and its own suite imports both. Each directory keeps its `LICENSE`, its tests and its
 `pyproject.toml` so a reader can compare against upstream.
 
 To update one:
@@ -23,6 +25,7 @@ git -C /tmp/rpc-mesh checkout <new commit>
 rm -rf vendor/rpc-mesh && cp -r /tmp/rpc-mesh vendor/rpc-mesh && rm -rf vendor/rpc-mesh/.git
 ```
 
-Then update the commit in this file and in `sidecar/uol_mesh.py`, and run the
+Then update the commit in this file (no sidecar module records a pin: they only
+add `vendor/<name>/src` to `sys.path`), and run the
 tests: the vendored code is not modified, so a failure means upstream changed
 under UOL, which is exactly what the pin is for.

@@ -14,6 +14,7 @@ import base64
 import time
 
 import uol_crypto
+import uol_mesh
 import uol_rpc
 
 SYSTEM_PROGRAM = "11111111111111111111111111111111"
@@ -58,7 +59,7 @@ def wire_transaction(signature: bytes, message: bytes) -> bytes:
 
 
 def cluster_of(urls: list, timeout: float = 5.0) -> str:
-    genesis = uol_rpc.call_with_fallback(urls, "getGenesisHash", [], timeout=timeout)["result"]
+    genesis = uol_rpc.call_with_fallback("sol-devnet", urls, "getGenesisHash", [], timeout=timeout, verify_identity=False)["result"]
     # an unknown genesis is a local validator; UOL treats it as devnet, because
     # the only distinction that matters to the guard is mainnet or not
     return GENESIS.get(genesis, "devnet")
@@ -86,7 +87,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if lamports <= 0:
         raise ValueError("amount must be positive lamports")
 
-    latest = uol_rpc.call_with_fallback(urls, "getLatestBlockhash", [{"commitment": "finalized"}])["result"]
+    latest = uol_rpc.call_with_fallback(chain, urls, "getLatestBlockhash", [{"commitment": "finalized"}])["result"]
     blockhash = uol_crypto.b58decode(latest["value"]["blockhash"])
     if len(blockhash) != 32:
         raise ValueError("the node returned a blockhash that is not 32 bytes")
@@ -114,11 +115,11 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     cluster = cluster_of(urls, timeout)
     if cluster == "mainnet":
         raise ValueError("refusing to broadcast to Solana mainnet")
-    if expect_chain and cluster != expect_chain:
+    expect_net = uol_mesh.network_of(expect_chain) if expect_chain else None
+    if expect_net and cluster != expect_net:
         raise ValueError("node is on %r but the transaction was built for %r" % (cluster, expect_chain))
     try:
-        out = uol_rpc.call_with_fallback(
-            urls, "sendTransaction", [raw_tx, {"encoding": "base64", "preflightCommitment": "confirmed"}],
+        out = uol_rpc.send_with_mesh(expect_chain or "sol-devnet", urls, "sendTransaction", [raw_tx, {"encoding": "base64", "preflightCommitment": "confirmed"}],
             timeout=timeout,
         )
     except RuntimeError as exc:
@@ -126,7 +127,7 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     signature = out["result"]
     confirmed = False
     for _ in range(20):
-        status = uol_rpc.call_with_fallback(urls, "getSignatureStatuses", [[signature]])["result"]
+        status = uol_rpc.call_with_fallback(expect_chain or "sol-devnet", urls, "getSignatureStatuses", [[signature]])["result"]
         value = (status.get("value") or [None])[0]
         if value and value.get("err"):
             # a failed transaction can still reach confirmed status; the error is

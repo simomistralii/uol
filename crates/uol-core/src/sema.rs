@@ -432,8 +432,14 @@ impl Ctx {
                     )
                     .with_hint("write: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\""));
                 }
+                // some chains name their testnet by its own name (polygon-amoy,
+                // avalanche-fuji); those are testnets, and the clause may say either
+                let canonical = |net: &str| match net.to_lowercase().as_str() {
+                    "amoy" | "fuji" | "sepolia" | "holesky" => "testnet".to_string(),
+                    other => other.to_string(),
+                };
                 let networks = ["mainnet", "testnet", "regtest", "devnet"];
-                if !n.network.is_empty() && !networks.contains(&n.network.to_lowercase().as_str()) {
+                if !n.network.is_empty() && !networks.contains(&canonical(&n.network).as_str()) {
                     return Err(Diagnostic::new(
                         "UOL-NET-002",
                         format!("unknown network {:?} on node {:?}", n.network, n.name),
@@ -454,7 +460,7 @@ impl Ctx {
                 // the network clause must agree with the chain key: two places
                 // naming the network is how they end up disagreeing
                 if let Some(network) = crate::interp::chain_network(&n.chain) {
-                    if !n.network.is_empty() && n.network.to_lowercase() != network {
+                    if !n.network.is_empty() && canonical(&n.network) != canonical(&network) {
                         return Err(Diagnostic::new(
                             "UOL-NET-004",
                             format!(

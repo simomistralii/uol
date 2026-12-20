@@ -176,7 +176,7 @@ class NodeReads(unittest.TestCase):
         self.assertIn("all endpoints failed", r["error"]["message"])
 
     def test_bitcoin_and_solana_reads(self):
-        btc = self.sc.call("node.balance", {"chain": "btc-mainnet", "address": "bc1qtest", "urls": ["http://127.0.0.1:8332"]})
+        btc = self.sc.call("node.balance", {"chain": "btc-regtest", "address": "bc1qtest", "urls": ["http://127.0.0.1:8332"]})
         self.assertEqual(btc["result"]["unit"], "BTC")
         sol = self.sc.call("node.balance", {"chain": "sol-devnet", "address": "SoLtest", "urls": ["http://127.0.0.1:8899"]})
         self.assertEqual(sol["result"]["unit"], "SOL")
@@ -187,13 +187,13 @@ class NodeReads(unittest.TestCase):
             "node.watch",
             {"mnemonic": phrase,
              "targets": [
-                 {"chain": "btc-mainnet", "urls": ["http://127.0.0.1:8332"]},
+                 {"chain": "btc-regtest", "urls": ["http://127.0.0.1:8332"]},
                  {"chain": "sol-devnet", "urls": ["http://127.0.0.1:8899"]},
              ]},
         )
         rows = r["result"]["balances"]
-        self.assertEqual([row["chain"] for row in rows], ["btc-mainnet", "sol-devnet"])
-        self.assertEqual(rows[0]["address"], uol_crypto.derive_account(phrase, "btc-mainnet")["address"])
+        self.assertEqual([row["chain"] for row in rows], ["btc-regtest", "sol-devnet"])
+        self.assertEqual(rows[0]["address"], uol_crypto.derive_account(phrase, "btc-regtest")["address"])
         self.assertEqual(rows[1]["address"], uol_crypto.derive_account(phrase, "sol-devnet")["address"])
 
 
@@ -241,8 +241,20 @@ class NetworkAndFinality(unittest.TestCase):
 
 
 class AllChainsRead(unittest.TestCase):
-    PORTS = {"btc-mainnet": 8332, "ltc-mainnet": 9332, "doge-mainnet": 22555, "eth-devnet": 8545, "bnb-mainnet": 8547, "polygon-mainnet": 8548,
-             "arbitrum-mainnet": 8552, "optimism-mainnet": 8553, "base-mainnet": 8554, "avalanche-mainnet": 8555, "sol-devnet": 8899}
+    """Every chain UOL accepts either answers with a proven identity or refuses
+    with a code. Nothing guesses, and nothing answers under a name it is not."""
+
+    #: chain key -> stub port. Each stub answers the identity of that network,
+    #: and each key maps to a chain the vendored registry knows, so the mesh can
+    #: check the identity instead of trusting the port number.
+    PROVEN = {
+        "btc-regtest": 8332,
+        "eth-devnet": 8545,
+        "bnb-testnet": 8547,
+        "polygon-amoy": 8548,
+        "avalanche-fuji": 8555,
+        "sol-devnet": 8899,
+    }
 
     @classmethod
     def setUpClass(cls):
@@ -262,9 +274,8 @@ class AllChainsRead(unittest.TestCase):
         cls.mock.terminate()
         cls.mock.wait(timeout=5)
 
-    def test_every_chain_answers_a_balance_with_network_and_finality(self):
-        phrase = "test test test test test test test test test test test junk"
-        for chain, port in self.PORTS.items():
+    def test_every_proven_chain_answers_a_balance_with_network_and_finality(self):
+        for chain, port in self.PROVEN.items():
             r = self.sc.call("node.balance", {"chain": chain, "address": "x",
                                               "urls": ["http://127.0.0.1:%d" % port]})
             self.assertIn("result", r, "%s failed: %s" % (chain, r.get("error")))
@@ -273,6 +284,42 @@ class AllChainsRead(unittest.TestCase):
             self.assertIn(res["network"], ("mainnet", "testnet", "regtest", "devnet"))
             self.assertIn(res["finality"], ("unfinalized", "finalized", "rooted"))
             self.assertNotEqual(res["network"], "mainnet", chain)
+            self.assertEqual(res["source"], "http://127.0.0.1:%d" % port)
+
+    def test_a_stub_is_never_accepted_under_a_name_it_does_not_answer(self):
+        # a regtest stub asked to be bitcoin mainnet is refused by its genesis
+        # hash, not trusted because the operator pointed at it
+        for chain, port in [("btc-mainnet", 8332), ("ltc-mainnet", 9332), ("doge-mainnet", 22555),
+                            ("eth-mainnet", 8545), ("bnb-mainnet", 8547)]:
+            r = self.sc.call("node.balance", {"chain": chain, "address": "x",
+                                              "urls": ["http://127.0.0.1:%d" % port]})
+            self.assertIn("error", r, chain)
+            message = r["error"]["message"]
+            self.assertTrue("wrong chain" in message or "chain id" in message or "mainnet" in message,
+                            "%s: %s" % (chain, message))
+
+    def test_a_network_the_registry_does_not_know_is_refused_by_code(self):
+        # the registry has no litecoin regtest, so UOL refuses rather than
+        # guessing that a litecoin-shaped node is one
+        r = self.sc.call("node.balance", {"chain": "ltc-regtest", "address": "x",
+                                          "urls": ["http://127.0.0.1:9332"]})
+        self.assertIn("error", r)
+        self.assertIn("UOL-CHAIN-004", r["error"]["message"])
+
+    def test_every_mapped_chain_key_exists_in_the_registry(self):
+        import uol_mesh
+        from rpcmesh.chains import builtin_registry
+        registry = builtin_registry()
+        for (family, network), mesh_chain in uol_mesh._MAP.items():
+            self.assertIn(mesh_chain, registry.keys(),
+                          "%s-%s maps to %r, which rpc-mesh does not know" % (family, network, mesh_chain))
+
+    def test_a_bare_family_name_is_refused(self):
+        import uol_mesh
+        for bare in ("btc", "eth", "sol", "polygon"):
+            with self.assertRaises(uol_mesh.MeshRefused) as ctx:
+                uol_mesh.mesh_key(bare)
+            self.assertIn("UOL-CHAIN-005", str(ctx.exception))
 
     def test_writes_are_refused_by_name_where_unproven(self):
         phrase = "test test test test test test test test test test test junk"
