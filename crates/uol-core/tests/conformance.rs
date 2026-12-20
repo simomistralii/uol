@@ -663,3 +663,94 @@ print(spawn spin()["steps"])
     let err = interp.run(&program).expect_err("the budget must stop the loop");
     assert_eq!(err.code, "UOL-AGENT-001", "{}", err);
 }
+
+// ---------------------------------------------------------------------------
+// Loop invariants and variants
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_loop_invariant_is_checked_at_runtime() {
+    let out = run(r#"
+let i = 0
+let total = 0
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+print(total)
+"#);
+    assert_eq!(out, vec!["6".to_string()]);
+}
+
+#[test]
+fn a_false_invariant_is_refused_when_it_breaks() {
+    let src = with_mode(
+        r#"
+let i = 0
+let total = 0
+while i < 3 invariant total == i and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+"#,
+    );
+    let (program, _) = analyze(&src).expect("check");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).expect_err("the invariant must be enforced");
+    assert_eq!(err.code, "UOL-LOOP-001", "{}", err);
+}
+
+#[test]
+fn a_variant_that_does_not_decrease_is_refused() {
+    let src = with_mode(
+        r#"
+let i = 0
+while i < 3 variant 3 do
+  i = i + 1
+end
+"#,
+    );
+    let (program, _) = analyze(&src).expect("check");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let err = interp.run(&program).expect_err("the variant must decrease");
+    assert_eq!(err.code, "UOL-LOOP-003", "{}", err);
+}
+
+#[test]
+fn a_loop_without_invariant_or_variant_still_runs() {
+    // the clauses are optional for execution; only certification requires them
+    let out = run(r#"
+let i = 0
+while i < 3 do
+  i = i + 1
+end
+print(i)
+"#);
+    assert_eq!(out, vec!["3".to_string()]);
+}
+
+#[test]
+fn nested_functions_for_each_break_and_continue_work() {
+    let out = run(r#"
+fn outer(n: int) -> int
+  fn inner(x: int) -> int
+    return x * 2
+  end
+  let acc = 0
+  for k in range(n) do
+    if k == 1 then
+      continue
+    end
+    if k == 4 then
+      break
+    end
+    acc = acc + inner(k)
+  end
+  return acc
+end
+print(outer(10))
+"#);
+    assert_eq!(out, vec!["10".to_string()]);
+}

@@ -35,6 +35,88 @@ class Unsupported(Exception):
         self.line = line
 
 
+
+# Functions whose bodies are a pure computation are inlined into the call site,
+# which is what lets an assertion that depends on what a function computes be
+# proved. Anything else is refused by name.
+_FUNCTIONS = {}
+_DEPTH = [0]
+_MAX_INLINE_DEPTH = 8
+
+
+def _vars_in(expr, out=None):
+    out = set() if out is None else out
+    if not isinstance(expr, dict):
+        return out
+    if expr.get("kind") == "var":
+        out.add(expr["name"])
+    for key in ("value", "left", "right", "base", "index"):
+        if isinstance(expr.get(key), dict):
+            _vars_in(expr[key], out)
+    for item in expr.get("args", []) or []:
+        _vars_in(item, out)
+    for item in expr.get("items", []) or []:
+        _vars_in(item, out)
+    for entry in expr.get("entries", []) or []:
+        _vars_in(entry.get("value"), out)
+    return out
+
+
+def _subst(expr, env):
+    """Replace variables by their bound expressions, keeping the AST shape."""
+    if not isinstance(expr, dict):
+        return expr
+    kind = expr.get("kind")
+    if kind == "var":
+        return env.get(expr["name"], expr)
+    out = dict(expr)
+    for key in ("value", "left", "right", "base", "index"):
+        if isinstance(expr.get(key), dict):
+            out[key] = _subst(expr[key], env)
+    if isinstance(expr.get("args"), list):
+        out["args"] = [_subst(a, env) for a in expr["args"]]
+    if isinstance(expr.get("items"), list):
+        out["items"] = [_subst(a, env) for a in expr["items"]]
+    if isinstance(expr.get("entries"), list):
+        out["entries"] = [{"key": e["key"], "value": _subst(e["value"], env)} for e in expr["entries"]]
+    return out
+
+
+def _inline(name, args, lines):
+    line = lines[0] if lines else 0
+    fn = _FUNCTIONS.get(name)
+    if fn is None:
+        raise Unsupported("a call to %s, which this build cannot see" % name, line)
+    params, body = fn
+    if len(params) != len(args):
+        raise Unsupported("a call to %s with the wrong number of arguments" % name, line)
+    if _DEPTH[0] >= _MAX_INLINE_DEPTH:
+        raise Unsupported("a call nested deeper than %d levels (recursion?)" % _MAX_INLINE_DEPTH, line)
+    env = dict(zip(params, args))
+    caller_names = set()
+    for a in args:
+        _vars_in(a, caller_names)
+    _DEPTH[0] += 1
+    try:
+        for stmt in body:
+            kind = stmt.get("kind")
+            if kind == "let":
+                if stmt["name"] in caller_names:
+                    raise Unsupported(
+                        "a call to %s, whose local %r would capture the caller's name" % (name, stmt["name"]), line)
+                env[stmt["name"]] = _subst(stmt["value"], env)
+            elif kind == "return":
+                value = stmt.get("value")
+                if value is None:
+                    raise Unsupported("a call to %s, which returns nothing" % name, line)
+                return _subst(value, env)
+            else:
+                raise Unsupported(
+                    "a call to %s, whose body is more than a computation" % name, line)
+    finally:
+        _DEPTH[0] -= 1
+    raise Unsupported("a call to %s, which returns nothing" % name, line)
+
 def _expr(node: dict, lines: list) -> str:
     kind = node.get("kind")
     if kind == "int":
@@ -63,12 +145,19 @@ def _expr(node: dict, lines: list) -> str:
         raise Unsupported("a map literal", lines[0] if lines else 0)
     if kind == "call":
         callee = node.get("callee") or {}
-        if "fn" not in callee:
-            # builtins touch keys, nodes or the outside world; none of them are
-            # inside the arithmetic fragment
-            raise Unsupported("a call to the builtin %s" % callee.get("builtin", "?"), lines[0] if lines else 0)
-        args = ", ".join(_expr(a, lines) for a in node.get("args", []))
-        return "%s(%s)" % (callee["fn"], args)
+        args = node.get("args", [])
+        if "fn" in callee:
+            inlined = _inline(callee["fn"], args, lines)
+            return _expr(inlined, lines)
+        builtin = callee.get("builtin", "?")
+        # Three builtin shapes are identities inside the fragment, so they are
+        # proved rather than refused. Everything else touches keys, nodes or the
+        # outside world and is refused by name.
+        if builtin == "INT" and len(args) == 1:
+            return _expr(args[0], lines)
+        if builtin == "LEN" and len(args) == 1 and args[0].get("kind") == "list":
+            return str(len(args[0]["items"]))
+        raise Unsupported("a call to the builtin %s" % builtin, lines[0] if lines else 0)
     if kind in ("index", "field"):
         raise Unsupported("an index or field access", lines[0] if lines else 0)
     raise Unsupported("expression kind %r" % kind, lines[0] if lines else 0)
@@ -98,9 +187,20 @@ def _stmt(node: dict, indent: str) -> list:
             out.append("%s}" % indent)
         return out
     if kind == "while":
-        # pcc needs an invariant per loop and UOL has no syntax for one yet.
-        # Refusing beats certifying a loop by pretending its invariant is true.
-        raise Unsupported("a while loop (UOL has no invariant syntax yet)", line)
+        inv = node.get("invariant")
+        var = node.get("variant")
+        if inv is None:
+            raise Unsupported(
+                "a while loop with no invariant (write: while cond invariant <expr> variant <expr> do)", line)
+        if var is None:
+            raise Unsupported(
+                "a while loop with no variant (write: while cond invariant <expr> variant <expr> do)", line)
+        out = ["%swhile %s invariant %s variant %s {" % (
+            indent, _expr(node["cond"], [line]), _expr(inv, [line]), _expr(var, [line]))]
+        for s in node["body"]:
+            out += _stmt(s, indent + "  ")
+        out.append("%s}" % indent)
+        return out
     if kind == "agent":
         raise Unsupported("an agent declaration (agents are outside the certified fragment)", line)
     if kind == "print":
@@ -116,6 +216,10 @@ def to_pcc_source(program: dict) -> str:
     """Translate the canonical UOL AST into pcc-lab source, or refuse."""
     lines = []
     functions = [s for s in program["body"] if s.get("kind") == "fn"]
+    _FUNCTIONS.clear()
+    _DEPTH[0] = 0
+    for fn in functions:
+        _FUNCTIONS[fn["name"]] = ([p["name"] for p in fn["params"]], fn["body"])
     top = [s for s in program["body"] if s.get("kind") not in ("fn", "mode", "node", "entropy")]
     if any(s.get("kind") in ("node", "secure", "entropy") for s in program["body"]):
         raise Unsupported("a node, secure or entropy declaration", 0)

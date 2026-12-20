@@ -289,10 +289,24 @@ impl Parser {
             Tok::Kw("WHILE") => {
                 self.advance();
                 let cond = self.parse_expr()?;
+                // `invariant e` and `variant e` may come in either order
+                let mut invariant = None;
+                let mut variant = None;
+                loop {
+                    if self.check_kw("INVARIANT") && invariant.is_none() {
+                        self.advance();
+                        invariant = Some(self.parse_expr()?);
+                    } else if self.check_kw("VARIANT") && variant.is_none() {
+                        self.advance();
+                        variant = Some(self.parse_expr()?);
+                    } else {
+                        break;
+                    }
+                }
                 self.expect_kw("DO")?;
                 let body = self.parse_block()?;
                 self.expect_kw("END")?;
-                Ok(Stmt::While { cond, body, line })
+                Ok(Stmt::While { cond, body, invariant, variant, line })
             }
             Tok::Kw("FOR") => {
                 self.advance();

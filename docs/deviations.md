@@ -365,3 +365,77 @@ What this is not:
 - **Agents are outside the certified fragment.** `uol certify` refuses an agent
   or a spawn with `UOL-PROOF-002`, because a budget and a scope are runtime
   facts the arithmetic fragment cannot express.
+
+## 22. Loops you can prove, and every construct's proof status
+
+UOL's loop carries two clauses:
+
+```
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+```
+
+- `invariant <expr>` is the induction hypothesis: what holds on entry, after
+  every iteration, and at exit. Several invariants are written as one expression
+  joined with `and` (or `&&`), which is what `pcc-lab` receives.
+- `variant <expr>` is the decreasing measure: a non-negative integer that
+  strictly decreases on every iteration, which is how termination is discharged.
+
+Both are optional for ordinary execution and required for certification.
+`pcc-lab` refuses a loop without them, and so does this bridge, with the syntax
+to add rather than a bare refusal:
+
+```
+UOL-PROOF-002: a while loop with no invariant (write: while cond invariant <expr> variant <expr> do)
+UOL-PROOF-002: a while loop with no variant (write: while cond invariant <expr> variant <expr> do)
+```
+
+The interpreter does not take the clauses on trust. It evaluates the invariant
+on entry and after each iteration (`UOL-LOOP-001`), requires the variant to be an
+`Int` (`UOL-LOOP-002`) and to decrease strictly while staying non-negative
+(`UOL-LOOP-003`). A loop that lies about its invariant fails at run time, not
+only at proof time. This is a deliberate departure from languages where an
+invariant is a comment for a tool: here it is a checked claim in both worlds.
+
+The keywords are localized like every other: `invariant` / `ثابت` / `باقٍ`,
+`variant` / `متناقص` / `متغيّر`. French shares the English words for both, which
+is why the table has two Arabic surfaces rather than one per language.
+
+**Every construct, and where it stands:**
+
+| construct | status |
+| --- | --- |
+| `Int`, `Bool` bindings, arithmetic, comparisons, `and`/`or`/`not` | proved |
+| assignment, `if`/`else`, `assert`, `print` of an integer, `return` | proved |
+| `while` with `invariant` and `variant` | proved (entry, preservation, exit, termination, variant non-negative) |
+| a call to a function whose body is a pure computation | proved, by inlining at the call site |
+| `int(x)` | proved (identity in the fragment) |
+| `len(<list literal>)` | proved (a constant) |
+| `while` without an invariant or without a variant | refused, `UOL-PROOF-002`, with the syntax to add |
+| a call to a function that prints, branches or loops | refused by name, `UOL-PROOF-002` |
+| a call nested deeper than 8 levels (recursion) | refused by name |
+| `str(...)`, `sign`, `broadcast`, `mnemonic`, `key_handle`, `balance`, `watch`, `audit`, `derive`, `range`, `keys`, `type` | refused by name, `UOL-PROOF-002` |
+| string literals, list literals, map literals (outside `len`) | refused by name |
+| `node`, `secure`, `entropy`, `agent`, `spawn`, `for ... in` | refused by name |
+| float literals | refused by name (the prover's arithmetic is over integers) |
+
+Nothing on that list is silently dropped from the proof. A construct that is
+refused stops certification with its name and its line; a construct that is
+proved has a verification condition that a stranger can re-check with
+`uol verify`.
+
+What is still out of reach, honestly: strings and collections cannot be *proved*
+because `pcc-lab`'s logic has no theory for them, so widening there means
+extending the prover, not the bridge. Recursion is refused rather than
+approximated, because unrolling it would prove something about a bounded
+version of the program rather than the program. Interprocedural reasoning
+without inlining (pre/post contracts) is not implemented.
+
+**Interpreter completeness for loops.** `while`, `for ... in`, `break`,
+`continue`, nested function definitions, recursion, `return` from inside a loop,
+and the new `invariant`/`variant` clauses all execute and are covered by tests.
+The one thing the interpreter does not do is bound a loop that has no variant:
+an ordinary `while` can run forever, which is the same contract every mainstream
+language offers.

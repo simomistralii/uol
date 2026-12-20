@@ -129,7 +129,16 @@ pub enum Stmt {
     Let { name: String, ty: Option<String>, value: Expr, annotations: Vec<String>, line: usize },
     Assign { name: String, value: Expr, line: usize },
     If { cond: Expr, then_body: Vec<Stmt>, else_body: Vec<Stmt>, line: usize },
-    While { cond: Expr, body: Vec<Stmt>, line: usize },
+    While {
+        cond: Expr,
+        body: Vec<Stmt>,
+        /// The induction hypothesis: what stays true on every iteration.
+        invariant: Option<Expr>,
+        /// The decreasing measure: what the prover uses for termination, and
+        /// what the interpreter checks on every iteration.
+        variant: Option<Expr>,
+        line: usize,
+    },
     For { var: String, iter: Expr, body: Vec<Stmt>, line: usize },
     Fn {
         name: String,
@@ -193,9 +202,11 @@ impl Stmt {
                 "then": then_body.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
                 "else": else_body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
             }),
-            Stmt::While { cond, body, .. } => json!({
+            Stmt::While { cond, body, invariant, variant, .. } => json!({
                 "kind": "while",
                 "cond": cond.to_json(),
+                "invariant": invariant.as_ref().map(|e| e.to_json()),
+                "variant": variant.as_ref().map(|e| e.to_json()),
                 "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
             }),
             Stmt::For { var, iter, body, .. } => json!({

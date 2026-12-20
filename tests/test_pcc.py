@@ -114,6 +114,91 @@ class CertifyTests(unittest.TestCase):
         self.assertTrue(proof["failures"])
 
 
+LOOP_GOOD = """mode read
+let i = 0
+let total = 0
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+assert total == 6
+print(total)
+"""
+
+
+@unittest.skipUnless(HAVE_BIN, "the uol binary is not built")
+class LoopTests(unittest.TestCase):
+    def test_a_loop_with_invariant_and_variant_translates(self):
+        pcc_source = uol_pcc.to_pcc_source(ast_of(LOOP_GOOD))
+        self.assertIn("invariant", pcc_source)
+        self.assertIn("variant", pcc_source)
+
+    def test_a_loop_without_an_invariant_is_refused_with_a_hint(self):
+        source = LOOP_GOOD.replace(" invariant total == i * 2 and i <= 3 variant 3 - i", "")
+        with self.assertRaises(uol_pcc.Unsupported) as caught:
+            uol_pcc.to_pcc_source(ast_of(source))
+        self.assertIn("invariant", str(caught.exception))
+        self.assertIn("variant", str(caught.exception))
+
+    def test_a_loop_without_a_variant_is_refused(self):
+        source = LOOP_GOOD.replace(" variant 3 - i", "")
+        with self.assertRaises(uol_pcc.Unsupported) as caught:
+            uol_pcc.to_pcc_source(ast_of(source))
+        self.assertIn("variant", str(caught.exception))
+
+    @unittest.skipUnless(HAVE_PCC, "pcc-lab is not installed")
+    def test_a_correct_invariant_certifies(self):
+        proof = uol_pcc.certify(ast_of(LOOP_GOOD), LOOP_GOOD, "loop.uol")
+        self.assertTrue(proof["ok"], proof["failures"])
+
+    @unittest.skipUnless(HAVE_PCC, "pcc-lab is not installed")
+    def test_a_wrong_invariant_fails_and_names_the_vc(self):
+        source = LOOP_GOOD.replace("total == i * 2 and i <= 3", "total == i and i <= 3")
+        proof = uol_pcc.certify(ast_of(source), source, "loop-bad.uol")
+        self.assertFalse(proof["ok"])
+        self.assertTrue(any("invariant-preserved" in f for f in proof["failures"]), proof["failures"])
+
+
+PURE = """mode read
+fn double(n: int) -> int
+  return n + n
+end
+let base = 21
+let doubled = double(base)
+assert doubled == 42
+print(doubled)
+"""
+
+
+@unittest.skipUnless(HAVE_BIN, "the uol binary is not built")
+class CallTests(unittest.TestCase):
+    def test_a_pure_function_is_inlined(self):
+        pcc_source = uol_pcc.to_pcc_source(ast_of(PURE))
+        # the call site is replaced by the function's computation
+        self.assertIn("var doubled: int = (base + base);", pcc_source)
+
+    @unittest.skipUnless(HAVE_PCC, "pcc-lab is not installed")
+    def test_an_assert_across_a_pure_call_certifies(self):
+        proof = uol_pcc.certify(ast_of(PURE), PURE, "pure.uol")
+        self.assertTrue(proof["ok"], proof["failures"])
+
+    def test_a_function_that_does_more_than_compute_is_refused_by_name(self):
+        source = PURE.replace("  return n + n", '  print(n)\n  return n + n')
+        with self.assertRaises(uol_pcc.Unsupported) as caught:
+            uol_pcc.to_pcc_source(ast_of(source))
+        self.assertIn("double", str(caught.exception))
+
+    def test_len_of_a_literal_list_is_a_constant(self):
+        source = 'mode read\nlet n = len([1, 2, 3])\nassert n == 3\nprint(n)\n'
+        self.assertIn("var n: int = 3;", uol_pcc.to_pcc_source(ast_of(source)))
+
+    def test_str_is_refused_by_name(self):
+        source = 'mode read\nlet s = str(1)\nprint(1)\n'
+        with self.assertRaises(uol_pcc.Unsupported) as caught:
+            uol_pcc.to_pcc_source(ast_of(source))
+        self.assertIn("STR", str(caught.exception))
+
+
 class MissingLabTests(unittest.TestCase):
     def test_without_pcc_it_refuses_instead_of_pretending(self):
         saved = uol_pcc.pcc

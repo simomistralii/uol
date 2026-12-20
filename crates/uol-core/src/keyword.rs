@@ -37,6 +37,8 @@ const TABLE: &[(&str, &[&str])] = &[
     ("MODE", &["mode", "نمط", "وضع"]),
     ("ENTROPY", &["entropy", "entropie", "entropía", "عشوائية"]),
     ("AGENT", &["agent", "موكل", "وكيل"]),
+    ("INVARIANT", &["invariant", "ثابت", "باقٍ"]),
+    ("VARIANT", &["variant", "متناقص", "متغيّر"]),
     ("SPAWN", &["spawn", "lance", "أطلق"]),
     ("BUDGET", &["budget", "plafond", "ميزانية"]),
 ];

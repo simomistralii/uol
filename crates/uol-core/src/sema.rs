@@ -373,9 +373,15 @@ impl Ctx {
                 }
                 self.scopes.pop();
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, invariant, variant, .. } => {
                 self.check_no_secret(cond, "UOL-SECRET-001", "a loop condition")?;
                 self.expr(cond)?;
+                if let Some(inv) = invariant {
+                    self.expr(inv)?;
+                }
+                if let Some(var) = variant {
+                    self.expr(var)?;
+                }
                 self.scopes.push(HashSet::new());
                 for s in body {
                     self.stmt(s)?;

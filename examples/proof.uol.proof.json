@@ -15,11 +15,23 @@
         }
       },
       {
+        "detail": "every scalar in 'double' is assigned before it is read",
+        "goal": null,
+        "id": "double#init",
+        "kind": "init",
+        "line": 1,
+        "premises": [],
+        "proof": {
+          "rule": "replay",
+          "verdict": "pass"
+        }
+      },
+      {
         "detail": "every scalar in 'main' is assigned before it is read",
         "goal": null,
         "id": "main#init",
         "kind": "init",
-        "line": 1,
+        "line": 5,
         "premises": [],
         "proof": {
           "rule": "replay",
@@ -34,7 +46,7 @@
         },
         "id": "main#1",
         "kind": "assert",
-        "line": 4,
+        "line": 8,
         "premises": [
           "base@0 - 21",
           "-base@0 + 21",
@@ -67,7 +79,7 @@
         },
         "id": "main#2",
         "kind": "assert",
-        "line": 4,
+        "line": 8,
         "premises": [
           "base@0 - 21",
           "-base@0 + 21",
@@ -100,7 +112,7 @@
         },
         "id": "main#3",
         "kind": "assert",
-        "line": 5,
+        "line": 9,
         "premises": [
           "base@0 - 21",
           "-base@0 + 21",
@@ -130,35 +142,339 @@
         }
       },
       {
-        "detail": "assertion",
+        "detail": "the loop declares an invariant and a decreasing variant",
+        "goal": null,
+        "id": "main#4",
+        "kind": "termination",
+        "line": 12,
+        "premises": [],
+        "proof": {
+          "rule": "replay",
+          "verdict": "pass"
+        }
+      },
+      {
+        "detail": "loop invariant holds on entry",
         "goal": {
-          "expr": "-base@0 + checked@0",
+          "expr": "-2*i@0 + total@0",
           "kind": "ge0"
         },
-        "id": "main#4",
-        "kind": "assert",
-        "line": 7,
+        "id": "main#5",
+        "kind": "invariant-entry",
+        "line": 12,
         "premises": [
           "base@0 - 21",
           "-base@0 + 21",
           "-2*base@0 + doubled@0",
           "2*base@0 - doubled@0",
-          "base@0 + checked@0 - doubled@0",
-          "-base@0 - checked@0 + doubled@0"
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0"
         ],
         "proof": {
           "rule": "farkas",
           "terms": [
             {
-              "atom": 2,
-              "mult": "1"
-            },
-            {
-              "atom": 4,
-              "mult": "1"
+              "atom": 5,
+              "mult": "2"
             },
             {
               "atom": 6,
+              "mult": "1"
+            },
+            {
+              "atom": 8,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "loop invariant holds on entry",
+        "goal": {
+          "expr": "2*i@0 - total@0",
+          "kind": "ge0"
+        },
+        "id": "main#6",
+        "kind": "invariant-entry",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 4,
+              "mult": "2"
+            },
+            {
+              "atom": 7,
+              "mult": "1"
+            },
+            {
+              "atom": 8,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "loop invariant holds on entry",
+        "goal": {
+          "expr": "-i@0 + 3",
+          "kind": "ge0"
+        },
+        "id": "main#7",
+        "kind": "invariant-entry",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 5,
+              "mult": "1/4"
+            },
+            {
+              "atom": 8,
+              "mult": "1/4"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "the variant is non-negative at the head of every iteration",
+        "goal": {
+          "expr": "-i@1 + 3",
+          "kind": "ge0"
+        },
+        "id": "main#8",
+        "kind": "variant-nonneg",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 10,
+              "mult": "1"
+            },
+            {
+              "atom": 11,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "loop invariant is preserved by the body",
+        "goal": {
+          "expr": "-2*i@2 + total@2",
+          "kind": "ge0"
+        },
+        "id": "main#9",
+        "kind": "invariant-preserved",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "-i@1 + 2",
+          "-i@1 + i@2 - 1",
+          "i@1 - i@2 + 1",
+          "-total@1 + total@2 - 2",
+          "total@1 - total@2 + 2"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 8,
+              "mult": "1"
+            },
+            {
+              "atom": 13,
+              "mult": "2"
+            },
+            {
+              "atom": 14,
+              "mult": "1"
+            },
+            {
+              "atom": 16,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "loop invariant is preserved by the body",
+        "goal": {
+          "expr": "2*i@2 - total@2",
+          "kind": "ge0"
+        },
+        "id": "main#10",
+        "kind": "invariant-preserved",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "-i@1 + 2",
+          "-i@1 + i@2 - 1",
+          "i@1 - i@2 + 1",
+          "-total@1 + total@2 - 2",
+          "total@1 - total@2 + 2"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 9,
+              "mult": "1"
+            },
+            {
+              "atom": 12,
+              "mult": "2"
+            },
+            {
+              "atom": 15,
+              "mult": "1"
+            },
+            {
+              "atom": 16,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "loop invariant is preserved by the body",
+        "goal": {
+          "expr": "-i@2 + 3",
+          "kind": "ge0"
+        },
+        "id": "main#11",
+        "kind": "invariant-preserved",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "-i@1 + 2",
+          "-i@1 + i@2 - 1",
+          "i@1 - i@2 + 1",
+          "-total@1 + total@2 - 2",
+          "total@1 - total@2 + 2"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 11,
+              "mult": "1"
+            },
+            {
+              "atom": 13,
+              "mult": "1"
+            },
+            {
+              "atom": 16,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "the variant strictly decreases on every iteration",
+        "goal": {
+          "expr": "-i@1 + i@2 - 1",
+          "kind": "ge0"
+        },
+        "id": "main#12",
+        "kind": "variant-decrease",
+        "line": 12,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "-i@1 + 2",
+          "-i@1 + i@2 - 1",
+          "i@1 - i@2 + 1",
+          "-total@1 + total@2 - 2",
+          "total@1 - total@2 + 2"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 12,
+              "mult": "1"
+            },
+            {
+              "atom": 16,
               "mult": "1"
             }
           ]
@@ -167,33 +483,154 @@
       {
         "detail": "assertion",
         "goal": {
-          "expr": "base@0 - checked@0",
+          "expr": "total@1 - 6",
           "kind": "ge0"
         },
-        "id": "main#5",
+        "id": "main#13",
         "kind": "assert",
-        "line": 7,
+        "line": 16,
         "premises": [
           "base@0 - 21",
           "-base@0 + 21",
           "-2*base@0 + doubled@0",
           "2*base@0 - doubled@0",
-          "base@0 + checked@0 - doubled@0",
-          "-base@0 - checked@0 + doubled@0"
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "i@1 - 3"
         ],
         "proof": {
           "rule": "farkas",
           "terms": [
             {
-              "atom": 3,
+              "atom": 8,
               "mult": "1"
             },
             {
-              "atom": 5,
+              "atom": 11,
+              "mult": "2"
+            },
+            {
+              "atom": 12,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "-total@1 + 6",
+          "kind": "ge0"
+        },
+        "id": "main#14",
+        "kind": "assert",
+        "line": 16,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "i@1 - 3"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 9,
               "mult": "1"
             },
             {
-              "atom": 6,
+              "atom": 10,
+              "mult": "2"
+            },
+            {
+              "atom": 12,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "i@1 - 3",
+          "kind": "ge0"
+        },
+        "id": "main#15",
+        "kind": "assert",
+        "line": 17,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "i@1 - 3"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 11,
+              "mult": "1"
+            },
+            {
+              "atom": 12,
+              "mult": "1"
+            }
+          ]
+        }
+      },
+      {
+        "detail": "assertion",
+        "goal": {
+          "expr": "-i@1 + 3",
+          "kind": "ge0"
+        },
+        "id": "main#16",
+        "kind": "assert",
+        "line": 17,
+        "premises": [
+          "base@0 - 21",
+          "-base@0 + 21",
+          "-2*base@0 + doubled@0",
+          "2*base@0 - doubled@0",
+          "i@0",
+          "-i@0",
+          "total@0",
+          "-total@0",
+          "-2*i@1 + total@1",
+          "2*i@1 - total@1",
+          "-i@1 + 3",
+          "i@1 - 3"
+        ],
+        "proof": {
+          "rule": "farkas",
+          "terms": [
+            {
+              "atom": 10,
+              "mult": "1"
+            },
+            {
+              "atom": 12,
               "mult": "1"
             }
           ]
@@ -202,15 +639,20 @@
     ],
     "source": {
       "name": "examples/proof.uol",
-      "sha256": "54469b6cc8972ffb86e9c982ad29de6870bfab8ab5df0ce9f8a29bd9c909ca3d"
+      "sha256": "55f9641655a33482dd38e49e1eee23cb32d53e52afe6d61137ed23f68f1ab08b"
     },
     "summary": {
       "by_kind": {
-        "assert": 5,
-        "init": 1,
-        "type": 1
+        "assert": 7,
+        "init": 2,
+        "invariant-entry": 3,
+        "invariant-preserved": 3,
+        "termination": 1,
+        "type": 1,
+        "variant-decrease": 1,
+        "variant-nonneg": 1
       },
-      "claims": 7,
+      "claims": 19,
       "logic": "linear integer arithmetic with Farkas certificates"
     },
     "tool": {
@@ -218,11 +660,11 @@
       "version": "0.2.0"
     }
   },
-  "claims": 7,
+  "claims": 19,
   "failures": [],
   "ok": true,
-  "pcc_source": "fn main() -> int {\n  var base: int = 21;\n  var doubled: int = (base + base);\n  assert (doubled == 42);\n  assert (doubled > base);\n  var checked: int = (doubled - base);\n  assert (checked == base);\n  print doubled;\n  return 0;\n}\n",
+  "pcc_source": "fn double(n: int) -> int {\n  return (n + n);\n  return 0;\n}\nfn main() -> int {\n  var base: int = 21;\n  var doubled: int = (base + base);\n  assert (doubled == 42);\n  assert (doubled > base);\n  var i: int = 0;\n  var total: int = 0;\n  while (i < 3) invariant ((total == (i * 2)) && (i <= 3)) variant (3 - i) {\n    i = (i + 1);\n    total = (total + 2);\n  }\n  assert (total == 6);\n  assert (i == 3);\n  print doubled;\n  return 0;\n}\n",
   "source_name": "examples/proof.uol",
-  "source_sha256": "b4b79103c4a6d73233356dcde3c0f56d91fcc90d93e0c94093f7bf613070f7b0",
+  "source_sha256": "d229ec5c0c762bc40704c5b6b80f712f5d86648d67feeb9a0832ce76013bfbe4",
   "tool": "pcc 1"
 }

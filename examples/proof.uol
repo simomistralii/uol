@@ -1,18 +1,30 @@
 // proof.uol - a program that can actually be certified.
 //
-// The fragment pcc-lab can check is straight-line integer arithmetic with
-// comparisons and assertions: no loops (UOL has no invariant syntax yet), no
-// calls whose results the prover cannot see through, nothing that touches keys
-// or the network. This program stays inside it, so `uol certify` produces a
-// certificate and `uol run --require-proof` refuses to run without one.
+// The fragment pcc-lab can check is integer arithmetic with comparisons,
+// assertions, if/else, calls to functions whose body is a pure computation, and
+// loops that carry an invariant (the induction hypothesis) and a variant (the
+// decreasing measure). This program stays inside it, so `uol certify` produces
+// a certificate and `uol run --require-proof` refuses to run without one.
 mode read
 
+fn double(n: int) -> int
+  return n + n
+end
+
 let base = 21
-let doubled = base + base
+let doubled = double(base)
 assert doubled == 42
 assert doubled > base
 
-let checked = doubled - base
-assert checked == base
+// The invariant says what stays true on every iteration and carries the bound
+// the variant needs; the variant says why the loop ends.
+let i = 0
+let total = 0
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+assert total == 6
+assert i == 3
 
 print(doubled)

@@ -197,7 +197,7 @@ fn cmd_certify(args: &[String]) -> Result<(), String> {
         out.get("tool").and_then(|v| v.as_str()).unwrap_or("pcc"),
         path
     );
-    println!("note: demonstration-grade - this checks the arithmetic fragment (integers, comparisons, assert, if/else), not the whole language");
+    println!("note: demonstration-grade - this checks the arithmetic fragment (integers, comparisons, assert, if/else, inlined pure calls, loops with an invariant and a variant), not the whole language");
     Ok(())
 }
 

@@ -38,6 +38,16 @@ Last updated with the addendum of 20 December 2026.
   (`UOL-AGENT-005`), and the agent's own prints captured instead of written to
   the program's output. Not implemented: scheduling, persistence, inter-agent
   messaging, self-modification.
+- **Loops you can prove**: `while cond invariant <expr> variant <expr> do ...
+  end`. The invariant is the induction hypothesis, the variant the decreasing
+  measure; `pcc-lab` needs both and now gets both. The interpreter also checks
+  them at runtime (`UOL-LOOP-001/002/003`), so an invariant is a claim the
+  program has to keep, not a comment. A loop with a correct invariant certifies;
+  a wrong one fails with the verification condition named
+  (`invariant-preserved`, `variant-nonneg`); a loop with none is refused with
+  the syntax to add. Pure functions are inlined at the call site so an `assert`
+  that depends on what a function computes is provable. `len` of a literal list
+  and `int(x)` are proved; every other builtin is refused by name.
 - **Addendum, increment 7**: reproducible build (verified by hashing two builds)
   and a deterministic SBOM.
 - **Addendum, increment 6**: hash-chained audit log with an independent verifier.

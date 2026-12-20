@@ -229,7 +229,36 @@ impl<'a> Interp<'a> {
                 self.pop_scope();
                 flow
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While { cond, body, invariant, variant, line } => {
+                // An invariant is a claim the program makes about every
+                // iteration, so the interpreter checks it rather than trusting
+                // it: on entry, after each iteration, and it must be true when
+                // the loop exits. A variant must be a non-negative integer that
+                // strictly decreases, which is what makes the loop terminate.
+                if let Some(inv) = invariant {
+                    if !self.eval(inv)?.truthy() {
+                        return Err(Diagnostic::new(
+                            "UOL-LOOP-001",
+                            "the loop invariant does not hold on entry".to_string(),
+                            *line,
+                            1,
+                        ));
+                    }
+                }
+                let mut previous_variant: Option<i64> = match variant {
+                    Some(v) => match self.eval(v)? {
+                        Value::Int(i) => Some(i),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-LOOP-002",
+                                format!("a loop variant must be an Int, got a {}", other.type_name()),
+                                *line,
+                                1,
+                            ))
+                        }
+                    },
+                    None => None,
+                };
                 loop {
                     let c = self.eval(cond)?;
                     if !c.truthy() {
@@ -242,6 +271,41 @@ impl<'a> Interp<'a> {
                         Flow::Break => break,
                         Flow::Return(v) => return Ok(Flow::Return(v)),
                         _ => {}
+                    }
+                    if let Some(inv) = invariant {
+                        if !self.eval(inv)?.truthy() {
+                            return Err(Diagnostic::new(
+                                "UOL-LOOP-001",
+                                "the loop invariant does not hold after an iteration".to_string(),
+                                *line,
+                                1,
+                            ));
+                        }
+                    }
+                    if let Some(v) = variant {
+                        let now = match self.eval(v)? {
+                            Value::Int(i) => i,
+                            other => {
+                                return Err(Diagnostic::new(
+                                    "UOL-LOOP-002",
+                                    format!("a loop variant must be an Int, got a {}", other.type_name()),
+                                    *line,
+                                    1,
+                                ))
+                            }
+                        };
+                        match previous_variant {
+                            Some(prev) if now < prev && now >= 0 => previous_variant = Some(now),
+                            Some(prev) => {
+                                return Err(Diagnostic::new(
+                                    "UOL-LOOP-003",
+                                    format!("the loop variant did not decrease ({} then {})", prev, now),
+                                    *line,
+                                    1,
+                                ))
+                            }
+                            None => previous_variant = Some(now),
+                        }
                     }
                 }
                 Ok(Flow::Normal)

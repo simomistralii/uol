@@ -97,7 +97,7 @@ the endpoint is a mock or a real node.
 
 ```bash
 cargo test                                   # 17 core tests
-python3 -m unittest discover -s tests        # 111 sidecar, crypto, pcc, tx and end-to-end tests
+python3 -m unittest discover -s tests        # 121 sidecar, crypto, pcc, tx and end-to-end tests
 python3 -m pip install -r requirements.lock  # optional: the published labs
 ```
 
@@ -116,6 +116,16 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol certify <file>` | translate the program into `pcc-lab` and write `<file>.proof.json` |
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
+
+A loop that is meant to be certified carries its induction hypothesis and its
+decreasing measure, and the interpreter checks both while it runs:
+
+```
+while i < 3 invariant total == i * 2 and i <= 3 variant 3 - i do
+  i = i + 1
+  total = total + 2
+end
+```
 
 `agent` declares a sandboxed body and `spawn` runs it:
 
@@ -210,13 +220,13 @@ Read this before believing anything above.
   specification describes (`plan`, `act`, `memory`) is not implemented.
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
-  integer, functions with `int` parameters) with Farkas certificates from
-  `pcc-lab`. It is not Coq and not Lean. Strings, lists, maps, every builtin
-  call, `node`/`secure`/`entropy` declarations, loops and any `assert` that only
-  holds across a function call are refused with `UOL-PROOF-002` and the line,
-  never silently dropped from the proof. Loops are refused because UOL has no
-  loop-invariant syntax yet; inventing one is a language decision, not a
-  translator detail. See `docs/deviations.md` section 20.
+  integer, calls to functions whose body is a pure computation, and loops with
+  an `invariant` and a `variant`) with Farkas certificates from `pcc-lab`. It is
+  not Coq and not Lean. Strings, collections, the builtins that touch keys or
+  the network, `node`/`secure`/`entropy` declarations and a loop missing its
+  invariant or variant are refused with `UOL-PROOF-002` and the line, never
+  silently dropped from the proof. `docs/deviations.md` section 22 lists every
+  construct with its status: proved, or refused by name.
 - **Transaction assembly covers EVM and Bitcoin.** `sign` with a transaction map
   builds and signs a real EIP-1559 transaction, and `broadcast` sends it: a test
   starts anvil, sends the transaction and requires a mined receipt. Bitcoin
@@ -243,7 +253,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 41 Rust tests: the AST equality across the three languages, code-switching in
+- 46 Rust tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -261,8 +271,11 @@ Read this before believing anything above.
   the "not implemented" refusal for chains without a proven writer, and real
   devnet runs that require anvil, `bitcoind -regtest` and
   `solana-test-validator` to accept and mine the signed transactions.
-- 11 PCC tests: the translation, the certificate, verification, a tampered
-  certificate, a false assertion that must not certify, and each refusal.
+- 21 PCC tests: the translation, the certificate, verification, a tampered
+  certificate, a false assertion that must not certify, loops with a correct
+  invariant (certifies), a wrong one (fails and names the verification
+  condition) and none at all (refused with the syntax to add), pure-call
+  inlining, and each refusal.
 
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the BIP-84 test vector for that mnemonic, and the Ethereum address is

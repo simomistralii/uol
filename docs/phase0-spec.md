@@ -36,7 +36,12 @@ statement   = let | assign | if | while | for | fn | return | print
 let         = LET IDENT [ ":" type ] "=" expr [ ";" ] ;
 assign      = IDENT "=" expr [ ";" ] ;
 if          = IF expr THEN { statement } [ ELSE { statement } ] END ;
-while       = WHILE expr DO { statement } END ;
+while       = WHILE expr [ invariant ] [ variant ] DO { statement } END ;
+invariant   = INVARIANT expr ;   (* the induction hypothesis *)
+variant     = VARIANT expr ;     (* the decreasing measure, an Int *)
+agent       = AGENT IDENT "(" params ")" [ MODE IDENT ] [ BUDGET INT ]
+              { statement } END ;
+spawn       = SPAWN IDENT "(" [ expr { "," expr } ] ")" ;
 for         = FOR IDENT IN expr DO { statement } END ;
 fn          = FN IDENT "(" [ param { "," param } ] ")" [ ( ":" | "->" ) type ]
               { statement } END ;
@@ -99,6 +104,8 @@ type        = IDENT ;
 | ELSE | else | sinon | وإلا |
 | END | end | fin | نهاية |
 | WHILE | while | tantque | طالما |
+| INVARIANT | invariant | invariant | ثابت / باقٍ |
+| VARIANT | variant | variant | متناقص / متغيّر |
 | DO | do | faire | افعل |
 | FOR | for | pour | لكل |
 | IN | in | dans | في |
