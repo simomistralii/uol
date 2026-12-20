@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          # 3.12, not the runner's newest: coincurve (a hd-wallet-lab dependency)
+          # has wheels here and no wheel for 3.14 yet, and its sdist does not build
+          python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
       - name: build
         run: |
