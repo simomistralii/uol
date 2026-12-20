@@ -103,8 +103,12 @@ Read this before believing anything above.
   the amount, or more than 0.1 of the native unit in EVM fees is refused unless
   the program says so (`docs/deviations.md` section 41). A simulation is only
   true for the state the node saw at that moment.
-- **The sidecar's crypto is pure Python.** It is correct against published
-  vectors and it is not constant-time. Do not sign real funds with it.
+- **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
+  go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
+  reference that tests compare against. The private key still passes through
+  the Python process, and no constant-time measurement has been run yet
+  (`docs/deviations.md` section 45). Without `uol-signer` built, the Python
+  reference signs and says so. Do not sign real funds with this build.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
   `pcc-lab`. Derivation runs through `hd-wallet-lab` and, when it is installed,
@@ -119,13 +123,17 @@ Read this before believing anything above.
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
+- 8 signer tests in Rust (BIP-32 vector 1, SLIP-0010 vector 1, RFC 8032, the
+  RFC 6979 known answer, the anvil account, low-s with recovery) and 8 Python
+  tests that require `uol-signer` and the Python reference to give the same
+  bytes.
 - 40 crypto tests: BIP-39 Trezor vector, BIP-32 vector 1 (five paths), BIP-84
   address vector, SLIP-0010 vector 1, RFC 8032 ed25519 vector 1, ECDSA
   signatures verified against their own public key, RFC 6979 determinism and
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 305 Python tests: the demo in three languages, the chain table, the
+- 313 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

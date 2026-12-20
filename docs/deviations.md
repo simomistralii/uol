@@ -1377,3 +1377,42 @@ per code with its arguments in place, for 160-odd codes in two languages, and a
 second source of truth that can drift from the English. The code and the group
 explanation are what a reader acts on; the per-code templates are the next step,
 and they belong in the same table so the same test can hold them complete.
+
+## 45. Every derivation and signature goes to `uol-signer`, in Rust
+
+**What the specification asks.** Constant time on secrets, no variable-time
+operation on a private key, mnemonic or seed, and an FFI to the audited crates
+`k256`, `ed25519-dalek`, `bitcoin` and `solana-sdk` (requirements 13 and 23;
+amendment 0.1 of [`spec-v1.1.md`](spec-v1.1.md)).
+
+**What this build does.** A new workspace crate, `crates/uol-signer`, does
+BIP-32 and SLIP-0010 derivation, ECDSA (RFC 6979, low-s, with the recovery id)
+and Ed25519, with RustCrypto `k256` 0.13 and `ed25519-dalek` 2.1. Its secrets
+sit in `Zeroizing` buffers. It runs as a small process that answers one JSON
+line per request, opens no file and no socket, and never echoes an input in an
+error. The `uol` CLI tells the sidecar where it is (`UOL_SIGNER`, the binary
+built next to `uol`); the sidecar starts it once and sends it every secret
+operation. Python keeps only what is public: address encodings and transaction
+serialisation.
+
+It is held to published vectors (BIP-32 vector 1, SLIP-0010 vector 1, RFC 8032
+test 1, the RFC 6979 "Satoshi Nakamoto" signature, the anvil account) and to the
+Python reference: `tests/test_signer.py` asks both for the same derivations and
+signatures and requires the same bytes, recovery id included. The real-node
+proofs sign through it.
+
+**What it is not.**
+- The private key still crosses into the Python process, as bytes it cannot
+  wipe: the transaction builders hold it between derivation and signature. The
+  next step is a key handle, so the key stays inside `uol-signer`.
+- The seed is computed in Python with `hashlib.pbkdf2_hmac` (OpenSSL), because
+  BIP-39 needs Unicode NFKD, which the Rust standard library does not have.
+- When `uol-signer` is not built, the Python reference answers, and every
+  account and signature says so in its `signer` field
+  ("python reference (not constant time)"). `UOL_SIGNER=python` forces that
+  path; the tests use it to compare the two.
+- `bitcoin` and `solana-sdk` are not used: transactions are still serialised by
+  the sidecar, and the signer signs their digests.
+- No dudect or ctgrind measurement has been run on it yet. The constant-time
+  claim is the crates' own, not one this repository has measured.
+

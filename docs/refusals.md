@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-165 codes in 29 groups.
+168 codes in 29 groups.
 
 ## ADDR
 
@@ -157,6 +157,9 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-KEY-001` | signing with a KeyHandle needs the device adapter for {:?}, which this build does not have | `crates/uol-core/src/interp.rs` |
 | `UOL-KEY-002` | a KeyHandle can never be exported into software: that is the point of the type | `crates/uol-core/src/interp.rs` |
+| `UOL-KEY-010` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-011` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-012` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 
 ## LEX
 

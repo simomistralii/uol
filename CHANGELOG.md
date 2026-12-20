@@ -27,6 +27,12 @@
 
 ### Added
 
+- **`uol-signer`: every derivation and signature in Rust.** BIP-32, SLIP-0010,
+  ECDSA (RFC 6979, low-s, recovery id) and Ed25519 from RustCrypto `k256` and
+  `ed25519-dalek`, with zeroized secrets, in a process the sidecar starts once.
+  Held to published vectors and, byte for byte, to the Python reference, which
+  now only answers when the signer is not built and says so
+  (`docs/deviations.md` section 45).
 - **Specification v1.1.** `docs/spec-v1.1.md` (and `docs/fr/spec-v1.1.md`)
   applies the corrections to the owner's original specification: the real
   method and lab names, finality as `pending | confirmed(n) | safe | finalized`,
