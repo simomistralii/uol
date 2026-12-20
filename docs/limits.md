@@ -96,7 +96,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 256 Python tests: the demo in three languages, the chain table, the
+- 258 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -119,6 +119,14 @@ the interpreter has no such ceiling, so a program that runs there can stop here.
 That is a resource limit, not a language difference, and it fails loudly rather
 than writing past the end. Everything else the C target cannot compile is refused
 when it is built, with a code, before any binary exists.
+
+The runtime refusals travel with the program too. `1 / 0`, `1 % 0`, an index
+outside a list and a conversion that cannot be made stop the interpreter with
+`UOL-RUN-013`, `UOL-RUN-004` and `UOL-RUN-010`; the C target already did, and the
+JavaScript target answered `Infinity`, `NaN`, `undefined` and `NaN` and kept
+going. JavaScript now checks each one and stops with the same code, and a
+non-finite float prints `inf`, `-inf` and `NaN` there as it does in the
+interpreter instead of `Infinity`.
 
 A loop's checks travel with it. The interpreter checks an invariant on entry
 and after every iteration (`UOL-LOOP-001`) and checks that a variant is an Int

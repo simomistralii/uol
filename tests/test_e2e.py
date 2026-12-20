@@ -1021,3 +1021,81 @@ class LoopChecksAcrossTargets(unittest.TestCase):
                                capture_output=True, text=True, cwd=ROOT, timeout=120)
         self.assertNotEqual(built.returncode, 0)
         self.assertIn("UOL-CODEGEN-032", built.stderr)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class RuntimeRefusalsAcrossTargets(unittest.TestCase):
+    """A runtime refusal is a refusal in every target, and the same code.
+
+    JavaScript answers Infinity, NaN, undefined and NaN where the interpreter
+    stops with UOL-RUN-013, UOL-RUN-004 and UOL-RUN-010, so each of those was a
+    program that ran under node and was refused under `uol run`.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.node = shutil.which("node")
+        self.compiler = shutil.which("cc") or shutil.which("gcc")
+
+    def program(self, name, body):
+        path = os.path.join(self.dir, name + ".uol")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\n" + body + "\n")
+        return path
+
+    def build_and_run(self, source, name, target):
+        out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+        build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        if target == "js":
+            return subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
+        binary = os.path.join(self.dir, name)
+        compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, out], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        return subprocess.run([binary], capture_output=True, text=True, timeout=60)
+
+    def test_a_runtime_refusal_is_refused_everywhere(self):
+        cases = [
+            ("divzero", "print(1 / 0)", "UOL-RUN-013"),
+            ("modzero", "print(1 % 0)", "UOL-RUN-013"),
+            ("index", "let xs = [1, 2]\nprint(xs[5])", "UOL-RUN-004"),
+            ("intofstr", 'print(int("abc"))', "UOL-RUN-010"),
+            ("intofbool", "print(int(true))", "UOL-RUN-010"),
+        ]
+        for name, body, code in cases:
+            source = self.program(name, body)
+            interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+            self.assertNotEqual(interpreted.returncode, 0, name)
+            self.assertIn(code, interpreted.stderr, name)
+            if self.node is not None:
+                ran = self.build_and_run(source, name, "js")
+                self.assertNotEqual(ran.returncode, 0, name)
+                self.assertIn(code, ran.stderr, name)
+                self.assertEqual(ran.stdout, interpreted.stdout, name)
+            if self.compiler is not None:
+                out = os.path.join(self.dir, name + ".c")
+                build = subprocess.run([BIN, "build", source, "--target", "c", "--out", out],
+                                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+                if build.returncode != 0:
+                    # refused when it is built, which is also a refusal: the C
+                    # target has no bool-to-int conversion and says so
+                    self.assertIn("UOL-CODEGEN-", build.stderr, name)
+                    continue
+                ran = self.build_and_run(source, name, "c")
+                self.assertNotEqual(ran.returncode, 0, name)
+                self.assertIn(code, ran.stderr, name)
+                self.assertEqual(ran.stdout, interpreted.stdout, name)
+
+    def test_a_non_finite_float_prints_the_same_way_everywhere(self):
+        source = self.program("nonfinite", "print(1.0 / 0.0)\nprint(-1.0 / 0.0)\nprint(7.0 % 0.0)")
+        interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
+                                     cwd=ROOT, timeout=120)
+        self.assertEqual(interpreted.returncode, 0, interpreted.stderr)
+        self.assertEqual(interpreted.stdout, "inf\n-inf\nNaN\n")
+        if self.node is not None:
+            ran = self.build_and_run(source, "nonfinite", "js")
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual(ran.stdout, interpreted.stdout)

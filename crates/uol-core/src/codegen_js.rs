@@ -251,7 +251,9 @@ impl Emitter {
         self.line("const __display = (v) => {");
         self.indent += 1;
         self.line("if (v === null || v === undefined) return \"null\";");
-        self.line("if (typeof v === \"number\") return String(v);");
+        // the interpreter prints a non-finite float as inf, -inf and NaN, and
+        // JavaScript spells the first two Infinity and -Infinity
+        self.line("if (typeof v === \"number\") { if (v === Infinity) return \"inf\"; if (v === -Infinity) return \"-inf\"; if (Number.isNaN(v)) return \"NaN\"; return String(v); }");
         self.line("if (Array.isArray(v)) return \"[\" + v.map(__display).join(\", \") + \"]\";");
         self.line("if (typeof v === \"object\") {");
         self.indent += 1;
@@ -267,6 +269,15 @@ impl Emitter {
         self.line("const __len = (v) => Array.isArray(v) ? v.length : typeof v === \"string\" ? v.length : typeof v === \"object\" && v !== null ? Object.keys(v).length : 0;");
         self.line("const __type = (v) => v === null || v === undefined ? \"Null\" : Array.isArray(v) ? \"List\" : typeof v === \"number\" ? (Number.isInteger(v) ? \"Int\" : \"Float\") : typeof v === \"string\" ? \"Str\" : typeof v === \"boolean\" ? \"Bool\" : \"Map\";");
         self.line("const __div = (a, b) => (Number.isInteger(a) && Number.isInteger(b)) ? Math.trunc(a / b) : a / b;");
+        // Integer division and modulo by zero, an index outside a list, and a
+        // conversion that cannot be made are refusals in the interpreter
+        // (UOL-RUN-013/004/010). JavaScript answers Infinity, NaN, undefined and
+        // NaN instead, so each one is checked here and the program stops where
+        // `uol run` would have stopped it.
+        self.line("const __int_div = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: division by zero\"); } return Math.trunc(a / b); };");
+        self.line("const __int_mod = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: modulo by zero\"); } return a % b; };");
+        self.line("const __index = (c, at) => { if (Array.isArray(c) || typeof c === \"string\") { const n = c.length; if (typeof at !== \"number\" || !Number.isInteger(at) || at < 0 || at >= n) { __loop_fail(\"UOL-RUN-004: index \" + at + \" out of range for a list of \" + n); } return c[at]; } if (c && typeof c === \"object\") { const v = c[at]; return v === undefined ? null : v; } __loop_fail(\"UOL-RUN-004: index \" + at + \" of a value that cannot be indexed\"); };");
+        self.line("const __int_of = (v) => { if (typeof v === \"string\") { const t = v.trim(); if (!/^[+-]?\\d+$/.test(t)) { __loop_fail(\"UOL-RUN-010: \" + JSON.stringify(v) + \" is not an integer\"); } return parseInt(t, 10); } if (typeof v === \"number\") { if (!Number.isFinite(v)) { __loop_fail(\"UOL-RUN-010: a number that is not finite has no integer form\"); } return Math.trunc(v); } __loop_fail(\"UOL-RUN-010: cannot convert \" + __type(v) + \" to Int\"); };");
         self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; throw e; };");
         self.line("const __loop_int = (v, code, line) => { if (typeof v !== \"number\" || !Number.isInteger(v)) { __loop_fail(code + \": a loop variant must be an Int (line \" + line + \")\"); } return v; };");
         self.line("const __iter = (v) => Array.isArray(v) ? v : (typeof v === \"string\" ? Array.from(v) : Object.keys(v));");
@@ -539,7 +550,7 @@ impl Emitter {
                     let lt = self.types.get(&typing::key(left)).copied().unwrap_or(Ty::Unknown);
                     let rt = self.types.get(&typing::key(right)).copied().unwrap_or(Ty::Unknown);
                     if lt == Ty::Int && rt == Ty::Int {
-                        return Ok(format!("Math.trunc(({}) / ({}))", l, r));
+                        return Ok(format!("__int_div(({}), ({}))", l, r));
                     }
                     if lt.is_numeric() && rt.is_numeric() {
                         return Ok(format!("(({}) / ({}))", l, r));
@@ -556,13 +567,20 @@ impl Emitter {
                         1,
                     ));
                 }
+                if matches!(op, BinOp::Mod) {
+                    let lt = self.types.get(&typing::key(left)).copied().unwrap_or(Ty::Unknown);
+                    let rt = self.types.get(&typing::key(right)).copied().unwrap_or(Ty::Unknown);
+                    if lt == Ty::Int && rt == Ty::Int {
+                        return Ok(format!("__int_mod(({}), ({}))", l, r));
+                    }
+                }
                 if matches!(op, BinOp::And | BinOp::Or) {
                     format!("(__truthy({}) {} __truthy({}))", l, js, r)
                 } else {
                     format!("({} {} {})", l, js, r)
                 }
             }
-            Expr::Index(base, index) => format!("({})[({})]", self.expr(base)?, self.expr(index)?),
+            Expr::Index(base, index) => format!("__index(({}), ({}))", self.expr(base)?, self.expr(index)?),
             Expr::Field(base, name) => format!("({})[{:?}]", self.expr(base)?, name),
             Expr::Call(callee, args) => {
                 let mut parts: Vec<String> = Vec::new();
@@ -574,7 +592,7 @@ impl Emitter {
                     Callee::Builtin(name) => match *name {
                         "LEN" => format!("__len({})", parts.join(", ")),
                         "STR" => format!("__display({})", parts.join(", ")),
-                        "INT" => format!("Math.trunc(Number({}))", parts.join(", ")),
+                        "INT" => format!("__int_of({})", parts.join(", ")),
                         "KEYS" => format!("Object.keys({})", parts.join(", ")),
                         "TYPE" => format!("__type({})", parts.join(", ")),
                         "RANGE" => format!("__range({})", parts.join(", ")),
