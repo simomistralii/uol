@@ -1288,3 +1288,28 @@ specification describes for scam detection and is not built yet.
 **Derivation follows the network too.** Dogecoin testnet and regtest addresses
 were encoded with the mainnet version byte (`D...`); they now use their own
 (`n...`, `m...`), like Bitcoin and Litecoin already did.
+
+## 41. A transaction is simulated before it is sent, and its fee is bounded
+
+**What was missing.** The specification asks for no transaction to leave without
+a local signature; it does not ask that the node be consulted first, or that the
+fee be sane. A fee typed in the wrong unit (ether instead of gwei, an amount in
+the fee field) was signed and sent as written, and a transaction the node would
+reject was only found out after broadcast. Bitcoin change below the dust limit
+was silently added to the fee, and the result still reported the requested fee.
+
+**What happens now.**
+
+| chain | before signing | before sending |
+| --- | --- | --- |
+| EVM | `eth_estimateGas` (or `eth_call` when the program gives `gas`) must not revert (`UOL-SIM-003`); gas x max fee must stay under 0.1 of the native unit unless the program says `"max_fee_total"` (`UOL-FEE-004`) | the chain id is checked, as before |
+| Bitcoin | the fee rate must be at least 1 sat/vB (`UOL-FEE-001`) and at most 1000 sat/vB unless the program says `"max_fee_rate"` (`UOL-FEE-002`); the fee must be smaller than the amount unless `"allow_fee_above_amount": true` (`UOL-FEE-003`) | `testmempoolaccept` must allow it, or nothing is sent (`UOL-SIM-001`) |
+| Solana | | `simulateTransaction` with signature verification must succeed, or nothing is sent (`UOL-SIM-002`) |
+
+The Bitcoin result now reports the fee actually paid, including any change too
+small to keep, with the fee rate and the virtual size.
+
+**What it cannot do.** A simulation is a statement about the state the node saw
+at that moment; a transaction can still fail if the state changes before it is
+mined. The ceilings catch a unit mistake, not a bad price: a fee inside them can
+still be more than the market needs.

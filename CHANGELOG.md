@@ -27,6 +27,11 @@
 
 ### Added
 
+- **Simulation before sending, and fee bounds.** Bitcoin runs `testmempoolaccept`
+  and Solana `simulateTransaction` before anything is sent; EVM simulates the
+  call before signing. Fees outside sane bounds are refused unless the program
+  raises the bound on purpose (`UOL-FEE-001` to `-004`, `UOL-SIM-001` to `-003`).
+  The Bitcoin result reports the fee actually paid, with the dust change it absorbed.
 - `UOL-ADDR-001` to `-006`: address refusals, checked statically for literals
   (`crates/uol-core/src/address.rs`) and at run time for everything
   (`sidecar/uol_address.py`), against BIP-84, BIP-173, BIP-350 and EIP-55 vectors.
