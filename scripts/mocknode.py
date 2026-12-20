@@ -112,7 +112,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "scantxoutset":
                 descriptor = params[1][0]
                 sats = _balance_units(descriptor, 10_000, 5 * 10 ** 8)
-                return {"success": True, "total_amount": sats / 10 ** 8, "unspents": [],
+                # one output, eleven blocks deep: finalized under the six-block rule
+                return {"success": True, "total_amount": sats / 10 ** 8,
+                        "unspents": [{"txid": "00" * 32, "vout": 0, "amount": sats / 10 ** 8,
+                                      "height": 869_990}],
                         "txouts": 1, "height": 870_000}
         if self.kind == "sol":
             if method == "getGenesisHash":

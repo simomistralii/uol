@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import time
 
+import uol_address
 import uol_crypto
 import uol_mesh
 import uol_rpc
@@ -83,11 +84,32 @@ def _to_bytes(value) -> bytes:
     raise TypeError("not hex: %r" % (value,))
 
 
+def check_destination(chain: str, tx: dict) -> str:
+    """The recipient of an EVM transaction, validated, or "" for an explicit creation.
+
+    A transaction with no `to` creates a contract and burns its value into it if
+    that was not the intent, so a missing recipient is refused unless the
+    program says `"create": true` and carries the init code in `data`.
+    """
+    to = tx.get("to")
+    if to in (None, ""):
+        if tx.get("create") is True and tx.get("data"):
+            return ""
+        raise ValueError(
+            "UOL-ADDR-006: this transaction has no \"to\", which would create a contract; "
+            "name the recipient, or say \"create\": true with the init code in \"data\""
+        )
+    if tx.get("create") is True:
+        raise ValueError("UOL-ADDR-006: a transaction cannot both name a recipient and create a contract")
+    return uol_address.validate(chain, to, strict=True)["address"]
+
+
 def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = None) -> dict:
     """Build, sign and describe an EIP-1559 transaction. Nothing is sent here."""
     c = uol_crypto.normalize_chain(chain)
     if uol_crypto.family_of(c) not in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         raise ValueError("EIP-1559 is an EVM transaction; %s is not an EVM chain" % c)
+    to = check_destination(c, tx)
     acct = uol_crypto.derive_account(mnemonic, c)
     from_addr = acct["address"]
     priv = bytes.fromhex(acct["private_key"])
@@ -102,9 +124,6 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         )
     nonce = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getTransactionCount", [from_addr, "pending"])["result"])
 
-    to = tx.get("to") or ""
-    if to and not (isinstance(to, str) and to.startswith("0x") and len(to) == 42):
-        raise ValueError("recipient %r is not a 20-byte hex address" % (to,))
     value = _hexint(tx.get("value", 0))
     data = _to_bytes(tx.get("data", ""))
 

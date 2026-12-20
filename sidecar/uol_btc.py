@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 
+import uol_address
 import uol_crypto
 import uol_mesh
 import uol_rpc
@@ -53,31 +54,14 @@ def p2wpkh_script(pubkey: bytes) -> bytes:
     return b"\x00\x14" + uol_crypto.hash160(pubkey)
 
 
-def _decode_bech32(address: str):
-    hrp, _, data = address.rpartition("1")
-    if not hrp:
-        raise ValueError("not a bech32 address: %r" % address)
-    values = [uol_crypto._BECH32_CHARSET.index(c) for c in data]
-    if len(values) < 7:
-        raise ValueError("bech32 payload too short")
-    payload = values[:-6]
-    witver = payload[0]
-    program = bytes(uol_crypto._convertbits(payload[1:], 5, 8, False))
-    return hrp, witver, program
+def output_script(address: str, network: str = "regtest", family: str = "btc") -> bytes:
+    """The scriptPubKey that pays `address`, after full validation.
 
-
-def output_script(address: str, network: str = "regtest") -> bytes:
-    low = address.lower()
-    if low.startswith("bcrt1") or low.startswith("bc1") or low.startswith("tb1"):
-        hrp, witver, program = _decode_bech32(low)
-        if witver != 0 or len(program) != 20:
-            raise ValueError("only v0 P2WPKH outputs are supported here, got witver %d len %d" % (witver, len(program)))
-        return b"\x00\x14" + program
-    raw = uol_crypto.b58decode(address)
-    payload, checksum = raw[:-4], raw[-4:]
-    if _dsha(payload)[:4] != checksum:
-        raise ValueError("bad base58 checksum in %r" % address)
-    return b"\x76\xa9\x14" + payload[1:] + b"\x88\xac"
+    The checksum, the network and the address type all decide the script: a
+    P2SH address is paid with a P2SH script, a Taproot address with a v1
+    program, and an address for another network is refused (uol_address).
+    """
+    return uol_address.output_script("%s-%s" % (family, network), address)
 
 
 def _sighash_bip143(inputs, index, script_code, amount, outputs, locktime) -> bytes:
@@ -144,6 +128,10 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     network = _network_of(chain)
     if network == "mainnet":
         raise ValueError("refusing to build a Bitcoin mainnet transaction: UOL is testnet and regtest only")
+    if not tx.get("to"):
+        raise ValueError("a Bitcoin transaction needs a recipient")
+    # the destination is checked before any node is asked anything
+    uol_address.validate("btc-%s" % network, tx.get("to"), strict=True)
     if not urls:
         raise ValueError("building a Bitcoin transaction needs the node it is meant for, to read its UTXOs")
     info = uol_rpc.call_with_fallback(chain, urls, "getblockchaininfo", [])["result"]

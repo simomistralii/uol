@@ -19,6 +19,14 @@ MOCKNODE = os.path.join(ROOT, "scripts", "mocknode.py")
 sys.path.insert(0, os.path.join(ROOT, "sidecar"))
 import uol_crypto  # noqa: E402
 
+_ABANDON = "abandon " * 11 + "about"
+
+
+def addr(chain: str) -> str:
+    """A real, well-formed address for `chain`: every read validates its address
+    before a node is asked, so a placeholder would be refused, not read."""
+    return uol_crypto.derive_account(_ABANDON, chain)["address"]
+
 
 class SidecarClient:
     def __init__(self):
@@ -113,11 +121,11 @@ class EgressPolicy(unittest.TestCase):
         self.assertIn("not loopback or private", r["error"]["message"])
 
     def test_refuses_public_ip(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x0", "urls": ["http://8.8.8.8:8545"]})
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": addr("eth-devnet"), "urls": ["http://8.8.8.8:8545"]})
         self.assertIn("error", r)
 
     def test_refuses_credentials_in_url(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x0", "urls": ["http://u:p@127.0.0.1:8545"]})
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": addr("eth-devnet"), "urls": ["http://u:p@127.0.0.1:8545"]})
         self.assertIn("error", r)
         self.assertIn("credentials", r["error"]["message"])
 
@@ -150,7 +158,7 @@ class NodeReads(unittest.TestCase):
         cls.mock.wait(timeout=5)
 
     def test_eth_balance_with_provenance(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0xabc", "urls": ["http://127.0.0.1:8545"]})
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "urls": ["http://127.0.0.1:8545"]})
         res = r["result"]
         self.assertEqual(res["chain"], "eth-devnet")
         self.assertEqual(res["unit"], "ETH")
@@ -160,7 +168,7 @@ class NodeReads(unittest.TestCase):
     def test_fallback_records_the_failure_then_the_success(self):
         r = self.sc.call(
             "node.balance",
-            {"chain": "eth-devnet", "address": "0xabc",
+            {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
              "urls": ["http://127.0.0.1:8549", "http://127.0.0.1:8545"]},
         )
         res = r["result"]
@@ -171,14 +179,14 @@ class NodeReads(unittest.TestCase):
         self.assertTrue(res["provenance"][1]["ok"])
 
     def test_all_endpoints_down_is_a_clear_error(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0xabc", "urls": ["http://127.0.0.1:8549"]})
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "urls": ["http://127.0.0.1:8549"]})
         self.assertIn("error", r)
         self.assertIn("all endpoints failed", r["error"]["message"])
 
     def test_bitcoin_and_solana_reads(self):
-        btc = self.sc.call("node.balance", {"chain": "btc-regtest", "address": "bc1qtest", "urls": ["http://127.0.0.1:8332"]})
+        btc = self.sc.call("node.balance", {"chain": "btc-regtest", "address": addr("btc-regtest"), "urls": ["http://127.0.0.1:8332"]})
         self.assertEqual(btc["result"]["unit"], "BTC")
-        sol = self.sc.call("node.balance", {"chain": "sol-devnet", "address": "SoLtest", "urls": ["http://127.0.0.1:8899"]})
+        sol = self.sc.call("node.balance", {"chain": "sol-devnet", "address": addr("sol-devnet"), "urls": ["http://127.0.0.1:8899"]})
         self.assertEqual(sol["result"]["unit"], "SOL")
 
     def test_watch_derives_per_chain_addresses(self):
@@ -221,20 +229,20 @@ class NetworkAndFinality(unittest.TestCase):
         cls.mock.wait(timeout=5)
 
     def test_balance_carries_network_and_finality(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0xabc",
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                                           "urls": ["http://127.0.0.1:8545"], "network": "devnet"})
         res = r["result"]
         self.assertEqual(res["network"], "devnet")
         self.assertIn(res["finality"], ("unfinalized", "finalized", "rooted"))
 
     def test_network_mismatch_is_refused(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0xabc",
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                                           "urls": ["http://127.0.0.1:8545"], "network": "testnet"})
         self.assertIn("error", r)
         self.assertIn("reports network", r["error"]["message"])
 
     def test_mainnet_is_refused_even_if_declared(self):
-        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0xabc",
+        r = self.sc.call("node.balance", {"chain": "eth-devnet", "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                                           "urls": ["http://127.0.0.1:8545"], "network": "mainnet"})
         self.assertIn("error", r)
         self.assertIn("mainnet", r["error"]["message"])
@@ -395,7 +403,7 @@ class AllChainsRead(unittest.TestCase):
 
     def test_every_proven_chain_answers_a_balance_with_network_and_finality(self):
         for chain, port in self.PROVEN.items():
-            r = self.sc.call("node.balance", {"chain": chain, "address": "x",
+            r = self.sc.call("node.balance", {"chain": chain, "address": addr(chain),
                                               "urls": ["http://127.0.0.1:%d" % port]})
             self.assertIn("result", r, "%s failed: %s" % (chain, r.get("error")))
             res = r["result"]
@@ -410,7 +418,7 @@ class AllChainsRead(unittest.TestCase):
         # hash, not trusted because the operator pointed at it
         for chain, port in [("btc-mainnet", 8332), ("ltc-mainnet", 9332), ("doge-mainnet", 22555),
                             ("eth-mainnet", 8545), ("bnb-mainnet", 8547), ("arbitrum-mainnet", 8552)]:
-            r = self.sc.call("node.balance", {"chain": chain, "address": "x",
+            r = self.sc.call("node.balance", {"chain": chain, "address": addr(chain),
                                               "urls": ["http://127.0.0.1:%d" % port]})
             self.assertIn("error", r, chain)
             message = r["error"]["message"]
@@ -420,7 +428,7 @@ class AllChainsRead(unittest.TestCase):
     def test_a_network_the_registry_does_not_know_is_refused_by_code(self):
         # the registry has no litecoin regtest, so UOL refuses rather than
         # guessing that a litecoin-shaped node is one
-        r = self.sc.call("node.balance", {"chain": "bnb-devnet", "address": "x",
+        r = self.sc.call("node.balance", {"chain": "bnb-devnet", "address": addr("bnb-devnet"),
                                           "urls": ["http://127.0.0.1:8547"]})
         self.assertIn("error", r)
         self.assertIn("UOL-CHAIN-004", r["error"]["message"])

@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 
+import uol_address
 import uol_crypto
 import uol_mesh
 from urllib.parse import urlsplit
@@ -240,9 +241,9 @@ def finality_of(chain: str, urls: list, timeout: float = 5.0, network: str | Non
 
     Mapping (documented in docs/SPEC.md): an EVM read is finalized when the
     latest block is at or below the node's own `finalized` tag, otherwise
-    unfinalized. A Bitcoin balance is read from the tip, so it is unfinalized
-    unless the scanned height is six blocks behind the tip. A Solana read asks
-    for finalized commitment, so it is finalized.
+    unfinalized. A Bitcoin balance is judged by the outputs it read, not by the
+    height of the chain: see `bitcoin_finality`. A Solana read asks for
+    finalized commitment, so it is finalized.
     """
     try:
         if uol_crypto.family_of(chain) in EVM_CHAIN_IDS:
@@ -252,8 +253,9 @@ def finality_of(chain: str, urls: list, timeout: float = 5.0, network: str | Non
                 return "unfinalized"
             return "finalized" if latest <= int(fin["number"], 16) else "unfinalized"
         if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
-            tip = call_with_fallback(chain, urls, "getblockcount", [], timeout=timeout, network=network)["result"]
-            return "rooted" if tip >= 6 else "unfinalized"
+            # decided by the outputs a read returns (bitcoin_finality), never by
+            # the chain's height: a tall chain says nothing about a fresh output
+            return "unfinalized"
         return "finalized"
     except Exception:  # noqa: BLE001 - an unanswerable finality is not a success
         return "unfinalized"
@@ -264,8 +266,34 @@ MAINNET_IDS = {1, 56, 137, 42161, 10, 8453, 43114}
 BITCOIN_FAMILY = ("btc", "ltc", "doge")
 
 
+#: confirmations after which a Bitcoin-family output counts as finalized
+BITCOIN_FINAL_CONFIRMATIONS = 6
+
+
+def bitcoin_finality(scan: dict) -> str:
+    """Finality of a `scantxoutset` answer: finalized when every output it
+    counted has at least six confirmations. An output's confirmations are
+    `scan height - output height + 1`; an output without a height is treated
+    as unconfirmed. No outputs at all is a statement about the whole UTXO set
+    at that height, and is finalized."""
+    tip = scan.get("height")
+    unspents = scan.get("unspents") or []
+    if not unspents:
+        return "finalized"
+    if not isinstance(tip, int):
+        return "unfinalized"
+    for u in unspents:
+        h = u.get("height")
+        if not isinstance(h, int) or tip - h + 1 < BITCOIN_FINAL_CONFIRMATIONS:
+            return "unfinalized"
+    return "finalized"
+
+
 def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network: str | None = None) -> dict:
     chain = chain.lower()
+    # a malformed address or one for another network is refused before any
+    # node is asked: "no funds" and "wrong address" must never look the same
+    uol_address.validate(chain, address, strict=False)
     net = check_network(chain, network, urls, timeout)
     finality = finality_of(chain, urls, timeout, network)
     if uol_crypto.family_of(chain) in EVM_CHAIN_IDS:
@@ -278,6 +306,7 @@ def balance(chain: str, address: str, urls: list, timeout: float = 5.0, network:
     if uol_crypto.family_of(chain) in BITCOIN_FAMILY:
         out = call_with_fallback(chain, urls, "scantxoutset", ["start", ["addr(%s)" % address]], timeout=timeout, network=network)
         res = out["result"]
+        finality = bitcoin_finality(res)
         total = res.get("total_amount", 0)
         sats = int(round(float(total) * 10 ** 8))
         unit, _ = CHAIN_UNITS[uol_crypto.family_of(chain)]

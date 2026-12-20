@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import time
 
+import uol_address
 import uol_crypto
 import uol_mesh
 import uol_rpc
@@ -68,21 +69,18 @@ def cluster_of(urls: list, timeout: float = 5.0) -> str:
 def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if uol_crypto.family_of(chain) != "sol":
         raise ValueError("Solana construction applies to the sol family, not %r" % chain)
+    to = tx.get("to")
+    if not to:
+        raise ValueError("a Solana transfer needs a recipient")
+    # the destination is checked before any node is asked anything
+    uol_address.validate(chain, to, strict=True)
     if not urls:
         raise ValueError("building a Solana transaction needs the node it is meant for")
     cluster = cluster_of(urls)
     if cluster == "mainnet":
         raise ValueError("refusing to build a Solana mainnet transaction: UOL is testnet and devnet only")
     acct = uol_crypto.derive_account(mnemonic, chain)
-    to = tx.get("to")
-    if not to:
-        raise ValueError("a Solana transfer needs a recipient")
-    try:
-        recipient = uol_crypto.b58decode(to)
-    except Exception as exc:  # noqa: BLE001
-        raise ValueError("recipient %r is not a base58 public key: %s" % (to, exc))
-    if len(recipient) != 32:
-        raise ValueError("recipient %r is not a 32-byte public key" % to)
+    recipient = uol_address.b58decode(to)
     lamports = int(tx.get("amount", 0))
     if lamports <= 0:
         raise ValueError("amount must be positive lamports")
