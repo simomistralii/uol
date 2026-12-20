@@ -259,12 +259,13 @@ def mesh_for(chain: str, network: str | None, urls: list, timeout: float = 5.0, 
         raise MeshRefused("UOL-RPC-012", "rpc-mesh is not available in this build")
     if not urls:
         raise MeshRefused("UOL-RPC-013", "no endpoint configured for %s" % chain)
-    # Solana's identity in the registry is a genesis hash, and a local validator
-    # has a genesis of its own, so the registry check cannot apply there: UOL
-    # checks the mainnet genesis itself (uol_rpc.node_network) and refuses it.
-    # Every other family is checked against the registry here.
-    solana = chain.lower().split("-", 1)[0] == "sol"
-    if verify_identity and not solana:
+    # rpc-mesh checks a Solana node's genesis the same way it checks an EVM chain
+    # ID or a Bitcoin genesis, for every cluster a registry can name. The one
+    # chain it cannot name is a local validator (sol-local): that ledger has a
+    # genesis created on first start, so there is no hash to check against, and
+    # UOL keeps its own mainnet-genesis refusal for that key alone.
+    local_validator = chain.lower().endswith("-local")
+    if verify_identity and not local_validator:
         key = mesh_key(chain, network)
         cache_key = (key, tuple(urls), timeout, True)
         if cache_key not in _CACHE:

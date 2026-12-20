@@ -116,6 +116,9 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     if cluster == "mainnet":
         raise ValueError("refusing to broadcast to Solana mainnet")
     expect_net = uol_mesh.network_of(expect_chain) if expect_chain else None
+    # a local validator is a devnet-class cluster: the key says "local" because no
+    # registry can name its genesis, the node says "devnet"
+    expect_net = uol_rpc.NETWORK_ALIASES.get(expect_net, expect_net)
     if expect_net and cluster != expect_net:
         raise ValueError("node is on %r but the transaction was built for %r" % (cluster, expect_chain))
     try:

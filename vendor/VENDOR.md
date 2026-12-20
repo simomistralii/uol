@@ -6,13 +6,14 @@ access.
 
 | directory | repository | commit | license |
 | --- | --- | --- | --- |
-| `rpc-mesh/` | https://github.com/simomistralii/rpc-mesh | `0d33a55ef0d871eac98d6b9ab6de78e82b114f22` | MIT |
+| `rpc-mesh/` | https://github.com/simomistralii/rpc-mesh | `138f90498bc146569890b5ecb8268ab19f7a78eb` | MIT |
 | `registry-lab/` | https://github.com/simomistralii/registry-lab | `18df3e9e` | MIT |
 | `indexer-lab/` | https://github.com/simomistralii/indexer-lab | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
 
-Why the pins are where they are: `rpc-mesh` is at the commit that added
-`from_registrylab`, so UOL reads registry-lab's checked data through rpc-mesh's
-own adapter instead of converting entries by hand. `registry-lab` is at the
+Why the pins are where they are: `rpc-mesh` is at `138f904`, which added
+`from_registrylab` (so UOL reads registry-lab's checked data through rpc-mesh's
+own adapter instead of converting entries by hand) and derives identity checks
+for the Bitcoin family and Solana, not only for EVM. `registry-lab` is at the
 commit UOL needs because UOL's chain identities come from it (five
 testnet entries were added there for UOL: litecoin, dogecoin, arbitrum, optimism
 and base) and registry-lab's `18df3e9` carries the Python 3.14 closed-pipe fix

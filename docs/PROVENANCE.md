@@ -65,7 +65,7 @@ Notes:
 
 | component | role | pinned at | license |
 | --- | --- | --- | --- |
-| `rpc-mesh` | node transport: fallback, rotation, health, circuit breaker, quorum, safe send; and `from_registrylab`, the adapter that reads registry-lab's data | `0d33a55ef0d871eac98d6b9ab6de78e82b114f22` | MIT |
+| `rpc-mesh` | node transport: fallback, rotation, health, circuit breaker, quorum, safe send; and `from_registrylab`, the adapter that reads registry-lab's data | `138f90498bc146569890b5ecb8268ab19f7a78eb` | MIT |
 | `registry-lab` | chain identity: genesis hashes, chain IDs, network names, each with a pinned citation | `18df3e9e` | MIT |
 | `indexer-lab` | history reads: address history and coverage from a local index, for the EVM chains, the Bitcoin family and Solana | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
 

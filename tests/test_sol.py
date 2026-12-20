@@ -54,7 +54,7 @@ class Encoding(unittest.TestCase):
         uol_rpc.call_with_fallback = lambda *a, **k: {"result": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"}
         try:
             with self.assertRaises(ValueError) as ctx:
-                uol_sol.build(MNEMONIC, "sol-devnet", {"to": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", "amount": 1},
+                uol_sol.build(MNEMONIC, "sol-local", {"to": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", "amount": 1},
                               ["http://127.0.0.1:8899"])
             self.assertIn("mainnet", str(ctx.exception))
         finally:
@@ -81,7 +81,7 @@ class Validator(unittest.TestCase):
         cls.payer = uol_crypto.derive_account(MNEMONIC, "sol-devnet")["address"]
         uol_rpc.rpc_call(cls.urls[0], "requestAirdrop", [cls.payer, 2_000_000_000])
         for _ in range(20):
-            bal = uol_rpc.call_with_fallback("sol-devnet", cls.urls, "getBalance", [cls.payer, {"commitment": "confirmed"}])["result"]["value"]
+            bal = uol_rpc.call_with_fallback("sol-local", cls.urls, "getBalance", [cls.payer, {"commitment": "confirmed"}])["result"]["value"]
             if bal:
                 break
             time.sleep(0.5)
@@ -93,19 +93,19 @@ class Validator(unittest.TestCase):
 
     def test_transfer_is_accepted_and_the_recipient_is_credited(self):
         recipient = uol_crypto.derive_account(OTHER, "sol-devnet")["address"]
-        before = uol_rpc.call_with_fallback("sol-devnet", self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
-        signed = uol_sol.build(MNEMONIC, "sol-devnet", {"to": recipient, "amount": 1_000_000}, self.urls)
-        result = uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-devnet")
+        before = uol_rpc.call_with_fallback("sol-local", self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
+        signed = uol_sol.build(MNEMONIC, "sol-local", {"to": recipient, "amount": 1_000_000}, self.urls)
+        result = uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-local")
         self.assertTrue(result["mined"], "the validator did not confirm the transfer")
-        after = uol_rpc.call_with_fallback("sol-devnet", self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
+        after = uol_rpc.call_with_fallback("sol-local", self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
         self.assertEqual(after - before, 1_000_000)
 
     def test_unfunded_payer_is_refused_by_the_validator_not_hidden(self):
         broke = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
         recipient = uol_crypto.derive_account(MNEMONIC, "sol-devnet")["address"]
-        signed = uol_sol.build(broke, "sol-devnet", {"to": recipient, "amount": 1_000_000}, self.urls)
+        signed = uol_sol.build(broke, "sol-local", {"to": recipient, "amount": 1_000_000}, self.urls)
         with self.assertRaises(Exception) as ctx:
-            uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-devnet")
+            uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-local")
         self.assertIn("rejected", str(ctx.exception).lower())
 
 

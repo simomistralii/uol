@@ -222,6 +222,7 @@ def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: 
     if chain_name == "main" or uol_mesh.is_mainnet(key=uol_mesh.mesh_key(expect_chain or "btc-regtest")):
         raise ValueError("refusing to broadcast to Bitcoin mainnet")
     expect_net = uol_mesh.network_of(expect_chain) if expect_chain else None
+    expect_net = uol_rpc.NETWORK_ALIASES.get(expect_net, expect_net)
     if expect_net and chain_name != expect_net:
         raise ValueError("node is on %r but the transaction was built for %r" % (chain_name, expect_chain))
     out = uol_rpc.send_with_mesh(expect_chain or "btc-regtest", urls, "sendrawtransaction", [raw_tx], timeout=timeout)

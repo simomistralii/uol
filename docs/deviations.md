@@ -681,7 +681,8 @@ network. For each, the identity that is checked against a local node:
 | `optimism-testnet` | chain ID 11155420 | ethereum-lists/chains `9208aeea` |
 | `base-testnet` | chain ID 84532 | ethereum-lists/chains `9208aeea` |
 | `avalanche-fuji` | chain ID 43113, genesis hash | ethereum-lists/chains `9208aeea` |
-| `sol-devnet` | UOL's own check, see below | registry-lab solana-devnet |
+| `sol-devnet` | genesis hash, by the mesh | registry-lab solana-devnet |
+| `sol-local` | none a registry can name; UOL refuses the mainnet genesis | UOL's devnet overlay |
 
 The five testnet entries (litecoin, dogecoin, arbitrum, optimism, base) were added
 to registry-lab for this, each with a pinned citation like every other entry: the
@@ -698,13 +699,24 @@ the case that repository documents an overlay for. UOL ships
 `registrylab.load(overlay, strict=False)`; the identity is the chain ID anvil is
 started with, which is what the mesh checks.
 
-**Solana's identity check is UOL's, not the mesh's.** The registry identifies
-Solana by genesis hash, and a local `solana-test-validator` has a genesis of its
-own that no registry can pin. So for the sol family UOL asks the node for its
-genesis and refuses the one hash that means mainnet
-(`uol_rpc.SOLANA_MAINNET_GENESIS`); every other genesis is a cluster UOL may
-touch. This is a documented weakening relative to the registry check and it is
-the only family where it happens.
+**Solana's identity check is the mesh's now (was: UOL's own).** rpc-mesh's
+`138f904` derives a `getGenesisHash` check for the Solana family the same way it
+derives a chain-ID check for EVM and a genesis check for Bitcoin, so a Solana
+cluster the registry can name is checked by the same code path as every other
+chain. The weakening that entry 28 used to describe is gone for those clusters.
+
+What remains, and why: a local `solana-test-validator` creates its own ledger on
+first start, so its genesis hash exists nowhere to cite. That chain is `sol-local`,
+and it is the one key where the registry check is skipped (`uol_mesh.mesh_for`
+skips it for a `*-local` key) and UOL keeps its own refusal of the mainnet
+genesis (`uol_rpc.SOLANA_MAINNET_GENESIS`). It is a narrower exception than the
+old one, it is written here rather than implied, and the honest summary is: a
+local validator has no identity a registry can name, so UOL names the gap.
+
+**The mesh wins where the two disagree.** With `138f904`, Bitcoin's identity is
+checked by the mesh with `getblockhash` and `getblockchaininfo`'s `chain` field,
+which are the same two facts UOL's own network check used. No disagreement was
+found; where one would appear, the mesh's answer is the one UOL reports.
 
 **A chain key and the node must name the same network.** `UOL-NET-004` refuses a
 chain key whose network the node contradicts, and it runs before the node is

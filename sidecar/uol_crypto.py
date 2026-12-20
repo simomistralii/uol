@@ -650,14 +650,14 @@ NETWORKS = {
     "btc": ("mainnet", "testnet", "regtest"),
     "ltc": ("mainnet", "testnet", "regtest"),
     "doge": ("mainnet", "testnet", "regtest"),
-    "eth": ("mainnet", "sepolia", "devnet"),
+    "eth": ("mainnet", "sepolia", "devnet", "gethdev"),
     "bnb": ("mainnet", "testnet", "devnet"),
     "polygon": ("mainnet", "amoy", "devnet"),
     "arbitrum": ("mainnet", "testnet", "devnet"),
     "optimism": ("mainnet", "testnet", "devnet"),
     "base": ("mainnet", "testnet", "devnet"),
     "avalanche": ("mainnet", "fuji", "testnet", "devnet"),
-    "sol": ("mainnet", "testnet", "devnet"),
+    "sol": ("mainnet", "testnet", "devnet", "local"),
 }
 
 #: how a network changes the encoding of its family
