@@ -137,6 +137,7 @@ Builtin names are localized by the same mechanism:
 | BROADCAST | broadcast | diffuser | بثّ |
 | WATCH | watch | surveiller | راقب |
 | QUORUM | quorum | quorum | إجماع |
+| PSBT | psbt | psbt | معاملة_جزئية |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

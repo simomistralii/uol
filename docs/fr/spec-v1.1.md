@@ -151,8 +151,9 @@ le substitut honnête est un nœud à soi plus un quorum. *Fait :* le quorum.
 
 1. **Le noyau sûr** (fait ou presque) : adresses, simulation, bornes de frais,
    modes, refus, `watch` par adresse, `quorum`, refus localisés.
-2. **Signature en Rust** avec des crates auditées, temps constant à l'intérieur.
+2. **Signature en Rust** avec des crates auditées, temps constant à l'intérieur. Fait.
 3. **PSBT** (BIP-174/370) et **Taproot** (BIP-86), le flux air-gapped.
+   La PSBT version 0 pour P2WPKH est faite.
 4. **Finalité et santé des nœuds comme types** : `Finality`, `Reorg`,
    `NodeHealth`, un reorg sur regtest détecté et affiché.
 5. **Portefeuilles matériels** via leurs propres protocoles.

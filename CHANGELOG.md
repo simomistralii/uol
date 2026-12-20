@@ -27,6 +27,12 @@
 
 ### Added
 
+- **PSBT for the air-gapped workflow.** `psbt(node, from, tx)` builds an
+  unsigned BIP-174 PSBT online, in `mode read`, with no key;
+  `sign(key, chain, {"psbt": ...})` signs it offline under `--airgap`, shows each
+  output, checks the fee and the amounts it can prove, and finalises it. Proven
+  on regtest in both directions with bitcoind (`docs/deviations.md` section 46,
+  `examples/psbt.uol`).
 - **`uol-signer`: every derivation and signature in Rust.** BIP-32, SLIP-0010,
   ECDSA (RFC 6979, low-s, recovery id) and Ed25519 from RustCrypto `k256` and
   `ed25519-dalek`, with zeroized secrets, in a process the sidecar starts once.

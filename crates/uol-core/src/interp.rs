@@ -899,7 +899,7 @@ impl<'a> Interp<'a> {
         // somebody decides it is a read. raw_rpc is the one exception, and it is
         // checked against the read table inside.
         // watch is a read when it is given an address, which it decides itself
-        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" && name != "QUORUM" {
+        if self.read_only && !is_read_builtin(name) && name != "RAW_RPC" && name != "WATCH" && name != "QUORUM" && name != "PSBT" {
             return Err(Diagnostic::new(
                 "UOL-RPC-022",
                 format!("{} is not a read, and this run is --read-only", name.to_lowercase()),
@@ -952,6 +952,24 @@ impl<'a> Interp<'a> {
                 // can then send it.
                 let payload = self.eval(&args[2])?;
                 match payload {
+                    Value::Map(_) if payload.get("psbt").is_some() => {
+                        // A PSBT is signed offline: the key signs what the PSBT
+                        // says it spends, and no node is asked anything, so this
+                        // runs under --airgap.
+                        let psbt = match payload.get("psbt") {
+                            Some(Value::Str(p)) => p.clone(),
+                            _ => {
+                                return Err(Diagnostic::new(
+                                    "UOL-PSBT-008",
+                                    "sign's \"psbt\" must be the PSBT's base64 text".to_string(),
+                                    1,
+                                    1,
+                                ))
+                            }
+                        };
+                        let params = json!({"mnemonic": mnemonic, "chain": chain, "psbt": psbt, "tx": payload.to_json()});
+                        Ok(Value::from_json(&self.backend.call("psbt.sign", params)?))
+                    }
                     Value::Map(_) => {
                         // the recipient is checked before any node is asked
                         if let Some(Value::Str(to)) = payload.get("to") {
@@ -1113,6 +1131,28 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "urls": urls, "method": method, "params": call_params});
                 Ok(Value::from_json(&self.backend.call("node.quorum", params)?))
+            }
+            "PSBT" => {
+                // psbt(node, from, tx): an unsigned PSBT built online, with no
+                // key, for an offline machine to sign. It reads the sender's
+                // UTXOs, so it is a read, and it runs in mode read.
+                let (_node, chain, _network, urls) = self.node_full(&args[0], "psbt's node")?;
+                let from = self.str_arg(&args[1], "psbt's sender")?;
+                check_address(&chain, &from, false)?;
+                let tx = self.eval(&args[2])?;
+                if !matches!(tx, Value::Map(_)) {
+                    return Err(Diagnostic::new(
+                        "UOL-RUN-006",
+                        format!("psbt's third argument must be a transaction map, got a {}", tx.type_name()),
+                        1,
+                        1,
+                    ));
+                }
+                if let Some(Value::Str(to)) = tx.get("to") {
+                    check_address(&chain, to, true)?;
+                }
+                let params = json!({"chain": chain, "from": from, "tx": tx.to_json(), "urls": urls});
+                Ok(Value::from_json(&self.backend.call("psbt.create", params)?))
             }
             "HISTORY" => {
                 // a local index read, not a node call: the node is named so the

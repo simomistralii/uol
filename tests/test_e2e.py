@@ -918,6 +918,26 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "quorum.uol")).stdout.strip().splitlines()
         self.assertEqual(out, ["chain id 0x7a69", "agreed 2 of 2"], out)
 
+    def test_psbt_online_without_a_key_then_offline_without_a_node(self):
+        online = run_uol("run", os.path.join(EXAMPLES, "psbt.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(online[0], "inputs 1, outputs 2, fee 1000 sats", online)
+        psbt = online[-1]
+        offline = (
+            'mode sign\nsecure {\n'
+            '  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"\n'
+            '  let signed = sign(phrase, "btc-regtest", {"psbt": "%s"})\n'
+            '  print("complete " + signed["complete"] + " fee " + signed["fee"])\n'
+            '  print(signed["outputs"][0]["address"] + " " + signed["outputs"][0]["value"])\n'
+            '}\n' % psbt
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as f:
+            f.write(offline)
+        try:
+            out = run_uol("run", f.name, "--airgap").stdout.strip().splitlines()
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(out, ["complete true fee 1000", "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk 20000"], out)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

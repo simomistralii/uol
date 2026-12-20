@@ -61,6 +61,7 @@ impl Mode {
             (Mode::Audit, "WATCH") => Some("audit programs have no network access"),
             (Mode::Audit, "RAW_RPC") => Some("audit programs have no network access"),
             (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
+            (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
             _ => None,
         }
@@ -795,6 +796,26 @@ impl Ctx {
                     }
                 }
             }
+            "PSBT" => {
+                // psbt(node, from, tx): the sender is read, the recipient is paid
+                if let Expr::Var(node) = &args[0] {
+                    if let Some(chain) = self.nodes.get(node).cloned() {
+                        if let Expr::Str(from) = &args[1] {
+                            check(&chain, from, false)?;
+                        }
+                        let entries = match &args[2] {
+                            Expr::Map(entries) => Some(entries),
+                            Expr::Var(v) => self.map_literals.get(v),
+                            _ => None,
+                        };
+                        if let Some(entries) = entries {
+                            if let Some((_, Expr::Str(to))) = entries.iter().find(|(k, _)| k == "to") {
+                                check(&chain, to, true)?;
+                            }
+                        }
+                    }
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -812,6 +833,7 @@ impl Ctx {
             "RAW_RPC" => (2, 3),
             "QUORUM" => (2, 3),
             "HISTORY" => (2, 3),
+            "PSBT" => (3, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -905,9 +927,9 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" {
+        if name == "BALANCE" || name == "WATCH" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" || name == "PSBT" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
-            if name == "BALANCE" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" {
+            if name == "BALANCE" || name == "RAW_RPC" || name == "HISTORY" || name == "QUORUM" || name == "PSBT" {
                 let node_ok = match &args[0] {
                     Expr::Var(v) => self.nodes.contains_key(v),
                     _ => false,
