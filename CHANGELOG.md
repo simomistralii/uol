@@ -27,6 +27,10 @@
 
 ### Added
 
+- **`tip`, `reorg` and `health`.** A chain's tip with the hashes below it; the
+  depth of a reorganisation since an earlier tip; each endpoint of a node called
+  healthy, lagging, forked or unreachable. Proven on regtest with a 3-block and
+  an 11-block reorg (`docs/deviations.md` section 48, `examples/chainstate.uol`).
 - **Taproot (BIP-86).** A path with purpose 86' is a Taproot account: bech32m
   address, key-path spends signed with BIP-340 Schnorr by `uol-signer`, directly
   or through a PSBT. Held to the BIP-340 and BIP-86 vectors, and proven on

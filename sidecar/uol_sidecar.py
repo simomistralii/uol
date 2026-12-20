@@ -25,6 +25,7 @@ import uol_pcc
 import uol_indexer
 import uol_pkg
 import uol_btc
+import uol_chainstate
 import uol_mesh
 import uol_psbt
 import uol_crypto
@@ -120,6 +121,33 @@ def _m_node_balance(params):
         params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0)),
         params.get("network"),
     )
+
+
+def _chainstate(params, what):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": what, "chain": params["chain"], "urls": params["urls"]})
+    return float(params.get("timeout", 5.0))
+
+
+def _m_node_tip(params):
+    timeout = _chainstate(params, "tip")
+    return uol_chainstate.tip(params["chain"], params["urls"], timeout)
+
+
+def _m_node_reorg(params):
+    timeout = _chainstate(params, "reorg")
+    out = uol_chainstate.reorg(params["chain"], params["urls"], params["record"], timeout)
+    if out["reorged"]:
+        LOG.append("reorg", {"chain": params["chain"], "depth": out["depth"],
+                             "common_height": out["common_height"], "old_tip": out["old_tip"]})
+    return out
+
+
+def _m_node_health(params):
+    timeout = _chainstate(params, "health")
+    return uol_chainstate.health(params["chain"], params["urls"], timeout)
 
 
 def _m_node_watch(params):
@@ -220,6 +248,9 @@ METHODS = {
     "node.probe": _m_node_probe,
     "tx.build": _m_tx_build,
     "psbt.create": _m_psbt_create,
+    "node.tip": _m_node_tip,
+    "node.reorg": _m_node_reorg,
+    "node.health": _m_node_health,
     "psbt.sign": _m_psbt_sign,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,

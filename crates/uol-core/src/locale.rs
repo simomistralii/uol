@@ -60,6 +60,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "PSBT مرفوضة: غير مقروءة، أو مبلغ غير مثبت أو متناقض، أو لا مدخل لهذا المفتاح، أو نوع توقيع غير SIGHASH_ALL."),
     ("PROOF", "Preuve PCC refusée : construction hors du fragment certifiable, ou certificat absent ou périmé.",
      "برهان مرفوض: بنية خارج الجزء القابل للإثبات، أو شهادة غائبة أو قديمة."),
+    ("REORG", "Réorganisation : la chaîne de Solana ne se réorganise pas après la racine, ou l'argument n'est pas un relevé fait par sommet(nœud).",
+     "إعادة تنظيم: سلسلة سولانا لا يُعاد تنظيمها بعد الجذر، أو الوسيط ليس سجلاً من قمة(عقدة)."),
     ("RPC", "Appel de nœud refusé : point d'accès injoignable, méthode non autorisée ou réponse invalide.",
      "استدعاء عقدة مرفوض: نقطة اتصال غير متاحة أو طريقة غير مسموحة أو رد غير صالح."),
     ("RUN", "Erreur à l'exécution : assertion fausse, division par zéro, index hors limites ou conversion impossible.",

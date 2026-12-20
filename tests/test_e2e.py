@@ -918,6 +918,11 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "quorum.uol")).stdout.strip().splitlines()
         self.assertEqual(out, ["chain id 0x7a69", "agreed 2 of 2"], out)
 
+    def test_chain_state_reads_tip_reorg_and_health(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "chainstate.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, ["btc tip 870000", "reorged false, depth 0",
+                               "http://127.0.0.1:8545 healthy", "http://127.0.0.1:8546 healthy"], out)
+
     def test_taproot_account_is_bip86(self):
         out = run_uol("run", os.path.join(EXAMPLES, "taproot.uol")).stdout.strip().splitlines()
         self.assertEqual(out[1], "taproot    bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr", out)
