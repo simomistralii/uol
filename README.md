@@ -87,6 +87,7 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 
 | document | what it holds |
 | --- | --- |
+| [`docs/spec-v1.1.md`](docs/spec-v1.1.md) | the owner's specification with its corrections applied, and the order of work |
 | [`docs/progress.md`](docs/progress.md) | how much of the specification is built, measured, and what the specification itself needs corrected |
 | [`docs/guide.md`](docs/guide.md) | build, every command, the language today, architecture |
 | [`docs/limits.md`](docs/limits.md) | what does not work yet, and what the tests prove |

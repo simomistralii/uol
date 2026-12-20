@@ -27,6 +27,12 @@
 
 ### Added
 
+- **Specification v1.1.** `docs/spec-v1.1.md` (and `docs/fr/spec-v1.1.md`)
+  applies the corrections to the owner's original specification: the real
+  method and lab names, finality as `pending | confirmed(n) | safe | finalized`,
+  post-quantum off chain, agents limited to `read` and `audit`, labs as test
+  oracles with audited Rust crates in production, and the order of work that
+  follows. The licence question is left to the owner.
 - **`--locale fr|ar`**: under each refusal, what it means in French or Arabic,
   for every refusal group, held complete by a test. It was a documented refusal.
 - **`quorum(node, method, params)`** (`إجماع`): one read sent to every endpoint
