@@ -122,3 +122,37 @@ fn bad_inputs_are_errors_not_panics() {
     let v = handle(&serde_json::json!({"op": "nope"}));
     assert!(v["error"].as_str().unwrap().contains("unknown op"));
 }
+
+#[test]
+fn bip340_test_vectors_0_and_1() {
+    let mut k = [0u8; 32];
+    k[31] = 3;
+    assert_eq!(hex(&xonly_public_key(&k).unwrap()), "f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9");
+    let sig = sign_schnorr(&k, &[0u8; 32], &[0u8; 32]).unwrap();
+    assert_eq!(hex(&sig), "e907831f80848d1069a5371b402410364bdf1c5f8307b0084c55f1ce2dca821525f66a4a85ea8b71e482a74f382d2ce5ebeee8fdb2172f477df4900d310536c0");
+
+    let k = secret("b7e151628aed2a6abf7158809cf4f3c762e7160f38b4da56a784d9045190cfef");
+    assert_eq!(hex(&xonly_public_key(&k).unwrap()), "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659");
+    let mut aux = [0u8; 32];
+    aux[31] = 1;
+    let msg = unhex("243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89").unwrap();
+    let sig = sign_schnorr(&k, &msg, &aux).unwrap();
+    assert_eq!(hex(&sig), "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a");
+}
+
+#[test]
+fn bip86_test_vector() {
+    // BIP-86: "abandon ... about", m/86'/0'/0'/0/0
+    let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let mut seed = [0u8; 64];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha512>(mnemonic.as_bytes(), b"mnemonic", 2048, &mut seed);
+    let d = bip32_derive(&seed, "m/86'/0'/0'/0/0").unwrap();
+    let (internal, output, tweaked) = taproot_tweak(&d.secret).unwrap();
+    assert_eq!(hex(&internal), "cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115");
+    assert_eq!(hex(&output), "a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c");
+    // a key-path signature verifies against the output key
+    let msg = [7u8; 32];
+    let sig = sign_schnorr(&tweaked, &msg, &[0u8; 32]).unwrap();
+    let vk = k256::schnorr::VerifyingKey::from_bytes(&output).unwrap();
+    vk.verify_raw(&msg, &k256::schnorr::Signature::try_from(&sig[..]).unwrap()).unwrap();
+}

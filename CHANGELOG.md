@@ -27,6 +27,10 @@
 
 ### Added
 
+- **Taproot (BIP-86).** A path with purpose 86' is a Taproot account: bech32m
+  address, key-path spends signed with BIP-340 Schnorr by `uol-signer`, directly
+  or through a PSBT. Held to the BIP-340 and BIP-86 vectors, and proven on
+  regtest (`docs/deviations.md` section 47, `examples/taproot.uol`).
 - **PSBT for the air-gapped workflow.** `psbt(node, from, tx)` builds an
   unsigned BIP-174 PSBT online, in `mode read`, with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline under `--airgap`, shows each

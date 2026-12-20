@@ -744,6 +744,13 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
             pub = compressed
             payload = bytes([spec["p2pkh_version"]]) + hash160(pub)
             addr = b58encode(payload + _dsha(payload)[:4])
+        elif spec.get("hrp") and is_taproot_path(path):
+            pub = compressed
+            internal, output = taproot_keys(priv)
+            addr = bech32_encode(spec["hrp"], 1, output)
+            return {"chain": c, "path": path, "private_key": priv.hex(), "public_key": pub.hex(),
+                    "internal_key": internal.hex(), "output_key": output.hex(), "type": "p2tr",
+                    "address": addr, "backend": "uol builtin", "signer": uol_signer.name()}
         elif spec.get("hrp"):
             pub = compressed
             addr = bech32_encode(spec["hrp"], 0, hash160(pub))
@@ -788,7 +795,7 @@ def derive_account(mnemonic: str, chain: str, path: str | None = None, passphras
     # mainnet the public key is what both must agree on; the address encoding
     # for the network is checked by uol_address against the published vectors
     family, _, network = c.partition("-")
-    compare_address = family not in ("btc", "ltc", "doge") or network == "mainnet"
+    compare_address = (family not in ("btc", "ltc", "doge") or network == "mainnet") and not is_taproot_path(path)
     if (compare_address and lab["address"].lower() != builtin["address"].lower()) \
             or _norm_pk(lab["public_key"]) != _norm_pk(builtin["public_key"]):
         raise ValueError(
@@ -923,6 +930,99 @@ def ed25519_sign(seed: bytes, message: bytes) -> bytes:
     if uol_signer.available():
         return bytes.fromhex(uol_signer.call("sign_ed25519", private_key=seed.hex(), message=message.hex())["signature"])
     return _ref_ed25519_sign(seed, message)
+
+
+# --------------------------------------------------------------------------
+# Taproot (BIP-340 Schnorr, BIP-341 key path, BIP-86 derivation)
+# --------------------------------------------------------------------------
+
+
+def tagged_hash(tag: str, data: bytes) -> bytes:
+    t = hashlib.sha256(tag.encode()).digest()
+    return hashlib.sha256(t + t + data).digest()
+
+
+def is_taproot_path(path: str) -> bool:
+    """BIP-86: purpose 86' means a single-key Taproot output."""
+    try:
+        parts = parse_path(path)
+    except ValueError:
+        return False
+    return bool(parts) and parts[0] == 86 + _HARDENED
+
+
+def _ref_even(d: int):
+    pt = point_mul(d)
+    if pt is None:
+        raise ValueError("invalid private key")
+    return (N_SECP - d if pt[1] & 1 else d), pt[0].to_bytes(32, "big")
+
+
+def _ref_taproot(priv: bytes):
+    d, internal = _ref_even(int.from_bytes(priv, "big"))
+    t = int.from_bytes(tagged_hash("TapTweak", internal), "big")
+    if t >= N_SECP:
+        raise ValueError("the taproot tweak is out of range")
+    tweaked = (d + t) % N_SECP
+    if tweaked == 0:
+        raise ValueError("the tweaked taproot key is zero")
+    _even, output = _ref_even(tweaked)
+    return internal, output, tweaked.to_bytes(32, "big")
+
+
+def _ref_schnorr_sign(priv: bytes, msg: bytes, aux: bytes) -> bytes:
+    """BIP-340, as its reference code writes it."""
+    d, px = _ref_even(int.from_bytes(priv, "big"))
+    t = (d ^ int.from_bytes(tagged_hash("BIP0340/aux", aux), "big")).to_bytes(32, "big")
+    k0 = int.from_bytes(tagged_hash("BIP0340/nonce", t + px + msg), "big") % N_SECP
+    if k0 == 0:
+        raise ValueError("BIP-340 nonce is zero")
+    k, rx = _ref_even(k0)
+    e = int.from_bytes(tagged_hash("BIP0340/challenge", rx + px + msg), "big") % N_SECP
+    return rx + ((k + e * d) % N_SECP).to_bytes(32, "big")
+
+
+def schnorr_verify(xonly: bytes, msg: bytes, sig: bytes) -> bool:
+    """BIP-340 verification (public data only, so the Python arithmetic is fine)."""
+    if len(xonly) != 32 or len(sig) != 64:
+        return False
+    x = int.from_bytes(xonly, "big")
+    p_field = 2 ** 256 - 2 ** 32 - 977
+    if x >= p_field:
+        return False
+    y = pow((pow(x, 3, p_field) + 7) % p_field, (p_field + 1) // 4, p_field)
+    if (y * y) % p_field != (pow(x, 3, p_field) + 7) % p_field:
+        return False
+    if y & 1:
+        y = p_field - y
+    r = int.from_bytes(sig[:32], "big")
+    s_ = int.from_bytes(sig[32:], "big")
+    if r >= p_field or s_ >= N_SECP:
+        return False
+    e = int.from_bytes(tagged_hash("BIP0340/challenge", sig[:32] + xonly + msg), "big") % N_SECP
+    a = point_mul(s_)
+    b = point_mul(N_SECP - e, (x, y))
+    pt = point_add(a, b)
+    return pt is not None and pt[1] % 2 == 0 and pt[0] == r
+
+
+def taproot_keys(priv: bytes):
+    """(internal key, output key), both x-only, for a BIP-86 key-path output."""
+    if uol_signer.available():
+        out = uol_signer.call("taproot_key", private_key=priv.hex())
+        return bytes.fromhex(out["internal_key"]), bytes.fromhex(out["output_key"])
+    internal, output, _ = _ref_taproot(priv)
+    return internal, output
+
+
+def schnorr_sign_taproot(priv: bytes, digest: bytes, aux: bytes | None = None) -> bytes:
+    """A BIP-341 key-path signature: BIP-340 with the BIP-86 tweak applied."""
+    aux = os.urandom(32) if aux is None else aux
+    if uol_signer.available():
+        out = uol_signer.call("sign_schnorr", private_key=priv.hex(), digest=digest.hex(), aux=aux.hex(),
+                              tweak="taproot")
+        return bytes.fromhex(out["signature"])
+    return _ref_schnorr_sign(_ref_taproot(priv)[2], digest, aux)
 
 
 def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None = None) -> dict:

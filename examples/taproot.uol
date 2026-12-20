@@ -1,0 +1,17 @@
+// taproot.uol - a BIP-86 Taproot account from the same mnemonic, no node needed.
+//
+// Purpose 86' in the path makes it a Taproot output: the key is tweaked
+// (BIP-341, no script tree) and the address is bech32m, version 1. Spending it
+// is sign(key, chain, {"to": ..., "amount": ..., "path": "m/86'/..."}) or a PSBT
+// signed with {"psbt": ..., "path": "m/86'/..."}: a key-path Schnorr signature
+// (BIP-340) made by uol-signer.
+mode sign
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  let segwit = derive(phrase, "btc-mainnet")
+  let taproot = derive(phrase, "btc-mainnet", "m/86'/0'/0'/0/0")
+  print("segwit v0  " + segwit["address"])
+  print("taproot    " + taproot["address"])
+  print("internal   " + taproot["internal_key"])
+}

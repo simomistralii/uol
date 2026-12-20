@@ -1,8 +1,10 @@
-"""Bitcoin transaction construction (P2WPKH spends, BIP-143 signatures).
+"""Bitcoin transaction construction: P2WPKH (BIP-143) and Taproot key-path
+(BIP-341, BIP-86) spends.
 
-Scope: spending native segwit outputs that the wallet controls, with change
-back to the same address. Legacy inputs, multisig and Taproot are not
-implemented, and `build` says so rather than producing something unsignable.
+Scope: spending native segwit v0 or Taproot outputs that the wallet controls,
+with change back to the same address. A Taproot account is the one at a BIP-86
+path (m/86'/...), given as "path" in the transaction. Legacy inputs, multisig
+and Taproot script paths are not implemented.
 
 Testnet and regtest only. Mainnet is refused by the node's chain field, which
 Bitcoin Core reports through getblockchaininfo.
@@ -96,6 +98,25 @@ def _sighash_bip143(inputs, index, script_code, amount, outputs, locktime) -> by
     return _dsha(preimage)
 
 
+def sighash_taproot(version: int, locktime: int, inputs, spent, outputs, index: int) -> bytes:
+    """BIP-341 key-path signature hash, SIGHASH_DEFAULT. `spent` is the
+    (amount, scriptPubKey) of every input: Taproot signs them all, which is
+    what lets an offline signer trust the amounts it is shown."""
+    sha = lambda b: hashlib.sha256(b).digest()  # noqa: E731
+    msg = (
+        b"\x00"  # hash type: SIGHASH_DEFAULT
+        + version.to_bytes(4, "little") + locktime.to_bytes(4, "little")
+        + sha(b"".join(i["txid_le"] + i["vout"].to_bytes(4, "little") for i in inputs))
+        + sha(b"".join(a.to_bytes(8, "little") for a, _s in spent))
+        + sha(b"".join(_varint(len(sc)) + sc for _a, sc in spent))
+        + sha(b"".join(i["sequence"].to_bytes(4, "little") for i in inputs))
+        + sha(b"".join(o["value"].to_bytes(8, "little") + _varint(len(o["script"])) + o["script"] for o in outputs))
+        + b"\x00"  # spend type: key path, no annex
+        + index.to_bytes(4, "little")
+    )
+    return uol_crypto.tagged_hash("TapSighash", b"\x00" + msg)
+
+
 def serialize(inputs, outputs, witnesses=None, locktime=0) -> bytes:
     """Serialize a transaction. With no witnesses, the legacy (witness-free)
     form is produced, which is what the txid is computed over: the txid excludes
@@ -150,11 +171,13 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if info.get("chain") != network:
         raise ValueError("node is on %r but the program asked for %r" % (info.get("chain"), network))
 
-    acct = uol_crypto.derive_account(mnemonic, chain)
+    acct = uol_crypto.derive_account(mnemonic, chain, tx.get("path"))
     address = acct["address"]
     priv = bytes.fromhex(acct["private_key"])
     pub = bytes.fromhex(acct["public_key"])
     script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
+    taproot = acct.get("type") == "p2tr"
+    our_script = output_script(address, network)
 
     to = tx.get("to")
     if not to:
@@ -190,15 +213,20 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     change = total - amount - fee
     absorbed = 0
     if change > DUST_CHANGE:
-        outputs.append({"value": change, "script": p2wpkh_script(pub)})
+        outputs.append({"value": change, "script": our_script})
     else:
         absorbed = change
 
     witnesses = []
+    spent = [(inp["amount"], our_script) for inp in inputs]
     for index, inp in enumerate(inputs):
-        digest = _sighash_bip143(inputs, index, script_code, inp["amount"], outputs, 0)
-        r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
-        witnesses.append([der_signature(r, s), pub])
+        if taproot:
+            digest = sighash_taproot(2, 0, inputs, spent, outputs, index)
+            witnesses.append([uol_crypto.schnorr_sign_taproot(priv, digest)])
+        else:
+            digest = _sighash_bip143(inputs, index, script_code, inp["amount"], outputs, 0)
+            r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
+            witnesses.append([der_signature(r, s), pub])
 
     raw = serialize(inputs, outputs, witnesses)
     stripped = serialize(inputs, outputs, None)
@@ -219,7 +247,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         "inputs": len(inputs),
         "outputs": len(outputs),
         "network": network,
-        "type": "p2wpkh",
+        "type": "p2tr" if taproot else "p2wpkh",
         "signed_locally": True,
     }
 
