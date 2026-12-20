@@ -62,8 +62,12 @@ jobs:
           curl -sSL https://foundry.paradigm.xyz | bash
           export PATH="$PATH:$HOME/.config/.foundry/bin"
           foundryup
-          "$HOME/.foundry/bin/anvil" --version
-          echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
+          # where foundry puts its binaries has moved twice; find anvil instead
+          # of assuming, then put it where anything can run it
+          ANVIL="$(command -v anvil || find "$HOME" -type f -name anvil -perm -u+x | head -1)"
+          echo "anvil at $ANVIL"
+          "$ANVIL" --version
+          sudo cp "$ANVIL" /usr/local/bin/anvil
       - name: the Bitcoin regtest proof
         run: |
           export PATH="$HOME/.foundry/bin:$PATH"
