@@ -80,7 +80,13 @@ def _m_crypto_sign(params):
     return out
 
 
+def _airgap():
+    if os.environ.get("UOL_AIRGAP"):
+        raise RuntimeError("UOL-AIRGAP-001: this run is airgapped, so no node call is allowed")
+
+
 def _m_node_call(params):
+    _airgap()
     LOG.append("rpc", {"method": params["method"], "urls": params["urls"]})
     return uol_rpc.call_with_fallback(
         params["urls"], params["method"], params.get("params", []), float(params.get("timeout", 5.0))
@@ -88,6 +94,7 @@ def _m_node_call(params):
 
 
 def _m_node_balance(params):
+    _airgap()
     LOG.append("rpc", {"method": "balance", "chain": params["chain"], "urls": params["urls"]})
     return uol_rpc.balance(
         params["chain"], params["address"], params["urls"], float(params.get("timeout", 5.0)),
@@ -121,6 +128,7 @@ def _m_tx_build(params):
 
 
 def _m_node_send_raw(params):
+    _airgap()
     chain = (params.get("chain") or "").lower()
     LOG.append("broadcast", {"chain": chain, "raw_sha256": __import__("hashlib").sha256(
         params["raw_tx"].encode()).hexdigest()})
@@ -134,6 +142,7 @@ def _m_node_send_raw(params):
 
 
 def _m_node_probe(params):
+    _airgap()
     return uol_rpc.probe(params["urls"], float(params.get("timeout", 3.0)))
 
 

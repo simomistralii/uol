@@ -16,8 +16,11 @@ uol - Universal One Language (Phase 1)
   uol keywords            print the keyword table in every supported language
   uol doctor              [--nodes nodes.toml] ask each configured node what it is
   uol audit verify <file> recompute a hash-chained audit log and report the first break
+  uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
+Flags that exist as refusals, not features: --strict-pqc, --fuzz, --locale,
+--require-proof. --airgap is real: it refuses every node call.
 Exit codes: 0 ok, 1 program error, 2 usage error.";
 
 fn main() -> ExitCode {
@@ -37,6 +40,7 @@ fn main() -> ExitCode {
         "keywords" => cmd_keywords(),
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
+        "sbom" => cmd_sbom(rest),
         "version" | "--version" | "-V" => {
             println!("uol {}", env!("CARGO_PKG_VERSION"));
             Ok(())
@@ -131,7 +135,48 @@ fn sidecar_path(args: &[String]) -> Result<PathBuf, String> {
     Err("could not find sidecar/uol_sidecar.py; pass --sidecar PATH or set UOL_SIDECAR".to_string())
 }
 
+/// Flags the specification names that this build does not implement. They are
+/// refused loudly rather than ignored: a flag that silently does nothing is a
+/// lie about what the program just did.
+fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
+    for (flag, why) in [
+        ("--strict-pqc", "post-quantum checks are not implemented"),
+        ("--fuzz", "the fuzzer is not implemented"),
+        ("--locale", "locale selection is not implemented; --lang reports the source language"),
+        ("--require-proof", "PCC certificates are not implemented yet (Phase 3)"),
+    ] {
+        if args.iter().any(|a| a == flag || a.starts_with(&format!("{}=", flag))) {
+            return Err(format!(
+                "{}: documented refusal, not a feature of this build - {}",
+                flag, why
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn cmd_sbom(args: &[String]) -> Result<(), String> {
+    let out = flag_value(args, "--out").unwrap_or_else(|| "SBOM.json".to_string());
+    let script = std::path::Path::new("scripts/sbom.py");
+    if !script.exists() {
+        return Err("run uol sbom from the repository root (scripts/sbom.py)".to_string());
+    }
+    let status = std::process::Command::new("python3")
+        .arg(script)
+        .arg(&out)
+        .status()
+        .map_err(|e| format!("could not run scripts/sbom.py: {}", e))?;
+    if !status.success() {
+        return Err("scripts/sbom.py failed".to_string());
+    }
+    Ok(())
+}
+
 fn cmd_run(args: &[String]) -> Result<(), String> {
+    refuse_unimplemented_flags(args)?;
+    if has_flag(args, "--airgap") {
+        std::env::set_var("UOL_AIRGAP", "1");
+    }
     let src = read_source(args)?;
     let config = load_nodes(args)?;
     let (program, _report) = analyze(&src).map_err(|d| d.to_string())?;

@@ -21,6 +21,8 @@ Last updated with the addendum of 20 December 2026.
   (accepted, mined, receipt read back). Mainnet refused by chain id.
 - **Phase 2, Bitcoin**: P2WPKH construction with BIP-143 signatures, proven
   against `bitcoind -regtest` (accepted, mined, txid matches the node's).
+- **Addendum, increment 7**: reproducible build (verified by hashing two builds)
+  and a deterministic SBOM.
 - **Addendum, increment 6**: hash-chained audit log with an independent verifier.
 - **Addendum, increment 5**: `KeyHandle` as an opaque type with named refusals.
 - **Addendum, increment 4**: network and finality on every node read, with the
@@ -48,7 +50,8 @@ Last updated with the addendum of 20 December 2026.
 5. ~~Increment 6: hash-chained audit log~~ done: sign, broadcast, key access
    and RPC are chained, `--audit-log` writes as it goes, `uol audit verify`
    checks it independently.
-6. Increment 7: reproducible build and SBOM.
+6. ~~Increment 7: reproducible build and SBOM~~ done: two builds hash
+   identically, `uol sbom` is deterministic and CI diffs it.
 7. Phase 2 remainder: Solana construction.
 8. Phase 3: PCC integration through `pcc-lab`; `--require-proof` that genuinely
    refuses an uncertified program.

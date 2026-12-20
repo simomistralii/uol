@@ -19,6 +19,11 @@ jobs:
         run: cargo test
       - name: test sidecar, crypto and end to end
         run: python3 -m unittest discover -s tests -v
+      - name: sbom is deterministic
+        run: |
+          python3 scripts/sbom.py /tmp/sbom-a.json
+          python3 scripts/sbom.py /tmp/sbom-b.json
+          diff /tmp/sbom-a.json /tmp/sbom-b.json
       - name: demo in three languages must agree
         run: |
           python3 scripts/mocknode.py &

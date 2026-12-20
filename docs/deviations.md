@@ -213,3 +213,22 @@ what is present is intact), it does not include a witness or a signature, and it
 does not yet record the program's hash or the mode. Those are the next things to
 add, and until they exist the log is evidence of activity, not proof of
 completeness.
+
+## 17. Reproducible build, SBOM, and the flags that are refusals
+
+`scripts/reproducible.sh` builds the tree twice into separate target
+directories with the absolute paths remapped, and compares the two binaries. It
+prints REPRODUCIBLE today (both builds hash to the same value), which is the
+only honest way to say it.
+
+`scripts/sbom.py` (also `uol sbom`) writes a CycloneDX JSON with the Rust crates
+from `Cargo.lock`, the Python packages from `requirements.lock`, the toolchain
+versions and a SHA-256 for every tracked source file, all sorted. CI generates
+it twice and diffs it, so a nondeterministic SBOM fails the build.
+
+**The flags from the specification:** `--airgap` is real and refuses every node
+call (`UOL-AIRGAP-001`). `--strict-pqc`, `--fuzz`, `--locale` and
+`--require-proof` are **documented refusals**: passing one exits with a message
+saying it is not a feature of this build. A flag that silently does nothing
+would be worse than one that says no. `--lang` is implemented as a report of the
+source language.
