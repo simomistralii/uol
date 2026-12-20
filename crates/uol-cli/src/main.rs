@@ -655,6 +655,11 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     let script = backend.script().to_string();
     let mut interp = Interp::new(&mut backend, &config);
     interp.read_only = has_flag(args, "--read-only");
+    if let Some(steps) = flag_value(args, "--agent-steps") {
+        interp.agent_steps = Some(steps.parse::<usize>().map_err(|_| {
+            "UOL-AGENT-009: --agent-steps needs a number of steps".to_string()
+        })?);
+    }
     let outcome = interp.run(&program);
     if let Some(record) = flag_value(args, "--agent-record") {
         write_agent_record(&record, &interp.lifecycle)?;

@@ -106,6 +106,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
 | `uol lsp` | the language server, over stdio |
 | `uol agents --record <file>` | read back the agent runs a previous `uol run --agent-record <file>` wrote |
+| `uol run <file> --agent-steps <n>` | cap the steps every agent in the run may use together; a spawn past it is `skipped` with a code |
 | `uol run <file> --read-only` | refuse every builtin, agent and RPC method that is not a read (see `docs/deviations.md` 34) |
 | `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 |
 | `uol pkg verify <dir> --trust <keys>` | check the signature against a key you trust, then every file hash |

@@ -1162,3 +1162,37 @@ is the case where it matters most. Writing a binary snapshot to allow resumption
 was rejected as a promise the interpreter cannot keep. Storing the record in the
 audit log was rejected: the audit log is hash-chained and answers a different
 question (who touched a key), and mixing the two would make both harder to read.
+
+## 38. A run-wide agent budget, and a spawn that says why it did not run
+
+**The question.** Each agent declares its own budget, so a program that spawns
+twenty agents spends twenty budgets. Is there a limit for the run, and what does a
+spawn that cannot run do?
+
+**What was decided, and why.** `uol run file.uol --agent-steps N` caps the steps
+every agent in the run may use together. When the cap is reached, a `spawn` does
+not run the agent body: it returns a report with `status: "skipped"`, an error map
+with `UOL-AGENT-009` and a message saying how much of the budget was used and which
+agent did not run, and the lifecycle record carries the same. The program carries
+on, because a skipped agent is a value the caller branches on, exactly like a failed
+one - the alternative, ending the program, would make a limit an outage.
+
+**Why a skipped status and not an error that ends the run.** The lifecycle already
+distinguishes `finished` and `failed`, and both are values. `skipped` is the third
+honest outcome: the agent did not run, and the reason is not a fault in the agent.
+A status of `finished` with an empty value would be a lie, and an error that stops
+the program would take down work that is not at fault.
+
+**Why the flag and not a declaration.** A budget on the agent is a property of the
+agent; a budget on the run is a property of the operator. Putting it in the source
+would mean editing a program to limit a machine, which is the wrong place for a
+resource policy. The flag is CLI surface: no keyword, no builtin, no grammar.
+
+**Determinism.** Agents still run in the order the program spawns them, so the same
+program with the same flag spends the same budget in the same places. This is not a
+scheduler: there is no clock, no queue and no concurrency, and the docs say so.
+
+**Alternatives.** Refusing `spawn` past the cap at check time was rejected: the
+number of spawns can depend on data. Making the cap an error that ends the program
+was rejected for the reason above. A silent no-op was rejected outright - that is
+the failure mode this project exists to refuse.

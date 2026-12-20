@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-150 codes in 26 groups.
+151 codes in 26 groups.
 
 ## AGENT
 
@@ -21,6 +21,7 @@ raises, both fail the build.
 | `UOL-AGENT-006` | agent body reads {:?}, which is @secret outside it | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-007` | an agent needs a budget above zero | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-008` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-AGENT-009` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
 
 ## AIRGAP
 

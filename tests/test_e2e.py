@@ -1203,3 +1203,58 @@ class AgentRecord(unittest.TestCase):
                               capture_output=True, text=True, cwd=ROOT, timeout=120)
         self.assertEqual(read.returncode, 1)
         self.assertIn("UOL-AGENT-008", read.stderr)
+
+
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class AgentBudgetAcrossARun(unittest.TestCase):
+    """A spawn that cannot run says so, and the program carries on."""
+
+    PROGRAM = """\
+        mode audit
+        agent worker(n: int) budget 20
+          print(n + 1)
+          return n + 1
+        end
+        let a = spawn worker(1)
+        print("first: " + a["status"])
+        let b = spawn worker(2)
+        print("second: " + b["status"])
+        if b["status"] == "skipped" then
+          print(b["error"]["code"])
+        end
+        """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.source = os.path.join(self.dir, "sched.uol")
+        with open(self.source, "w", encoding="utf-8") as handle:
+            handle.write(self.PROGRAM)
+
+    def test_a_spawn_past_the_run_budget_is_skipped_with_a_code(self):
+        ran = subprocess.run([BIN, "run", self.source, "--agent-steps", "2"],
+                             capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout.splitlines(),
+                         ["first: finished", "second: skipped", "UOL-AGENT-009"])
+
+    def test_without_the_flag_every_agent_runs(self):
+        ran = subprocess.run([BIN, "run", self.source], capture_output=True, text=True,
+                             cwd=ROOT, timeout=120)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout.splitlines()[:2], ["first: finished", "second: finished"])
+
+    def test_a_skipped_agent_is_in_the_record_as_skipped(self):
+        record = os.path.join(self.dir, "sched.jsonl")
+        subprocess.run([BIN, "run", self.source, "--agent-steps", "2", "--agent-record", record],
+                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+        with open(record, encoding="utf-8") as handle:
+            lines = [json.loads(line) for line in handle if line.strip()]
+        self.assertEqual([line["status"] for line in lines], ["finished", "skipped"])
+        self.assertEqual(lines[1]["code"], "UOL-AGENT-009")
+        self.assertIn("budget is spent", lines[1]["message"])
+
+    def test_a_budget_that_is_not_a_number_is_refused(self):
+        ran = subprocess.run([BIN, "run", self.source, "--agent-steps", "lots"],
+                             capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("UOL-AGENT-009", ran.stderr)

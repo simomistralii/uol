@@ -122,6 +122,11 @@ pub struct Interp<'a> {
     allow: HashMap<String, Option<Vec<String>>>,
     /// `--read-only`: refuse every method that is not on the read table
     pub read_only: bool,
+    /// `--agent-steps`: the whole run's budget across every agent. `None` means
+    /// no run-wide limit, which is what every program had before the flag existed.
+    pub agent_steps: Option<usize>,
+    /// how much of that budget has been spent
+    pub agent_steps_used: usize,
     /// every agent run, in order: what it was, how it ended, and how many steps
     /// it took. This is the lifecycle record `uol dbg` prints.
     pub lifecycle: Vec<AgentRun>,
@@ -158,6 +163,8 @@ impl<'a> Interp<'a> {
             allow: HashMap::new(),
             read_only: false,
             lifecycle: Vec::new(),
+        agent_steps: None,
+        agent_steps_used: 0,
             functions: HashMap::new(),
             scopes: vec![HashMap::new()],
             entropy: None,
@@ -523,6 +530,37 @@ impl<'a> Interp<'a> {
                         1,
                     ));
                 }
+                if let Some(budget) = self.agent_steps {
+                    if self.agent_steps_used >= budget {
+                        // The run's agent budget is spent. The agent does not run,
+                        // and it says so as a value with a code rather than
+                        // silently returning nothing: a caller can branch on it.
+                        let message = format!(
+                            "the run's agent budget is spent ({} of {} steps used), so {:?} did not run",
+                            self.agent_steps_used, budget, name
+                        );
+                        self.lifecycle.push(AgentRun {
+                            name: name.clone(),
+                            status: "skipped",
+                            steps: 0,
+                            code: Some("UOL-AGENT-009".to_string()),
+                            message: Some(message.clone()),
+                            output: Vec::new(),
+                            value: String::new(),
+                        });
+                        return Ok(Value::Map(vec![
+                            ("agent".to_string(), Value::Str(name.clone())),
+                            ("status".to_string(), Value::Str("skipped".to_string())),
+                            ("steps".to_string(), Value::Int(0)),
+                            ("output".to_string(), Value::Str(String::new())),
+                            ("value".to_string(), Value::Null),
+                            ("error".to_string(), Value::Map(vec![
+                                ("code".to_string(), Value::Str("UOL-AGENT-009".to_string())),
+                                ("message".to_string(), Value::Str(message)),
+                            ])),
+                        ]));
+                    }
+                }
                 let mut bound = Vec::with_capacity(args.len());
                 for a in args {
                     bound.push(self.eval(a)?);
@@ -571,6 +609,7 @@ impl<'a> Interp<'a> {
                     _ => None,
                 };
                 let returned = value.display();
+                self.agent_steps_used += used;
                 self.lifecycle.push(AgentRun {
                     name: name.clone(),
                     status,

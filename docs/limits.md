@@ -46,9 +46,13 @@ Read this before believing anything above.
   `uol run file.uol --agent-record agents.jsonl` appends one JSON object per agent
   - name, status, steps, code, message, what it printed and what it returned - and
   `uol agents --record agents.jsonl` reads it back after the process is gone. What
-  that is not: there is no scheduler, no resumption of a half-finished agent, no
-  inter-agent messaging, no concurrency and no self-modification, and the lifecycle
-  the specification describes (`plan`, `act`, `memory`) is not implemented.
+  that is not: there is no scheduler in the sense of a clock or a queue - agents
+  run in the order the program spawns them - nothing resumes a half-finished
+  agent, there is no inter-agent messaging, no concurrency and no self-modification,
+  and the lifecycle the specification describes (`plan`, `act`, `memory`) is not
+  implemented. `--agent-steps N` caps what every agent in a run may use together: a
+  spawn past the cap does not run, returns `status: "skipped"` with
+  `UOL-AGENT-009`, and the program carries on.
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -99,7 +103,7 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 273 Python tests: the demo in three languages, the chain table, the
+- 277 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
