@@ -101,12 +101,29 @@ class Validator(unittest.TestCase):
         self.assertEqual(after - before, 1_000_000)
 
     def test_unfunded_payer_is_refused_by_the_validator_not_hidden(self):
-        broke = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        """A payer with no lamports must not produce a reported success.
+
+        Two things made this test wrong until 2026-12-20, and both were found by
+        running it on a scheduled CI job rather than by reading it. It used the
+        same mnemonic as the transfer test's recipient, so depending on test order
+        the "unfunded" payer had lamports from an earlier test. And it required an
+        exception specifically, when the claim being tested is that UOL does not
+        report success for a transfer the validator refused: a validator may
+        refuse at preflight or accept the transaction into a block and fail it
+        there, and both are refusals.
+
+        So: a mnemonic nothing else in this file uses, and the assertion is about
+        what is reported, not about which layer did the refusing.
+        """
+        broke = "legal winner thank year wave sausage worth useful legal winner thank yellow"
         recipient = uol_crypto.derive_account(MNEMONIC, "sol-devnet")["address"]
         signed = uol_sol.build(broke, "sol-local", {"to": recipient, "amount": 1_000_000}, self.urls)
-        with self.assertRaises(Exception) as ctx:
-            uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-local")
-        self.assertIn("rejected", str(ctx.exception).lower())
+        try:
+            result = uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-local")
+        except Exception as exc:  # noqa: BLE001 - any refusal is fine, silence is not
+            self.assertIn("rejected", str(exc).lower(), "the refusal must name itself: %s" % exc)
+        else:
+            self.assertFalse(result["mined"], "UOL reported a mined transfer from an unfunded payer")
 
 
 if __name__ == "__main__":
