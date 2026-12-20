@@ -5,7 +5,7 @@ within 2x of hand-written code**. Until this page existed, nothing in the
 repository measured it, which made it the one promise in the specification a
 reader could not check.
 
-It holds, with room: the worst case here is **1.07x**.
+It holds, with room: the worst case here is **1.11x**.
 
 ## What was measured
 
@@ -36,17 +36,17 @@ runs: 5, median reported, whole process including start-up
 
 benchmark target      uol (s)   hand (s)    ratio
 -------------------------------------------------
-collatz   c             0.360      0.361    1.00x
-collatz   js            2.762      2.687    1.03x
+collatz   c             0.365      0.364    1.00x
+collatz   js            2.953      2.671    1.11x
 collatz   answers agree: 277182223
-primes    c             0.475      0.476    1.00x
-primes    js            0.335      0.315    1.06x
+primes    c             0.471      0.472    1.00x
+primes    js            0.319      0.308    1.04x
 primes    answers agree: 148933
-sqrt      c             0.170      0.170    1.00x
-sqrt      js            0.326      0.306    1.07x
+sqrt      c             0.168      0.169    1.00x
+sqrt      js            0.321      0.300    1.07x
 sqrt      answers agree: 394018200876
 
-worst ratio: 1.07x (the spec's claim is 2x)
+worst ratio: 1.11x (the spec's claim is 2x)
 ```
 
 <!-- benchmarks:end -->
@@ -62,6 +62,13 @@ the JavaScript target made `collatz` 2.45x and `sqrt` 2.19x, because every `+` a
 `*` went through a checking call and every operand was evaluated twice. Measured
 again after the fix, the same programs are 1.03x and 1.07x. The claim was never
 edited to fit; the code was.
+
+A later correction cost a little and is kept anyway: the fuzzer found that
+`-1 * 0` printed `0` in the interpreter and `-0` in JavaScript, so an integer
+multiply now normalises a negative zero. That comparison is on the hottest path in
+`collatz`, which moved from 1.03x to 1.11x. It is still well inside the promise, and
+a language whose output depends on the target is worth less than eight percent of
+one benchmark.
 
 Read the JavaScript rows with the workload in mind: `collatz` is three seconds in
 both, because the work is integer arithmetic in a language with one number type,

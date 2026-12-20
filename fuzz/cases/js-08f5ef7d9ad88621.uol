@@ -1,0 +1,3 @@
+mode audit
+let n1 = 0
+print((n1 * -1))

@@ -274,14 +274,15 @@ impl Emitter {
         // (UOL-RUN-013/004/010). JavaScript answers Infinity, NaN, undefined and
         // NaN instead, so each one is checked here and the program stops where
         // `uol run` would have stopped it.
-        self.line("const __int_div = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: division by zero\"); } return Math.trunc(a / b); };");
-        self.line("const __int_mod = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: modulo by zero\"); } return a % b; };");
+        self.line("const __int_div = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: division by zero\"); } return __int_zero(Math.trunc(a / b)); };");
+        self.line("const __int_mod = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: modulo by zero\"); } return __int_zero(a % b); };");
         self.line("const __index = (c, at) => { if (Array.isArray(c) || typeof c === \"string\") { const n = c.length; if (typeof at !== \"number\" || !Number.isInteger(at)) { __loop_fail(\"UOL-RUN-005: cannot index a \" + __type(c) + \" with a \" + __type(at)); } if (at < 0 || at >= n) { __loop_fail(\"UOL-RUN-004: index \" + at + \" out of range for a list of \" + n); } return c[at]; } if (c && typeof c === \"object\") { const v = c[at]; return v === undefined ? null : v; } __loop_fail(\"UOL-RUN-004: index \" + at + \" of a value that cannot be indexed\"); };");
         self.line("const __int_of = (v) => { if (typeof v === \"string\") { const t = v.trim(); if (!/^[+-]?\\d+$/.test(t)) { __loop_fail(\"UOL-RUN-010: \" + JSON.stringify(v) + \" is not an integer\"); } return parseInt(t, 10); } if (typeof v === \"number\") { if (!Number.isFinite(v)) { __loop_fail(\"UOL-RUN-010: a number that is not finite has no integer form\"); } return Math.trunc(v); } __loop_fail(\"UOL-RUN-010: cannot convert \" + __type(v) + \" to Int\"); };");
         self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; throw e; };");
         self.line("const __loop_int = (v, code, line) => { if (typeof v !== \"number\" || !Number.isInteger(v)) { __loop_fail(code + \": a loop variant must be an Int (line \" + line + \")\"); } return v; };");
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
+        self.line("const __int_zero = (v) => v === 0 ? 0 : v;  // an Int zero is 0, never -0");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");
         self.line("const __bool_guard = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } };");
@@ -531,7 +532,15 @@ impl Emitter {
                 format!("{{{}}}", parts.join(", "))
             }
             Expr::Var(name) => self.resolve(name),
-            Expr::Unary(UnOp::Neg, inner) => format!("__neg({})", self.expr(inner)?),
+            Expr::Unary(UnOp::Neg, inner) => {
+                let inner_text = self.expr(inner)?;
+                let inner_ty = self.types.get(&typing::key(inner)).copied().unwrap_or(Ty::Unknown);
+                if inner_ty == Ty::Int {
+                    format!("__int_zero(-({}))", inner_text)
+                } else {
+                    format!("__neg({})", inner_text)
+                }
+            }
             Expr::Unary(UnOp::Not, inner) => format!("(!__truthy({}))", self.expr(inner)?),
             Expr::Binary(op, left, right) => {
                 let l = self.expr(left)?;
@@ -578,6 +587,11 @@ impl Emitter {
                             _ => "__mul",
                         };
                         return Ok(format!("{}(({}), ({}))", helper, l, r));
+                    }
+                    if js == "MUL" && lt == Ty::Int && rt == Ty::Int {
+                        // -1 * 0 is 0 in the interpreter's integers and -0 in
+                        // JavaScript's doubles; the display would then differ.
+                        return Ok(format!("(__int_zero(({}) * ({})))", l, r));
                     }
                     return Ok(format!("(({}) {} ({}))", l, op, r));
                 }

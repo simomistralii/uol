@@ -1,0 +1,5 @@
+mode audit
+let n0 = 3
+if n0 < 7 then
+  print((-1 * 0))
+end
