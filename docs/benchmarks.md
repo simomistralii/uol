@@ -30,19 +30,22 @@ because that is what a user feels. The reported time is the median of five runs;
 ```
 machine: Linux-7.3.4-x86_64-with-glibc2.35 x86_64, python 3.10.12
 compiler: cc -O2 -std=c11
-runs: 3, median reported, whole process including start-up
+runs: 5, median reported, whole process including start-up
 
 benchmark target      uol (s)   hand (s)    ratio
 -------------------------------------------------
-collatz   c             0.409      0.406    1.01x
-collatz   js            3.052      2.999    1.02x
-primes    c             0.525      0.528    1.00x
-primes    js            0.395      0.372    1.06x
-sqrt      c             0.240      0.239    1.01x
-sqrt      js            0.472      0.443    1.07x
+collatz   c             0.408      0.405    1.01x
+collatz   js            3.062      2.990    1.02x
+primes    c             0.527      0.527    1.00x
+primes    js            0.388      0.363    1.07x
+sqrt      c             0.239      0.238    1.00x
+sqrt      js            0.471      0.441    1.07x
 
 worst ratio: 1.07x (the spec's claim is 2x)
 ```
+
+A second run with three repeats moved every ratio by at most 0.01x, so the
+figures are stable on this machine rather than a lucky sample.
 
 Read the JavaScript rows with the workload in mind: `collatz` is three seconds in
 both, because the work is integer arithmetic in a language with one number type,
