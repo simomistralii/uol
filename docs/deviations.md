@@ -579,3 +579,49 @@ phrase should not exist.
   get to be called a chain.
 - `*-mainnet` keys exist and are refused at runtime, by chain id for EVM, by the
   node's own chain field for Bitcoin, by genesis hash for Solana.
+
+## 27. History reads come from a local indexer, and say so
+
+`sidecar/uol_indexer.py` reads an address's history from the SQLite database
+indexer-lab builds from your own nodes. It is read-only: UOL never starts a sync,
+never indexes anything itself, and never writes to that file.
+
+The result is shaped to keep the provenance honest. A history is a local file
+read, not a node call, so it returns `source: "indexer:<path>"` and the indexer's
+own `coverage` window instead of a per-node provenance array. A history that
+looked like a node answer would be worse than no history.
+
+Refusals, each with a test:
+
+| case | code |
+| --- | --- |
+| a non-EVM family (btc, ltc, doge, sol): indexer-lab does not index it | `UOL-HIST-001` |
+| no database configured, or the file does not exist | `UOL-HIST-002` |
+| `*-mainnet` | `UOL-HIST-004` |
+| the vendored indexer-lab is missing | `UOL-HIST-005` |
+| an unknown kind filter | `UOL-HIST-006` |
+| a malformed `before` cursor | `UOL-HIST-007` |
+| the index is bound to a different chain, or says nothing about which chain it holds | `UOL-HIST-003` |
+| the store rejects the query | `UOL-HIST-008` |
+
+**No SQL of our own.** Every read goes through indexer-lab's `Store` API
+(`history`, `coverage`, `meta`). When their schema changes, the break happens at
+that boundary as a loud error rather than as a query of ours that quietly means
+something else. The identity check works the same way: the store is asked what
+chain it holds through its own API, and that answer is compared with the chain
+identity from registry-lab (or, for a local devnet registry-lab does not carry,
+from rpc-mesh's builtin registry). Nothing is inferred from a table name or a row.
+
+An address with no entries returns an empty list, which is the one case where an
+empty answer is the answer: the database covers that window and has nothing for
+that address. Coverage is reported alongside, so a gap is visible rather than
+implied.
+
+**Scope.** indexer-lab is an EVM indexer: native transfers, internal transfers
+from call traces, ERC-20/721/1155 transfers and withdrawals. Bitcoin-family and
+Solana history would need a different indexer, and this build does not pretend
+otherwise.
+
+**Not built:** starting or scheduling a sync, querying the indexer's HTTP server
+(the store is read directly), and any dependency resolution between an index and
+a transaction UOL is about to sign.

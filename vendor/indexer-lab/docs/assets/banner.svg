@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-label="indexer-lab: blocks from your own nodes, checked against their hashes, into a local index">
+<title>indexer-lab: blocks from your own nodes, checked against their hashes, into a local index</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#060a14"/><stop offset="1" stop-color="#0e1730"/></linearGradient>
+<pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="#15213b" stroke-width="1"/></pattern>
+<linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<style>
+@keyframes dash{to{stroke-dashoffset:-56}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes fade{0%,30%{opacity:1}60%,100%{opacity:.18}}
+.wire{stroke-dasharray:8 20;animation:dash 1.8s linear infinite}
+.pulse{animation:pulse 2.6s ease-in-out infinite}
+.rise{opacity:0;animation:rise .6s ease-out forwards}
+.blink{animation:blink 1.4s steps(2) infinite}
+.fade{animation:fade 4s ease-in-out infinite alternate}
+@media (prefers-reduced-motion: reduce){.wire,.pulse,.blink,.fade{animation:none}.rise{animation:none;opacity:1}}
+</style>
+<rect width="1200" height="400" rx="18" fill="url(#bg)"/>
+<rect width="1200" height="400" rx="18" fill="url(#grid)" opacity=".55"/>
+<g font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+<text x="48" y="76" font-size="52" fill="#eef2ff" font-weight="800" letter-spacing="-1">indexer-lab</text>
+<text x="50" y="106" font-size="17" fill="#97a3c2">Full EVM address history from nodes you run. Every block checked before it is stored.</text>
+<text x="1152" y="76" font-size="15" fill="#5d6a8c" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">v0.1.0</text>
+</g>
+<text x="48" y="146" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">YOUR NODES · VERDICT FROM THE SYNC</text>
+<g class="rise" style="animation-delay:0.0s">
+<rect x="48" y="160" width="330" height="42" rx="12" fill="#0b1328" stroke="#fb7185" stroke-opacity=".6"/>
+<circle cx="64" cy="174" r="4" fill="#fb7185" class="pulse"/>
+<text x="76" y="178" font-size="13" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">liar</text>
+<text x="150" y="178" font-size="11.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">rewrites a token amount</text>
+<text x="64" y="194" font-size="10.5" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">rejected: the receipts do not match receiptsRoot</text>
+</g>
+<text x="392" y="186" font-size="16" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" class="blink">×</text>
+<g class="rise" style="animation-delay:0.3s">
+<rect x="48" y="212" width="330" height="42" rx="12" fill="#0b1328" stroke="#fb7185" stroke-opacity=".6"/>
+<circle cx="64" cy="226" r="4" fill="#fb7185" class="pulse"/>
+<text x="76" y="230" font-size="13" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">forger</text>
+<text x="150" y="230" font-size="11.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">serves a forged branch</text>
+<text x="64" y="246" font-size="10.5" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">rejected: served block 19 as 0x949816…; the majority</text>
+</g>
+<text x="392" y="238" font-size="16" fill="#fb7185" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" class="blink">×</text>
+<g class="rise" style="animation-delay:0.6s">
+<rect x="48" y="264" width="330" height="42" rx="12" fill="#0b1328" stroke="#34d399" stroke-opacity=".6"/>
+<circle cx="64" cy="278" r="4" fill="#34d399" class="pulse"/>
+<text x="76" y="282" font-size="13" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">alpha</text>
+<text x="150" y="282" font-size="11.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">honest, callTracer</text>
+<text x="64" y="298" font-size="10.5" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">used</text>
+</g>
+<path d="M378 285 C 420 285, 430 262, 470 262" fill="none" stroke="#34d399" stroke-opacity=".75" stroke-width="1.5" class="wire"/>
+<g class="rise" style="animation-delay:0.9s">
+<rect x="48" y="316" width="330" height="42" rx="12" fill="#0b1328" stroke="#34d399" stroke-opacity=".6"/>
+<circle cx="64" cy="330" r="4" fill="#34d399" class="pulse"/>
+<text x="76" y="334" font-size="13" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">beta</text>
+<text x="150" y="334" font-size="11.5" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">honest, trace_block only</text>
+<text x="64" y="350" font-size="10.5" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">used</text>
+</g>
+<path d="M378 337 C 420 337, 430 262, 470 262" fill="none" stroke="#34d399" stroke-opacity=".75" stroke-width="1.5" class="wire"/>
+<rect x="470" y="160" width="330" height="200" rx="16" fill="#0a1124" stroke="url(#beam)" stroke-width="1.6" filter="url(#glow)"/>
+<text x="490" y="190" font-size="10.5" fill="#22d3ee" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">BEFORE ANYTHING IS STORED</text>
+<text x="490" y="218" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">header</text>
+<text x="570" y="218" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">hashes to the block hash</text>
+<text x="490" y="241" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">txs</text>
+<text x="570" y="241" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">hash to their hashes, root matches</text>
+<text x="490" y="264" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">senders</text>
+<text x="570" y="264" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">recovered from each signature</text>
+<text x="490" y="287" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">receipts</text>
+<text x="570" y="287" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">match receiptsRoot</text>
+<text x="490" y="310" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">traces</text>
+<text x="570" y="310" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">fit their transactions</text>
+<text x="490" y="333" font-size="13" fill="#a78bfa" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">anchor</text>
+<text x="570" y="333" font-size="12" fill="#97a3c2" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">majority agrees on the tip</text>
+<path d="M800 262 L 860 262" fill="none" stroke="url(#beam)" stroke-width="2" class="wire"/>
+<text x="860" y="146" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">THE INDEX · SQLITE</text>
+<rect x="860" y="160" width="292" height="200" rx="12" fill="#0b1328" stroke="#34d399" stroke-opacity=".6"/>
+<text x="880" y="190" font-size="14" fill="#eef2ff" font-weight="600" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">blocks 0–40  ·  92 txs</text>
+<rect x="880" y="208" width="8" height="8" rx="2" fill="#60a5fa"/>
+<text x="896" y="216" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">withdrawal</text>
+<text x="1130" y="216" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">80</text>
+<rect x="880" y="230" width="8" height="8" rx="2" fill="#22d3ee"/>
+<text x="896" y="238" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">native</text>
+<text x="1130" y="238" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">71</text>
+<rect x="880" y="252" width="8" height="8" rx="2" fill="#f472b6"/>
+<text x="896" y="260" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">erc1155</text>
+<text x="1130" y="260" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">30</text>
+<rect x="880" y="274" width="8" height="8" rx="2" fill="#a78bfa"/>
+<text x="896" y="282" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">internal</text>
+<text x="1130" y="282" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">30</text>
+<rect x="880" y="296" width="8" height="8" rx="2" fill="#34d399"/>
+<text x="896" y="304" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">erc20</text>
+<text x="1130" y="304" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">13</text>
+<rect x="880" y="318" width="8" height="8" rx="2" fill="#fbbf24"/>
+<text x="896" y="326" font-size="12" fill="#97a3c2" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">erc721</text>
+<text x="1130" y="326" font-size="12" fill="#eef2ff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" text-anchor="end">10</text>
+<text x="48" y="388" font-size="11" fill="#5d6a8c" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">Drawn by tools/figures.py from a real run against the fake nodes in tools/fakechain.py.</text>
+</svg>

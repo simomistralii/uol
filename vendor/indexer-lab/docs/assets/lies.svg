@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="386" viewBox="0 0 1200 386" role="img" aria-label="Each way a node can lie, what caught it, and the index that came out">
+<title>Each way a node can lie, what caught it, and the index that came out</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#060a14"/><stop offset="1" stop-color="#0e1730"/></linearGradient>
+<pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M26 0H0V26" fill="none" stroke="#15213b" stroke-width="1"/></pattern>
+<linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<style>
+@keyframes dash{to{stroke-dashoffset:-56}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes fade{0%,30%{opacity:1}60%,100%{opacity:.18}}
+.wire{stroke-dasharray:8 20;animation:dash 1.8s linear infinite}
+.pulse{animation:pulse 2.6s ease-in-out infinite}
+.rise{opacity:0;animation:rise .6s ease-out forwards}
+.blink{animation:blink 1.4s steps(2) infinite}
+.fade{animation:fade 4s ease-in-out infinite alternate}
+@media (prefers-reduced-motion: reduce){.wire,.pulse,.blink,.fade{animation:none}.rise{animation:none;opacity:1}}
+</style>
+<rect width="1200" height="386" rx="18" fill="url(#bg)"/>
+<rect width="1200" height="386" rx="18" fill="url(#grid)" opacity=".55"/>
+<text x="48" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">A NODE LIES ABOUT …</text>
+<text x="400" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">CAUGHT BY</text>
+<text x="900" y="46" font-size="10.5" fill="#5d6a8c" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" letter-spacing="2">INDEX = HONEST NODE&#x27;S?</text>
+<g class="rise" style="animation-delay:0.00s">
+<rect x="40" y="70" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="94" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">a transaction&#x27;s value</text>
+<text x="400" y="94" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">block 1: transaction 0: its fields do not hash to 0x04949d…</text>
+<text x="900" y="94" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<g class="rise" style="animation-delay:0.25s">
+<rect x="40" y="116" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="140" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">a transaction&#x27;s sender</text>
+<text x="400" y="140" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">block 1: transaction 0: signed by another sender than &#x27;from&#x27;</text>
+<text x="900" y="140" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<g class="rise" style="animation-delay:0.50s">
+<rect x="40" y="162" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="186" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">a token transfer&#x27;s amount</text>
+<text x="400" y="186" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">block 3: the receipts do not match receiptsRoot</text>
+<text x="900" y="186" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<g class="rise" style="animation-delay:0.75s">
+<rect x="40" y="208" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="232" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">a header field</text>
+<text x="400" y="232" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">block 1: the header does not hash to the block hash</text>
+<text x="900" y="232" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<g class="rise" style="animation-delay:1.00s">
+<rect x="40" y="254" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="278" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">a whole branch, hashes valid</text>
+<text x="400" y="278" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">served block 19 as 0x949816…; the majority has 0xc79d17…</text>
+<text x="900" y="278" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<g class="rise" style="animation-delay:1.25s">
+<rect x="40" y="300" width="1120" height="38" rx="10" fill="#0b1328" stroke="#34d399" stroke-opacity=".45"/>
+<text x="60" y="324" font-size="14" fill="#eef2ff" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-weight="600">an internal transfer</text>
+<text x="400" y="324" font-size="12" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace">trace quorum: 2 of 3 tracing nodes disagree with it</text>
+<text x="900" y="324" font-size="13" fill="#34d399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="600">yes, liar quarantined</text>
+</g>
+<text x="48" y="368" font-size="11" fill="#5d6a8c" font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">Traces are committed by no hash: the last row needs trace_quorum and two honest tracing nodes. Drawn from a real run.</text>
+</svg>

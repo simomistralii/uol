@@ -22,6 +22,7 @@ import os
 import uol_audit
 import uol_auditlog
 import uol_pcc
+import uol_indexer
 import uol_pkg
 import uol_btc
 import uol_crypto
@@ -174,6 +175,9 @@ METHODS = {
     "tx.build": _m_tx_build,
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
+    "indexer.history": lambda params: uol_indexer.history(
+        params["chain"], params["address"], params.get("database"),
+        int(params.get("limit", 50)), params.get("kinds"), params.get("before")),
     "pkg.sign": lambda params: uol_pkg.sign(
         params["dir"], params["seed"], params["name"], params["version"], params["entry"],
         params.get("registry", "local")),

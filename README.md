@@ -97,7 +97,7 @@ the endpoint is a mock or a real node.
 
 ```bash
 cargo test                                   # 17 core tests
-python3 -m unittest discover -s tests        # 139 sidecar, crypto, pcc, pkg, tx and end-to-end tests
+python3 -m unittest discover -s tests        # 165 sidecar, crypto, pcc, pkg, indexer, tx and end-to-end tests
 python3 -m pip install -r requirements.lock  # optional: the published labs
 ```
 
@@ -216,6 +216,12 @@ it is enforced again on every call, not only at compile time.
 
 Read this before believing anything above.
 
+- **History comes from a local indexer, and only for EVM.** `UOL_INDEXER_DB`
+  points at the SQLite file indexer-lab wrote from your own nodes; UOL reads it,
+  read-only, and never runs a sync. A non-EVM family is refused with
+  `UOL-HIST-001` rather than answered with an empty list, because "no
+  transactions" and "not indexed" must never look the same, and mainnet history
+  is refused like everything else.
 - **`uol pkg` has no registry.** It signs, verifies and installs from a local
   directory into a local store. There is no fetch, no dependency resolution and
   no version solver: those are refused with `UOL-PKG-011/012`, not silently
