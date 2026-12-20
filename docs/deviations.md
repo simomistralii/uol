@@ -844,8 +844,13 @@ is how `xs[0]` has a type before the program runs. Indexing is checked
 works. A list whose elements do not share one type, an empty list (which has no
 element type to give C), and a list of lists are refused with `UOL-CODEGEN-029`.
 `for` iterates a list, with `break` and `continue` behaving as they do in the
-interpreter. Maps, looping over a string, and `int` of a string still refuse with
-`UOL-CODEGEN-022`.
+interpreter. `int("42")` parses with the interpreter's rule (trim, then the whole string has to
+be a number, `UOL-RUN-010` otherwise). One small difference is stated rather than
+hidden: the interpreter trims Unicode whitespace and the emitted code trims ASCII
+whitespace, so a string padded with a non-breaking space refuses here instead of
+parsing there.
+
+Maps and looping over a string still refuse with `UOL-CODEGEN-022`.
 
 Concatenation itself follows the interpreter, which displays the other side: `"a"
 + 1` is `"a1"`, `1.5 + "!"` is `"1.5!"`. The pure builtins `len`, `str`, `int`

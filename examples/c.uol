@@ -62,6 +62,7 @@ print(str(total) + "/" + str(2.5))
 print(type(total))
 print(type(2.5))
 print(int(2.9))
+print(int(" 42 ") + 1)
 
 // Lists carry their element type, because C has to know it before the list
 // exists. A mixed list or an empty one is refused at build with UOL-CODEGEN-029.

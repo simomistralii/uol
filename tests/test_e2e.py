@@ -561,6 +561,41 @@ class Codegen(unittest.TestCase):
         self.assertIn("UOL-RUN-020", ran.stderr)
         self.assertIn("arena", ran.stderr)
 
+    def test_int_of_a_string_parses_and_refuses_like_the_interpreter(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "parse.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nprint(int("42") + 1)\nprint(int(" -7 "))\nprint(int("+5"))\n')
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "parse.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "parse")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.stdout, interpreted)
+        # and a string that is not a number refuses with the interpreter's code
+        bad = os.path.join(self.dir, "bad.uol")
+        with open(bad, "w", encoding="utf-8") as handle:
+            handle.write('mode audit\nprint(int("nope"))\n')
+        interpreted_bad = subprocess.run([BIN, "run", bad], capture_output=True, text=True,
+                                         cwd=ROOT, timeout=120)
+        self.assertIn("UOL-RUN-010", interpreted_bad.stderr)
+        target_bad = os.path.join(self.dir, "bad.c")
+        subprocess.run([BIN, "build", bad, "--target", "c", "--out", target_bad],
+                       check=True, capture_output=True, text=True, cwd=ROOT, timeout=120)
+        binary_bad = os.path.join(self.dir, "bad")
+        subprocess.run([compiler, "-std=c11", "-o", binary_bad, target_bad], check=True,
+                       capture_output=True, text=True, timeout=120)
+        ran_bad = subprocess.run([binary_bad], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(ran_bad.returncode, 0)
+        self.assertIn("UOL-RUN-010", ran_bad.stderr)
+
     def test_a_map_is_still_refused_in_c(self):
         source = os.path.join(self.dir, "mapref.uol")
         with open(source, "w", encoding="utf-8") as handle:
