@@ -71,6 +71,8 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 | [`docs/refusals.md`](docs/refusals.md) | all 115 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
+| [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |
+| [`SECURITY.md`](SECURITY.md) | how to report a vulnerability, and what is in scope |
 | [`CHANGELOG.md`](CHANGELOG.md) | what changed in each release |
 
 ## License

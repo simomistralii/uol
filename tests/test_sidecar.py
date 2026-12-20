@@ -254,7 +254,8 @@ class DocsPages(unittest.TestCase):
     def test_the_readme_points_at_the_reference_pages(self):
         readme = self.read("README.md")
         for page in ("docs/guide.md", "docs/limits.md", "docs/refusals.md",
-                     "docs/PROVENANCE.md", "docs/fr/index.md", "docs/ar/index.md"):
+                     "docs/PROVENANCE.md", "docs/changes.md", "docs/fr/index.md",
+                     "docs/ar/index.md", "SECURITY.md"):
             self.assertIn("(%s)" % page, readme, page)
 
     def test_the_readme_is_a_front_page_not_the_manual(self):
