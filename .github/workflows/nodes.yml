@@ -56,10 +56,14 @@ jobs:
       - name: install anvil
         run: |
           set -euo pipefail
-          # foundry's installer is the supported path; it puts anvil in ~/.foundry/bin
+          # foundry's installer is the supported path. It puts foundryup in
+          # ~/.config/.foundry/bin (it moved there), and foundryup then installs
+          # anvil into ~/.foundry/bin, which is where the tests look for it.
           curl -sSL https://foundry.paradigm.xyz | bash
-          "$HOME/.foundry/bin/foundryup" --install nightly 2>/dev/null || "$HOME/.foundry/bin/foundryup"
+          export PATH="$PATH:$HOME/.config/.foundry/bin"
+          foundryup
           "$HOME/.foundry/bin/anvil" --version
+          echo "$HOME/.foundry/bin" >> "$GITHUB_PATH"
       - name: the Bitcoin regtest proof
         run: |
           export PATH="$HOME/.foundry/bin:$PATH"
