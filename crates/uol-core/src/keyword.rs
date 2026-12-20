@@ -59,6 +59,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("TIP", &["tip", "sommet", "قمة"]),
     ("REORG", &["reorg", "réorganisation", "reorganisation", "إعادة_تنظيم"]),
     ("HEALTH", &["health", "santé", "sante", "صحة"]),
+    ("LOOKALIKE", &["lookalike", "ressemblante", "مشابه"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

@@ -922,6 +922,11 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "chainstate.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out, ["btc tip 870000", "reorged false, depth 0",
                                "http://127.0.0.1:8545 healthy", "http://127.0.0.1:8546 healthy"], out)
+    def test_lookalike_flags_a_poisoned_address(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "lookalike.uol")).stdout.strip().splitlines()
+        self.assertEqual(out[0], "0x70997970C51812dc3A010C7d01b50e0d17dc79C8 known")
+        self.assertIn("SUSPICIOUS: resembles 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 (5 + 4 characters)", out[1])
+        self.assertEqual(out[2], "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc new, resembles nothing known")
 
     def test_taproot_account_is_bip86(self):
         out = run_uol("run", os.path.join(EXAMPLES, "taproot.uol")).stdout.strip().splitlines()

@@ -38,6 +38,7 @@ impl Backend for Fake {
             "node.tip" => json!({"height": 100, "hash": "aa", "hashes": {"100": "aa", "99": "bb"}}),
             "node.reorg" => json!({"reorged": true, "depth": 3, "common_height": 96}),
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
+            "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
             "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
             "node.balance" => json!({
@@ -1494,6 +1495,67 @@ fn chain_state_has_french_and_arabic_names() {
     let ar = parse_ok(&format!("mode read\n{}let t = قمة(btc)\nprint(إعادة_تنظيم(btc, t))\nprint(صحة(btc))", BTC_NODE)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
+}
+
+// ------------------------------------------------------------------ look-alikes
+
+#[test]
+fn lookalike_catches_poisoning_and_nothing_else() {
+    use uol_core::address::lookalikes;
+    let known = vec![
+        "0x70997970C51812dc3A010C7d01b50e0d17dc79C8".to_string(),
+        "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx".to_string(),
+        "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM".to_string(),
+    ];
+    // the same address in another case is the same address
+    assert_eq!(lookalikes("0x70997970c51812dc3a010c7d01b50e0d17dc79c8", &known), (true, vec![]));
+    // same ends, different middle: poisoning
+    let (exact, m) = lookalikes("0x70997a11b2C3D4E5f60718293A4B5C6D7E8f79C8", &known);
+    assert!(!exact);
+    assert_eq!((m[0].prefix, m[0].suffix), (5, 4));
+    // one character off, anywhere: a typo or a poison
+    let (_, m) = lookalikes("bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgy", &known);
+    assert_eq!(m[0].distance, 1);
+    // Base58 keeps its case: a case change is a different address, one edit away
+    let (exact, m) = lookalikes("9wzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", &known);
+    assert!(!exact && m[0].distance == 1);
+    // unrelated addresses are not flagged
+    assert_eq!(lookalikes("0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc", &known), (false, vec![]));
+    assert_eq!(lookalikes("0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC", &known), (false, vec![]));
+}
+
+#[test]
+fn a_poisoned_recipient_is_refused_before_anything_is_built() {
+    let program = |extra: &str| {
+        format!(
+            "mode sign\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nsecure {{\n  @secret let k = \"test test test test test test test test test test test junk\"\n  let s = sign(k, \"eth-devnet\", {{\"to\": \"0x70997a11b2C3D4E5f60718293A4B5C6D7E8f79C8\", \"value\": \"1\", \"known\": [\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\"]{}}})\n}}",
+            extra
+        )
+    };
+    let (prog, _) = analyze(&program("")).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&prog).expect_err("refused").code, "UOL-SCAM-001");
+    assert!(backend.calls.iter().all(|(m, _)| m != "tx.build"), "nothing is built for a poisoned recipient");
+    let (prog, _) = analyze(&program(", \"allow_lookalike\": true")).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&prog).unwrap_or_else(|d| panic!("run failed: {}", d));
+    assert!(backend.calls.iter().any(|(m, _)| m == "tx.build"));
+}
+
+#[test]
+fn lookalike_runs_in_audit_and_has_its_names() {
+    let en = "mode audit\nprint(lookalike(\"0xab\", [\"0xac\"]))";
+    let (program, _) = analyze(en).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert!(backend.calls.iter().all(|(m, _)| m == "health"), "lookalike asks nothing of the sidecar");
+    let fr = parse_ok("mode audit\nprint(ressemblante(\"0xab\", [\"0xac\"]))").to_json();
+    let ar = parse_ok("mode audit\nprint(مشابه(\"0xab\", [\"0xac\"]))").to_json();
+    assert_eq!(parse_ok(en).to_json(), fr);
+    assert_eq!(fr, ar);
 }
 
 // ------------------------------------------------------------------ locale

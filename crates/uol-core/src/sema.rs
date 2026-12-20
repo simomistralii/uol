@@ -839,6 +839,7 @@ impl Ctx {
             "PSBT" => (3, 3),
             "TIP" | "HEALTH" => (1, 1),
             "REORG" => (2, 2),
+            "LOOKALIKE" => (2, 2),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),

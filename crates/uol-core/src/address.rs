@@ -408,3 +408,75 @@ pub fn validate(chain: &str, address: &str, strict: bool) -> Result<Option<Check
     }
     Ok(None)
 }
+
+// ------------------------------------------------------------------ look-alikes
+
+/// One known address that `address` resembles without being it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lookalike {
+    pub known: String,
+    pub prefix: usize,
+    pub suffix: usize,
+    pub distance: usize,
+}
+
+/// The part of an address a person compares: hex without `0x` and in one case,
+/// the data part of a Bech32 address, a Base58 address as it is (its case
+/// matters).
+fn comparable(address: &str) -> String {
+    let a = address.trim();
+    if let Some(hex) = a.strip_prefix("0x").or_else(|| a.strip_prefix("0X")) {
+        return hex.to_ascii_lowercase();
+    }
+    let low = a.to_ascii_lowercase();
+    if let Some(pos) = low.rfind('1') {
+        let (hrp, data) = (&low[..pos], &low[pos + 1..]);
+        let bech = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+        if !hrp.is_empty() && data.len() >= 6 && data.chars().all(|c| bech.contains(c)) && a.chars().all(|c| !c.is_ascii_uppercase()) {
+            return data.to_string();
+        }
+    }
+    a.to_string()
+}
+
+fn levenshtein(a: &[char], b: &[char]) -> usize {
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut cur = vec![i + 1; b.len() + 1];
+        for (j, cb) in b.iter().enumerate() {
+            cur[j + 1] = (prev[j] + usize::from(ca != cb)).min(prev[j + 1] + 1).min(cur[j] + 1);
+        }
+        prev = cur;
+    }
+    prev[b.len()]
+}
+
+/// Is `address` one of `known`, and which known addresses does it resemble?
+///
+/// Address poisoning sends a dust transfer from an address that shares the
+/// first and last characters of one the victim uses, hoping it is copied from
+/// the history later. So an address counts as a look-alike of a known one when
+/// it is not that address and either shares at least three characters at each
+/// end (seven or more in all), or is within two edits of it.
+pub fn lookalikes(address: &str, known: &[String]) -> (bool, Vec<Lookalike>) {
+    let mine = comparable(address);
+    let a: Vec<char> = mine.chars().collect();
+    let mut exact = false;
+    let mut out = Vec::new();
+    for k in known {
+        let theirs = comparable(k);
+        if theirs == mine {
+            exact = true;
+            continue;
+        }
+        let b: Vec<char> = theirs.chars().collect();
+        let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        let suffix = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count();
+        let distance = levenshtein(&a, &b);
+        if (prefix >= 3 && suffix >= 3 && prefix + suffix >= 7) || distance <= 2 {
+            out.push(Lookalike { known: k.clone(), prefix, suffix, distance });
+        }
+    }
+    out.sort_by_key(|l| l.distance);
+    (exact, out)
+}

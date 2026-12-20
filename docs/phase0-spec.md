@@ -141,6 +141,7 @@ Builtin names are localized by the same mechanism:
 | TIP | tip | sommet | قمة |
 | REORG | reorg | réorganisation | إعادة_تنظيم |
 | HEALTH | health | santé | صحة |
+| LOOKALIKE | lookalike | ressemblante | مشابه |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |
