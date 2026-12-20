@@ -240,6 +240,47 @@ class NetworkAndFinality(unittest.TestCase):
         self.assertIn("mainnet", r["error"]["message"])
 
 
+class ProvenanceDoc(unittest.TestCase):
+    """docs/PROVENANCE.md cannot drift from the code it describes."""
+
+    def setUp(self):
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.doc = open(os.path.join(root, "docs", "PROVENANCE.md"), encoding="utf-8").read()
+        self.vendor = open(os.path.join(root, "vendor", "VENDOR.md"), encoding="utf-8").read()
+
+    def test_every_chain_key_is_in_the_table(self):
+        import uol_mesh
+        for (family, network), key in uol_mesh._MAP.items():
+            self.assertIn("`%s-%s`" % (family, network), self.doc,
+                          "%s-%s is missing from docs/PROVENANCE.md" % (family, network))
+
+    def test_every_component_pin_matches_the_vendor_file(self):
+        import re
+        pins = set(re.findall(r"`([0-9a-f]{40}|[0-9a-f]{8})`", self.vendor))
+        for name in ("rpc-mesh", "registry-lab", "indexer-lab"):
+            row = next((line for line in self.doc.splitlines() if "| `%s` |" % name in line), None)
+            self.assertIsNotNone(row, "%s has no row in docs/PROVENANCE.md" % name)
+            pin = re.search(r"`([0-9a-f]{8,40})`", row).group(1)
+            self.assertIn(pin, pins, "%s is pinned at %s in PROVENANCE.md but not in VENDOR.md" % (name, pin))
+
+
+class MainnetGuard(unittest.TestCase):
+    def test_every_mainnet_chain_in_the_registry_is_refused(self):
+        import uol_mesh
+        mainnets = [c for c in uol_mesh.registry().chains(network="mainnet") if c.chain_id]
+        self.assertGreaterEqual(len(mainnets), 7, "the registry should carry the EVM mainnets")
+        for chain in mainnets:
+            self.assertTrue(uol_mesh.is_mainnet(chain_id=chain.chain_id), chain.key)
+            self.assertTrue(uol_mesh.is_mainnet(key=chain.key), chain.key)
+
+    def test_no_testnet_or_devnet_is_refused(self):
+        import uol_mesh
+        for chain in uol_mesh.registry().chains():
+            if chain.network != "mainnet":
+                self.assertFalse(uol_mesh.is_mainnet(key=chain.key), chain.key)
+
+
 class AllChainsRead(unittest.TestCase):
     """Every chain UOL accepts either answers with a proven identity or refuses
     with a code. Nothing guesses, and nothing answers under a name it is not."""

@@ -219,7 +219,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
 def send_raw(urls: list, raw_tx: str, expect_chain: str | None = None, timeout: float = 15.0) -> dict:
     info = uol_rpc.call_with_fallback(expect_chain or "btc-regtest", urls, "getblockchaininfo", [], timeout=timeout)["result"]
     chain_name = info.get("chain")
-    if chain_name == "main":
+    if chain_name == "main" or uol_mesh.is_mainnet(key=uol_mesh.mesh_key(expect_chain or "btc-regtest")):
         raise ValueError("refusing to broadcast to Bitcoin mainnet")
     expect_net = uol_mesh.network_of(expect_chain) if expect_chain else None
     if expect_net and chain_name != expect_net:

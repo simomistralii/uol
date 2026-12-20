@@ -136,6 +136,38 @@ def network_of(chain: str) -> str | None:
     return key.split("-", 1)[1] or None
 
 
+def is_mainnet(chain_id: int | None = None, key: str | None = None) -> bool:
+    """Is this chain mainnet, according to registry-lab?
+
+    The mainnet guard reads the registry instead of a hand-kept set of chain
+    IDs: a chain added there as mainnet is refused here without anyone
+    remembering to add its ID to a list in the sidecar.
+    """
+    try:
+        reg = registry()
+    except MeshRefused:
+        return False
+    if key is not None:
+        entry = reg.get(key)
+        return bool(entry is not None and entry.is_mainnet)
+    if chain_id is not None:
+        entry = reg.by_chain_id(chain_id)
+        return bool(entry is not None and entry.is_mainnet)
+    return False
+
+
+def mainnet_genesis(family: str) -> str | None:
+    """The genesis hash of the mainnet chain of a family, from registry-lab."""
+    try:
+        reg = registry()
+    except MeshRefused:
+        return None
+    for entry in reg.chains(family=family, network="mainnet"):
+        if entry.genesis_hash:
+            return entry.genesis_hash
+    return None
+
+
 def mesh_key(chain: str, network: str | None = None) -> str:
     """The rpc-mesh chain for this UOL chain key, or a refusal. The network is
     part of the key: a bare family name is refused, as it is everywhere."""

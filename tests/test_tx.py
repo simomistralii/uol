@@ -132,6 +132,28 @@ class BitcoinEncoding(unittest.TestCase):
             uol_btc.build(MNEMONIC, "btc-mainnet", {"to": "bc1qxyz", "amount": 1000}, ["http://127.0.0.1:8332"])
         self.assertIn("UOL-CHAIN-002", str(ctx.exception))
 
+    def test_the_mainnet_guard_is_the_registry_not_a_short_list(self):
+        # the hand-kept set this guard used to read stopped at 1, 56 and 137;
+        # avalanche (43114), arbitrum (42161), optimism (10) and base (8453) were
+        # never in it. The registry knows all of them.
+        import uol_mesh
+        for chain_id in (1, 56, 137, 42161, 10, 8453, 43114):
+            self.assertTrue(uol_mesh.is_mainnet(chain_id=chain_id), chain_id)
+        self.assertFalse(uol_mesh.is_mainnet(chain_id=31337))
+        self.assertFalse(uol_mesh.is_mainnet(chain_id=97))
+
+    def test_broadcast_refuses_a_mainnet_chain_id_outside_the_old_set(self):
+        import uol_rpc
+        import uol_tx
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: {"result": hex(43114)}
+        try:
+            with self.assertRaises(ValueError) as ctx:
+                uol_tx.send_raw(["http://127.0.0.1:8555"], "0xdead", 43114, chain="avalanche-testnet")
+            self.assertIn("mainnet", str(ctx.exception))
+        finally:
+            uol_rpc.call_with_fallback = original
+
     def test_a_mainnet_node_is_refused_even_for_a_proven_chain(self):
         import uol_btc
         import uol_rpc

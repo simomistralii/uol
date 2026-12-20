@@ -14,8 +14,11 @@ import json
 import time
 
 import uol_crypto
+import uol_mesh
 import uol_rpc
 
+#: kept for callers that ask, but the guard itself reads registry-lab: a chain
+#: it lists as mainnet is refused without anyone maintaining a set here
 MAINNET_CHAIN_IDS = {1, 56, 137}
 TESTNET_NAMES = {11155111: "sepolia", 17000: "holesky", 97: "bsc-testnet", 80001: "polygon-mumbai", 80002: "polygon-amoy"}
 
@@ -170,7 +173,7 @@ def send_raw(urls: list, raw_tx: str, expect_chain_id: int | None = None, timeou
              chain: str = "eth-devnet") -> dict:
     """Send a signed raw transaction, refusing mainnet and any chain mismatch."""
     chain_id = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_chainId", [], timeout=timeout)["result"])
-    if chain_id in MAINNET_CHAIN_IDS:
+    if uol_mesh.is_mainnet(chain_id=chain_id) or chain_id in MAINNET_CHAIN_IDS:
         raise ValueError("refusing to broadcast to mainnet (chain id %d)" % chain_id)
     if expect_chain_id is not None and chain_id != expect_chain_id:
         raise ValueError("node reports chain id %d but the transaction was built for %d" % (chain_id, expect_chain_id))

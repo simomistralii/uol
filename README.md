@@ -30,6 +30,13 @@ The same program in French (`examples/wallet.fr.uol`) and Arabic
 (`examples/wallet.ar.uol`) prints exactly the same lines, and `uol ast` prints
 byte-identical JSON for all three. A test asserts both.
 
+## What runs what, and what proves it
+
+`docs/PROVENANCE.md` has two tables: for every chain, who decides what it is and
+who carries its bytes; and for every vendored component, its job and its pinned
+commit. The "proven against" column says "stub only" where a stub is all that
+ran.
+
 ## Execution modes
 
 Every program declares what it is allowed to do, and the compiler enforces it:
