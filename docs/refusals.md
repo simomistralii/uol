@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-269 codes in 48 groups.
+272 codes in 49 groups.
 
 ## ABI
 
@@ -501,6 +501,14 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-TYPE-001` | unknown type {:?} | `crates/uol-core/src/sema.rs` |
 | `UOL-TYPE-002` | type {:?} is declared in the specification but not implemented in this build | `crates/uol-core/src/sema.rs` |
+
+## TYPED
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-TYPED-001` | EIP-712 typed data is signed on EVM chains; %s is not one | `sidecar/uol_typed.py` |
+| `UOL-TYPED-002` | the domain names no chain id, so the signature would be good on every chain; | `sidecar/uol_typed.py` |
+| `UOL-TYPED-003` | this %s lets %s move your assets with no transaction of yours: it is what | `sidecar/uol_typed.py` |
 
 ## UR
 

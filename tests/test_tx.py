@@ -206,6 +206,29 @@ class Devnet(unittest.TestCase):
             self.assertEqual(uol_rpc.rpc_call(self.urls[0], "eth_sign", [out["address"], "0x" + msg]),
                              out["signature"])
 
+    def test_typed_data_is_signed_as_anvils_eth_sign_typed_data_v4_signs_it(self):
+        # the EIP's own Mail example, on anvil's chain id, and a permit the
+        # program agreed to: anvil signs the same digest with RFC 6979
+        import copy
+        import uol_rpc
+        import uol_typed
+        mail = json.load(open(os.path.join(ROOT, "tests", "vectors", "eip712", "mail.json")))["typed_data"]
+        mail = copy.deepcopy(mail)
+        mail["domain"]["chainId"] = 31337
+        permit = {"types": {"EIP712Domain": [{"name": "name", "type": "string"}, {"name": "chainId", "type": "uint256"},
+                                             {"name": "verifyingContract", "type": "address"}],
+                            "Permit": [{"name": "owner", "type": "address"}, {"name": "spender", "type": "address"},
+                                       {"name": "value", "type": "uint256"}, {"name": "nonce", "type": "uint256"},
+                                       {"name": "deadline", "type": "uint256"}]},
+                  "primaryType": "Permit",
+                  "domain": {"name": "Token", "chainId": 31337, "verifyingContract": TO},
+                  "message": {"owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "spender": TO, "value": "1000",
+                              "nonce": 0, "deadline": "1893456000"}}
+        for typed, opts in ((mail, {}), (permit, {"approval": True})):
+            out = uol_typed.sign(MNEMONIC, "eth-devnet", typed, opts)
+            theirs = uol_rpc.rpc_call(self.urls[0], "eth_signTypedData_v4", [out["address"], json.dumps(typed)])
+            self.assertEqual(theirs, out["signature"])
+
     def test_key_rotation_matches_anvils_own_signatures_and_sweeps_the_balance(self):
         # anvil holds the same ten accounts; its eth_sign is EIP-191 with RFC 6979,
         # so both keys' signatures over the statement must be its bytes exactly
