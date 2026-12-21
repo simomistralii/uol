@@ -1096,6 +1096,49 @@ class ProvenChains(unittest.TestCase):
             for _phrase, state in machines.values():
                 shutil.rmtree(state, ignore_errors=True)
 
+    def test_frost_two_of_three_with_the_cli_on_separate_machines(self):
+        # uol frost deal makes the key; two of the three signers then run the
+        # two rounds with only their own share file and their own state directory
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_frost as helper
+        work = tempfile.mkdtemp()
+        try:
+            keys = os.path.join(work, "keys")
+            dealt = run_uol("frost", "deal", "--chain", "btc-regtest", "--threshold", "2", "--count", "3",
+                            "--dir", keys).stdout
+            self.assertIn("a 2-of-3 FROST key on btc-regtest: bcrt1p", dealt)
+            with open(os.path.join(keys, "group.json")) as fh:
+                group = json.load(fh)
+            self.assertIn(group["address"], dealt)
+            self.assertIn("consistent: share 3 of a 2-of-3 key",
+                          run_uol("frost", "check", os.path.join(keys, "share-3.json")).stdout)
+            tx = os.path.join(work, "tx.psbt")
+            with open(tx, "w") as fh:
+                fh.write(helper.make_psbt(group, inputs=1) + "\n")
+            states = {i: os.path.join(work, "state-%d" % i) for i in (1, 3)}
+
+            def turn(i, round_):
+                proc = subprocess.run([BIN, "frost", round_, os.path.join(keys, "share-%d.json" % i), tx],
+                                      capture_output=True, text=True, cwd=ROOT, timeout=120,
+                                      env=dict(os.environ, UOL_STATE_DIR=states[i]))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                return proc.stdout
+
+            turn(3, "nonce")
+            self.assertIn("signing set so far: 1, 3 (needs 2)", turn(1, "nonce"))
+            self.assertIn("waiting for the shares of: 3", turn(1, "sign"))
+            last = turn(3, "sign")
+            self.assertIn("complete: every share checked, the BIP-340 signature verifies", last)
+            self.assertIn("raw transaction: 02000000", last)
+            for state in states.values():
+                self.assertEqual(os.listdir(os.path.join(state, "frost")), [])
+            refused = run_uol("frost", "deal", "--chain", "btc-regtest", "--threshold", "4", "--count", "3",
+                              "--dir", os.path.join(work, "bad"), expect_ok=False)
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("UOL-FROST-002", refused.stderr)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

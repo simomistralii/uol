@@ -48,6 +48,13 @@
 
 ### Added
 
+- **FROST, k of n (RFC 9591).** `uol frost deal` makes a k-of-n Taproot key
+  with a share file for each signer and a public commitment that `uol frost
+  check` holds each share to; `psbt(node, address, {..., "frost": group_key})`,
+  then `uol frost nonce` and `uol frost sign` on each signer's machine, spend it
+  with any k of them, as an ordinary BIP-340 key-path signature. Checked against
+  the published vectors of both ciphersuites, proven on regtest
+  (`UOL-FROST-001` to `007`, `docs/deviations.md` section 65).
 - **MuSig2 across machines (BIP-373).** `psbt(node, shared, {..., "musig":
   [keys]})` records the participants; `sign(key, chain, {"psbt": p, "musig":
   "nonce"})` and then `{"musig": "sign"}` run each signer's two rounds on their

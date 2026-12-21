@@ -31,6 +31,8 @@ import uol_bytecode
 import uol_chainstate
 import uol_mesh
 import uol_mpt
+import uol_frost
+import uol_frost_psbt
 import uol_musig
 import uol_slip39
 import uol_psbt
@@ -260,6 +262,25 @@ def _m_psbt_sign(params):
     return out
 
 
+def _m_frost_round(params):
+    """One signer's FROST round on a PSBT, offline: this runs under --airgap."""
+    chain = uol_crypto.normalize_chain(params["chain"])
+    rounds = {"nonce": uol_frost_psbt.nonce_round, "sign": uol_frost_psbt.sign_round}
+    if params.get("round") not in rounds:
+        raise ValueError("UOL-FROST-002: a FROST round is \"nonce\" (round 1) or \"sign\" (round 2)")
+    out = rounds[params["round"]](params["share"], chain, params["psbt"], params.get("tx") or {})
+    LOG.append("sign", {"what": "frost-" + params["round"], "chain": chain, "signer": out.get("identifier"),
+                        "hash": out.get("hash"), "fee": out.get("fee"), "complete": out.get("complete")})
+    return out
+
+
+def _m_frost_deal(params):
+    out = uol_frost.deal(params["chain"], params["threshold"], params["count"], params["dir"])
+    LOG.append("frost", {"what": "deal", "chain": out["chain"], "address": out["address"],
+                         "threshold": out["threshold"], "count": out["count"]})
+    return out
+
+
 def _m_node_send_raw(params):
     _airgap()
     chain = (params.get("chain") or "").lower()
@@ -314,6 +335,9 @@ METHODS = {
     "shamir.split": lambda params: uol_slip39.split(params["phrase"], params["threshold"], params["count"],
                                                     params.get("passphrase") or ""),
     "shamir.combine": lambda params: uol_slip39.combine(params["shares"], params.get("passphrase") or ""),
+    "frost.deal": _m_frost_deal,
+    "frost.check": lambda params: uol_frost.check(params["path"]),
+    "frost.round": _m_frost_round,
     "musig.key": lambda params: uol_musig.shared_key(uol_crypto.normalize_chain(params["chain"]), params["pubkeys"]),
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,

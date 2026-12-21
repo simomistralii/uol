@@ -2101,6 +2101,84 @@ rounds on two state directories, and the transaction accepted and mined.
 that merges copies signed in parallel. The secret nonce sits on disk between
 the rounds, sealed and private but not in a hardware module, so the state
 directory is a secret like a key file. Script-path spends (the tapleaf hash
-form of the fields), FROST for k-of-n and threshold ECDSA for EVM chains are not
-built.
+form of the fields) and threshold ECDSA for EVM chains are not built; FROST,
+for k of n, is section 65.
 
+
+## 65. FROST: k of n signers, on a Taproot key path (RFC 9591)
+
+**What the specification asks.** Threshold signatures (requirement 11);
+version 1.1 names FROST (RFC 9591) for the k-of-n case on Schnorr chains.
+
+**What this build does.** `sidecar/uol_frost.py` implements FROST with two
+ciphersuites:
+
+- FROST(secp256k1, SHA-256), as RFC 9591 section 6.5 defines it, with
+  `expand_message_xmd` (RFC 9380) for the hashes to scalars. Its signature is
+  65 bytes and is not a BIP-340 signature.
+- The Taproot variant, `FROST-secp256k1-SHA256-TR-v1`: the BIP-340 challenge
+  (x-only R and key, tagged hash), keys and nonces negated where BIP-340 needs
+  an even y, and the BIP-341 key-path tweak added to every share. Its signature
+  is an ordinary 64-byte Schnorr signature, so a coin at the group's address is
+  spent like any key-path spend and nothing on chain says that it took k of n.
+  This is the ciphersuite of the Zcash Foundation's `frost-secp256k1-tr`.
+
+Both are checked against the published vectors of the Zcash Foundation's
+`frost-secp256k1` and `frost-secp256k1-tr` 2.1.0 (`tests/vectors/frost`):
+shares, nonces, commitments, binding factors, signature shares and signatures,
+also with identifiers above 255. The first file has the inputs of RFC 9591's
+appendix E.5; the RFC text could not be fetched from the machine where this was
+built, so its outputs were not compared with the RFC byte by byte.
+
+The key comes from a trusted dealer (RFC 9591, appendix C):
+`uol frost deal --chain btc-regtest --threshold 2 --count 3 --dir keys` writes
+one share file per signer (mode 0600, never overwritten) and a public
+`group.json` with the group key, the Taproot address and a commitment to the
+polynomial. `uol frost check` checks a share against that commitment, so a
+signer knows the dealer gave a share of this key and not another number.
+
+Spending goes from machine to machine in one PSBT:
+
+1. Online, with no key: `psbt(node, address, {"to": ..., "amount": ...,
+   "frost": group_key})` records the internal key. The address must be the
+   group's (`UOL-FROST-002`).
+2. Round 1, on the machine of each signer who takes part: `uol frost nonce
+   share.json tx.psbt` adds two nonce commitments.
+3. Round 2, once at least k have committed: `uol frost sign share.json
+   tx.psbt` adds a signature share. The last signer checks every share against
+   that signer's public key (a bad one is named, `UOL-FROST-001`), adds them up,
+   checks the BIP-340 signature against the output key and the fee against its
+   bounds, and finalises the PSBT into a raw transaction.
+
+No BIP defines PSBT fields for FROST yet, so the commitments and shares go in
+proprietary fields (type `0xFC`, prefix `uolfrost`, subtype 1 for the
+commitments, 2 for the share, key data the signer's identifier). Other software
+keeps them and ignores them. The signing set is everyone who committed in round
+1, and round 1 closes at the first share (`UOL-FROST-005`), because a new signer
+would make the shares already given useless.
+
+The secret nonces are protected as MuSig2's are (section 64): sealed under a key
+derived from the signing share, in `$UOL_STATE_DIR/frost`, bound to the exact
+sighash and signer, and erased before any share is computed. All of a signer's
+nonces for one PSBT are taken off the disk before any is used, so a refusal on
+one input leaves none behind (`UOL-FROST-006`, `UOL-FROST-007`).
+
+The proofs: the four vector files; any k of 3 of 5 signers, for keys and nonces
+of both parities, in both ciphersuites; a wrong share named by signer; every
+pair of a 2-of-3 key, and all three, spending a two-input PSBT, with the
+witness checked as BIP-340 against the output key; refusals for one signer
+alone, a second commitment, a commitment after the first share, a nonce used
+twice or on another machine, a transaction changed between the rounds, a
+damaged share, a share of another key, the wrong chain and the wrong address;
+the CLI end to end with two state directories; and on regtest, bitcoind
+deriving the same address from the internal key with `tr()`, then accepting
+and mining a 2-of-3 spend made by signers 1 and 3.
+
+**What it is not.** The dealer is trusted: for the moment `uol frost deal` runs,
+one machine holds the whole key. A distributed key generation, where no one
+ever does, is not built. The arithmetic on secret shares and nonces is Python
+integers, not constant time, and is not in `uol-signer` yet, so `uol-ct` does
+not measure it. A share file is a secret like a key file: whoever holds k of
+them holds the coins. Script paths, refreshing or repairing shares, and
+threshold ECDSA for EVM chains are not built. The proprietary PSBT fields are
+UOL's own until a BIP defines FROST fields.

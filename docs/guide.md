@@ -113,6 +113,9 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol pkg verify <dir> --trust <keys>` | check both signatures against keys you trust, then every file hash; `--strict-pqc` demands the ML-DSA key |
 | `uol attest sign <file> --key-file <seed>` | sign an audit log or an SBOM with Ed25519 and ML-DSA-65, into `<file>.sig` |
 | `uol attest verify <file> --trust <keys>` | check that file and its `.sig` against keys you trust; `--strict-pqc` demands the ML-DSA key |
+| `uol frost deal --chain btc-regtest --threshold K --count N --dir DIR` | a new K-of-N Taproot key (FROST): one secret share file per signer and a public `group.json` with the address |
+| `uol frost check <share.json>` | check a share against the group's commitment before trusting it |
+| `uol frost nonce <share.json> <tx.psbt>` then `uol frost sign <share.json> <tx.psbt>` | one signer's two rounds on a PSBT built with `"frost": group_key`; the last signer finalises it |
 | `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 

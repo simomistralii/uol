@@ -47,10 +47,10 @@ def _err(code: str, message: str) -> ValueError:
     return ValueError("%s: %s" % (code, message))
 
 
-def state_dir() -> str:
+def state_dir(kind: str = "musig") -> str:
     base = os.environ.get("UOL_STATE_DIR") or os.path.join(
         os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state"), "uol")
-    path = os.path.join(base, "musig")
+    path = os.path.join(base, kind)
     os.makedirs(path, mode=0o700, exist_ok=True)
     return path
 

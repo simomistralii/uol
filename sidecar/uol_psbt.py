@@ -392,6 +392,12 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
         if not taproot or not isinstance(tx["musig"], list):
             raise _err("UOL-PSBT-006", "\"musig\" lists the participants' public keys of a MuSig2 Taproot address")
         uol_musig_psbt.add_participants(psbt, tx["musig"], from_script)
+    if tx.get("frost") is not None:
+        # k of n signers with FROST shares: the PSBT names the group's internal key
+        import uol_frost_psbt
+        if not taproot:
+            raise _err("UOL-PSBT-006", "\"frost\" is the group key of a FROST Taproot address")
+        uol_frost_psbt.add_group(psbt, tx["frost"], from_script)
     return {
         "psbt": encode(psbt),
         "from": from_address,
