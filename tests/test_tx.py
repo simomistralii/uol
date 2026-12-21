@@ -589,8 +589,11 @@ class Regtest(unittest.TestCase):
             theirs = self.cli_call("combinepsbt", json.dumps(copies)).strip()
             ours = uol_psbt.combine(copies)
             if not ours["complete"]:
-                self.assertEqual([sorted(m) for m in uol_psbt.decode(theirs)["inputs"]],
-                                 [sorted(m) for m in uol_psbt.decode(ours["psbt"])["inputs"]])
+                # bitcoind leaves out the whole previous transaction (field 0x00)
+                # of a Taproot input; every other field must be the same
+                def fields(text):
+                    return [sorted(e for e in m if e[0][:1] != b"\x00") for m in uol_psbt.decode(text)["inputs"]]
+                self.assertEqual(fields(theirs), fields(ours["psbt"]))
             text = ours["psbt"]
         self.assertTrue(ours["complete"])
         txid = self.cli_call("sendrawtransaction", ours["raw_tx"])
