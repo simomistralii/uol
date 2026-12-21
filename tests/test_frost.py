@@ -553,3 +553,37 @@ class InRust(unittest.TestCase):
         finally:
             os.environ.pop("UOL_SIGNER")
             importlib.reload(uol_signer)
+
+
+class FrostInParallel(unittest.TestCase):
+    setUp = AcrossMachines.setUp
+    round = AcrossMachines.round
+    kept = AcrossMachines.kept
+    check_final = AcrossMachines.check_final
+
+    def test_rounds_in_parallel_then_combine_then_finalize(self):
+        text = make_psbt(self.group)
+        copies = [self.round(i, text, "nonce")["psbt"] for i in (1, 3)]
+        both = uol_psbt.combine(copies)["psbt"]
+        shares = [self.round(i, both, "sign")["psbt"] for i in (3, 1)]
+        merged = uol_psbt.combine(shares)
+        self.assertFalse(merged["complete"])  # FROST finishes with the group file
+        out = fp.finalize(self.group["group"], CHAIN, merged["psbt"])
+        self.assertTrue(out["complete"])
+        self.assertEqual(out["signers"], [1, 3])
+
+    def test_finalize_refuses_a_missing_share_and_names_a_bad_one(self):
+        text = make_psbt(self.group)
+        both = uol_psbt.combine([self.round(i, text, "nonce")["psbt"] for i in (1, 2)])["psbt"]
+        one = self.round(1, both, "sign")["psbt"]
+        self.assertEqual(code(fp.finalize, self.group["group"], CHAIN, one), "UOL-FROST-005")
+        two = self.round(2, both, "sign")["psbt"]
+        psbt = uol_psbt.decode(two)
+        for entries in psbt["inputs"]:
+            for n, (k, v) in enumerate(entries):
+                if k[0] == fp.IN_PROPRIETARY and k[10] == fp.SUB_SHARE:
+                    entries[n] = (k, f.ser_scalar(int.from_bytes(v, "big") + 1))
+        with self.assertRaises(f.InvalidShare) as ctx:
+            fp.finalize(self.group["group"], CHAIN, uol_psbt.combine([one, uol_psbt.encode(psbt)])["psbt"])
+        self.assertEqual(ctx.exception.identifier, 2)
+        self.assertEqual(code(fp.finalize, self.group["group"], "btc-testnet", two), "UOL-FROST-002")

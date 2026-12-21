@@ -161,3 +161,42 @@ class AcrossMachines(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InParallel(unittest.TestCase):
+    """Each signer fills their own copy; a combiner merges them (BIP-174)."""
+    setUp = AcrossMachines.setUp
+    round = AcrossMachines.round
+    kept = AcrossMachines.kept
+
+
+    def test_copies_signed_in_parallel_combine_and_finalise(self):
+        text, _shared = make_psbt()
+        a = self.round(A, text, "nonce")["psbt"]
+        b = self.round(B, text, "nonce")["psbt"]
+        both = uol_psbt.combine([a, b])
+        self.assertFalse(both["complete"])
+        a2 = self.round(A, both["psbt"], "sign")["psbt"]
+        b2 = self.round(B, both["psbt"], "sign")["psbt"]
+        done = uol_psbt.combine([b2, a2])
+        self.assertTrue(done["complete"])
+        self.assertTrue(done["raw_tx"])
+        self.assertEqual(self.kept(), [])
+
+    def test_the_same_copy_twice_is_harmless_and_conflicts_are_refused(self):
+        text, _shared = make_psbt()
+        a = self.round(A, text, "nonce")["psbt"]
+        self.assertEqual(uol_psbt.decode(uol_psbt.combine([a, a])["psbt"]), uol_psbt.decode(a))
+        # a second nonce for the same signer, made on another machine, conflicts
+        other = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, other, True)
+        os.environ["UOL_STATE_DIR"] = other
+        a_again = uol_psbt.sign(A, CHAIN, text, {"musig": "nonce"})["psbt"]
+        self.assertEqual(code(uol_psbt.combine, [a, a_again]), "UOL-PSBT-011")
+
+    def test_copies_of_different_transactions_do_not_combine(self):
+        one, _ = make_psbt()
+        two, _ = make_psbt(pay=50_000)
+        self.assertEqual(code(uol_psbt.combine, [one, two]), "UOL-PSBT-010")
+        self.assertEqual(code(uol_psbt.combine, [one]), "UOL-PSBT-010")
+        self.assertEqual(code(uol_psbt.combine, "not a list"), "UOL-PSBT-010")

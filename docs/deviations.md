@@ -2099,8 +2099,8 @@ two `uol run --airgap` programs with separate state directories, as two
 machines; and on regtest, a PSBT built by `psbt.create`, read by bitcoind, both
 rounds on two state directories, and the transaction accepted and mined.
 
-**What it is not.** The PSBT goes from signer to signer: there is no combiner
-that merges copies signed in parallel. The secret nonce sits on disk between
+**What it is not.** Here the PSBT goes from signer to signer; section 67 adds a
+combiner for copies signed in parallel. The secret nonce sits on disk between
 the rounds, sealed and private but not in a hardware module, so the state
 directory is a secret like a key file. Script-path spends (the tapleaf hash
 form of the fields) and threshold ECDSA for EVM chains are not built; FROST,
@@ -2243,3 +2243,38 @@ participant who sends a wrong share stops the generation rather than being
 excluded from it. The commitments and proofs use `uol-signer` for every
 multiplication by a secret, but each polynomial is still evaluated in Python,
 once per key. Shares cannot be refreshed or repaired yet.
+
+## 67. Signing in parallel: a PSBT combiner (BIP-174)
+
+**What the specification asks.** The air-gapped and multi-party workflow
+(requirements 11 and 19), where signers need not wait for each other.
+
+**What this build does.** Until now a MuSig2 or FROST PSBT went from signer to
+signer. `uol psbt combine a.psbt b.psbt ... --out PATH` (the sidecar's
+`psbt.combine`) is BIP-174's combiner: each signer fills their own copy, and
+the copies are merged.
+
+- Every copy must carry the same unsigned transaction (`UOL-PSBT-010`), from 2
+  to 64 copies.
+- Fields are united. Where two copies give one field two different values, UOL
+  refuses (`UOL-PSBT-011`) rather than pick one, as BIP-174 would allow,
+  because a combiner that picks could keep a forged signature or drop a real
+  one. Two nonces made for one signer on two machines are such a conflict.
+- MuSig2 needs no key to finish: when the merged PSBT holds every partial
+  signature, the combiner checks each one, aggregates them, checks the
+  signature and the fee, and extracts the transaction.
+- FROST finishes with the group's public file: `uol frost finalize group.json
+  tx.psbt` checks every share against its signer's key (a bad one is named),
+  the signature and the fee, and extracts the transaction.
+
+The proofs: MuSig2 copies signed in parallel and combined into a complete
+spend; the same copy twice, conflicting nonces and copies of two
+transactions; FROST rounds in parallel, combined and finalised, with a
+missing share refused and a bad one named; the CLI end to end; a fuzz target
+that combines a PSBT with mutated copies of itself; and on regtest, bitcoind's
+own `combinepsbt` merging the same copies into the same fields, then the
+spend accepted and mined.
+
+**What it is not.** The combiner does not reconcile conflicts. Round 1 still
+closes at the first FROST share, so copies of round 2 must all start from the
+same combined round 1.

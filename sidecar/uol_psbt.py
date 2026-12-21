@@ -210,6 +210,62 @@ def encode(psbt: dict) -> str:
 
 
 # --------------------------------------------------------------------------
+# combine (BIP-174's Combiner)
+# --------------------------------------------------------------------------
+
+MAX_COPIES = 64
+
+
+def _merge(maps: list, where: str) -> list:
+    out, seen = [], {}
+    for entries in maps:
+        for key, value in entries:
+            if key in seen:
+                if seen[key] != value:
+                    raise _err("UOL-PSBT-011", "two copies give different values for the same field (%s, key type "
+                                               "0x%02x); UOL does not pick one, so nothing is combined"
+                               % (where, key[0]))
+                continue
+            seen[key] = value
+            out.append((key, value))
+    return out
+
+
+def combine(texts: list) -> dict:
+    """Merge copies of one PSBT that signers filled in parallel (BIP-174).
+
+    Every copy must carry the same unsigned transaction. Fields are united; two
+    copies that give the same field two different values are refused, because a
+    combiner that picks one could drop a signature or keep a forged one. The
+    result is checked by whoever signs or finalises next, as any PSBT is."""
+    if not isinstance(texts, list) or not 2 <= len(texts) <= MAX_COPIES:
+        raise _err("UOL-PSBT-010", "combining takes 2 to %d copies of one PSBT" % MAX_COPIES)
+    copies = [decode(t) for t in texts]
+    unsigned = _get(copies[0]["global"], GLOBAL_UNSIGNED_TX)
+    for n, c in enumerate(copies[1:], 2):
+        if _get(c["global"], GLOBAL_UNSIGNED_TX) != unsigned:
+            raise _err("UOL-PSBT-010", "copy %d is a PSBT of another transaction; only copies of one PSBT combine" % n)
+    tx = copies[0]["tx"]
+    merged = {"global": _merge([c["global"] for c in copies], "global"), "tx": tx,
+              "inputs": [_merge([c["inputs"][i] for c in copies], "input %d" % i) for i in range(len(tx["inputs"]))],
+              "outputs": [_merge([c["outputs"][i] for c in copies], "output %d" % i)
+                          for i in range(len(tx["outputs"]))]}
+    out = {"copies": len(copies), "inputs": len(tx["inputs"]), "complete": False}
+    # MuSig2 needs no key to finish: once every partial signature is in, the
+    # combiner checks them all, aggregates and extracts the transaction
+    import uol_musig_psbt
+    if uol_musig_psbt._shared_inputs(merged) and not uol_musig_psbt._waiting(merged, uol_musig_psbt.IN_MUSIG2_PARTIAL_SIG):
+        spent, digests = uol_musig_psbt._digests(merged)
+        final = uol_musig_psbt._finalise(merged, digests, spent, {})
+        out.update(final)
+        out["complete"] = bool(final)
+    text = encode(merged)
+    decode(text)  # what is handed on must read back
+    out["psbt"] = text
+    return out
+
+
+# --------------------------------------------------------------------------
 # what an input spends
 # --------------------------------------------------------------------------
 
