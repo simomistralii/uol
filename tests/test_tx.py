@@ -375,7 +375,7 @@ class Regtest(unittest.TestCase):
         import uol_btc
         import uol_crypto
         import uol_musig
-        other = "test test test test test test test test test test test junk"
+        other = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
         pks = [uol_crypto.derive_account(m, "btc-regtest", None)["public_key"] for m in (MNEMONIC, other)]
         shared = uol_musig.shared_key("btc-regtest", pks)
         desc = json.loads(self.cli_call("getdescriptorinfo", "tr(%s)" % shared["aggregate_key"]))["descriptor"]
