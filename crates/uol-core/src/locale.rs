@@ -42,6 +42,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "رفض مدقق سولانا المعاملة في المحاكاة: لم يُرسل شيء."),
     ("UOL-SIM-003", "L'appel EVM échoue en simulation (eth_call ou estimateGas) : il échouerait aussi sur la chaîne, en coûtant des frais.",
      "يفشل استدعاء EVM في المحاكاة (eth_call أو estimateGas): سيفشل أيضاً على السلسلة ويكلّف رسوماً."),
+    ("UOL-SIM-004", "La simulation compte trop d'appels pour être lue (plus de 2000) : la transaction n'est pas signée.",
+     "المحاكاة فيها استدعاءات أكثر من أن تُقرأ (أكثر من 2000): لا تُوقَّع المعاملة."),
     ("UOL-SCAM-001", "Le destinataire ressemble à une adresse de votre carnet sans être elle : c'est la forme de l'empoisonnement d'adresse. Comparez-la en entier.",
      "المستلم يشبه عنواناً من دفترك دون أن يكونه: هذا شكل تسميم العناوين. قارنه كاملاً."),
     ("UOL-SCAM-002", "inspect lit du code de contrat EVM ; cette chaîne n'en a pas.",

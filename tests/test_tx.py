@@ -399,6 +399,24 @@ class Devnet(unittest.TestCase):
         self.assertEqual([r["spender"].lower() for r in got["approvals"] if r["contract"].lower() == token.lower()],
                          [router])
 
+    def test_what_a_transaction_will_move_is_read_from_anvils_trace(self):
+        import uol_abi
+        import uol_rpc
+        token = "0x0000000000000000000000000000000000007272"
+        holder = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65"
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [token, "0x" + token_contract_code()])
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": token, "value": 0,
+                                                       "data": uol_abi.calldata("transfer(address,uint256)", [holder, 9])},
+                              self.urls)
+        fx = signed["effects"]
+        self.assertTrue(fx["simulated"], fx)
+        self.assertEqual([(t["standard"], t["token"].lower(), t["to"], t["amount"], t["yours"]) for t in fx["transfers"]],
+                         [("erc20", token, holder, "9", "out")])
+        self.assertEqual(fx["leaving_your_account"], 1)
+        self.assertEqual(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337)["status"], 1)
+        # a plain transfer of ether carries no calldata, so nothing is traced
+        self.assertNotIn("effects", uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls))
+
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt
         import uol_rpc
