@@ -182,6 +182,9 @@ pub struct Config {
     pub genesis_validators_root: B32,
     /// (name, epoch, version), in activation order
     pub forks: Vec<(String, u64, [u8; 4])>,
+    /// to tell the current slot from the clock: an update signed later is refused
+    pub genesis_time: u64,
+    pub seconds_per_slot: u64,
 }
 
 impl Config {
@@ -205,6 +208,8 @@ impl Config {
                 .try_into()
                 .unwrap(),
             forks: forks.iter().map(|(n, e, v)| (n.to_string(), *e, v.to_be_bytes())).collect(),
+            genesis_time: 1606824023,
+            seconds_per_slot: 12,
         }
     }
 
@@ -225,11 +230,22 @@ impl Config {
             committee_size: num(&v["sync_committee_size"], "sync_committee_size")? as usize,
             genesis_validators_root: fixed::<32>(&v["genesis_validators_root"], "genesis_validators_root")?,
             forks,
+            genesis_time: if v.get("genesis_time").is_some() { num(&v["genesis_time"], "genesis_time")? } else { 0 },
+            seconds_per_slot: if v.get("seconds_per_slot").is_some() { num(&v["seconds_per_slot"], "seconds_per_slot")?.max(1) } else { 12 },
         })
     }
 
     fn epoch(&self, slot: u64) -> u64 {
         slot / self.slots_per_epoch
+    }
+
+    /// The slot the clock is in, counted from genesis.
+    pub fn current_slot(&self, now: u64) -> u64 {
+        now.saturating_sub(self.genesis_time) / self.seconds_per_slot
+    }
+
+    pub fn slots_per_period(&self) -> u64 {
+        self.slots_per_epoch * self.epochs_per_period
     }
 
     fn period(&self, slot: u64) -> u64 {
@@ -632,7 +648,7 @@ impl Store {
         let attested_period = c.period(u.attested.slot);
         let has_next = self.next.is_none() && u.is_sync_committee_update() && attested_period == store_period;
         if !(u.attested.slot > self.finalized.slot || has_next) {
-            return Err(err("UOL-LC-004", "the update tells the store nothing new"));
+            return Err(err("UOL-LC-007", "the update tells the store nothing new"));
         }
         if !u.is_finality_update() {
             if !u.finalized.is_default() {
@@ -754,4 +770,28 @@ impl Store {
     pub fn execution_root_of(&self, h: &Header) -> Result<B32, String> {
         h.execution_root(&self.config)
     }
+}
+
+/// A light client run from a node's answers: the bootstrap for the trusted root,
+/// then each update in turn, then the latest finality update. An update that
+/// tells the store nothing new is passed over; any other fault refuses the run.
+pub fn run(config: Config, trusted_root: &B32, data: &J, current_slot: u64) -> Result<J, String> {
+    let mut store = Store::bootstrap(config, trusted_root, &data["bootstrap"])?;
+    let mut taken = 0;
+    let mut updates: Vec<&J> = data["updates"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    if !data["finality_update"].is_null() {
+        updates.push(&data["finality_update"]);
+    }
+    for raw in updates {
+        let u = Update::from_json(raw, &store.config)?;
+        match store.process(u, current_slot) {
+            Ok(()) => taken += 1,
+            Err(e) if e.starts_with("UOL-LC-007") => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let mut out = store.summary();
+    out["updates"] = json!(taken);
+    out["verified"] = json!(["bootstrap", "sync_committee_branch", "sync_committee_signature", "finality_branch", "execution_branch"]);
+    Ok(out)
 }

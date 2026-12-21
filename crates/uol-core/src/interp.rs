@@ -15,7 +15,7 @@ use crate::value::Value;
 /// chain, because "bitcoin" with no network is exactly how someone signs on
 /// mainnet by accident.
 pub const FAMILIES: &[&str] = &[
-    "btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche", "sol",
+    "btc", "ltc", "doge", "eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche", "sol", "beacon",
 ];
 
 pub const CHAINS: &[&str] = &[
@@ -30,6 +30,9 @@ pub const CHAINS: &[&str] = &[
     "base-mainnet", "base-testnet", "base-devnet",
     "avalanche-mainnet", "avalanche-fuji", "avalanche-testnet", "avalanche-devnet",
     "sol-mainnet", "sol-testnet", "sol-devnet", "sol-local",
+    // Ethereum's consensus layer, read only by light_client: mainnet's schedule
+    // is built in, a devnet brings its own configuration
+    "beacon-mainnet", "beacon-devnet",
 ];
 
 /// The network part of a chain key: everything after the family.
@@ -948,6 +951,71 @@ impl<'a> Interp<'a> {
         Ok(Flow::Normal)
     }
 
+    /// Run a consensus light client against a beacon node: the node's answers
+    /// are fetched by the sidecar and every one of them is checked here.
+    fn light_client(&mut self, node: &Expr, checkpoint: &Expr, config: Option<serde_json::Value>) -> Result<serde_json::Value> {
+        const CODES: &[&str] = &["UOL-LC-001", "UOL-LC-002", "UOL-LC-003", "UOL-LC-004", "UOL-LC-005", "UOL-LC-006", "UOL-LC-007"];
+        let lc = |e: String| match e.split_once(": ").and_then(|(c, m)| CODES.iter().find(|k| **k == c).map(|k| (*k, m))) {
+            Some((code, msg)) => Diagnostic::new(code, msg.to_string(), 1, 1),
+            None => Diagnostic::new("UOL-LC-001", e, 1, 1),
+        };
+        let (_name, chain, network, urls) = self.node_full(node, "light_client's node")?;
+        let chain_l = chain.to_lowercase();
+        if !chain_l.starts_with("beacon-") {
+            return Err(Diagnostic::new(
+                "UOL-LC-008",
+                format!("light_client reads a beacon node, and this node is on {:?}", chain),
+                1,
+                1,
+            ));
+        }
+        let root = self.str_arg(checkpoint, "the checkpoint")?;
+        let raw = root.strip_prefix("0x").unwrap_or("");
+        let trusted: [u8; 32] = match uol_signer::unhex(raw) {
+            Ok(b) if b.len() == 32 && root.starts_with("0x") => b.as_slice().try_into().unwrap(),
+            _ => {
+                return Err(Diagnostic::new(
+                    "UOL-LC-008",
+                    "a checkpoint is a beacon block root: 0x and 64 hex digits",
+                    1,
+                    1,
+                ))
+            }
+        };
+        let cfg = match (chain_l.as_str(), config) {
+            ("beacon-mainnet", None) => uol_signer::beacon::Config::mainnet(),
+            ("beacon-mainnet", Some(_)) => {
+                return Err(Diagnostic::new(
+                    "UOL-LC-008",
+                    "mainnet's configuration is built in and cannot be replaced",
+                    1,
+                    1,
+                ))
+            }
+            (_, Some(c)) => uol_signer::beacon::Config::from_json(&c).map_err(lc)?,
+            (_, None) => {
+                return Err(Diagnostic::new(
+                    "UOL-LC-008",
+                    format!("{} brings its own configuration: light_client(node, root, {{\"config\": ...}})", chain),
+                    1,
+                    1,
+                ))
+            }
+        };
+        let params = json!({"chain": chain, "network": network, "urls": urls, "checkpoint": root.to_lowercase(),
+                            "slots_per_period": cfg.slots_per_period()});
+        let data = self.backend.call("beacon.light_client", params)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let slot = cfg.current_slot(now);
+        let mut out = uol_signer::beacon::run(cfg, &trusted, &data, slot).map_err(lc)?;
+        out["checkpoint"] = json!(root.to_lowercase());
+        out["source"] = data["source"].clone();
+        Ok(out)
+    }
+
     fn node_full(&self, e: &Expr, argname: &str) -> Result<(String, String, String, Vec<String>)> {
         let v = match e {
             Expr::Var(name) => self
@@ -1026,6 +1094,7 @@ impl<'a> Interp<'a> {
                 "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "BALANCE" | "HISTORY"
                     | "INCLUSION"
                     | "ACCOUNT_PROOF"
+                    | "LIGHT_CLIENT"
                     | "MUSIG_KEY"
                     | "READ_CONTRACT"
                     | "EVENTS"
@@ -1369,8 +1438,76 @@ impl<'a> Interp<'a> {
                         }
                     }
                 }
-                let params = json!({"chain": chain, "network": network, "address": addr, "slots": slots, "urls": urls});
+                let mut params = json!({"chain": chain, "network": network, "address": addr, "slots": slots, "urls": urls});
+                if let Some(opts) = args.get(3) {
+                    // account_proof(node, address, slots, {"beacon": node, "checkpoint": root}):
+                    // proven at the block a consensus light client verified
+                    let entries = match opts {
+                        Expr::Map(entries) => entries.clone(),
+                        _ => {
+                            return Err(Diagnostic::new(
+                                "UOL-LC-008",
+                                "account_proof's fourth argument is {\"beacon\": node, \"checkpoint\": root}",
+                                1,
+                                1,
+                            ))
+                        }
+                    };
+                    let get = |k: &str| entries.iter().find(|(key, _)| key == k).map(|(_, e)| e.clone());
+                    let beacon = get("beacon").ok_or_else(|| {
+                        Diagnostic::new("UOL-LC-008", "account_proof's anchor names its beacon node", 1, 1)
+                    })?;
+                    let checkpoint = get("checkpoint").ok_or_else(|| {
+                        Diagnostic::new("UOL-LC-008", "account_proof's anchor names its checkpoint", 1, 1)
+                    })?;
+                    if entries.iter().any(|(k, _)| !matches!(k.as_str(), "beacon" | "checkpoint" | "config")) {
+                        return Err(Diagnostic::new(
+                            "UOL-LC-008",
+                            "account_proof's anchor takes beacon, checkpoint and, on a devnet, config",
+                            1,
+                            1,
+                        ));
+                    }
+                    let config = match get("config") {
+                        Some(e) => Some(self.eval(&e)?.to_json()),
+                        None => None,
+                    };
+                    let light = self.light_client(&beacon, &checkpoint, config)?;
+                    let exec = &light["finalized"]["execution"];
+                    if exec.is_null() {
+                        return Err(Diagnostic::new(
+                            "UOL-LC-008",
+                            "the verified header is from before Capella and names no execution block",
+                            1,
+                            1,
+                        ));
+                    }
+                    params["anchor"] = json!({"block_number": exec["block_number"], "block_hash": exec["block_hash"],
+                                              "state_root": exec["state_root"]});
+                }
                 Ok(Value::from_json(&self.backend.call("node.account_proof", params)?))
+            }
+            "LIGHT_CLIENT" => {
+                // light_client(beacon, checkpoint[, {"config": ...}]): Ethereum's
+                // consensus, checked in uol-signer from a block root the program trusts
+                let config = match args.get(2) {
+                    Some(e) => {
+                        let opts = self.eval(e)?.to_json();
+                        let only = opts.as_object().map(|o| o.keys().all(|k| k == "config")).unwrap_or(false);
+                        if !only || opts.get("config").is_none() {
+                            return Err(Diagnostic::new(
+                                "UOL-LC-008",
+                                "light_client's third argument is {\"config\": ...}, for a devnet",
+                                1,
+                                1,
+                            ));
+                        }
+                        Some(opts["config"].clone())
+                    }
+                    None => None,
+                };
+                let out = self.light_client(&args[0], &args[1], config)?;
+                Ok(Value::from_json(&out))
             }
             "INCLUSION" => {
                 // inclusion(node, txid): SPV. The merkle proof, the work and the

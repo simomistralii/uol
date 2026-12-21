@@ -26,6 +26,7 @@ import uol_auditlog
 import uol_pcc
 import uol_indexer
 import uol_pkg
+import uol_beacon
 import uol_bn254
 import uol_btc
 import uol_bytecode
@@ -205,7 +206,16 @@ def _m_node_account_proof(params):
         uol_rpc.check_url(url)
     LOG.append("rpc", {"method": "account_proof", "chain": params["chain"], "address": params["address"]})
     return uol_mpt.account_proof(params["chain"], params["urls"], params["address"], params.get("slots") or [],
-                                 float(params.get("timeout", 10.0)), params.get("network"))
+                                 float(params.get("timeout", 10.0)), params.get("network"), params.get("anchor"))
+
+
+def _m_beacon_light_client(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "light_client", "chain": params["chain"], "checkpoint": params["checkpoint"]})
+    return uol_beacon.light_client(params["urls"], params["checkpoint"], int(params["slots_per_period"]),
+                                   float(params.get("timeout", 10.0)))
 
 
 def _m_abi_read(params):
@@ -488,6 +498,7 @@ METHODS = {
     "node.inclusion": _m_node_inclusion,
     "zk.verify_groth16": lambda params: uol_bn254.groth16_verify(params["vk"], params["proof"], params["public"]),
     "node.account_proof": _m_node_account_proof,
+    "beacon.light_client": _m_beacon_light_client,
     "psbt.sign": _m_psbt_sign,
     "psbt.combine": lambda params: uol_psbt.combine(params["psbts"]),
     "frost.finalize": lambda params: uol_frost_psbt.finalize(params["group"], uol_crypto.normalize_chain(params["chain"]),

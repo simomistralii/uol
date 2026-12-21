@@ -3400,3 +3400,52 @@ header, come next. It has not run against a mainnet beacon node (the minimal
 preset has 32 committee members, mainnet 512). The pairing is not constant
 time, which a verifier, holding no secret, does not need. `bls12_381` is
 checked against Ethereum's vectors, not audited.
+
+## 93. `light_client` in the language, and `account_proof` anchored on it
+
+**What the specification asks.** Light clients that check what a node reports
+(requirement 16), and direct-to-node reads that need no one's word
+(requirement 5).
+
+**What this build does.** Section 92's verifier is now a builtin:
+
+- `beacon-mainnet` and `beacon-devnet` are chain keys for a beacon node (its
+  REST API, like every UOL endpoint on the operator's own machine or network).
+  Mainnet's fork schedule and genesis are built in and cannot be replaced; a
+  devnet brings its configuration in the call.
+- `light_client(beacon, root[, {"config": ...}])` (`client_léger`,
+  `العميل_الخفيف`) asks the node for the bootstrap of `root`, the updates from
+  its period on (at most 128 periods) and the latest finality update, and runs
+  the sync protocol on them in `uol-signer`. The current slot is the clock's,
+  so an update signed later is refused. An update that tells the store nothing
+  new is passed over; any other fault refuses the run, with the code of what
+  failed (`UOL-LC-001` to `007`). It gives the finalized and the optimistic
+  headers (slot, block root, state root and, after Capella, the execution
+  block's number, hash and state root), and how many updates were taken.
+- `account_proof(node, address, slots, {"beacon": beacon, "checkpoint": root})`
+  runs the light client first, reads the proof at its finalized execution block,
+  and refuses (`UOL-PROOF-106`) when the node's block at that number is not the
+  one the committee signed, by hash and by state root. `verified` then starts
+  with `light_client`.
+
+A program that names a non-beacon node, no configuration on a devnet, one on
+mainnet, or a root that is not 32 bytes is refused before the node is asked
+(`UOL-LC-008`); a node with no bootstrap for the root, `UOL-LC-009`. Read
+programs and `--read-only` runs may call it; audit programs, which have no
+network, may not.
+
+The proofs: a beacon node in the tests serves the consensus specification's
+Electra case `light_client_sync_no_force_update`, and the program ends on the
+finalized and optimistic headers the case expects; the same node serving an
+update over another header, or with a finalized header moved by one slot, is
+refused (`UOL-LC-006`, `UOL-LC-005`), as is a root it has no bootstrap for; and
+`account_proof`'s anchor is read at the verified block number and refused when
+the node's block differs or is missing.
+
+**What it is not.** The root is the user's to trust: it must come from a source
+they trust and be recent (the weak subjectivity period, a few weeks), as for
+every light client. Updates come from one beacon node, so a node that withholds
+them can stall the client but not mislead it. There is no forced update after a
+period without finality, no persistence of the store between runs, and no
+`eth_call` or transaction receipt checked against the verified header yet. It
+has not run against a mainnet beacon node.

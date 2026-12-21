@@ -317,15 +317,24 @@ def check_storage(storage_root: bytes, entry: dict) -> int:
 
 
 def account_proof(chain: str, urls: list, address: str, slots: list | None = None, timeout: float = 10.0,
-                  network: str | None = None) -> dict:
+                  network: str | None = None, anchor: dict | None = None) -> dict:
+    """With an `anchor` (a block a light client verified: its number, hash and
+    state root), the proof is read at that block and the node's block must be it."""
     slots = slots or []
-    block = uol_rpc.call_with_fallback(chain, urls, "eth_getBlockByNumber", ["latest", False], timeout=timeout,
+    which = hex(int(anchor["block_number"])) if anchor else "latest"
+    block = uol_rpc.call_with_fallback(chain, urls, "eth_getBlockByNumber", [which, False], timeout=timeout,
                                        network=network)
     blk, source = block["result"], block.get("source")
+    if not blk:
+        raise _err("UOL-PROOF-106", "the node has no block %s" % which)
     tag = blk["number"]
     computed = header_hash(blk)
     if computed != _hexbytes(blk["hash"]):
         raise _err("UOL-PROOF-103", "block %s: its fields do not hash to its hash" % int(tag, 16))
+    if anchor and (_hexbytes(blk["hash"]) != _hexbytes(anchor["block_hash"])
+                   or _hexbytes(blk["stateRoot"]) != _hexbytes(anchor["state_root"])):
+        raise _err("UOL-PROOF-106", "block %d on the node is not the block the light client verified"
+                   % int(anchor["block_number"]))
     answer = uol_rpc.call_with_fallback(chain, urls, "eth_getProof", [address, slots, tag], timeout=timeout,
                                         network=network)["result"]
     state_root = _hexbytes(blk["stateRoot"])
@@ -335,5 +344,6 @@ def account_proof(chain: str, urls: list, address: str, slots: list | None = Non
         storage[hex(int(entry["key"], 16))] = str(check_storage(acct["storage_root"], entry))
     return {"address": address, "exists": acct["exists"], "balance": str(acct["balance"]), "nonce": acct["nonce"],
             "storage": storage, "block": int(tag, 16), "block_hash": blk["hash"], "state_root": blk["stateRoot"],
-            "verified": ["header_hash", "account_proof"] + (["storage_proof"] if storage else []),
+            "verified": (["light_client"] if anchor else []) + ["header_hash", "account_proof"]
+            + (["storage_proof"] if storage else []),
             "source": source}
