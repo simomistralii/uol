@@ -906,6 +906,7 @@ impl<'a> Interp<'a> {
                 "RAW_RPC" | "WATCH" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "BALANCE" | "HISTORY"
                     | "INCLUSION"
                     | "ACCOUNT_PROOF"
+                    | "MUSIG_KEY"
             )
         {
             return Err(Diagnostic::new(
@@ -952,6 +953,41 @@ impl<'a> Interp<'a> {
                         1,
                     )
                     .with_hint("documented refusal: the handle type exists so a program can be written for a device; no adapter is implemented"));
+                }
+                // several keys sign together (MuSig2): a list of mnemonics spends
+                // the Taproot address of their public keys, with one signature
+                if let Value::List(items) = self.eval(&args[0])? {
+                    let mut phrases = Vec::new();
+                    for item in items {
+                        match item {
+                            Value::Str(s) => phrases.push(s),
+                            other => {
+                                return Err(Diagnostic::new(
+                                    "UOL-RUN-006",
+                                    format!("sign's keys must be mnemonics, got a {}", other.type_name()),
+                                    1,
+                                    1,
+                                ))
+                            }
+                        }
+                    }
+                    let chain = self.str_arg(&args[1], "sign's chain")?;
+                    let payload = self.eval(&args[2])?;
+                    if !matches!(payload, Value::Map(_)) || payload.get("psbt").is_some() {
+                        return Err(Diagnostic::new(
+                            "UOL-MUSIG-003",
+                            "several keys sign a transaction map ({\"to\": ..., \"amount\": ...}) together; bytes and PSBTs are signed by one key".to_string(),
+                            1,
+                            1,
+                        ));
+                    }
+                    if let Some(Value::Str(to)) = payload.get("to") {
+                        check_address(&chain, to, true)?;
+                    }
+                    check_known(&payload)?;
+                    let urls = self.urls_for_chain(&chain)?;
+                    let params = json!({"mnemonic": phrases, "chain": chain, "tx": payload.to_json(), "urls": urls});
+                    return Ok(Value::from_json(&self.backend.call("tx.build", params)?));
                 }
                 let mnemonic = self.str_arg(&args[0], "sign's mnemonic")?;
                 let chain = self.str_arg(&args[1], "sign's chain")?;
@@ -1194,6 +1230,36 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "MUSIG_KEY" => {
+                // musig_key(chain, [public keys]): the Taproot address that the
+                // signers hold together (MuSig2, BIP-327). Public keys only, no
+                // node, so it runs in every mode.
+                let chain = self.str_arg(&args[0], "musig_key's chain")?;
+                let keys = match self.eval(&args[1])? {
+                    Value::List(items) => items
+                        .into_iter()
+                        .map(|v| match v {
+                            Value::Str(s) => Ok(s),
+                            other => Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("musig_key's public keys must be hex strings, got a {}", other.type_name()),
+                                1,
+                                1,
+                            )),
+                        })
+                        .collect::<Result<Vec<_>>>()?,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-006",
+                            format!("musig_key's second argument must be a list of public keys, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let params = json!({"chain": chain, "pubkeys": keys});
+                Ok(Value::from_json(&self.backend.call("musig.key", params)?))
             }
             "INSPECT" => {
                 // inspect(node, address): the code at an EVM address, read on the

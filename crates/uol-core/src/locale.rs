@@ -11,7 +11,7 @@
 /// Refusal groups whose every code has its own explanation: the ones that stand
 /// between a user and their money (addresses, fees, simulation, look-alikes,
 /// modes, secrets, keys, PSBT, SPV, reorgs). A test holds them complete.
-pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG"];
+pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG"];
 
 /// One explanation per code, in French and Arabic. A code here wins over its
 /// group's line.
@@ -84,6 +84,12 @@ const CODES: &[(&str, &str, &str)] = &[
      "نوع التوقيع المطلوب غير مدعوم: يوقّع UOL بـ SIGHASH_ALL فقط (وSIGHASH_DEFAULT لـ Taproot)."),
     ("UOL-PSBT-008", "Le champ \"psbt\" donné à sign doit être le texte base64 de la PSBT.",
      "الحقل \"psbt\" المعطى لـ sign يجب أن يكون نص PSBT بترميز base64."),
+    ("UOL-MUSIG-001", "Un des signataires a fourni une clé publique, un nonce ou une signature partielle invalide ; le message dit lequel. Rien n'est signé.",
+     "قدّم أحد الموقّعين مفتاحاً عاماً أو رقماً عابراً أو توقيعاً جزئياً غير صالح؛ الرسالة تذكر أيّهم. لم يُوقَّع شيء."),
+    ("UOL-MUSIG-002", "MuSig2 refusé : il faut au moins deux clés différentes, sur Bitcoin Taproot, et un nonce secret ne sert qu'une fois.",
+     "MuSig2 مرفوض: يلزم مفتاحان مختلفان على الأقل، على بيتكوين Taproot، والرقم العابر السري يُستعمل مرة واحدة فقط."),
+    ("UOL-MUSIG-003", "Plusieurs clés signent ensemble une transaction décrite par une table (destinataire, montant) ; des octets ou une PSBT sont signés par une seule clé.",
+     "تُوقِّع عدة مفاتيح معاً معاملة موصوفة بجدول (المستلم، المبلغ)؛ أما البايتات أو PSBT فيوقّعها مفتاح واحد."),
     ("UOL-PSBT-009", "Montants impossibles : des sorties plus grandes que les entrées, ou plus de 21 millions de BTC. Rien n'est montré ni signé.",
      "مبالغ مستحيلة: مخرجات أكبر من المدخلات، أو أكثر من 21 مليون بيتكوين. لا يُعرض ولا يُوقَّع شيء."),
     ("UOL-SPV-001", "Preuve de Merkle ou identifiant de transaction mal formé : rien ne peut être vérifié.",
@@ -153,6 +159,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "حلقة مرفوضة: الثابت لا يتحقق أو المتناقص لا يتناقص."),
     ("MODE", "Mode d'exécution absent, inconnu ou ne permettant pas cette primitive (read, sign, audit).",
      "وضع التنفيذ غائب أو مجهول أو لا يسمح بهذه العملية (قراءة، توقيع، تدقيق)."),
+    ("MUSIG", "MuSig2 refusé : clé, nonce ou signature partielle invalide d'un signataire, moins de deux clés, ou nonce secret déjà utilisé.",
+     "MuSig2 مرفوض: مفتاح أو رقم عابر أو توقيع جزئي غير صالح من أحد الموقّعين، أو أقل من مفتاحين، أو رقم عابر سري مستعمل."),
     ("NAME", "Nom inconnu, déjà déclaré, ou réservé comme mot-clé dans une des langues.",
      "اسم مجهول أو مُعلن مسبقًا أو محجوز ككلمة مفتاحية في إحدى اللغات."),
     ("NET", "Réseau du nœud absent, inconnu ou différent de celui de la chaîne.",

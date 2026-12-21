@@ -844,6 +844,7 @@ impl Ctx {
             "INSPECT" => (2, 2),
             "INCLUSION" => (2, 2),
             "ACCOUNT_PROOF" => (2, 3),
+            "MUSIG_KEY" => (2, 2),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),

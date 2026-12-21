@@ -125,6 +125,11 @@ Read this before believing anything above.
   measured under 1 %), and a Solana address has no checksum. Use `known` for the
   addresses you pay. The parser fuzz is a Python mutation fuzzer, not a
   coverage-guided one (`docs/deviations.md` section 55).
+- **MuSig2 runs both rounds in one process.** `musig_key(chain, keys)` gives the
+  shared Taproot address from public keys alone, anywhere; `sign([a, b], chain,
+  tx)` spends it when every signer's key is in the same program. The exchange of
+  nonces and partial signatures between machines (BIP-373 PSBT fields) is not
+  built, nor FROST, nor threshold ECDSA for EVM (`docs/deviations.md` section 57).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
@@ -146,7 +151,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 96 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 98 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -160,8 +165,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 387 Python tests: the demo in three languages, the chain table, the
-- 387 Python tests: the demo in three languages, the chain table, the
+- 403 Python tests: the demo in three languages, the chain table, the
+- 403 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

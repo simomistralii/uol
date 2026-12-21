@@ -29,6 +29,7 @@ import uol_bytecode
 import uol_chainstate
 import uol_mesh
 import uol_mpt
+import uol_musig
 import uol_psbt
 import uol_crypto
 import uol_rpc
@@ -205,6 +206,8 @@ def _m_node_watch(params):
 def _m_tx_build(params):
     chain = uol_crypto.normalize_chain(params["chain"])
     urls = params.get("urls") or []
+    if isinstance(params["mnemonic"], list) and uol_crypto.family_of(chain) != "btc":
+        raise ValueError("UOL-MUSIG-002: several keys sign together with MuSig2, which is Bitcoin Taproot only")
     if uol_crypto.family_of(chain) == "sol":
         out = uol_sol.build(params["mnemonic"], chain, params["tx"], urls)
     elif uol_crypto.family_of(chain) in ("btc", "ltc", "doge"):
@@ -285,6 +288,7 @@ METHODS = {
     "node.inclusion": _m_node_inclusion,
     "node.account_proof": _m_node_account_proof,
     "psbt.sign": _m_psbt_sign,
+    "musig.key": lambda params: uol_musig.shared_key(uol_crypto.normalize_chain(params["chain"]), params["pubkeys"]),
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,
     "indexer.history": lambda params: uol_indexer.history(

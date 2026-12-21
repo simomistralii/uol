@@ -1755,3 +1755,34 @@ and stay under it; the change applies from the next release. Files carry no
 SPDX header each: `NOTICE` says which directory is under which licence. The
 BIP-327 test vectors keep their BSD-3-Clause licence.
 
+## 57. MuSig2 (BIP-327): one Taproot key for several signers
+
+**What the specification asks.** Threshold and multisig signatures
+(requirement 11); version 1.1 names MuSig2 and FROST for Schnorr chains.
+
+**What this build does.** `sidecar/uol_musig.py` follows the reference code of
+BIP-327: key sorting and aggregation, tweaks, nonce generation and aggregation,
+partial signatures, their verification and their aggregation into a BIP-340
+signature. Every published vector passes (`tests/vectors/bip327`). The two steps
+that touch a secret, nonce generation and the partial signature, run in
+`uol-signer` with `k256` scalars, and the tests hold the Rust code to the same
+vectors; Python computes only the public session values (the nonce coefficient,
+the challenge, the key coefficient). A secret nonce is overwritten as it is
+read, so it cannot sign twice, and every partial signature is verified before
+it is used.
+
+In the language, `musig_key(chain, [public keys])` gives the shared address: the
+keys are sorted, aggregated, and tweaked as BIP-86 does a single key (key path,
+no script tree), so bitcoind's `tr(aggregate key)` descriptor derives the same
+address, which the real-node test checks. It needs no secret and no node, and
+runs in every mode. `sign([phrase_a, phrase_b], chain, tx)` builds a spend of
+that address and runs both rounds with the keys present; bitcoind accepts and
+mines it. A list of keys signs transaction maps only (`UOL-MUSIG-003`).
+
+**What it is not.** The rounds across separate machines are not in the language
+yet: the module exposes them, but carrying a public nonce from one machine to
+another needs the BIP-373 PSBT fields, and a signer that stops between rounds
+needs its secret nonce kept safely, which is not built. Deterministic signing
+(optional in BIP-327), FROST (RFC 9591) and anything for EVM chains (a contract
+multisig or threshold ECDSA) are not built either.
+

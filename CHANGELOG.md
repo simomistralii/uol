@@ -42,6 +42,12 @@
 
 ### Added
 
+- **MuSig2 (BIP-327).** `musig_key(chain, [public keys])` (`clé_musig`,
+  `مفتاح_مشترك`) gives the Taproot address that several signers hold together;
+  `sign([phrase_a, phrase_b], chain, tx)` spends it with one Schnorr signature.
+  Every BIP-327 vector passes, in Python and in `uol-signer`; a spend is
+  accepted and mined by bitcoind (`docs/deviations.md` section 57,
+  `examples/musig.uol`).
 - **Parser fuzzing.** `fuzz/parsers.py` checks that every parser of outside
   bytes reads an input or refuses it, on mutated and generated inputs: 250 per
   parser on every push, 20 000 a week (`docs/fuzz.md`).

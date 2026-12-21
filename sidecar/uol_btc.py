@@ -171,12 +171,22 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if info.get("chain") != network:
         raise ValueError("node is on %r but the program asked for %r" % (info.get("chain"), network))
 
-    acct = uol_crypto.derive_account(mnemonic, chain, tx.get("path"))
-    address = acct["address"]
-    priv = bytes.fromhex(acct["private_key"])
-    pub = bytes.fromhex(acct["public_key"])
-    script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
-    taproot = acct.get("type") == "p2tr"
+    musig = None
+    if isinstance(mnemonic, list):
+        # MuSig2: every signer's key is here, and they spend their shared address
+        import uol_musig
+        musig = [bytes.fromhex(uol_crypto.derive_account(m, chain, tx.get("path"))["private_key"])
+                 for m in mnemonic]
+        address = uol_musig.shared_key(chain, [uol_crypto.pubkey_compressed(k).hex() for k in musig])["address"]
+        priv = pub = script_code = None
+        taproot = True
+    else:
+        acct = uol_crypto.derive_account(mnemonic, chain, tx.get("path"))
+        address = acct["address"]
+        priv = bytes.fromhex(acct["private_key"])
+        pub = bytes.fromhex(acct["public_key"])
+        script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
+        taproot = acct.get("type") == "p2tr"
     our_script = output_script(address, network)
 
     to = tx.get("to")
@@ -222,7 +232,10 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     for index, inp in enumerate(inputs):
         if taproot:
             digest = sighash_taproot(2, 0, inputs, spent, outputs, index)
-            witnesses.append([uol_crypto.schnorr_sign_taproot(priv, digest)])
+            if musig is not None:
+                witnesses.append([uol_musig.sign_taproot(musig, digest)])
+            else:
+                witnesses.append([uol_crypto.schnorr_sign_taproot(priv, digest)])
         else:
             digest = _sighash_bip143(inputs, index, script_code, inp["amount"], outputs, 0)
             r, s, _recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
@@ -248,6 +261,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         "outputs": len(outputs),
         "network": network,
         "type": "p2tr" if taproot else "p2wpkh",
+        **({"signers": len(musig), "scheme": "musig2"} if musig is not None else {}),
         "signed_locally": True,
     }
 

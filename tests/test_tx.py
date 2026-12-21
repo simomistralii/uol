@@ -369,6 +369,31 @@ class Regtest(unittest.TestCase):
         accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([signed["raw_tx"]])))
         self.assertTrue(accepted[0]["allowed"], accepted)
 
+    def test_musig2_shared_address_and_spend_are_bitcoinds(self):
+        # MuSig2 (BIP-327): bitcoind derives the same address from the aggregate
+        # key with tr(), and accepts and mines a spend that both signers made
+        import uol_btc
+        import uol_crypto
+        import uol_musig
+        other = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        pks = [uol_crypto.derive_account(m, "btc-regtest", None)["public_key"] for m in (MNEMONIC, other)]
+        shared = uol_musig.shared_key("btc-regtest", pks)
+        desc = json.loads(self.cli_call("getdescriptorinfo", "tr(%s)" % shared["aggregate_key"]))["descriptor"]
+        self.assertEqual(json.loads(self.cli_call("deriveaddresses", desc)), [shared["address"]])
+        self.cli_call("-rpcwallet=test", "sendtoaddress", shared["address"], "0.3")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        signed = uol_btc.build([other, MNEMONIC], "btc-regtest", {"to": self.miner, "amount": 25000, "fee": 1500},
+                               self.urls)
+        self.assertEqual((signed["type"], signed["from"], signed["signers"]), ("p2tr", shared["address"], 2))
+        result = uol_btc.send_raw(self.urls, signed["raw_tx"], "btc-regtest")
+        self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        raw = json.loads(self.cli_call("getrawtransaction", result["tx_hash"], "true"))
+        self.assertEqual(raw["confirmations"], 1)
+        # one key alone cannot spend the shared address: its own address is another one
+        alone = uol_crypto.derive_account(MNEMONIC, "btc-regtest", None)["address"]
+        self.assertNotEqual(alone, shared["address"])
+
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class

@@ -1,0 +1,17 @@
+// musig.uol - one Taproot address held by two signers (MuSig2, BIP-327).
+//
+// Each signer gives only their public key. The shared address is computed from
+// the keys alone, by anyone, in any mode; no node and no secret is needed. On
+// chain it is an ordinary Taproot address, and spending it takes every signer:
+// sign([phrase_a, phrase_b], chain, {"to": ..., "amount": ...}) runs both rounds
+// of MuSig2 and makes one Schnorr signature.
+mode read
+
+let alice = "0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c"
+let bob = "03fc2a760d930aa1459b35185f45784f4b42050311b232ed490f05db13f448e154"
+
+let shared = musig_key("btc-regtest", [alice, bob])
+print("signers  " + shared["signers"])
+print("address  " + shared["address"])
+let same = musig_key("btc-regtest", [bob, alice])
+print("same address in either order: " + (same["address"] == shared["address"]))
