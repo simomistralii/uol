@@ -3352,3 +3352,51 @@ and wrong-vault refusals.
 transactions. A vault has no rotation: a new phrase means sealing every box
 again, and nothing lists which boxes exist. `ml-kem` 0.3 is checked against
 NIST's vectors, not audited, and is not measured by `uol-ct` yet.
+
+## 92. Ethereum's consensus light client: the sync committee's signature, checked
+
+**What the specification asks.** Light clients that check what a node reports
+instead of trusting it (requirement 16), on every chain UOL reads.
+
+**What this build does.** Bitcoin's headers are checked from a checkpoint
+(section 88), but an EVM block hash was still taken from the node, so an
+`account_proof` proved state against a root the node chose. Ethereum's answer is
+the consensus light client: 512 validators, the sync committee, sign each beacon
+block header, and the committee for the next 27 hours is proven in the state
+they sign. Now the owner having said yes to a BLS12-381 crate (21 December
+2026), `uol-signer` follows the light client sync protocol of the consensus
+specification, function by function (`initialize_light_client_store`,
+`validate_light_client_update`, `process_light_client_update`, the forced update
+after a period without finality, and `is_better_update`):
+
+- BLS signatures use zkcrypto's `bls12_381` 0.9 and Ethereum's ciphersuite
+  (`BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_`): every key is decompressed,
+  on the curve, in the subgroup and not the identity, and the aggregate is
+  checked with one pairing product;
+- headers, sync committees and execution payload headers are hashed as SSZ
+  `hash_tree_root`, in the layout of each header's fork (Capella's execution
+  payload, Deneb's blob fields), and Merkle branches are checked at Altair's or
+  Electra's generalized indices, padded branches included;
+- the signing domain is the fork version at the slot before the signature, with
+  the chain's genesis validators root. Mainnet's schedule is built in; any other
+  is a configuration of known forks. A fork after Fulu is refused.
+
+Objects are read in the beacon node REST API's JSON (`/eth/v1/beacon/light_client/...`).
+
+The proofs: the 73 BLS cases of `ethereum/bls12-381-tests` that apply
+(`FastAggregateVerify`, `Verify`, hash to G2, G1 and G2 deserialization); the 39
+light client sync cases of the consensus specification's tests (v1.6.0, minimal
+preset), from Altair to Fulu, with forks during a run and stores upgraded with
+older data, 129 updates in all, each step checked for the finalized and the
+optimistic header, their roots and their execution roots; and refusals of
+another trusted root, a committee not in the state, a changed state root, a
+changed header, one signer fewer, no signer, a signature from the future and an
+execution payload that is not the block's. `tools/lc_vectors.py` turns the
+specification's SSZ files into the JSON the tests read.
+
+**What it is not.** No program can call it yet: a beacon node in the language,
+and `account_proof` checked against the execution state root of a verified
+header, come next. It has not run against a mainnet beacon node (the minimal
+preset has 32 committee members, mainnet 512). The pairing is not constant
+time, which a verifier, holding no secret, does not need. `bls12_381` is
+checked against Ethereum's vectors, not audited.
