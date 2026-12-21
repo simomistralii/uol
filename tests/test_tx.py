@@ -586,7 +586,7 @@ class Regtest(unittest.TestCase):
                 finally:
                     os.environ.pop("UOL_STATE_DIR", None)
             # bitcoind's own combiner reads the copies the same way
-            theirs = json.loads(self.cli_call("combinepsbt", json.dumps(copies)))
+            theirs = self.cli_call("combinepsbt", json.dumps(copies)).strip()
             ours = uol_psbt.combine(copies)
             if not ours["complete"]:
                 self.assertEqual([sorted(m) for m in uol_psbt.decode(theirs)["inputs"]],
