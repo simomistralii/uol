@@ -65,7 +65,8 @@ impl Mode {
             (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
             | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS")
             | (Mode::Audit, "WAIT_TX")
-            | (Mode::Audit, "STREAM") => {
+            | (Mode::Audit, "STREAM")
+            | (Mode::Audit, "SIGN_REQUEST") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -913,6 +914,8 @@ impl Ctx {
             "SHAMIR_COMBINE" => (1, 2),
             "ROTATE" => (3, 4),
             "STREAM" => (2, 3),
+            "SIGN_REQUEST" => (3, 3),
+            "ATTACH_SIGNATURE" => (2, 2),
             "VERIFY_ROTATION" => (1, 1),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
@@ -993,7 +996,7 @@ impl Ctx {
                 ));
             }
             let signed_ok = match &args[1] {
-                Expr::Call(Callee::Builtin("SIGN"), _) => true,
+                Expr::Call(Callee::Builtin("SIGN"), _) | Expr::Call(Callee::Builtin("ATTACH_SIGNATURE"), _) => true,
                 Expr::Var(v) => self.signed.contains(v),
                 e => self.is_rotated_sweep(e),
             };
@@ -1043,7 +1046,9 @@ impl Ctx {
 }
 
 fn is_signed_expr(e: &Expr) -> bool {
-    matches!(e, Expr::Call(Callee::Builtin("SIGN"), _))
+    // attach_signature checks the signature against the request's own address
+    // before it returns a transaction, so its result is a signed transaction too
+    matches!(e, Expr::Call(Callee::Builtin("SIGN"), _) | Expr::Call(Callee::Builtin("ATTACH_SIGNATURE"), _))
 }
 
 /// Values that carry key material.

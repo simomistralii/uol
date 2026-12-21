@@ -1026,6 +1026,8 @@ impl<'a> Interp<'a> {
                     | "WAIT_TX"
                     | "VERIFY_ROTATION"
                     | "STREAM"
+                    | "SIGN_REQUEST"
+                    | "ATTACH_SIGNATURE"
             )
         {
             return Err(Diagnostic::new(
@@ -1115,6 +1117,24 @@ impl<'a> Interp<'a> {
                 // can then send it.
                 let payload = self.eval(&args[2])?;
                 match payload {
+                    Value::Map(_) if payload.get("request").is_some() => {
+                        // an eth-sign-request (ERC-4527) is signed offline: the
+                        // key signs what the request says, after it is checked,
+                        // and no node is asked anything (this runs under --airgap)
+                        let request = match payload.get("request") {
+                            Some(Value::Str(r)) => r.clone(),
+                            _ => {
+                                return Err(Diagnostic::new(
+                                    "UOL-UR-001",
+                                    "the request field given to sign must be the eth-sign-request's text (ur:...)".to_string(),
+                                    1,
+                                    1,
+                                ))
+                            }
+                        };
+                        let params = json!({"mnemonic": mnemonic, "chain": chain, "request": request, "tx": payload.to_json()});
+                        Ok(Value::from_json(&self.backend.call("airgap.sign", params)?))
+                    }
                     Value::Map(_) if payload.get("psbt").is_some() => {
                         // A PSBT is signed offline: the key signs what the PSBT
                         // says it spends, and no node is asked anything, so this
@@ -1349,6 +1369,56 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "SIGN_REQUEST" => {
+                // sign_request(node, from, tx): online, with no key, the
+                // eth-sign-request (ERC-4527) an offline signer reads as a QR code
+                let (_node, chain, network, urls) = self.node_full(&args[0], "sign_request's node")?;
+                let from = self.str_arg(&args[1], "sign_request's from address")?;
+                check_address(&chain, &from, true)?;
+                let tx = self.eval(&args[2])?;
+                if !matches!(tx, Value::Map(_)) {
+                    return Err(Diagnostic::new(
+                        "UOL-RUN-006",
+                        format!("sign_request's transaction must be a map, got a {}", tx.type_name()),
+                        1,
+                        1,
+                    ));
+                }
+                if let Some(Value::Str(to)) = tx.get("to") {
+                    check_address(&chain, to, true)?;
+                }
+                check_known(&tx)?;
+                let params = json!({"chain": chain, "network": network, "urls": urls, "from": from, "tx": tx.to_json()});
+                Ok(Value::from_json(&self.backend.call("airgap.request", params)?))
+            }
+            "ATTACH_SIGNATURE" => {
+                // attach_signature(request, signature): the signed transaction,
+                // once the signature recovers to the request's own address
+                let request = match self.eval(&args[0])? {
+                    Value::Str(s) => s,
+                    m @ Value::Map(_) => match m.get("request") {
+                        Some(Value::Str(s)) => s.clone(),
+                        _ => {
+                            return Err(Diagnostic::new(
+                                "UOL-UR-001",
+                                "attach_signature takes the request's text (ur:eth-sign-request/...) or the map sign_request returned".to_string(),
+                                1,
+                                1,
+                            ))
+                        }
+                    },
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-UR-001",
+                            format!("attach_signature's request must be text, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let signature = self.str_arg(&args[1], "attach_signature's signature")?;
+                Ok(Value::from_json(&self.backend.call("airgap.attach", json!({"request": request, "signature": signature}))?))
             }
             "STREAM" => {
                 // stream(node or [nodes], "blocks" | "events"[, options]): new

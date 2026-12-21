@@ -186,6 +186,12 @@ Read this before believing anything above.
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
   Taproot script paths and an in-language broadcast of a PSBT signed on another
   machine are not built (`docs/deviations.md` sections 46 and 47).
+- **Air-gapped EVM signing reads and writes single-part QR texts.**
+  `sign_request`, `sign` with `{"request": ...}` and `attach_signature` speak
+  ERC-4527 (`eth-sign-request`, `eth-signature`) for EIP-1559 transfers and
+  calls with no access list. Animated multi-part QR codes, messages, typed data,
+  legacy transactions and Solana's QR format are not read; no hardware wallet
+  has been tested against it (`docs/deviations.md` section 72).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The seed and the private keys stay
@@ -209,7 +215,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 107 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 108 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -223,8 +229,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 566 Python tests: the demo in three languages, the chain table, the
-- 566 Python tests: the demo in three languages, the chain table, the
+- 581 Python tests: the demo in three languages, the chain table, the
+- 581 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

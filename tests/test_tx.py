@@ -247,6 +247,42 @@ class Devnet(unittest.TestCase):
         self.assertEqual([(e["args"]["value"], e["block"]) for e in got["items"]],
                          [("3", sent[0]["block"]), ("4", sent[1]["block"])])
 
+    def test_an_eth_sign_request_signed_offline_is_mined(self):
+        # the air-gapped workflow on EVM: the request asks the node, the signer
+        # asks nothing, and the joined transaction is anvil's to mine
+        import uol_airgap
+        import uol_crypto
+        import uol_rpc
+        path = "m/44'/60'/0'/0/5"
+        sender = uol_crypto.derive_account(MNEMONIC, "eth-devnet", path)["address"]
+        req = uol_airgap.request("eth-devnet", sender, {"to": TO, "value": 12345, "path": path}, self.urls)
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline"))
+        try:
+            answer = uol_airgap.sign(MNEMONIC, "eth-devnet", req["request"])
+        finally:
+            uol_rpc.call_with_fallback = original
+        tx = uol_airgap.attach(req["request"], answer["signature"])
+        self.assertEqual(tx["raw_tx"], answer["raw_tx"])
+        result = uol_tx.send_raw(self.urls, tx["raw_tx"], 31337)
+        self.assertEqual((result["status"], result["tx_hash"].lower()), (1, tx["hash"].lower()))
+        mined = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionByHash", [tx["hash"]])
+        self.assertEqual((mined["from"].lower(), int(mined["value"], 16)), (sender.lower(), 12345))
+
+    def test_the_airgap_example_runs_on_anvil(self):
+        for profile in ("release", "debug"):
+            binary = os.path.join(ROOT, "target", profile, "uol")
+            if os.path.exists(binary):
+                break
+        else:
+            self.skipTest("build first: cargo build")
+        out = subprocess.run([binary, "run", os.path.join(ROOT, "examples", "airgap.evm.uol")], capture_output=True,
+                             text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        lines = out.stdout.strip().splitlines()
+        self.assertTrue(lines[0].startswith("request for nonce "), lines)
+        self.assertEqual(lines[1:], ["signature checked: true", "mined true status 1"])
+
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt
         import uol_rpc
