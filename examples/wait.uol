@@ -1,0 +1,18 @@
+// wait.uol - wait for a transaction, with a bound, on your own node.
+//
+// wait_tx(node, hash, confirmations, seconds) asks the node again and again,
+// more slowly each time, until the transaction has that many blocks on top of
+// it (its own block counts), it failed, or the seconds are up. A timeout is an
+// answer, confirmed false, so the program decides what to do next.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let deep = wait_tx(eth, "0x11111111111111111111111111111111111111111111111111111111111111aa", 6, 5)
+print("mined: " + str(deep["confirmed"]) + ", " + str(deep["confirmations"]) + " confirmations")
+
+let failed = wait_tx(eth, "0x22222222222222222222222222222222222222222222222222222222222222bb", 1, 5)
+print("failed: " + failed["state"])
+
+let gone = wait_tx(eth, "0x33333333333333333333333333333333333333333333333333333333333333dd", 1, 0)
+print("unknown after " + str(gone["polls"]) + " look: confirmed " + str(gone["confirmed"]))

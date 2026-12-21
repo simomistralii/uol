@@ -143,6 +143,7 @@ Builtin names are localized by the same mechanism:
 | HEALTH | health | santé | صحة |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
 | INSPECT | inspect | inspecter | افحص |
+| WAIT_TX | wait_tx | attendre_tx | انتظر_المعاملة |
 | INCLUSION | inclusion | inclusion | إثبات_إدراج |
 | ACCOUNT_PROOF | account_proof | preuve_compte | إثبات_حساب |
 | TRY | try | essayer | حاول |

@@ -974,6 +974,7 @@ impl<'a> Interp<'a> {
                     | "READ_CONTRACT"
                     | "EVENTS"
                     | "CALLDATA"
+                    | "WAIT_TX"
             )
         {
             return Err(Diagnostic::new(
@@ -1428,6 +1429,18 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "address": addr, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inspect", params)?))
+            }
+            "WAIT_TX" => {
+                // wait_tx(node, hash[, confirmations[, seconds]]): ask the node
+                // until the transaction is that deep, failed, or time is up.
+                // A timeout is an answer (confirmed: false), not a refusal.
+                let (_node, chain, network, urls) = self.node_full(&args[0], "wait_tx's node")?;
+                let hash = self.str_arg(&args[1], "wait_tx's transaction hash")?;
+                let confirmations = if args.len() > 2 { self.int_arg(&args[2], "wait_tx's confirmations")? } else { 1 };
+                let seconds = if args.len() > 3 { self.int_arg(&args[3], "wait_tx's seconds")? } else { 60 };
+                let params = json!({"chain": chain, "network": network, "urls": urls, "tx_hash": hash,
+                                    "confirmations": confirmations, "seconds": seconds});
+                Ok(Value::from_json(&self.backend.call("node.wait", params)?))
             }
             "TIP" | "HEALTH" => {
                 // tip(node): height, hash and the hashes just below, for reorg.

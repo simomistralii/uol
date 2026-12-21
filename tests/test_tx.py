@@ -98,6 +98,22 @@ class Devnet(unittest.TestCase):
         self.assertEqual(result["status"], 1)
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
 
+    def test_wait_tx_counts_confirmations_on_anvil(self):
+        import uol_wait
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 10 ** 14}, self.urls)
+        result = uol_tx.send_raw(self.urls, signed["raw_tx"], signed["chain_id"])
+        one = uol_wait.wait("eth-devnet", self.urls, result["tx_hash"], 1, 10)
+        self.assertTrue(one["confirmed"], one)
+        self.assertEqual(one["block"], result["block"])
+        # anvil mines a block per transaction: two more make three confirmations
+        for _ in range(2):
+            uol_tx.send_raw(self.urls, uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 1}, self.urls)["raw_tx"],
+                            31337)
+        three = uol_wait.wait("eth-devnet", self.urls, result["tx_hash"], 3, 10)
+        self.assertEqual((three["confirmed"], three["confirmations"]), (True, 3), three)
+        unknown = uol_wait.wait("eth-devnet", self.urls, "0x" + "00" * 32, 1, 0)
+        self.assertEqual((unknown["state"], unknown["confirmed"]), ("unknown", False))
+
     def test_inspect_reads_a_deployed_contract_and_a_7702_delegation(self):
         import uol_bytecode
         import uol_rpc
@@ -599,6 +615,17 @@ class Regtest(unittest.TestCase):
         txid = self.cli_call("sendrawtransaction", ours["raw_tx"])
         self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
         self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
+
+    def test_wait_tx_follows_a_transaction_from_mempool_to_six_confirmations(self):
+        import uol_wait
+        other = self.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", other, "0.01")
+        pending = uol_wait.wait("btc-regtest", self.urls, txid, 1, 0)
+        self.assertEqual((pending["state"], pending["confirmed"]), ("pending", False))
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "6", self.miner)
+        done = uol_wait.wait("btc-regtest", self.urls, txid, 6, 10)
+        self.assertEqual((done["state"], done["confirmed"], done["confirmations"]), ("mined", True, 6), done)
+        self.assertEqual(done["block"], json.loads(self.cli_call("getblockcount")) - 5)
 
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under

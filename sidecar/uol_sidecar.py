@@ -42,6 +42,7 @@ import uol_rpc
 import uol_sol
 import uol_spv
 import uol_tx
+import uol_wait
 
 VERSION = "0.1.0"
 LOG = uol_auditlog.AuditLog(os.environ.get("UOL_AUDIT_LOG"))
@@ -282,6 +283,15 @@ def _m_frost_deal(params):
     return out
 
 
+def _m_node_wait(params):
+    _airgap()
+    chain = uol_crypto.normalize_chain(params["chain"])
+    for url in params.get("urls") or []:
+        uol_rpc.check_url(url)
+    return uol_wait.wait(chain, params.get("urls") or [], params["tx_hash"], params.get("confirmations", 1),
+                         params.get("seconds", 60), params.get("network"))
+
+
 def _m_node_send_raw(params):
     _airgap()
     chain = (params.get("chain") or "").lower()
@@ -324,6 +334,7 @@ METHODS = {
     "tx.build": _m_tx_build,
     "psbt.create": _m_psbt_create,
     "node.tip": _m_node_tip,
+    "node.wait": _m_node_wait,
     "node.reorg": _m_node_reorg,
     "node.health": _m_node_health,
     "node.inspect": _m_node_inspect,

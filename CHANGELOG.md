@@ -48,6 +48,12 @@
 
 ### Added
 
+- **`wait_tx(node, hash[, confirmations[, seconds]])`** (`attendre_tx`,
+  `انتظر_المعاملة`) waits on the user's own node until a transaction is that
+  deep, failed, or the time is up (at most an hour), on EVM, Bitcoin-family and
+  Solana nodes. A timeout is an answer, not a refusal (`UOL-WAIT-001`,
+  `UOL-WAIT-002`, `examples/wait.uol`, `docs/deviations.md` section 68).
+  Proven on anvil and regtest.
 - **Signing in parallel.** `uol psbt combine` merges copies of one PSBT that
   signers filled at the same time (BIP-174's combiner), refusing any field two
   copies disagree on, and finishes a MuSig2 spend once every partial signature
