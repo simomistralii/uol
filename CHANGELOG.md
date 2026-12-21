@@ -11,6 +11,10 @@
 
 ### Fixed
 
+- The C target compiles a function returning `str` or `bool` whose `return`
+  statements are all inside branches: the default return it adds at the end
+  had a list's type, and the C compiler refused it. The arity refusal also
+  names the highest count again ("takes 3 to 4 argument(s)").
 - **A runtime refusal says its line.** One raised without a position took
   line 1; it now takes the line of the statement that raised it.
 - **The sidecar no longer prints a refusal on its own**, which printed it twice,
