@@ -5,8 +5,6 @@ No node is needed: the PSBT is built here around made-up outputs of the group's
 address. The real spend is proven on regtest in tests/test_tx.py.
 """
 
-import hashlib
-import hmac
 import json
 import os
 import shutil
@@ -37,18 +35,6 @@ def code(fn, *args, **kw):
 
 
 
-def opened(share: int, nonces):
-    """Open nonces uol-signer sealed, with the share the test holds, to compare them."""
-    if not isinstance(nonces, f.SealedNonces):
-        return nonces
-    stream, n = b"", 0
-    while len(stream) < 64:
-        stream += hmac.new(f.ser_scalar(share), b"uol/frost/nonces" + nonces.commitment + n.to_bytes(4, "big"),
-                           hashlib.sha256).digest()
-        n += 1
-    plain = bytes(a ^ b for a, b in zip(nonces.sealed, stream))
-    return int.from_bytes(plain[:32], "big"), int.from_bytes(plain[32:], "big")
-
 class Vectors(unittest.TestCase):
     def run_vector(self, name, suite):
         with open(os.path.join(VECTORS, name)) as fh:
@@ -68,9 +54,11 @@ class Vectors(unittest.TestCase):
         nonces, commitments = {}, {}
         for o in v["round_one_outputs"]["outputs"]:
             i = o["identifier"]
-            made_nonces, (d, e) = f.commit(S, made["shares"][i], bytes.fromhex(o["hiding_nonce_randomness"]),
-                                           bytes.fromhex(o["binding_nonce_randomness"]))
-            h, b = opened(made["shares"][i], made_nonces)
+            hr, br = bytes.fromhex(o["hiding_nonce_randomness"]), bytes.fromhex(o["binding_nonce_randomness"])
+            _made, (d, e) = f.commit(S, made["shares"][i], hr, br)
+            # uol-signer's nonces leave sealed; their commitments, compared below,
+            # are the nonces times G, so the reference's clear nonces are the same
+            (h, b), _points = f._ref_commit(S, made["shares"][i], hr, br)
             self.assertEqual((f.ser_scalar(h).hex(), f.ser_scalar(b).hex()), (o["hiding_nonce"], o["binding_nonce"]))
             self.assertEqual((f.ser_element(d).hex(), f.ser_element(e).hex()),
                              (o["hiding_nonce_commitment"], o["binding_nonce_commitment"]))
@@ -572,7 +560,7 @@ class InRust(unittest.TestCase):
         for i in (1, 2):
             nonces[i], commitments[i] = f.commit(S, made["shares"][i])
             self.assertIsInstance(nonces[i], f.SealedNonces)
-            self.assertNotIn(f.ser_scalar(opened(made["shares"][i], nonces[i])[0]).hex(), repr(nonces[i]))
+            self.assertEqual(len(nonces[i].sealed), 64 + 16)
         copy = f.SealedNonces(nonces[1].sealed, nonces[1].commitment)
         bent = bytearray(nonces[2].sealed)
         bent[7] ^= 1
@@ -595,7 +583,8 @@ class InRust(unittest.TestCase):
                 hr, br = os.urandom(32), os.urandom(32)
                 sealed, points = f.commit(S, share, hr, br)
                 self.assertIsInstance(sealed, f.SealedNonces)
-                self.assertEqual((opened(share, sealed), points), f._ref_commit(S, share, hr, br))
+                self.assertEqual(len(sealed.sealed), 64 + 16)
+                self.assertEqual(points, f._ref_commit(S, share, hr, br)[1])
                 for negate in (False, True):
                     pkg = f.KeyPackage(2, share, f._mul(5), {}, 2, negate, f._random_scalar())
                     nonces = (f._random_scalar(), f._random_scalar())

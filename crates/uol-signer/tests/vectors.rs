@@ -361,7 +361,8 @@ fn a_musig_nonce_leaves_sealed_and_signs_once() {
     let kb = u(&k);
     let mut key = [0u8; 32];
     key.copy_from_slice(&kb);
-    let clear = uol_signer::nonce_seal(&key, &u(&pubnonce), &u(&sealed));
+    assert_eq!(u(&sealed).len(), 97 + 16, "sealed with ChaCha20-Poly1305: the nonce and its tag");
+    let clear = uol_signer::aead_open(&key, b"uol/musig/secnonce", &u(&pubnonce), &u(&sealed)).unwrap();
     let (sec, pubn) = uol_signer::musig_nonce_gen(&key, &u(&pk), None, None, None, &[0x42u8; 32]).unwrap();
     assert_eq!(&clear[..], &sec[..]);
     assert_eq!(hex(&pubn), pubnonce);
@@ -418,4 +419,29 @@ fn a_frost_share_file_is_kept_here_and_its_nonces_leave_sealed() {
     std::fs::write(&path, r#"{"format": "uol-frost-group/1"}"#).unwrap();
     assert!(req(serde_json::json!({"op": "frost_share_load", "path": path.to_str().unwrap()}))["handle"].is_null());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_nonce_sealed_by_an_earlier_build_still_opens_once() {
+    let k = "0b".repeat(32);
+    let pk = req(serde_json::json!({"op": "public_key", "private_key": k, "curve": "secp256k1"}))["public_key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&unhex(&k).unwrap());
+    let (sec, pubn) = uol_signer::musig_nonce_gen(&key, &unhex(&pk).unwrap(), None, None, None, &[0x33u8; 32]).unwrap();
+    let legacy = uol_signer::nonce_seal(&key, &pubn, &sec[..]);
+    assert_eq!(legacy.len(), 97);
+    let one = "00".repeat(31) + "01";
+    let sign = || {
+        handle(&serde_json::json!({"op": "musig_sign", "private_key": k, "sealed": hex(&legacy[..]),
+                                   "pubnonce": hex(&pubn), "b": one, "e": one, "a": one, "g": one}))
+    };
+    assert!(sign().get("psig").is_some());
+    assert!(sign()["error"].as_str().unwrap().contains("signs once"));
+    // a length that is neither form is refused
+    let odd = handle(&serde_json::json!({"op": "musig_sign", "private_key": k, "sealed": hex(&legacy[..50]),
+                                         "pubnonce": hex(&pubn), "b": one, "e": one, "a": one, "g": one}));
+    assert!(odd["error"].as_str().unwrap().contains("113 bytes"));
 }

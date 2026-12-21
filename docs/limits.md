@@ -225,7 +225,8 @@ Read this before believing anything above.
   gives the shared address; `sign([a, b], chain, tx)` spends it in one program,
   and a PSBT with BIP-373 fields carries the two rounds between machines. Each
   machine keeps its secret nonce sealed in a state directory between the rounds
-  (sealed inside `uol-signer`, which alone opens it, once; section 86), so that
+  (sealed inside `uol-signer` with ChaCha20-Poly1305, which it alone opens,
+  once; sections 86 and 90), so that
   directory must stay private; the signers can fill copies in parallel
   and `uol psbt combine` merges them, refusing any field two copies disagree
   on (`docs/deviations.md` section 67). Script paths and threshold ECDSA for EVM are not
