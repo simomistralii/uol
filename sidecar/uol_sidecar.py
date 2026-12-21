@@ -243,6 +243,22 @@ def _m_tx_build(params):
     return out
 
 
+def _m_stream_next(params):
+    """What is new on a stream's nodes since its cursors (the loop asks again)."""
+    import uol_stream
+    _airgap()
+    targets = params.get("targets") or []
+    for t in targets:
+        for url in t.get("urls") or []:
+            uol_rpc.check_url(url)
+    opts = params.get("options") or {}
+    if not params.get("cursors") or not any(params["cursors"]):
+        LOG.append("rpc", {"method": "stream", "kind": opts.get("kind"),
+                           "chains": [t.get("chain") for t in targets]})
+    return uol_stream.next_items(targets, params.get("cursors") or [None] * len(targets), opts,
+                                 float(params.get("wait", 0)), int(params.get("most", 1)))
+
+
 def _m_wallet_rotate(params):
     """Key rotation: the proof that both keys sign "old to new", and the signed
     sweep. Nothing is sent; the program broadcasts the sweep if it chooses."""
@@ -342,6 +358,7 @@ def _m_audit_curve(params):
 
 
 METHODS = {
+    "stream.next": _m_stream_next,
     "wallet.rotate": _m_wallet_rotate,
     "wallet.verify_rotation": _m_wallet_verify_rotation,
     "health": _m_health,

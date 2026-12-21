@@ -47,6 +47,14 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "stream.next" => {
+                // two blocks per call, numbered after the cursor this stream sent
+                let next = params["cursors"][0]["next"].as_i64().unwrap_or(100);
+                let items: Vec<serde_json::Value> = (next..next + 2)
+                    .map(|h| json!({"chain": "eth-devnet", "height": h, "hash": format!("0x{:x}", h), "reorg": false}))
+                    .collect();
+                json!({"items": items, "cursors": [{"next": next + 2, "last_hash": null}], "polls": 1})
+            }
             "wallet.rotate" => json!({"from": "a", "to": "b", "chain": params["chain"], "proof": {"statement": "s", "chain": params["chain"]}, "tx": {"raw_tx": "0x02", "hash": "0x01", "sweep": true}}),
             "wallet.verify_rotation" => json!({"valid": true, "from": "a", "to": "b", "reason": "both keys signed this statement"}),
             "node.wait" => json!({"confirmed": true, "state": "mined", "confirmations": 3, "block": 12, "waited": 0.0, "polls": 1, "timed_out": false}),
@@ -1907,6 +1915,59 @@ fn rotate_signs_in_a_secure_block_and_verify_runs_anywhere() {
     let en = parse_ok("mode sign\nsecure {\nprint(rotate(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
     let fr = parse_ok("mode sign\nsecure {\nprint(changer_clé(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
     let ar = parse_ok("mode sign\nsecure {\nprint(بدّل_المفتاح(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn a_stream_is_read_by_a_for_loop_pulled_and_bounded() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let src = format!(
+        "mode read\n{}for b in stream(eth, \"blocks\", {{\"count\": 5, \"seconds\": 10}}) do\nprint(b[\"height\"])\nend",
+        node
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["100", "101", "102", "103", "104"]);
+    // pulled: a call only when the items in hand are used up, three for five
+    let asks: Vec<_> = backend.calls.iter().filter(|(m, _)| m == "stream.next").collect();
+    assert_eq!(asks.len(), 3);
+    assert_eq!(asks[0].1["most"], json!(5));
+    assert_eq!(asks[2].1["most"], json!(1));
+    assert_eq!(asks[1].1["cursors"][0]["next"], json!(102));
+    // a break stops the reading: no call after it
+    let src = format!(
+        "mode read\n{}for b in stream(eth, \"blocks\", {{\"count\": 50}}) do\nif b[\"height\"] == 101 then\nbreak\nend\nend\nprint(\"done\")",
+        node
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["done"]);
+    assert_eq!(backend.calls.iter().filter(|(m, _)| m == "stream.next").count(), 1);
+    // a stream is a value that says what it reads, never its items
+    let (program, _) = analyze(&format!("mode read\n{}print(stream([eth, eth], \"events\", {{\"address\": \"0x1\", \"event\": \"event E()\"}}))", node))
+        .unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["<stream of events from 2 node(s), at most 10 in 60 s>"]);
+    assert!(backend.calls.is_empty());
+    // bounds and kinds are checked before anything is asked
+    for bad in ["\"tx\"", "\"blocks\", {\"count\": 0}", "\"blocks\", {\"seconds\": 99999}", "\"blocks\", {\"count\": \"all\"}"] {
+        let (program, _) = analyze(&format!("mode read\n{}print(stream(eth, {}))", node, bad)).unwrap_or_else(|d| panic!("{}", d));
+        let mut backend = Fake::new();
+        let mut interp = Interp::new(&mut backend, &[]);
+        assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-STREAM-002", "{}", bad);
+    }
+    expect_refusal(&format!("mode audit\n{}print(stream(eth, \"blocks\"))", node), "UOL-MODE-003");
+    let en = parse_ok(&format!("mode read\n{}print(stream(eth, \"blocks\"))", node)).to_json();
+    let fr = parse_ok(&format!("mode read\n{}print(flux(eth, \"blocks\"))", node)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}print(تدفق(eth, \"blocks\"))", node)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }

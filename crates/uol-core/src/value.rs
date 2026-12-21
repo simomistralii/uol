@@ -13,6 +13,9 @@ pub enum Value {
     /// Opaque handle to a key that lives behind a device boundary. There is no
     /// way to turn one into bytes: see UOL-KEY-001 and UOL-KEY-002.
     KeyHandle { device: String, label: String },
+    /// A stream of new blocks or events, read only by a `for` loop: what it
+    /// reads and for how long, never the items themselves.
+    Stream { spec: J },
 }
 
 impl Value {
@@ -27,6 +30,7 @@ impl Value {
             Value::Map(_) => "Map",
             Value::NodeRef { .. } => "Node",
             Value::KeyHandle { .. } => "KeyHandle",
+            Value::Stream { .. } => "Stream",
         }
     }
 
@@ -41,6 +45,7 @@ impl Value {
             Value::Map(m) => !m.is_empty(),
             Value::NodeRef { .. } => true,
             Value::KeyHandle { .. } => true,
+            Value::Stream { .. } => true,
         }
     }
 
@@ -98,6 +103,7 @@ impl Value {
             // a KeyHandle has no serialisable form; this marker exists so a bug
             // that reaches here is visible rather than silent
             Value::KeyHandle { .. } => json!({"opaque": "keyhandle"}),
+            Value::Stream { spec } => json!({"stream": spec}),
         }
     }
 
@@ -144,6 +150,13 @@ impl Value {
                 format!("node {} [{} {}] {}", name, chain, network, urls.join(", "))
             }
             Value::KeyHandle { device, label } => format!("<key-handle {} on {}>", label, device),
+            Value::Stream { spec } => format!(
+                "<stream of {} from {} node(s), at most {} in {} s>",
+                spec["kind"].as_str().unwrap_or("?"),
+                spec["targets"].as_array().map(|t| t.len()).unwrap_or(0),
+                spec["count"],
+                spec["seconds"]
+            ),
         }
     }
 }

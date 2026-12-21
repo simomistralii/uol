@@ -1994,7 +1994,8 @@ program can print it, put it in a map, pass it to a node. Inside or around a
 functions and agents defined there included (`UOL-TRY-001`).
 
 **What it is not.** Asynchrony and streaming, the other two parts of the
-requirement, are not built here; section 68 adds a bounded wait. The compiled targets do not catch: JavaScript,
+requirement, are not built here; section 68 adds a bounded wait and section 71
+streams of blocks and events. The compiled targets do not catch: JavaScript,
 WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and
 `certify` refuses it as outside the certified fragment. There is no `finally`,
 no typed catch by group, and no way to raise a refusal of one's own; a program
@@ -2308,7 +2309,8 @@ anvil, one and then three confirmations; on regtest, a transaction seen in the
 mempool, then at six confirmations at the right height.
 
 **What it is not.** The program waits: there is no `async` or `await` that lets
-it do other work meanwhile, and no stream of new blocks or events to iterate.
+it do other work meanwhile. Streams of new blocks and events came after, in
+section 71.
 A Bitcoin node without `-txindex` cannot find a mined transaction that is not
 in its wallet, and reports it as `unknown`.
 
@@ -2409,3 +2411,59 @@ are not moved. A Taproot address has no BIP-137 form, so its proof is BIP-340
 under the output key over a tagged hash of the statement: UOL's own scheme,
 checked by `verify_rotation` and named `uol-bip340-taproot` in the proof, not
 a BIP-322 signature. Social recovery with guardians is not built.
+
+## 71. Streams of new blocks and events, read by a `for` loop
+
+**What the specification asks.** "async / stream natively: watch on N chains in
+parallel, backpressure handled", and cooperative cancellation of long RPC
+calls with explicit timeouts (requirement 24). Sections 62 and 68 built the
+errors and a bounded wait.
+
+**What this build does.** `stream(nodes, kind[, options])` (`flux`, `تدفق`)
+is a value that says what to read, from one node or a list of up to 16, and
+for how long: new `"blocks"` on EVM, Bitcoin-family and Solana nodes, or new
+`"events"` of one contract (EVM logs, decoded with the event signature the
+program gives, as `events()` decodes them). A `for` loop reads it:
+
+```
+for b in stream([eth, btc], "blocks", {"count": 100, "seconds": 600}) do
+  print(b["chain"] + " " + str(b["height"]))
+end
+```
+
+The loop asks the sidecar what is new only when it has used the items it
+holds, and asks for no more than it still wants, so a slow loop reads slowly
+and nothing queues behind it: that is the backpressure. Each ask waits at most
+30 seconds for something new (pausing 1, 2, 4 and 8 seconds, then every 15),
+and the stream ends after `count` items (10 by default, at most 10,000), after
+`seconds` (60 by default, at most an hour), or at a `break`, which stops it
+with no call left running. Nodes take turns, so one node's backlog never
+crowds out another's. `from` starts at a height, one for every node or one per
+chain; without it a stream waits for blocks newer than the tip.
+
+Each block says its chain, height, hash, parent, time and number of
+transactions, and `reorg: true` when its parent is not the block the stream
+gave before at that height, so a program sees a replaced block as it reads.
+A node that answers another block than the one asked is refused
+(`UOL-STREAM-003`); a stream that is not one, or out of its bounds, is refused
+before anything is asked (`UOL-STREAM-002`), and a family with no stream
+(`UOL-STREAM-001`). It is a read: it runs under `--read-only`, in read and
+sign mode, and is refused in audit. The interpreter keeps the cursors; the
+sidecar keeps nothing between two asks.
+
+The proofs: on bitcoind, three mined blocks come with the node's own hashes,
+and after `invalidateblock` and two blocks on another branch the next block is
+marked `reorg: true`; the same stream in a program, through the interpreter,
+prints the node's hashes. On anvil, two transactions to a contract come as two
+blocks with their hashes and parents, and as two decoded events. Every family,
+skipped Solana slots, the turns between nodes, the bounds on one ask, a node
+that lies about a height and the events never given twice are tested against
+scripted nodes; `examples/stream.uol` runs on the mock nodes.
+
+**What it is not.** The program still runs one thing at a time: there is no
+`async`, and the loop's body blocks the reading, by design. A stream does not
+follow a reorg back to the fork point; it marks the first block that does not
+fit, and `reorg(node, ...)` measures the depth. Events are EVM logs only, and
+a stream of an address's transactions, or of Solana or Bitcoin events, is not
+built. Solana blocks carry no transaction count and are read at the confirmed
+level, so a replaced Solana block is not marked.

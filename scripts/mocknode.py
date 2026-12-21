@@ -96,6 +96,14 @@ class Handler(BaseHTTPRequestHandler):
                     return {"number": "0x0", "hash": GENESIS_BY_ID.get(self.chain_id, "0x" + "22" * 32)}
                 if tag == "finalized":
                     return {"number": hex(19_000_000 + self.chain_id - 64), "hash": "0x" + "11" * 32}
+                if isinstance(tag, str) and tag.startswith("0x"):
+                    # a block by number: a hash of its height, its parent the one below
+                    n = int(tag, 16)
+                    if n > 19_000_000 + self.chain_id:
+                        return None
+                    return {"number": tag, "hash": _evm_hash(n), "parentHash": _evm_hash(n - 1),
+                            "timestamp": hex(1_700_000_000 + 12 * n), "transactions": ["0x" + "ab" * 32] * (n % 3),
+                            "baseFeePerGas": hex(10 ** 9)}
                 return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
             if method == "eth_getTransactionReceipt":
                 # a hash ending aa is mined 10 blocks deep, bb failed, anything else
@@ -140,6 +148,13 @@ class Handler(BaseHTTPRequestHandler):
                 if int(params[0]) == 0:
                     return GENESIS.get(self.chain) or GENESIS["regtest"]
                 return hashlib.sha256(str(params[0]).encode()).hexdigest()
+            if method == "getblockheader":
+                # the header of a hash getblockhash gave, near the tip
+                for n in range(870_000, 869_000, -1):
+                    if hashlib.sha256(str(n).encode()).hexdigest() == params[0]:
+                        return {"hash": params[0], "height": n, "time": 1_700_000_000 + 600 * n, "nTx": 1 + n % 5,
+                                "previousblockhash": hashlib.sha256(str(n - 1).encode()).hexdigest()}
+                raise KeyError("unknown block")
             if method == "scantxoutset":
                 descriptor = params[1][0]
                 sats = _balance_units(descriptor, 10_000, 5 * 10 ** 8)
@@ -184,6 +199,10 @@ GENESIS = {
     # the other families' regtest genesis, so their stubs answer their own identity
 }
 SOLANA_DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+
+
+def _evm_hash(n: int) -> str:
+    return "0x" + hashlib.sha256(b"evm-block-%d" % n).hexdigest()
 
 
 def _genesis_by_chain_id() -> dict:

@@ -146,6 +146,11 @@ Read this before believing anything above.
   sharing is in `uol-signer` but not in the language, and a wrong passphrase
   gives another phrase without an error, as SLIP-39 defines it. The GF(256)
   arithmetic is not constant time (`docs/deviations.md` section 59).
+- **Streams read new blocks and events one at a time, with no `async`.**
+  `stream` is read by a `for` loop, which asks again only when it has used what
+  it holds, within a count and a time. Events are EVM logs only; a replaced
+  block is marked but not followed back to the fork, and Solana blocks are read
+  at the confirmed level (`docs/deviations.md` section 71).
 - **Key rotation moves one address to another, with a proof.** `rotate` signs a
   statement with both keys and sweeps the old address, on EVM, Bitcoin-family
   (proven on regtest) and Solana chains. On EVM what the fee cap does not use
@@ -204,7 +209,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 106 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 107 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -218,8 +223,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 553 Python tests: the demo in three languages, the chain table, the
-- 553 Python tests: the demo in three languages, the chain table, the
+- 566 Python tests: the demo in three languages, the chain table, the
+- 566 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

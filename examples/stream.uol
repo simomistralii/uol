@@ -1,0 +1,26 @@
+// stream.uol - read new blocks as they come, from several nodes at once.
+//
+// stream(nodes, "blocks", options) is read by a for loop, one block at a time:
+// the loop asks the nodes again only when it has used what it has, so a slow
+// loop reads slowly (no queue grows behind it). It stops after "count" blocks,
+// after "seconds", or at a break. "from" starts at a height (one for all, or
+// one per chain); without it the stream waits for blocks newer than the tip.
+// Nodes take turns. Each block names its chain, and says reorg true when its
+// parent is not the block the stream gave before.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
+
+for b in stream([eth, btc], "blocks", {"from": {"eth-devnet": 19031336, "btc-regtest": 869999}, "count": 4, "seconds": 5}) do
+  print(b["chain"] + " " + str(b["height"]) + " reorg " + str(b["reorg"]))
+end
+
+let seen = 0
+for b in stream(eth, "blocks", {"from": 19031330, "count": 100, "seconds": 5}) do
+  seen = seen + 1
+  if b["height"] == 19031335 then
+    break
+  end
+end
+print("stopped at the block it wanted, after " + str(seen))
