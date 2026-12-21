@@ -114,8 +114,16 @@ Read this before believing anything above.
   most work wins (section 88); a block's contents and signet's block signature
   are not checked, and at most 10,000 headers are read. `account_proof(node,
   address)` checks an EIP-1186 proof against a header whose hash is recomputed;
-  the EVM block hash is not checked by a consensus light client
+  the EVM block hash is not checked by a consensus light client yet
   (`docs/deviations.md` sections 52 and 53).
+- **Ethereum's consensus light client is verified, not yet in the language.**
+  `uol-signer` follows the sync protocol (Altair to Fulu): a bootstrap must be the
+  block root a program trusts, and an update is taken only with the sync
+  committee's BLS signature and the Merkle branches into the signed state. It
+  passes the consensus specification's light client sync cases, on the minimal
+  preset; it has not run against a mainnet beacon node, no program can call it
+  yet, and a fork after Fulu is refused until its changes are read
+  (`docs/deviations.md` section 92).
 - **Reorgs are measured within twelve blocks.** `tip(node)` keeps the last
   twelve hashes; `reorg(node, earlier)` gives the depth inside that window and
   says when the fork is deeper. Solana is refused by `reorg`, and `health(node)`

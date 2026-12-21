@@ -15,6 +15,7 @@ pub mod slip39;
 
 pub mod backup;
 pub mod pqbox;
+pub mod beacon;
 pub mod bip39;
 pub mod memory;
 

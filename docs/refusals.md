@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-284 codes in 51 groups.
+290 codes in 52 groups.
 
 ## ABI
 
@@ -219,6 +219,17 @@ raises, both fail the build.
 | `UOL-KEY-014` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-015` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
 | `UOL-KEY-016` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
+
+## LC
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-LC-001` | fork {:?} is not one this light client knows | `crates/uol-signer/src/beacon.rs` |
+| `UOL-LC-002` | a header after Capella carries its execution payload header | `crates/uol-signer/src/beacon.rs` |
+| `UOL-LC-003` | the bootstrap's sync committee is not in its state | `crates/uol-signer/src/beacon.rs` |
+| `UOL-LC-004` | the update was signed in a period the store has no committee for | `crates/uol-signer/src/beacon.rs` |
+| `UOL-LC-005` | the update's next sync committee is not the one the store knows | `crates/uol-signer/src/beacon.rs` |
+| `UOL-LC-006` | the sync committee's signature does not verify | `crates/uol-signer/src/beacon.rs` |
 
 ## LEX
 

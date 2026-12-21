@@ -34,7 +34,7 @@ sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 284 of them, each with a code
+Refusals are the design, not the gaps. There are 290 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
