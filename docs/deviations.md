@@ -2034,6 +2034,17 @@ rejects a key- and message-dependent number of candidates. FIPS 204 accepts
 that, since a rejected candidate reveals nothing about the key, so ML-DSA is
 reported, not failed.
 
+On a GitHub runner, at 200,000 measurements, ECDSA's largest |t| was 6.0, a
+"possible leak" below the threshold, found in the cropped times while the raw
+times gave 0.7; the other targets stayed under 2.7. A longer run is what
+dudect prescribes for that band, so ECDSA was measured again here with
+1,000,000 measurements and two other seeds: |t| 4.8 and 5.0, the raw times 1.0
+and 0.2. A leak in the code makes t grow with the square root of the number of
+measurements, about 2.2 times from 200,000 to 1,000,000; this one did not grow.
+That points to the noise of taking the largest of eleven cropped tests rather
+than to a leak, but it is not proof, and it stays written here until a longer
+run, or a tracing tool, settles it.
+
 **What it is not.** A statistical test on one machine: a pass says no leak was
 seen at this many measurements, not that none exists. It times whole
 operations, so a leak smaller than the run's noise at this count goes unseen,
