@@ -2085,7 +2085,8 @@ private key away, so the nonce is what this design protects. Between the rounds
 it is kept on the signer's machine, in `$UOL_STATE_DIR/musig` (default
 `~/.local/state/uol/musig`), in a file only its owner can read, sealed under a
 key derived from the signer's private key and the public nonce, so the file
-alone gives nothing away. It is bound to the message it was made for. In round
+alone gives nothing away (since section 86, `uol-signer` seals it as it makes it,
+and Python never holds it in the clear). It is bound to the message it was made for. In round
 2 the file is overwritten and deleted before the partial signature is computed,
 so a crash halfway through leaves nothing to sign with twice: such a signer
 starts again from round 1 (`UOL-MUSIG-006`). A PSBT whose transaction changed
@@ -2328,8 +2329,8 @@ the mnemonic and the passphrase (NFKD, which the Rust standard library lacks)
 and sends them once; `uol-signer` runs BIP-39's PBKDF2 itself and answers a
 handle, never the seed. An account is then a public key, an address and a
 `Key`: that handle plus a derivation path. Every operation on it (the public
-key, ECDSA, Ed25519, the Taproot tweak and BIP-340 signature, both MuSig2
-rounds, and the HMAC that seals a MuSig2 secret nonce on disk) names the
+key, ECDSA, Ed25519, the Taproot tweak and BIP-340 signature, and both MuSig2
+rounds) names the
 handle and the path, and `uol-signer` derives the key for that one operation
 in a `Zeroizing` buffer. The derivation answer for a handle carries public
 keys only.
@@ -2340,9 +2341,9 @@ serialised (`UOL-KEY-014`). A key from one curve is refused on the other
 `uol-signer` to wipe it before its next request; at most 256 seeds are open at
 once. A handle carries a random tag of the signer process that made it, so if
 `uol-signer` restarts, an old handle names nothing in the new one, and the
-sidecar refuses it before sending (`UOL-KEY-013`). The HMAC that seals a
-MuSig2 nonce covers data that starts with `uol/` only, so the handle is no
-general oracle; the sealed files are the same bytes as before.
+sidecar refuses it before sending (`UOL-KEY-013`). The HMAC that sealed a
+MuSig2 nonce covered data that started with `uol/` only; section 86 removes it,
+since the nonce is now sealed inside `uol-signer`.
 
 The proofs: the first BIP-39 vector ("abandon ... about", passphrase TREZOR);
 every operation from a handle gives the same bytes as from the key itself, in
@@ -2354,9 +2355,8 @@ the bytes in a `Key`, and says so in each account's `signer` field.
 
 **What it is not.** The mnemonic still passed through the Python process: it
 was the program's input, and Python normalised it. Section 76 keeps it in uol. The secret nonce of a MuSig2
-signer is still returned to Python between the two rounds (it is sealed on
-disk under the key's HMAC), and a FROST share is still read from its file by
-Python. A key handle for a hardware device (`key_handle`) is a separate thing
+signer was still returned to Python between the two rounds; section 86 keeps it
+sealed in `uol-signer`. A FROST share is still read from its file by Python. A key handle for a hardware device (`key_handle`) is a separate thing
 and still has no device adapter.
 
 ## 70. Key rotation: `rotate`, with a proof both keys signed
@@ -3094,3 +3094,42 @@ not built. Bitcoin Core has no BIP-322 verifier, so no node checks these
 signatures; the BIP's vectors are the outside proof. Litecoin's Taproot and
 Dogecoin have no BIP-322 here (`UOL-MSG-003`). A key rotation's proof for a
 Taproot address keeps its own scheme (section 70).
+
+## 86. A MuSig2 secret nonce never leaves `uol-signer` in the clear
+
+**What the specification asks.** Secrets handled only by the audited signing
+code (requirement 13), and MuSig2 between several signers (requirement 11).
+
+**What this build does.** A MuSig2 secret nonce is as dangerous as the private
+key: two partial signatures made with one nonce give the key away (BIP-327).
+Until now `uol-signer` made it, handed it to Python, and Python sealed it on
+disk by asking `uol-signer` for an HMAC under the key. Python held the nonce in
+the clear between the two calls, and the HMAC it could ask for was the very one
+that opens a sealed nonce.
+
+Now `musig_nonce_gen` answers only the public nonce and the secret nonce
+sealed: XORed with HMAC-SHA256 under the private key over
+`uol/musig/secnonce` || public nonce || a counter, inside `uol-signer`. Python
+keeps that sealed blob (as a `SealedNonce`, or in the state directory between
+the rounds of section 64, in the same bytes as before, so a nonce kept by an
+earlier build still opens) and hands it back. `musig_sign` opens it there, and
+signs only if it opens to the public nonce it was made with, so a changed or
+swapped blob is refused before anything is signed. `uol-signer` remembers the
+public nonce of every sealed nonce it has signed with and refuses a second
+signature with it, so a copy of the sealed file or object does not sign twice
+either. The `keyed_mac` operation is gone: no request can open a sealed nonce
+outside `uol-signer`.
+
+The proofs: in Rust, a sealed nonce opens by hand to the nonce BIP-327's
+NonceGen makes, is refused without its public nonce, with another one, or
+changed by one bit, and signs once; in Python, every NonceGen vector through
+`uol-signer` (opened in the test with the key the vector gives), a sealed nonce
+that signs once even from a copy, and the whole two-machine PSBT flow of
+section 64 unchanged.
+
+**What it is not.** A nonce in the clear (the BIP's own vectors) is still
+taken by `musig_sign`, and only sealed nonces are remembered as used. Without
+`uol-signer` built, the Python reference still makes and seals nonces itself.
+FROST's secret nonces and its signing share are still in Python (section 65).
+The memory of used nonces lasts as long as the `uol-signer` process; between
+runs, the state directory's erase-before-use is what stops a second use.

@@ -977,16 +977,6 @@ def ed25519_sign(seed, message: bytes) -> bytes:
     return _ref_ed25519_sign(uol_signer.raw(seed), message)
 
 
-def keyed_mac(key, data: bytes) -> bytes:
-    """HMAC-SHA256 keyed by a private key, over UOL-labelled data ("uol/..."),
-    computed where the key is."""
-    if _native(key):
-        return bytes.fromhex(uol_signer.call("keyed_mac", data=data.hex(), **_kf(key, "secp256k1"))["mac"])
-    if not data.startswith(b"uol/"):
-        raise ValueError("a keyed MAC covers UOL's own labelled data only")
-    return hmac.new(uol_signer.raw(key), data, hashlib.sha256).digest()
-
-
 # --------------------------------------------------------------------------
 # Taproot (BIP-340 Schnorr, BIP-341 key path, BIP-86 derivation)
 # --------------------------------------------------------------------------

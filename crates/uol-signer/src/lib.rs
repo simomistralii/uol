@@ -400,6 +400,46 @@ pub fn musig_sign(
     Ok((psig, pubnonce, pk))
 }
 
+/// Seal or open a MuSig2 secret nonce: XOR with HMAC-SHA256 under the private key
+/// over "uol/musig/secnonce" || public nonce || a 4-byte big-endian counter. The
+/// same bytes as the files kept between the rounds before this moved here, so a
+/// nonce kept by an earlier build still opens.
+pub fn nonce_seal(sk: &[u8; 32], pubnonce: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
+    let mut out = Zeroizing::new(Vec::with_capacity(data.len()));
+    let mut counter = 0u32;
+    while out.len() < data.len() {
+        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&sk[..]).expect("HMAC takes a key of any length");
+        mac.update(b"uol/musig/secnonce");
+        mac.update(pubnonce);
+        mac.update(&counter.to_be_bytes());
+        let block = Zeroizing::new(mac.finalize().into_bytes());
+        for byte in block.iter() {
+            if out.len() == data.len() {
+                break;
+            }
+            let at = out.len();
+            out.push(data[at] ^ byte);
+        }
+        counter += 1;
+    }
+    out
+}
+
+/// The public nonces of the sealed nonces this process has signed with. A secret
+/// nonce that signs twice gives the private key away (BIP-327), so the second use
+/// is refused here, whatever the caller kept.
+static SPENT_NONCES: Mutex<std::collections::BTreeSet<[u8; 32]>> = Mutex::new(std::collections::BTreeSet::new());
+
+fn spend_nonce(pubnonce: &[u8; 66]) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let id: [u8; 32] = Sha256::digest(pubnonce).into();
+    let mut spent = SPENT_NONCES.lock().unwrap_or_else(|e| e.into_inner());
+    if !spent.insert(id) {
+        return Err("this secret nonce already signed, and a nonce signs once".into());
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- FROST (RFC 9591)
 
 /// expand_message_xmd with SHA-256 (RFC 9380, 5.3.1), for 48 bytes.
@@ -728,20 +768,6 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let phrase = bip39::generate(words, kind, arg, test_only)?;
                 Ok(json!({ "mnemonic": &*phrase }))
             }
-            "keyed_mac" => {
-                // HMAC-SHA256 keyed by a private key, for sealing a secret the
-                // caller already holds (a MuSig2 secret nonce kept on disk). The
-                // message is bound to UOL's own labels so it is no general oracle.
-                let curve = Curve::parse(req.get("curve").and_then(|v| v.as_str()).unwrap_or("secp256k1"))?;
-                let k = secret_of(req, curve)?;
-                let data = unhex(field(req, "data")?)?;
-                if !data.starts_with(b"uol/") {
-                    return Err("a keyed MAC covers UOL's own labelled data only".into());
-                }
-                let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&k[..]).expect("HMAC takes a key of any length");
-                mac.update(&data);
-                Ok(json!({ "mac": hex(&mac.finalize().into_bytes()) }))
-            }
             "public_key" => {
                 let curve = Curve::parse(field(req, "curve")?)?;
                 let k = secret_of(req, curve)?;
@@ -812,17 +838,42 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                     extra.as_deref().map(|v| &v[..]),
                     &rand_,
                 )?;
-                Ok(json!({ "secnonce": hex(&sec[..]), "pubnonce": hex(&pubn) }))
+                // the secret nonce leaves only sealed under the key: the caller can
+                // keep it (on disk, between the rounds) and hand it back, never read it
+                let sealed = nonce_seal(&k, &pubn, &sec[..]);
+                Ok(json!({ "sealed": hex(&sealed[..]), "pubnonce": hex(&pubn) }))
             }
             "musig_sign" => {
                 let k = secret_of(req, Curve::Secp256k1)?;
-                let secnonce = unhex(field(req, "secnonce")?)?;
+                // a sealed nonce (what musig_nonce_gen gave) opens here and nowhere else,
+                // and must open to the public nonce it was made with; a nonce in the
+                // clear is still taken, for the BIP's own vectors
+                let expected = match req.get("pubnonce").and_then(|v| v.as_str()) {
+                    Some(v) => Some(unhex(v)?),
+                    None => None,
+                };
+                let secnonce = match req.get("sealed").and_then(|v| v.as_str()) {
+                    Some(v) => {
+                        let pubn = expected.as_ref().ok_or("a sealed nonce comes with its public nonce")?;
+                        nonce_seal(&k, pubn, &unhex(v)?)
+                    }
+                    None => unhex(field(req, "secnonce")?)?,
+                };
                 let b = public_scalar(&unhex(field(req, "b")?)?, "b")?;
                 let e = public_scalar(&unhex(field(req, "e")?)?, "e")?;
                 let a = public_scalar(&unhex(field(req, "a")?)?, "a")?;
                 let g = public_scalar(&unhex(field(req, "g")?)?, "g")?;
                 let negate = req.get("negate_nonce").and_then(|v| v.as_bool()).unwrap_or(false);
                 let (psig, pubn, pk) = musig_sign(&k, &secnonce, b, e, a, g, negate)?;
+                if let Some(want) = &expected {
+                    if want[..] != pubn[..] {
+                        return Err("the sealed nonce does not open to its public nonce".into());
+                    }
+                }
+                if expected.is_some() {
+                    // only nonces this signer made: a clear one is a test vector
+                    spend_nonce(&pubn)?;
+                }
                 Ok(json!({ "psig": hex(&psig), "pubnonce": hex(&pubn), "public_key": hex(&pk) }))
             }
             "frost_commit" => {

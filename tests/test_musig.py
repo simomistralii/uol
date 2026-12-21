@@ -7,6 +7,8 @@ that holds the secret nonces is held to the same vectors. Deterministic signing
 (DeterministicSign) is optional in BIP-327 and not built; its vectors are left out.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -29,6 +31,14 @@ def load(name):
 
 def h(x):
     return bytes.fromhex(x)
+
+
+def unseal(sk: bytes, pubnonce: bytes, sealed: bytes) -> bytes:
+    stream, n = b"", 0
+    while len(stream) < len(sealed):
+        stream += hmac.new(sk, b"uol/musig/secnonce" + pubnonce + n.to_bytes(4, "big"), hashlib.sha256).digest()
+        n += 1
+    return bytes(a ^ b for a, b in zip(sealed, stream))
 
 
 class Backends:
@@ -90,6 +100,10 @@ class NonceVectors(unittest.TestCase, Backends):
                 with self.subTest(mode=mode, case=case["expected_secnonce"][:16]):
                     sec, pub = m.nonce_gen(opt("sk"), h(case["pk"]), opt("aggpk"), opt("msg"), opt("extra_in"),
                                            h(case["rand_"]))
+                    if isinstance(sec, m.SealedNonce):
+                        # made by uol-signer, it leaves sealed under the key; opened here by hand
+                        self.assertEqual(mode, "native")
+                        sec = unseal(opt("sk"), pub, sec.sealed)
                     self.assertEqual(bytes(sec), h(case["expected_secnonce"]))
                     self.assertEqual(pub, h(case["expected_pubnonce"]))
 
@@ -166,6 +180,27 @@ class SignVectors(unittest.TestCase, Backends):
             m.sign(secnonce, self.sk, session)
             with self.assertRaises(ValueError):
                 m.sign(secnonce, self.sk, session)
+
+    def test_a_sealed_nonce_signs_once_even_from_a_copy(self):
+        if not uol_signer.available():
+            self.skipTest("uol-signer is not built")
+        keys = [bytes([7]) * 32, bytes([9]) * 32]
+        pks = [uol_crypto.pubkey_compressed(k) for k in keys]
+        msg = hashlib.sha256(b"sealed").digest()
+        nonces = [m.nonce_gen(k, pk, None, msg) for k, pk in zip(keys, pks)]
+        sealed, pub = nonces[0]
+        self.assertIsInstance(sealed, m.SealedNonce)
+        self.assertNotIn(unseal(keys[0], pub, sealed.sealed)[:32].hex(), repr(sealed))
+        session = m.Session(m.nonce_agg([p for _s, p in nonces]), pks, [], [], msg)
+        m.sign(sealed, keys[0], session)
+        with self.assertRaises(ValueError):
+            m.sign(sealed, keys[0], session)  # this object knows it was used
+        with self.assertRaises(ValueError):
+            m.sign(m.SealedNonce(sealed.sealed, pub), keys[0], session)  # and uol-signer refuses a copy
+        bent = bytearray(nonces[1][0].sealed)
+        bent[0] ^= 1
+        with self.assertRaises(ValueError):
+            m.sign(m.SealedNonce(bytes(bent), nonces[1][1]), keys[1], session)
 
 
 class TweakVectors(unittest.TestCase, Backends):
