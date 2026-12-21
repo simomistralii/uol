@@ -31,6 +31,10 @@ env:
   CARGO_TERM_COLOR: always
   BITCOIN_VERSION: "27.1"
 
+# the token can read the repository and nothing else
+permissions:
+  contents: read
+
 jobs:
   evm-btc:
     # nightly, and on demand
