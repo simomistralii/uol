@@ -238,6 +238,12 @@ Read this before believing anything above.
   reads the share file and keeps the share and the nonces (section 87); the key
   setup still evaluates polynomials in Python, once per key. The PSBT carries the rounds in UOL's own proprietary fields, as
   no BIP defines FROST fields yet (`docs/deviations.md` sections 65 and 66).
+- **Zero knowledge is a Groth16 verifier, on BN254.** `zk_verify(vk, proof,
+  public)` checks a proof in snarkjs's format with a pairing computed in the
+  sidecar, the same answer as Ethereum's precompiles. There are no circuits in
+  the language, no prover, no other proof system (PLONK, STARKs) and no other
+  curve (BLS12-381); the pairing is slow and not constant time, which a
+  verifier, holding no secret, does not need (`docs/deviations.md` section 89).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
@@ -301,8 +307,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 719 Python tests: the demo in three languages, the chain table, the
-- 719 Python tests: the demo in three languages, the chain table, the
+- 732 Python tests: the demo in three languages, the chain table, the
+- 732 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

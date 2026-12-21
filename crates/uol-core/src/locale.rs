@@ -183,6 +183,8 @@ pub const LOCALES: &[&str] = &["en", "fr", "ar"];
 
 /// (group, French, Arabic)
 const GROUPS: &[(&str, &str, &str)] = &[
+    ("ZK", "Preuve à divulgation nulle refusée : une preuve Groth16 sur BN254, au format de snarkjs (clé de vérification, preuve, entrées publiques en chaînes décimales), avec des points sur leur courbe et des entrées sous l'ordre du groupe.",
+     "إثبات المعرفة الصفرية مرفوض: إثبات Groth16 على BN254 بصيغة snarkjs (مفتاح التحقق والإثبات والمدخلات العامة كسلاسل عشرية)، بنقاط على منحناها ومدخلات أصغر من رتبة الزمرة."),
     ("ADDR", "Adresse refusée : son checksum, son réseau ou son type ne correspond pas à la chaîne. Vérifiez l'adresse avant de signer.",
      "عنوان مرفوض: المجموع الاختباري أو الشبكة أو النوع لا يطابق السلسلة. تحقّق من العنوان قبل التوقيع."),
     ("ABI", "Appel de contrat refusé : signature ABI invalide, argument qui ne correspond pas à son type, réponse du nœud mal formée, contrat qui annule l'appel, chaîne sans contrats EVM, ou plage de blocs trop grande.",

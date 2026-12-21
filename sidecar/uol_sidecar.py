@@ -26,6 +26,7 @@ import uol_auditlog
 import uol_pcc
 import uol_indexer
 import uol_pkg
+import uol_bn254
 import uol_btc
 import uol_bytecode
 import uol_chainstate
@@ -485,6 +486,7 @@ METHODS = {
     "abi.events": _m_abi_events,
     "abi.calldata": lambda params: {"data": uol_abi.calldata(params["signature"], params.get("args") or [])},
     "node.inclusion": _m_node_inclusion,
+    "zk.verify_groth16": lambda params: uol_bn254.groth16_verify(params["vk"], params["proof"], params["public"]),
     "node.account_proof": _m_node_account_proof,
     "psbt.sign": _m_psbt_sign,
     "psbt.combine": lambda params: uol_psbt.combine(params["psbts"]),

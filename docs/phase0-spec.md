@@ -165,6 +165,7 @@ Builtin names are localized by the same mechanism:
 | CHECKUP | checkup | bilan | فحص_أمني |
 | ROTATE | rotate | changer_clé | بدّل_المفتاح |
 | VERIFY_ROTATION | verify_rotation | vérifier_rotation | تحقق_من_التبديل |
+| ZK_VERIFY | zk_verify | vérifier_zk | تحقق_من_الإثبات_الصفري |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

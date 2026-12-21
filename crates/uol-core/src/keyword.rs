@@ -83,6 +83,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("STREAM", &["stream", "flux", "تدفق"]),
     ("ROTATE", &["rotate", "changer_clé", "changer_cle", "بدّل_المفتاح", "بدل_المفتاح"]),
     ("VERIFY_ROTATION", &["verify_rotation", "vérifier_rotation", "verifier_rotation", "تحقق_من_التبديل"]),
+    ("ZK_VERIFY", &["zk_verify", "vérifier_zk", "verifier_zk", "تحقق_من_الإثبات_الصفري"]),
     ("AUDIT", &["audit", "auditer", "دقّق", "دقق"]),
     ("MNEMONIC", &["mnemonic", "mnémonique", "mnemonique", "عبارة"]),
     ("ADDRESS", &["address", "adresse", "عنوان"]),

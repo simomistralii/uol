@@ -1032,6 +1032,7 @@ impl<'a> Interp<'a> {
                     | "CALLDATA"
                     | "WAIT_TX"
                     | "VERIFY_ROTATION"
+                    | "ZK_VERIFY"
                     | "STREAM"
                     | "SIGN_REQUEST"
                     | "ATTACH_SIGNATURE"
@@ -1618,6 +1619,29 @@ impl<'a> Interp<'a> {
                     ));
                 }
                 Ok(Value::from_json(&self.backend.call("wallet.verify_rotation", json!({"proof": proof.to_json()}))?))
+            }
+            "ZK_VERIFY" => {
+                // zk_verify(vk, proof, public): a Groth16 proof on BN254, in the
+                // format snarkjs writes, checked offline with a pairing computed here
+                let vk = self.eval(&args[0])?;
+                let proof = self.eval(&args[1])?;
+                let public = self.eval(&args[2])?;
+                if !matches!(vk, Value::Map(_)) || !matches!(proof, Value::Map(_)) || !matches!(public, Value::List(_)) {
+                    return Err(Diagnostic::new(
+                        "UOL-ZK-001",
+                        format!(
+                            "zk_verify takes a verification key (a map), a proof (a map) and the public inputs (a list), got a {}, a {} and a {}",
+                            vk.type_name(),
+                            proof.type_name(),
+                            public.type_name()
+                        ),
+                        1,
+                        1,
+                    )
+                    .with_hint("public inputs are decimal strings, as snarkjs writes them: they are larger than an Int"));
+                }
+                let params = json!({"vk": vk.to_json(), "proof": proof.to_json(), "public": public.to_json()});
+                Ok(Value::from_json(&self.backend.call("zk.verify_groth16", params)?))
             }
             "SHAMIR_SPLIT" => {
                 // shamir_split(phrase, threshold, count[, passphrase]): SLIP-39
