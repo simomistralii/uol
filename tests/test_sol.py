@@ -100,6 +100,41 @@ class Validator(unittest.TestCase):
         after = uol_rpc.call_with_fallback("sol-local", self.urls, "getBalance", [recipient, {"commitment": "confirmed"}])["result"]["value"]
         self.assertEqual(after - before, 1_000_000)
 
+    def balance(self, who):
+        return uol_rpc.call_with_fallback("sol-local", self.urls, "getBalance",
+                                          [who, {"commitment": "confirmed"}])["result"]["value"]
+
+    def test_a_sol_sign_request_signed_offline_is_confirmed(self):
+        # the air-gapped workflow on Solana: the request asks the validator, the
+        # signer asks nothing, and the joined transaction is the validator's
+        import uol_airgap
+        recipient = uol_crypto.derive_account(OTHER, "sol-devnet")["address"]
+        before = self.balance(recipient)
+        req = uol_airgap.request("sol-local", self.payer, {"to": recipient, "amount": 1_500_000}, self.urls)
+        original = uol_rpc.call_with_fallback
+        uol_rpc.call_with_fallback = lambda *a, **k: (_ for _ in ()).throw(AssertionError("offline"))
+        try:
+            answer = uol_airgap.sign(MNEMONIC, "sol-local", req["request"])
+        finally:
+            uol_rpc.call_with_fallback = original
+        tx = uol_airgap.attach(req["request"], answer["signature"])
+        self.assertEqual(tx["raw_tx"], answer["raw_tx"])
+        result = uol_sol.send_raw(self.urls, tx["raw_tx"], "sol-local")
+        self.assertTrue(result["mined"], "the validator did not confirm the transfer")
+        self.assertEqual(result["tx_hash"], tx["hash"])
+        self.assertEqual(self.balance(recipient) - before, 1_500_000)
+
+    def test_the_solana_examples_run_on_the_validator(self):
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        for name, expect in (("send.sol.uol", "confirmed true"), ("airgap.sol.uol", "confirmed true")):
+            out = subprocess.run([binary, "run", os.path.join(ROOT, "examples", name)], capture_output=True,
+                                 text=True, cwd=ROOT, timeout=180)
+            self.assertEqual(out.returncode, 0, "%s: %s" % (name, out.stderr))
+            self.assertIn(expect, out.stdout, name)
+
     def test_unfunded_payer_is_refused_by_the_validator_not_hidden(self):
         """A payer with no lamports must not produce a reported success.
 

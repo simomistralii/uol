@@ -11,7 +11,7 @@ node sol = rpc("http://127.0.0.1:8899") chain "sol-devnet" network "devnet"
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"
   let tx = {"to": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", "amount": 1000000}
-  let signed = sign(phrase, "sol", tx)
+  let signed = sign(phrase, "sol-devnet", tx)
   print("from " + signed["from"] + " network " + signed["network"])
   print("signature " + signed["hash"])
 
