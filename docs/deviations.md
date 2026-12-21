@@ -2767,3 +2767,42 @@ when the transaction is mined may differ. A token that emits no standard
 event, or lies in its events, is not seen as it is, and no price is given.
 Nothing is refused because tokens leave the account: that is often the point,
 and only the program knows what it meant.
+
+## 78. `checkup`: the scam detector's checks of one address, in one call
+
+**What the specification asks.** Local scam heuristics with no external API
+(requirement 22), and a `scam_detector` agent that runs them (Phase 4).
+Sections 49, 50, 74, 75 and 77 built the checks one by one; a program had to
+know which to call and how to read them together.
+
+**What this build does.** `checkup(node, address[, options])` (`bilan`,
+`فحص_أمني`) reads, on the program's own node and with no list from anyone:
+
+- the account's own code: an account that delegated its code under EIP-7702
+  is a high finding, since whatever that code allows anyone may do with the
+  account's funds, which is how many such accounts are emptied;
+- the approvals still in force (section 75): one to an address with no code or
+  to a delegated account is high, one to a contract that can destroy itself, be
+  replaced or delegate its calls is medium, an unlimited one is medium, and a
+  bounded approval to a plain contract, which is how exchanges work, is not a
+  finding;
+- the tokens sent to it unasked (section 74): one that carries the symbol of a
+  token the address really holds is high, the shape of a fake token that leads
+  to a site asking for a signature, and any other is low.
+
+Each finding has a severity, what was found, why it matters, and for an
+approval the transaction that revokes it. The result counts the findings by
+severity, says whether the address is clean, and lists what was checked. It
+is a read: it runs under `--read-only` and in modes read and sign, and is
+refused in audit; a chain other than EVM is refused (`UOL-CHECKUP-001`).
+
+The proofs: each kind of finding from a scripted node, in order of severity,
+each revocation granting nothing, a bounded approval to a plain contract left
+out, a delegated account found first; the three spellings giving one AST;
+`examples/checkup.uol` on the mock node.
+
+**What it is not.** It is the scam detector's checks, run when the program
+asks, not an agent that watches on its own. It sees the window of blocks the
+approvals and tokens read (section 74). The severities are a judgement, stated
+in each finding's `why`; a medium finding is often harmless. No address is
+called malicious: the checkup says what could move the funds, and who.

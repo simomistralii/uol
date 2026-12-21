@@ -75,6 +75,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("SHAMIR_COMBINE", &["shamir_combine", "réunir_parts", "reunir_parts", "اجمع_الأجزاء"]),
     ("TOKENS", &["tokens", "jetons", "رموز"]),
     ("APPROVALS", &["approvals", "autorisations", "أذونات"]),
+    ("CHECKUP", &["checkup", "bilan", "فحص_أمني"]),
     ("SIGN_REQUEST", &["sign_request", "demande_signature", "طلب_توقيع"]),
     ("ATTACH_SIGNATURE", &["attach_signature", "joindre_signature", "أرفق_التوقيع"]),
     ("STREAM", &["stream", "flux", "تدفق"]),

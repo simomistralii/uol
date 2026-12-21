@@ -65,6 +65,15 @@
 
 ### Added
 
+- **`checkup(node, address[, options])`** (`bilan`, `فحص_أمني`): the scam
+  detector's checks of one EVM address in one call, from the program's own
+  node: an EIP-7702 delegation of the account itself, approvals still in force
+  (to an address with no code, to a delegated account, to a contract that can
+  destroy itself or be replaced, unlimited), and tokens sent unasked, above all
+  those named like a token it really holds. Each finding has a severity, what
+  and why, and for an approval the transaction that revokes it
+  (`UOL-CHECKUP-001`, `examples/checkup.uol`, `docs/deviations.md`
+  section 78).
 - **What an EVM transaction will move, before it is signed.** A transaction
   with calldata is traced on the node (`debug_traceCall`, call tracer with
   logs); the signed result carries `effects`: every token transfer, marked
