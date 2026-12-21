@@ -293,6 +293,37 @@ def _token_logs(start: int, end: int, topics: list) -> list:
     return logs
 
 
+class ModelHandler(BaseHTTPRequestHandler):
+    """A stand-in for a local model (the OpenAI-style chat completions API):
+    it answers with the prompt's words in reverse order, so a test can tell
+    that the prompt arrived and the answer came back."""
+
+    def log_message(self, *args):  # noqa: D401 - silence
+        pass
+
+    def do_POST(self):  # noqa: N802
+        length = int(self.headers.get("Content-Length") or 0)
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if self.path != "/v1/chat/completions":
+            self.send_response(404)
+            self.end_headers()
+            return
+        prompt = body["messages"][-1]["content"]
+        answer = {"model": body.get("model", "mock"), "object": "chat.completion",
+                  "choices": [{"index": 0, "finish_reason": "stop",
+                               "message": {"role": "assistant", "content": " ".join(reversed(prompt.split()))}}],
+                  "usage": {"prompt_tokens": len(prompt.split()), "completion_tokens": len(prompt.split())}}
+        out = json.dumps(answer).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+
+MODEL_PORT = 11434
+
+
 def make_handler(kind, chain_id):
     # chain_id doubles as the network name for the Bitcoin-family stubs, which is
     # how each stub answers the genesis hash of the network it claims
@@ -313,7 +344,12 @@ def main():
         srv.daemon_threads = True
         servers.append(srv)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-    print("mock nodes listening on " + ", ".join(str(p) for p in PORTS), file=sys.stderr)
+    model = ThreadingHTTPServer(("127.0.0.1", MODEL_PORT), ModelHandler)
+    model.daemon_threads = True
+    servers.append(model)
+    threading.Thread(target=model.serve_forever, daemon=True).start()
+    print("mock nodes listening on " + ", ".join(str(p) for p in PORTS) + ", a mock model on %d" % MODEL_PORT,
+          file=sys.stderr)
     print("this is a stub, not a node: it returns deterministic balances", file=sys.stderr)
     try:
         threading.Event().wait()

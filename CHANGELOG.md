@@ -80,6 +80,14 @@
 
 ### Added
 
+- **A local language model, declared like a node.** `model m =
+  local("http://127.0.0.1:11434")` (`modèle`, `نموذج`) names a model served on
+  this machine through the OpenAI-style chat completions API (Ollama,
+  llama.cpp's server, vLLM, LM Studio), and `ask(m, prompt[, options])`
+  (`demander`, `اسأل`) returns its answer as text marked untrusted. Only this
+  machine is accepted, and `ask` is refused in sign and audit programs, so a
+  model's answer never decides what is signed (`UOL-MODEL-001` to `-004`,
+  `examples/model.uol`, `docs/deviations.md` section 80).
 - **Air-gapped Solana signing** in Keystone's QR format: `sign_request`,
   `sign` with `{"request": ...}` and `attach_signature` take a
   `sol-sign-request` and a `sol-signature` for a SOL transfer, the request

@@ -119,6 +119,7 @@ type        = IDENT ;
 | TRUE | true | vrai | صحيح |
 | FALSE | false | faux | خطأ |
 | NODE | node | nœud | عقدة |
+| MODEL | model | modèle | نموذج |
 | RPC | rpc | rpc | rpc |
 | CHAIN | chain | chaîne | سلسلة |
 | FALLBACK | fallback | secours | احتياطي |
@@ -159,6 +160,7 @@ Builtin names are localized by the same mechanism:
 | ATTACH_SIGNATURE | attach_signature | joindre_signature | أرفق_التوقيع |
 | STREAM | stream | flux | تدفق |
 | TOKENS | tokens | jetons | رموز |
+| ASK | ask | demander | اسأل |
 | APPROVALS | approvals | autorisations | أذونات |
 | CHECKUP | checkup | bilan | فحص_أمني |
 | ROTATE | rotate | changer_clé | بدّل_المفتاح |

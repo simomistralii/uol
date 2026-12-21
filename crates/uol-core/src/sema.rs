@@ -54,6 +54,8 @@ impl Mode {
     fn forbidden(&self, builtin: &str) -> Option<&'static str> {
         match (self, builtin) {
             (Mode::Read, "SIGN") => Some("read programs do not sign"),
+            (Mode::Sign, "ASK") => Some("a model's answer never decides what is signed: ask in a read program"),
+            (Mode::Audit, "ASK") => Some("audit programs have no network access"),
             (Mode::Read, "BROADCAST") => Some("read programs never broadcast"),
             (Mode::Audit, "SIGN") => Some("audit programs do not sign"),
             (Mode::Audit, "BROADCAST") => Some("audit programs have no network access"),
@@ -106,6 +108,8 @@ struct Ctx {
     /// names bound to rotate(...): their "tx" is a sweep signed in this program
     rotated: HashSet<String>,
     nodes: HashMap<String, String>,
+    /// declared models, which only `ask` takes
+    models: HashSet<String>,
     functions: HashMap<String, usize>,
     secure_depth: usize,
     uses_mnemonic: bool,
@@ -149,6 +153,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         signed: HashSet::new(),
         rotated: HashSet::new(),
         nodes: HashMap::new(),
+        models: HashSet::new(),
         functions: HashMap::new(),
         secure_depth: 0,
         uses_mnemonic: false,
@@ -184,6 +189,9 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                 Stmt::Node(n) => {
                     ctx.nodes.insert(n.name.clone(), n.chain.clone());
                     ctx.report.nodes.push(n.name.clone());
+                }
+                Stmt::Model { name, .. } => {
+                    ctx.models.insert(name.clone());
                 }
                 Stmt::Fn { name, params, body, .. } => {
                     ctx.functions.insert(name.clone(), params.len());
@@ -224,6 +232,29 @@ fn contains_secure(body: &[Stmt]) -> bool {
 }
 
 /// The egress rule, applied to every string literal in the program.
+/// Whether an endpoint is on this machine: 127.0.0.0/8, ::1 or localhost.
+pub fn is_loopback_url(url: &str) -> bool {
+    let low = url.to_lowercase();
+    let rest = match low.split_once("://") {
+        Some((scheme, rest)) if scheme == "http" || scheme == "https" => rest,
+        _ => return false,
+    };
+    let authority: String = rest.chars().take_while(|c| *c != '/' && *c != '?' && *c != '#').collect();
+    if authority.contains('@') {
+        return false;
+    }
+    let host = if let Some(stripped) = authority.strip_prefix('[') {
+        stripped.split(']').next().unwrap_or("").to_string()
+    } else {
+        authority.split(':').next().unwrap_or("").to_string()
+    };
+    host == "localhost"
+        || host == "::1"
+        || (host.starts_with("127.")
+            && host.split('.').count() == 4
+            && host.split('.').all(|p| p.parse::<u8>().is_ok()))
+}
+
 pub fn check_endpoint_literal(s: &str, line: usize, col: usize) -> Result<()> {
     let low = s.to_lowercase();
     for token in PROVIDER_TOKENS {
@@ -471,6 +502,20 @@ impl Ctx {
                 let _ = line;
             }
             Stmt::Print(e, _) | Stmt::ExprStmt(e, _) => self.expr(e)?,
+            Stmt::Model { name, url, line } => {
+                // a model is on this machine: the specification forbids a hosted
+                // one, and its prompts are the program's data
+                check_endpoint_literal(url, *line, 1)?;
+                if !is_loopback_url(url) {
+                    return Err(Diagnostic::new(
+                        "UOL-MODEL-001",
+                        format!("model {:?} is at {:?}, which is not this machine", name, url),
+                        *line,
+                        1,
+                    )
+                    .with_hint("a model runs locally: write model m = local(\"http://127.0.0.1:11434\")"));
+                }
+            }
             Stmt::Node(n) => {
                 for url in n.urls.iter().chain(n.fallback.iter()) {
                     check_endpoint_literal(url, n.line, 1)?;
@@ -757,7 +802,7 @@ impl Ctx {
                     )
                     .with_hint("an agent gets what it is passed, never the caller's key material"));
                 }
-                if !self.defined(name) && !self.nodes.contains_key(name) {
+                if !self.defined(name) && !self.nodes.contains_key(name) && !self.models.contains(name) {
                     return Err(Diagnostic::new("UOL-NAME-003", format!("unknown name {:?}", name), 1, 1));
                 }
             }
@@ -921,6 +966,7 @@ impl Ctx {
             "SIGN_REQUEST" => (3, 3),
             "TOKENS" => (2, 3),
             "APPROVALS" => (2, 3),
+            "ASK" => (2, 3),
             "CHECKUP" => (2, 3),
             "ATTACH_SIGNATURE" => (2, 2),
             "VERIFY_ROTATION" => (1, 1),
@@ -1051,6 +1097,18 @@ impl Ctx {
                         1,
                     ));
                 }
+            }
+        }
+        if name == "ASK" {
+            let model_ok = matches!(&args[0], Expr::Var(v) if self.models.contains(v));
+            if !model_ok {
+                return Err(Diagnostic::new(
+                    "UOL-MODEL-002",
+                    "ask's first argument must be a declared model name".to_string(),
+                    1,
+                    1,
+                )
+                .with_hint("declare one first: model m = local(\"http://127.0.0.1:11434\")"));
             }
         }
         self.check_addresses(name, args)?;

@@ -1273,6 +1273,10 @@ class ProvenChains(unittest.TestCase):
             proc = run_uol("check", os.path.join(EXAMPLES, name), expect_ok=False)
             self.assertEqual(proc.returncode, 0, "%s: %s" % (name, proc.stderr))
 
+    def test_model_example_asks_the_mock_model(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "model.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, ["line one in finality explain", "untrusted: true"])
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

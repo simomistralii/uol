@@ -1,0 +1,17 @@
+// model.uol - a language model on this machine, declared like a node.
+//
+// model m = local("...") names a model served on this machine through the
+// OpenAI-style chat completions API (Ollama, llama.cpp's server, vLLM and
+// LM Studio serve it). Only a local address is accepted: a hosted model would
+// send the program's data to a third party. ask(m, prompt) returns the answer
+// as text, marked untrusted. ask is refused in sign programs, so a model's
+// answer never decides what is signed or where money goes.
+// Runs against the mock model (scripts/mocknode.py, port 11434), which answers
+// with the prompt's words in reverse order.
+mode read
+
+model helper = local("http://127.0.0.1:11434")
+
+let answer = ask(helper, "explain finality in one line", {"max_tokens": 64})
+print(answer["text"])
+print("untrusted: " + str(answer["untrusted"]))

@@ -265,6 +265,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "إذن مرفوض: معاملة تسمح لغيرك بإنفاق رموزك بلا حد، أو بمجموعة كاملة، أو لعنوان بلا شيفرة يجب أن تصرّح بذلك (« unlimited_approval » أو « approve_all » أو « spender_is_account »)؛ أو مدى كتل أو جواب عقدة خارج القواعد."),
     ("CHECKUP", "Bilan refusé : il lit des comptes EVM (code, autorisations, jetons) ; Bitcoin et Solana n'ont pas ces risques sous cette forme.",
      "فحص مرفوض: يقرأ حسابات EVM (الشيفرة والأذونات والرموز)؛ ليست لـBitcoin وSolana هذه المخاطر بهذا الشكل."),
+    ("MODEL", "Modèle refusé : un modèle tourne sur cette machine (127.0.0.1, ::1 ou localhost), se déclare avant d'être interrogé, ne sert jamais un programme qui signe, et sa requête ou sa réponse sort des limites.",
+     "نموذج مرفوض: النموذج يعمل على هذا الجهاز (127.0.0.1 أو ::1 أو localhost)، ويُعلَن قبل سؤاله، ولا يخدم أبداً برنامجاً يوقّع، أو طلبه أو جوابه خارج الحدود."),
     ("ROTATE", "Rotation refusée : rien à déplacer après les frais, preuve illisible, transfert qui n'est pas simple (données ou contrat), ou la même clé des deux côtés.",
      "تبديل مرفوض: لا شيء يُنقل بعد الرسوم، أو إثبات غير مقروء، أو تحويل غير بسيط (بيانات أو عقد)، أو المفتاح نفسه في الطرفين."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",
