@@ -43,6 +43,9 @@ impl Backend for Fake {
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
             "shamir.combine" => json!({"phrase": "abandon about", "words": 12}),
             "musig.key" => json!({"address": "bcrt1pwdh5urwev2tduazw4ndjt39akdmmj2l6uvxax5r7rxklxcgcutys3v5xre", "signers": 2, "keys": params["pubkeys"]}),
+            "abi.read" => json!({"value": {"next": "42", "by": "0x0000000000000000000000000000000000000000"}, "function": "bump(uint256)"}),
+            "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
+            "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
@@ -1668,6 +1671,12 @@ fn every_refusal_group_has_a_french_and_an_arabic_explanation() {
     }
     assert_eq!(uol_core::locale::explain("UOL-ADDR-001", "en"), None);
     assert_eq!(uol_core::locale::code_in("3:1: UOL-SEC-003: watch was given"), Some("UOL-SEC-003"));
+    // the sidecar's own code says why, not the wrapper that says it refused
+    assert_eq!(
+        uol_core::locale::code_in("0:0: UOL-RPC-007: abi.read refused: AbiError: UOL-ABI-004: reverted"),
+        Some("UOL-ABI-004")
+    );
+    assert_eq!(uol_core::locale::code_in("0:0: UOL-RPC-007: node.call refused: timeout"), Some("UOL-RPC-007"));
 }
 
 #[test]
@@ -1720,6 +1729,45 @@ fn shamir_shares_are_key_material() {
     let en = parse_ok("mode sign\nsecure {\n@secret let s = shamir_combine([\"a\"])\n}").to_json();
     let fr = parse_ok("mode sign\nsecure {\n@secret let s = réunir_parts([\"a\"])\n}").to_json();
     let ar = parse_ok("mode sign\nsecure {\n@secret let s = اجمع_الأجزاء([\"a\"])\n}").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn contracts_are_read_and_their_events_decoded_with_a_local_abi() {
+    let src = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n\
+               let c = \"0x000000000000000000000000000000000000c0de\"\n\
+               print(read_contract(eth, c, \"bump(uint256) returns (uint256 next, address by)\", [41])[\"value\"][\"next\"])\n\
+               print(len(events(eth, c, \"event Bumped(address indexed by, uint256 value)\", 0, \"latest\")[\"events\"]))\n\
+               print(calldata(\"bump(uint256)\", [41]))";
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["42", "1", "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"]);
+    let (_, read) = backend.calls.iter().find(|(m, _)| m == "abi.read").expect("abi.read called");
+    assert_eq!(read["args"], json!([41]));
+    assert_eq!(read["signature"], json!("bump(uint256) returns (uint256 next, address by)"));
+    let (_, ev) = backend.calls.iter().find(|(m, _)| m == "abi.events").expect("abi.events called");
+    assert_eq!((ev["from"].clone(), ev["to"].clone()), (json!(0), json!("latest")));
+    // the node calls are reads: never in audit, never on a chain without contracts
+    expect_refusal("mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(read_contract(eth, \"0x000000000000000000000000000000000000c0de\", \"f() returns (uint256)\"))", "UOL-MODE-003");
+    expect_refusal("mode audit\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(events(eth, \"0x000000000000000000000000000000000000c0de\", \"event E()\", 0, 1))", "UOL-MODE-003");
+    let btc = format!("mode read\n{}print(read_contract(btc, \"{}\", \"f() returns (uint256)\"))", BTC_NODE, BTC_FROM);
+    let (program, _) = analyze(&btc).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ABI-005");
+    // calldata is pure: it runs in audit, which has no network
+    let (program, _) = analyze("mode audit\nprint(calldata(\"bump(uint256)\", [41]))").unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    let node = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let en = parse_ok(&format!("{}print(read_contract(eth, \"0x00\", \"f() returns (bool)\"))\nprint(events(eth, \"0x00\", \"event E()\", 0, 1))\nprint(calldata(\"f()\"))", node)).to_json();
+    let fr = parse_ok(&format!("{}print(lire_contrat(eth, \"0x00\", \"f() returns (bool)\"))\nprint(événements(eth, \"0x00\", \"event E()\", 0, 1))\nprint(données_appel(\"f()\"))", node)).to_json();
+    let ar = parse_ok(&format!("{}print(اقرأ_العقد(eth, \"0x00\", \"f() returns (bool)\"))\nprint(أحداث(eth, \"0x00\", \"event E()\", 0, 1))\nprint(بيانات_الاستدعاء(\"f()\"))", node)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }

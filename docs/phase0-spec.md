@@ -145,6 +145,9 @@ Builtin names are localized by the same mechanism:
 | INSPECT | inspect | inspecter | افحص |
 | INCLUSION | inclusion | inclusion | إثبات_إدراج |
 | ACCOUNT_PROOF | account_proof | preuve_compte | إثبات_حساب |
+| READ_CONTRACT | read_contract | lire_contrat | اقرأ_العقد |
+| EVENTS | events | événements | أحداث |
+| CALLDATA | calldata | données_appel | بيانات_الاستدعاء |
 | MUSIG_KEY | musig_key | clé_musig | مفتاح_مشترك |
 | SHAMIR_SPLIT | shamir_split | partager_phrase | قسّم_العبارة |
 | SHAMIR_COMBINE | shamir_combine | réunir_parts | اجمع_الأجزاء |

@@ -66,6 +66,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = self.dispatch(method, params)
             self._send({"jsonrpc": "2.0", "id": rid, "result": result})
+        except _Revert as exc:
+            self._send({"jsonrpc": "2.0", "id": rid,
+                        "error": {"code": 3, "message": "execution reverted", "data": exc.data}})
         except KeyError:
             self._send({"jsonrpc": "2.0", "id": rid,
                         "error": {"code": -32601, "message": "method %s not supported by mock node" % method}})
@@ -95,7 +98,15 @@ class Handler(BaseHTTPRequestHandler):
                     return {"number": hex(19_000_000 + self.chain_id - 64), "hash": "0x" + "11" * 32}
                 return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
             if method == "eth_call":
+                call = params[0] if params and isinstance(params[0], dict) else {}
+                if str(call.get("to", "")).lower().endswith("7070"):
+                    return _token_call(str(call.get("data", "0x")))
                 return "0x" + "00" * 32
+            if method == "eth_getLogs":
+                flt = params[0] if params else {}
+                if str(flt.get("address", "")).lower().endswith("7070"):
+                    return _token_logs(int(flt["fromBlock"], 16), int(flt["toBlock"], 16), flt.get("topics") or [])
+                return []
             if method == "eth_getCode":
                 # an address ending in c0de holds a small contract with an owner
                 # transfer and a SELFDESTRUCT; one ending in 7702 has delegated
@@ -188,6 +199,47 @@ def _genesis_by_chain_id() -> dict:
 
 
 GENESIS_BY_ID = _genesis_by_chain_id()
+
+
+class _Revert(Exception):
+    def __init__(self, data):
+        super().__init__("execution reverted")
+        self.data = data
+
+
+def _w(n: int) -> str:
+    return "%064x" % n
+
+
+#: a small ERC-20 at any address ending in 7070, for read_contract and events
+TOKEN_HOLDER = "70997970c51812dc3a010c7d01b50e0d17dc79c8"
+TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+
+
+def _token_call(data: str) -> str:
+    selector = data[2:10]
+    if selector == "95d89b41":  # symbol()
+        return "0x" + _w(32) + _w(3) + b"UOL".hex().ljust(64, "0")
+    if selector == "313ce567":  # decimals()
+        return "0x" + _w(18)
+    if selector == "70a08231":  # balanceOf(address)
+        holder = data[10 + 24:10 + 64]
+        return "0x" + _w(1234 * 10 ** 18 + 5 * 10 ** 17 if holder == TOKEN_HOLDER else 0)
+    # anything else reverts, with Solidity's Error(string)
+    raise _Revert("0x08c379a0" + _w(32) + _w(15) + b"not implemented".hex().ljust(64, "0"))
+
+
+def _token_logs(start: int, end: int, topics: list) -> list:
+    if topics and topics[0] != TRANSFER_TOPIC:
+        return []
+    logs = []
+    for i, (frm, to, value) in enumerate(((0, int(TOKEN_HOLDER, 16), 10 ** 21), (int(TOKEN_HOLDER, 16), 0xBEEF, 5 * 10 ** 17))):
+        block = end - 2 + i
+        if start <= block <= end:
+            logs.append({"address": "0x0000000000000000000000000000000000007070", "blockNumber": hex(block),
+                         "logIndex": hex(i), "transactionHash": "0x" + ("%02x" % (i + 1)) * 32, "removed": False,
+                         "topics": [TRANSFER_TOPIC, "0x" + _w(frm), "0x" + _w(to)], "data": "0x" + _w(value)})
+    return logs
 
 
 def make_handler(kind, chain_id):

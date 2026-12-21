@@ -986,6 +986,29 @@ class ProvenChains(unittest.TestCase):
             "0x0000000000000000000000000000000000007702 delegated eip7702_delegation",
         ], out)
 
+    def test_a_token_is_read_with_a_local_abi(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "contract.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, [
+            "UOL held by 0x70997970C51812dc3A010C7d01b50e0d17dc79C8: 1234500000000000000000 (18 decimals)",
+            "block 19031335: 0x0000000000000000000000000000000000000000 -> 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 1000000000000000000000",
+            "block 19031336: 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 -> 0x000000000000000000000000000000000000bEEF 500000000000000000",
+            "transfer data 0xa9059cbb00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8"
+            "0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+        ], out)
+
+    def test_a_revert_says_why_in_every_locale(self):
+        program = ('mode read\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
+                   'print(read_contract(eth, "0x0000000000000000000000000000000000007070", "mint(uint256) returns (bool)", [1]))\n')
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as f:
+            f.write(program)
+        try:
+            proc = run_uol("run", f.name, "--locale", "fr", expect_ok=False)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("UOL-ABI-004: the contract reverted: Error('not implemented')", proc.stderr)
+        self.assertIn("en français (UOL-ABI-004)", proc.stderr)
+
     def test_lookalike_flags_a_poisoned_address(self):
         out = run_uol("run", os.path.join(EXAMPLES, "lookalike.uol")).stdout.strip().splitlines()
         self.assertEqual(out[0], "0x70997970C51812dc3A010C7d01b50e0d17dc79C8 known")

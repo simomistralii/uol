@@ -117,6 +117,53 @@ class Devnet(unittest.TestCase):
         out = uol_bytecode.inspect("eth-devnet", victim, self.urls)
         self.assertEqual((out["kind"], out["delegate"].lower()), ("delegated", receipt["contractAddress"].lower()))
 
+    def test_a_contract_is_called_and_its_events_decoded_with_a_local_abi(self):
+        import uol_abi
+        import uol_rpc
+        # bump(uint256 x): reverts with Error("zero") when x is 0, otherwise logs
+        # Bumped(caller indexed, x) and returns (x + 1, caller)
+        topic = uol_abi.parse_signature("event Bumped(address indexed by, uint256 value)").topic()
+        reason = b"zero".ljust(32, b"\0")
+        code, labels, fixups = bytearray(), {}, []
+
+        def op(*parts):
+            for part in parts:
+                if isinstance(part, str):
+                    fixups.append((len(code) + 1, part))
+                    code.extend(b"\x60\x00")  # PUSH1 label, patched below
+                else:
+                    code.extend(part)
+        PUSH1 = lambda n: bytes([0x60, n])  # noqa: E731
+        PUSH32 = lambda b: b"\x7f" + b  # noqa: E731
+        op(PUSH1(4), b"\x35", b"\x80", b"\x15", "revert", b"\x57")            # x; if x == 0 goto revert
+        op(b"\x80", PUSH1(0), b"\x52")                                          # mem[0] = x
+        op(b"\x33", PUSH32(topic), PUSH1(32), PUSH1(0), b"\xa2")                 # LOG2(mem[0:32], topic, caller)
+        op(PUSH1(1), b"\x01", PUSH1(0), b"\x52", b"\x33", PUSH1(32), b"\x52")  # mem = (x + 1, caller)
+        op(PUSH1(64), PUSH1(0), b"\xf3")                                         # return mem[0:64]
+        labels["revert"] = len(code)
+        op(b"\x5b", PUSH32(bytes.fromhex("08c379a0") + bytes(28)), PUSH1(0), b"\x52")
+        op(PUSH1(32), PUSH1(4), b"\x52", PUSH1(4), PUSH1(36), b"\x52", PUSH32(reason), PUSH1(68), b"\x52")
+        op(PUSH1(100), PUSH1(0), b"\xfd")                                        # revert mem[0:100]
+        for at, label in fixups:
+            code[at] = labels[label]
+        contract = "0x000000000000000000000000000000000000bEEF"
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [contract, "0x" + code.hex()])
+        sig = "bump(uint256 x) returns (uint256 next, address by)"
+        out = uol_abi.read("eth-devnet", self.urls, contract, sig, [41])
+        self.assertEqual(out["value"], {"next": "42", "by": "0x0000000000000000000000000000000000000000"})
+        with self.assertRaises(uol_abi.AbiError) as caught:
+            uol_abi.read("eth-devnet", self.urls, contract, sig, [0])
+        self.assertEqual(caught.exception.code, "UOL-ABI-004")
+        self.assertIn("Error('zero')", str(caught.exception))
+        # the same calldata, signed and mined, leaves a log that events() decodes
+        data = uol_abi.calldata("bump(uint256)", [7])
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": contract, "value": 0, "data": data}, self.urls)
+        mined = uol_tx.send_raw(self.urls, signed["raw_tx"], signed["chain_id"])
+        self.assertEqual(mined["status"], 1)
+        got = uol_abi.events("eth-devnet", self.urls, contract, "event Bumped(address indexed by, uint256 value)",
+                             0, "latest")
+        self.assertEqual([e["args"] for e in got["events"]], [{"by": signed["from"], "value": "7"}])
+
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt
         import uol_rpc

@@ -133,6 +133,8 @@ pub const LOCALES: &[&str] = &["en", "fr", "ar"];
 const GROUPS: &[(&str, &str, &str)] = &[
     ("ADDR", "Adresse refusée : son checksum, son réseau ou son type ne correspond pas à la chaîne. Vérifiez l'adresse avant de signer.",
      "عنوان مرفوض: المجموع الاختباري أو الشبكة أو النوع لا يطابق السلسلة. تحقّق من العنوان قبل التوقيع."),
+    ("ABI", "Appel de contrat refusé : signature ABI invalide, argument qui ne correspond pas à son type, réponse du nœud mal formée, contrat qui annule l'appel, chaîne sans contrats EVM, ou plage de blocs trop grande.",
+     "استدعاء عقد مرفوض: توقيع ABI غير صالح، أو وسيط لا يطابق نوعه، أو رد عقدة مشوّه، أو عقد يلغي الاستدعاء، أو سلسلة بلا عقود EVM، أو نطاق كتل كبير جدًا."),
     ("ATTEST", "Attestation refusée : fichier modifié depuis la signature, signataire ou clé ML-DSA non fiables, signature invalide, ou --strict-pqc sans clé ML-DSA de confiance.",
      "شهادة مرفوضة: ملف تغيّر بعد توقيعه، أو موقّع أو مفتاح ML-DSA غير موثوق، أو توقيع غير صالح، أو --strict-pqc دون مفتاح ML-DSA موثوق."),
     ("AGENT", "Agent refusé : budget dépassé, mode trop élevé, agent imbriqué ou appel incorrect.",
@@ -216,8 +218,21 @@ pub fn groups() -> Vec<&'static str> {
     GROUPS.iter().map(|g| g.0).collect()
 }
 
-/// The first `UOL-GROUP-NNN` code in a message, if any.
+/// The `UOL-GROUP-NNN` code a message is about, if any: the first one, except
+/// that `UOL-RPC-007` (the sidecar refused) gives way to the code the sidecar
+/// gave, which says why.
 pub fn code_in(text: &str) -> Option<&str> {
+    let first = first_code(text)?;
+    if first == "UOL-RPC-007" {
+        let after = &text[text.find(first)? + first.len()..];
+        if let Some(inner) = first_code(after) {
+            return Some(inner);
+        }
+    }
+    Some(first)
+}
+
+fn first_code(text: &str) -> Option<&str> {
     let start = text.find("UOL-")?;
     let rest = &text[start..];
     let end = rest

@@ -63,7 +63,7 @@ impl Mode {
             (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
             (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
             (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
-            | (Mode::Audit, "ACCOUNT_PROOF") => {
+            | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -795,7 +795,7 @@ impl Ctx {
                     }
                 }
             }
-            "BALANCE" | "HISTORY" | "INSPECT" | "ACCOUNT_PROOF" => {
+            "BALANCE" | "HISTORY" | "INSPECT" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS" => {
                 if let (Expr::Var(node), Expr::Str(addr)) = (&args[0], &args[1]) {
                     if let Some(chain) = self.nodes.get(node) {
                         check(chain, addr, false)?;
@@ -846,6 +846,9 @@ impl Ctx {
             "INSPECT" => (2, 2),
             "INCLUSION" => (2, 2),
             "ACCOUNT_PROOF" => (2, 3),
+            "READ_CONTRACT" => (3, 4),
+            "EVENTS" => (5, 5),
+            "CALLDATA" => (1, 2),
             "MUSIG_KEY" => (2, 2),
             "SHAMIR_SPLIT" => (3, 4),
             "SHAMIR_COMBINE" => (1, 2),
@@ -942,7 +945,7 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF");
+        let node_first = matches!(name, "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS");
         if node_first || name == "WATCH" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {

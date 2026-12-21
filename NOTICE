@@ -12,6 +12,8 @@ Parts of this repository carry their own licence and are not covered by it:
   Tim Ruffing and Elliott Jin (see tests/vectors/bip327/README.md).
 - tests/vectors/slip39 and crates/uol-signer/src/data/slip39-wordlist.txt: the
   SLIP-39 reference vectors and wordlist, MIT, copyright SatoshiLabs.
+- tests/vectors/abi: the encoding examples of the Solidity ABI specification
+  (docs.soliditylang.org, abi-spec), checked against the published text.
 - tests/vectors/ml-dsa: ML-DSA-65 vectors taken from NIST's ACVP-Server, a work
   of the United States government.
 

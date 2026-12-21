@@ -11,6 +11,8 @@
 
 ### Fixed
 
+- **`--locale` explains the sidecar's own refusal**, not the `UOL-RPC-007`
+  that wraps it: a MuSig2, Shamir or ABI refusal is explained by its own code.
 - **Found by the parser fuzz.** A PSBT summary showed a negative fee and
   amounts above 21 million BTC when a PSBT claimed them (`UOL-PSBT-009`, now in
   `sign` too); deeply nested RLP overflowed the decoder's stack, and
@@ -42,6 +44,15 @@
 
 ### Added
 
+- **Contracts without an explorer.** `read_contract(node, address, signature[,
+  args])` (`lire_contrat`, `اقرأ_العقد`), `events(node, address, event, from,
+  to)` (`événements`, `أحداث`) and `calldata(signature[, args])`
+  (`données_appel`, `بيانات_الاستدعاء`) take a function or event as its Solidity
+  signature and encode and decode it locally: `eth_call` and `eth_getLogs` go to
+  the user's node, the answer is decoded strictly, and a revert says why
+  (`UOL-ABI-001` to `006`, `examples/contract.uol`, `docs/deviations.md` section
+  61). Checked against the Solidity specification's examples, fuzzed, and proven
+  on anvil.
 - **Post-quantum attestations on the audit log and the SBOM.** `uol attest
   sign FILE --key-file SEED` writes `FILE.sig`, signed with Ed25519 and
   ML-DSA-65 by the keys packages use; `uol attest verify FILE --trust TRUST
