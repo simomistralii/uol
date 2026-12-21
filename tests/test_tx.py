@@ -226,7 +226,7 @@ class Devnet(unittest.TestCase):
         import uol_rpc
         import uol_stream
         target = {"chain": "eth-devnet", "urls": self.urls, "network": "devnet"}
-        contract = "0x000000000000000000000000000000000000bA5E"
+        contract = "0x000000000000000000000000000000000000Ba5e"
         uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [contract, "0x" + bump_contract_code()])
         event = "event Bumped(address indexed by, uint256 value)"
         blocks = uol_stream.next_items([target], [None], {"kind": "blocks"}, 0, 10)
