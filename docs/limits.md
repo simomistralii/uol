@@ -151,6 +151,14 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
+- **Approvals are found in a window of blocks too, and the check before
+  signing reads calldata only.** `approvals` lists what is still in force among
+  the approvals emitted in up to 10,000 blocks. The check refuses an unlimited
+  `approve`, `increaseAllowance` or Permit2 approval, a `setApprovalForAll`, and
+  an approval to an address with no code unless the transaction says it means
+  it; it does not see an approval granted by an off-chain signature (EIP-2612
+  `permit`), and an ERC-721 `approve` of a token ID of 2^255 or more reads as
+  unlimited (`docs/deviations.md` section 75).
 - **Tokens are found in a window of blocks, from the node's own logs.**
   `tokens` reads up to 10,000 blocks per call (the last 10,000 by default), so
   a token received earlier and never moved since is missed unless the program
@@ -226,7 +234,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 110 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 111 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -240,8 +248,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 598 Python tests: the demo in three languages, the chain table, the
-- 598 Python tests: the demo in three languages, the chain table, the
+- 610 Python tests: the demo in three languages, the chain table, the
+- 610 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

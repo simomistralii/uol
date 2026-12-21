@@ -189,6 +189,11 @@ def prepare_eip1559(chain: str, from_addr: str, tx: dict, urls: list | None, to:
     if sweep and (data or not to):
         raise ValueError("UOL-ROTATE-003: \"value\": \"all\" moves the balance in a plain transfer, with no "
                          "data and a recipient")
+    # an approval lets someone else move the tokens later: an unlimited one, one
+    # for every token of a collection, or one to an address with no code is
+    # refused unless the program says so
+    import uol_approvals
+    grant = uol_approvals.check_calldata(chain or "eth-devnet", urls, data, tx) if to else None
 
     gas = tx.get("gas")
     if gas is None:
@@ -246,6 +251,8 @@ def prepare_eip1559(chain: str, from_addr: str, tx: dict, urls: list | None, to:
 
     fields = [chain_id, nonce, tip, max_fee, gas, to, value, data, []]
     extra = {"sweep": True, "left_behind_at_most": str(left_at_most)} if sweep else {}
+    if grant is not None:
+        extra["approval"] = grant
     return {"fields": fields, "from": from_addr, "extra": extra}
 
 

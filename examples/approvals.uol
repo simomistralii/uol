@@ -1,0 +1,23 @@
+// approvals.uol - who may move this address's tokens, and how to take it back.
+//
+// An approval lets another address move tokens later with no new signature:
+// that is how exchanges work, and how most token thefts happen. approvals()
+// reads the node's own logs for the approvals this address gave, keeps the ones
+// still in force, and says for each whether it is unlimited and whether the
+// spender is a contract or a plain address. Each row carries "revoke", the
+// transaction that takes it back; signing an approval that is unlimited, for a
+// whole collection, or to a plain address is refused unless the transaction
+// says so. Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let found = approvals(eth, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
+for a in found["approvals"] do
+  let how = "up to " + a["amount"]
+  if a["unlimited"] then
+    how = "unlimited"
+  end
+  print(a["symbol"] + ": " + a["spender"] + " (" + a["spender_kind"] + "), " + how)
+  print("revoke by sending " + a["revoke"]["data"] + " to " + a["revoke"]["to"])
+end

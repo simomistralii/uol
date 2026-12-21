@@ -250,6 +250,10 @@ def _w(n: int) -> str:
 #: a small ERC-20 at any address ending in 7070, for read_contract and events
 TOKEN_HOLDER = "70997970c51812dc3a010c7d01b50e0d17dc79c8"
 TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+APPROVAL_TOPIC = "0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925"
+#: the holder approved a contract (ends c0de) for everything, and a plain address for 250 tokens
+APPROVALS = {"000000000000000000000000000000000000c0de": 2 ** 256 - 1,
+             "000000000000000000000000000000000000beef": 250 * 10 ** 18}
 
 
 def _token_call(data: str) -> str:
@@ -261,11 +265,22 @@ def _token_call(data: str) -> str:
     if selector == "70a08231":  # balanceOf(address)
         holder = data[10 + 24:10 + 64]
         return "0x" + _w(1234 * 10 ** 18 + 5 * 10 ** 17 if holder == TOKEN_HOLDER else 0)
+    if selector == "dd62ed3e":  # allowance(owner, spender)
+        owner, spender = data[10 + 24:10 + 64], data[10 + 64 + 24:10 + 128]
+        return "0x" + _w(APPROVALS.get(spender, 0) if owner == TOKEN_HOLDER else 0)
     # anything else reverts, with Solidity's Error(string)
     raise _Revert("0x08c379a0" + _w(32) + _w(15) + b"not implemented".hex().ljust(64, "0"))
 
 
 def _token_logs(start: int, end: int, topics: list) -> list:
+    if topics and isinstance(topics[0], list) and APPROVAL_TOPIC in topics[0]:
+        block = end - 3
+        if not start <= block <= end:
+            return []
+        return [{"address": "0x0000000000000000000000000000000000007070", "blockNumber": hex(block),
+                 "logIndex": hex(i), "transactionHash": "0x" + ("%02x" % (i + 3)) * 32, "removed": False,
+                 "topics": [APPROVAL_TOPIC, "0x" + _w(int(TOKEN_HOLDER, 16)), "0x" + spender.rjust(64, "0")],
+                 "data": "0x" + _w(amount)} for i, (spender, amount) in enumerate(APPROVALS.items())]
     if topics and topics[0] != TRANSFER_TOPIC:
         return []
     logs = []

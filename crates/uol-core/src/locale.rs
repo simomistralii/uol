@@ -257,6 +257,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "تدفق مرفوض: التدفق يقرأ « blocks » أو « events » (EVM، مع عقد وحدث)، من 1 إلى 16 عقدة، وبحد أقصى 10000 عنصر و3600 ثانية؛ أو أجابت عقدة بكتلة غير المطلوبة."),
     ("TOKEN", "Jetons refusés : chaîne sans norme de jeton lue par UOL (EVM et Solana en ont), plage de blocs hors de 1 à 10 000 ou trop de transferts ou de contrats, ou réponse du nœud illisible.",
      "رموز مرفوضة: سلسلة بلا معيار رموز يقرؤه UOL (لـEVM وSolana معيار)، أو مدى كتل خارج 1 إلى 10000 أو تحويلات أو عقود أكثر من اللازم، أو جواب عقدة غير مقروء."),
+    ("APPROVE", "Autorisation refusée : une transaction qui permet à un autre de dépenser vos jetons sans limite, toute une collection, ou au profit d'une adresse sans code doit le dire (« unlimited_approval », « approve_all », « spender_is_account ») ; ou plage de blocs ou réponse du nœud hors des règles.",
+     "إذن مرفوض: معاملة تسمح لغيرك بإنفاق رموزك بلا حد، أو بمجموعة كاملة، أو لعنوان بلا شيفرة يجب أن تصرّح بذلك (« unlimited_approval » أو « approve_all » أو « spender_is_account »)؛ أو مدى كتل أو جواب عقدة خارج القواعد."),
     ("ROTATE", "Rotation refusée : rien à déplacer après les frais, preuve illisible, transfert qui n'est pas simple (données ou contrat), ou la même clé des deux côtés.",
      "تبديل مرفوض: لا شيء يُنقل بعد الرسوم، أو إثبات غير مقروء، أو تحويل غير بسيط (بيانات أو عقد)، أو المفتاح نفسه في الطرفين."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",

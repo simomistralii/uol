@@ -56,6 +56,16 @@
 
 ### Added
 
+- **`approvals(node, address[, options])`** (`autorisations`, `أذونات`): who
+  may move an address's tokens. The node's own logs give every ERC-20 and
+  ERC-721 `Approval` and every `ApprovalForAll` the address emitted; those still
+  in force are listed with the amount, whether it is unlimited, whether the
+  spender is a contract or a plain address, and the transaction that revokes
+  it. On Solana, a token account's delegate. Before an EVM transaction is
+  signed, an unlimited approval, an approval of a whole collection, or one to
+  an address with no code is refused unless the transaction says so
+  (`UOL-APPROVE-001` to `-006`, `examples/approvals.uol`,
+  `docs/deviations.md` section 75). Proven on anvil.
 - **`tokens(node, address[, options])`** (`jetons`, `رموز`): the tokens an
   address holds, found from the node's own logs, never an explorer or a token
   list. On EVM chains, every ERC-20, ERC-721 and ERC-1155 transfer to or from
