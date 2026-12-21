@@ -92,7 +92,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
 
     payer = uol_crypto.b58decode(acct["address"])
     message = compile_transfer(payer, recipient, lamports, blockhash)
-    seed = bytes.fromhex(acct["private_key"])
+    seed = acct.pop("key")
     signature = uol_crypto.ed25519_sign(seed, message)
     raw = wire_transaction(signature, message)
     encoded = base64.b64encode(raw).decode()

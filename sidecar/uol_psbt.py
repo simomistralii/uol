@@ -509,7 +509,7 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
     tx = psbt["tx"]
     acct = uol_crypto.derive_account(mnemonic, chain, opts.get("path"))
     pub = bytes.fromhex(acct["public_key"])
-    priv = bytes.fromhex(acct["private_key"])
+    priv = acct.pop("key")
     taproot = acct.get("type") == "p2tr"
     mine = uol_btc.output_script(acct["address"], network)
     script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"

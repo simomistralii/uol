@@ -104,7 +104,9 @@ class AcrossMachines(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         body = open(path).read()
         self.assertNotIn("secnonce", body)
-        self.assertNotIn(uol_crypto.derive_account(A, CHAIN, None)["private_key"], body)
+        path = uol_crypto.derive_account(A, CHAIN, None)["path"]
+        priv, _ = uol_crypto.bip32_derive(uol_crypto.mnemonic_to_seed(A), path)
+        self.assertNotIn(priv.hex(), body)
 
     def test_round_two_waits_for_every_nonce(self):
         text, _ = make_psbt()

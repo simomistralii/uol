@@ -18,6 +18,9 @@ use k256::ecdsa::{RecoveryId, Signature, SigningKey};
 use k256::elliptic_curve::PrimeField;
 use k256::{NonZeroScalar, Scalar};
 use sha2::Sha512;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use zeroize::Zeroizing;
 
 type HmacSha512 = Hmac<Sha512>;
@@ -584,6 +587,88 @@ fn key32(s: &str) -> Result<Zeroizing<[u8; 32]>, String> {
     Ok(k)
 }
 
+/// The most seeds the signer keeps open at once. The sidecar closes a seed as
+/// soon as nothing in it refers to the seed any more, so a few are open at a time.
+pub const MAX_OPEN_SEEDS: usize = 256;
+
+static SEEDS: Mutex<BTreeMap<u64, Zeroizing<[u8; 64]>>> = Mutex::new(BTreeMap::new());
+static NEXT_SEED: AtomicU64 = AtomicU64::new(1);
+
+fn seeds() -> std::sync::MutexGuard<'static, BTreeMap<u64, Zeroizing<[u8; 64]>>> {
+    // a panic while the lock was held leaves the map whole, so it is still usable
+    SEEDS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// BIP-39: the 64-byte seed of a mnemonic and passphrase, both already in NFKD
+/// (the sidecar normalises them; Rust's standard library has no NFKD).
+pub fn bip39_seed(mnemonic_nfkd: &str, passphrase_nfkd: &str) -> Zeroizing<[u8; 64]> {
+    let mut salt = Zeroizing::new(Vec::with_capacity(8 + passphrase_nfkd.len()));
+    salt.extend_from_slice(b"mnemonic");
+    salt.extend_from_slice(passphrase_nfkd.as_bytes());
+    let mut seed = Zeroizing::new([0u8; 64]);
+    pbkdf2::pbkdf2_hmac::<Sha512>(mnemonic_nfkd.trim().as_bytes(), &salt, 2048, &mut seed[..]);
+    seed
+}
+
+/// Keep a seed and return its handle. The seed never leaves this process.
+pub fn open_seed(seed: Zeroizing<[u8; 64]>) -> Result<String, String> {
+    let mut map = seeds();
+    if map.len() >= MAX_OPEN_SEEDS {
+        return Err(format!("{} seeds are already open; close one first", MAX_OPEN_SEEDS));
+    }
+    let id = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
+    map.insert(id, seed);
+    Ok(format!("s{:016x}.{}", process_tag(), id))
+}
+
+/// A random tag for this process, so a handle from an earlier signer process
+/// can never name a seed of this one.
+fn process_tag() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    static TAG: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *TAG.get_or_init(|| std::collections::hash_map::RandomState::new().build_hasher().finish())
+}
+
+fn seed_id(handle: &str) -> Result<u64, String> {
+    let bad = || "not a seed handle of this signer process".to_string();
+    let (tag, n) = handle.strip_prefix('s').and_then(|r| r.split_once('.')).ok_or_else(bad)?;
+    if u64::from_str_radix(tag, 16).ok() != Some(process_tag()) {
+        return Err("this seed is not open in the signer (closed, or the signer restarted)".to_string());
+    }
+    n.parse::<u64>().map_err(|_| bad())
+}
+
+/// Forget a seed; its bytes are wiped as it is dropped. Closing twice is not an error.
+pub fn close_seed(handle: &str) -> Result<bool, String> {
+    Ok(seeds().remove(&seed_id(handle)?).is_some())
+}
+
+/// The key at `path` under an open seed.
+pub fn derive_open(handle: &str, path: &str, curve: Curve) -> Result<Derived, String> {
+    let id = seed_id(handle)?;
+    let map = seeds();
+    let seed = map
+        .get(&id)
+        .ok_or_else(|| "this seed is not open in the signer (closed, or the signer restarted)".to_string())?;
+    derive(&seed[..], path, curve)
+}
+
+/// The private key a request names: `handle` and `path` (the key is derived
+/// here and never leaves), or `private_key` in hex for the callers that hold one.
+fn secret_of(req: &serde_json::Value, curve: Curve) -> Result<Zeroizing<[u8; 32]>, String> {
+    match req.get("handle").and_then(|v| v.as_str()) {
+        Some(h) => {
+            if let Some(c) = req.get("curve").and_then(|v| v.as_str()) {
+                if Curve::parse(c)? != curve {
+                    return Err(format!("this operation signs on {:?}, not {}", curve, c));
+                }
+            }
+            Ok(derive_open(h, field(req, "path")?, curve)?.secret)
+        }
+        None => key32(field(req, "private_key")?),
+    }
+}
+
 fn field<'a>(req: &'a serde_json::Value, name: &str) -> Result<&'a str, String> {
     req.get(name)
         .and_then(|v| v.as_str())
@@ -604,21 +689,48 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 "ml-dsa": "ml-dsa 0.1 (FIPS 204, ML-DSA-65)",
             })),
             "derive" => {
-                let seed = unhex(field(req, "seed")?)?;
+                // from an open seed (`handle`), the answer is public keys only;
+                // from a seed sent in hex, it carries the private key back too
                 let curve = Curve::parse(field(req, "curve")?)?;
-                let d = derive(&seed, field(req, "path")?, curve)?;
-                let mut out = json!({
-                    "private_key": hex(&d.secret[..]),
-                    "public_key": hex(&public_key(&d.secret, curve)?),
-                });
+                let path = field(req, "path")?;
+                let by_handle = req.get("handle").and_then(|v| v.as_str());
+                let d = match by_handle {
+                    Some(h) => derive_open(h, path, curve)?,
+                    None => derive(&unhex(field(req, "seed")?)?, path, curve)?,
+                };
+                let mut out = json!({ "public_key": hex(&public_key(&d.secret, curve)?) });
+                if by_handle.is_none() {
+                    out["private_key"] = json!(hex(&d.secret[..]));
+                }
                 if curve == Curve::Secp256k1 {
                     out["public_key_uncompressed"] = json!(hex(&public_key_uncompressed(&d.secret)?));
                 }
                 Ok(out)
             }
+            "open" => {
+                // BIP-39: the seed is computed here and kept here; the answer is
+                // a handle that names it, never the seed
+                let seed = bip39_seed(field(req, "mnemonic")?, field(req, "passphrase")?);
+                Ok(json!({ "handle": open_seed(seed)? }))
+            }
+            "close" => Ok(json!({ "closed": close_seed(field(req, "handle")?)? })),
+            "keyed_mac" => {
+                // HMAC-SHA256 keyed by a private key, for sealing a secret the
+                // caller already holds (a MuSig2 secret nonce kept on disk). The
+                // message is bound to UOL's own labels so it is no general oracle.
+                let curve = Curve::parse(req.get("curve").and_then(|v| v.as_str()).unwrap_or("secp256k1"))?;
+                let k = secret_of(req, curve)?;
+                let data = unhex(field(req, "data")?)?;
+                if !data.starts_with(b"uol/") {
+                    return Err("a keyed MAC covers UOL's own labelled data only".into());
+                }
+                let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&k[..]).expect("HMAC takes a key of any length");
+                mac.update(&data);
+                Ok(json!({ "mac": hex(&mac.finalize().into_bytes()) }))
+            }
             "public_key" => {
-                let k = key32(field(req, "private_key")?)?;
                 let curve = Curve::parse(field(req, "curve")?)?;
+                let k = secret_of(req, curve)?;
                 let mut out = json!({ "public_key": hex(&public_key(&k, curve)?) });
                 if curve == Curve::Secp256k1 {
                     out["public_key_uncompressed"] = json!(hex(&public_key_uncompressed(&k)?));
@@ -626,24 +738,24 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 Ok(out)
             }
             "sign_ecdsa" => {
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Secp256k1)?;
                 let digest = unhex(field(req, "digest")?)?;
                 let (r, s, recid) = sign_ecdsa(&k, &digest)?;
                 Ok(json!({ "r": hex(&r), "s": hex(&s), "recid": recid }))
             }
             "sign_ed25519" => {
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Ed25519)?;
                 let msg = unhex(field(req, "message")?)?;
                 Ok(json!({ "signature": hex(&sign_ed25519(&k, &msg)) }))
             }
             "taproot_key" => {
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Secp256k1)?;
                 let (internal, output, _tweaked) = taproot_tweak(&k)?;
                 Ok(json!({ "internal_key": hex(&internal), "output_key": hex(&output) }))
             }
             "sign_schnorr" => {
                 // tweak: "taproot" signs with the BIP-86 key-path tweak applied
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Secp256k1)?;
                 let digest = unhex(field(req, "digest")?)?;
                 let aux_v = unhex(req.get("aux").and_then(|v| v.as_str()).unwrap_or(""))?;
                 let mut aux = [0u8; 32];
@@ -661,7 +773,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 Ok(json!({ "signature": hex(&sig) }))
             }
             "musig_nonce_gen" => {
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Secp256k1)?;
                 let pk = unhex(field(req, "public_key")?)?;
                 let opt = |name: &str| -> Result<Option<Zeroizing<Vec<u8>>>, String> {
                     match req.get(name).and_then(|v| v.as_str()) {
@@ -689,7 +801,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 Ok(json!({ "secnonce": hex(&sec[..]), "pubnonce": hex(&pubn) }))
             }
             "musig_sign" => {
-                let k = key32(field(req, "private_key")?)?;
+                let k = secret_of(req, Curve::Secp256k1)?;
                 let secnonce = unhex(field(req, "secnonce")?)?;
                 let b = public_scalar(&unhex(field(req, "b")?)?, "b")?;
                 let e = public_scalar(&unhex(field(req, "e")?)?, "e")?;

@@ -175,15 +175,14 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     if isinstance(mnemonic, list):
         # MuSig2: every signer's key is here, and they spend their shared address
         import uol_musig
-        musig = [bytes.fromhex(uol_crypto.derive_account(m, chain, tx.get("path"))["private_key"])
-                 for m in mnemonic]
+        musig = [uol_crypto.derive_account(m, chain, tx.get("path"))["key"] for m in mnemonic]
         address = uol_musig.shared_key(chain, [uol_crypto.pubkey_compressed(k).hex() for k in musig])["address"]
         priv = pub = script_code = None
         taproot = True
     else:
         acct = uol_crypto.derive_account(mnemonic, chain, tx.get("path"))
         address = acct["address"]
-        priv = bytes.fromhex(acct["private_key"])
+        priv = acct.pop("key")
         pub = bytes.fromhex(acct["public_key"])
         script_code = b"\x76\xa9\x14" + uol_crypto.hash160(pub) + b"\x88\xac"
         taproot = acct.get("type") == "p2tr"

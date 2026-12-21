@@ -72,8 +72,8 @@ def _m_wallet_derive(params):
     )
     LOG.append("key_access", {"what": "derive", "chain": acct["chain"], "path": acct["path"],
                               "address": acct["address"]})
-    # the private key is deliberately not returned across the boundary
-    acct.pop("private_key", None)
+    # the key (a handle in uol-signer, or the reference's bytes) never crosses the boundary
+    acct.pop("key", None)
     return acct
 
 
@@ -83,7 +83,7 @@ def _m_wallet_derive_many(params):
         acct = uol_crypto.derive_account(
             params["mnemonic"], target["chain"], target.get("path"), params.get("passphrase", "")
         )
-        acct.pop("private_key", None)
+        acct.pop("key", None)
         out.append(acct)
     return {"accounts": out}
 

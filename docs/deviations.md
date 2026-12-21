@@ -1403,11 +1403,10 @@ signatures and requires the same bytes, recovery id included. The real-node
 proofs sign through it.
 
 **What it is not.**
-- The private key still crosses into the Python process, as bytes it cannot
-  wipe: the transaction builders hold it between derivation and signature. The
-  next step is a key handle, so the key stays inside `uol-signer`.
-- The seed is computed in Python with `hashlib.pbkdf2_hmac` (OpenSSL), because
-  BIP-39 needs Unicode NFKD, which the Rust standard library does not have.
+- The private key and the seed used to cross into the Python process; since
+  section 69 they stay inside `uol-signer`, behind a seed handle. The mnemonic
+  itself still passes through Python, which normalises it (NFKD) before
+  `uol-signer` computes the seed.
 - When `uol-signer` is not built, the Python reference answers, and every
   account and signature says so in its `signer` field
   ("python reference (not constant time)"). `UOL_SIGNER=python` forces that
@@ -2050,9 +2049,9 @@ seen at this many measurements, not that none exists. It times whole
 operations, so a leak smaller than the run's noise at this count goes unseen,
 and it does not trace secret-dependent branches or memory addresses, which
 ctgrind-style tools do; that is still missing. SLIP-39's GF(256) arithmetic is
-known not to be constant time (section 59) and is not a target, and the private
-key still passes through the Python process before it reaches `uol-signer`
-(section 45).
+known not to be constant time (section 59) and is not a target. The private
+key used to pass through the Python process before it reached `uol-signer`;
+since section 69 it does not.
 
 ## 64. MuSig2 across machines: the two rounds in a PSBT (BIP-373)
 
@@ -2312,3 +2311,48 @@ mempool, then at six confirmations at the right height.
 it do other work meanwhile, and no stream of new blocks or events to iterate.
 A Bitcoin node without `-txindex` cannot find a mined transaction that is not
 in its wallet, and reports it as `unknown`.
+
+## 69. The private key stays in `uol-signer`: a seed handle
+
+**What the specification asks.** No variable-time operation on a private key,
+mnemonic or seed, and secrets wiped after use (requirements 13 and 23;
+amendment 0.1 of [`spec-v1.1.md`](spec-v1.1.md)). Section 45 moved every
+operation on a secret into `uol-signer`, but the seed was computed in Python
+and each private key came back to Python as bytes it cannot wipe, held by the
+transaction builders between derivation and signature.
+
+**What this build does.** `uol-signer` keeps the seed. The sidecar normalises
+the mnemonic and the passphrase (NFKD, which the Rust standard library lacks)
+and sends them once; `uol-signer` runs BIP-39's PBKDF2 itself and answers a
+handle, never the seed. An account is then a public key, an address and a
+`Key`: that handle plus a derivation path. Every operation on it (the public
+key, ECDSA, Ed25519, the Taproot tweak and BIP-340 signature, both MuSig2
+rounds, and the HMAC that seals a MuSig2 secret nonce on disk) names the
+handle and the path, and `uol-signer` derives the key for that one operation
+in a `Zeroizing` buffer. The derivation answer for a handle carries public
+keys only.
+
+A `Key` has no hex form, no string form that shows a secret, and refuses to be
+serialised (`UOL-KEY-014`). A key from one curve is refused on the other
+(`UOL-KEY-015`). When the last `Key` for a seed is dropped, the sidecar tells
+`uol-signer` to wipe it before its next request; at most 256 seeds are open at
+once. A handle carries a random tag of the signer process that made it, so if
+`uol-signer` restarts, an old handle names nothing in the new one, and the
+sidecar refuses it before sending (`UOL-KEY-013`). The HMAC that seals a
+MuSig2 nonce covers data that starts with `uol/` only, so the handle is no
+general oracle; the sealed files are the same bytes as before.
+
+The proofs: the first BIP-39 vector ("abandon ... about", passphrase TREZOR);
+every operation from a handle gives the same bytes as from the key itself, in
+Rust and against the Python reference; the NFC and NFD spellings of a
+passphrase give one seed; a closed seed and a key from a restarted signer are
+refused; an error never echoes the mnemonic. The real-node proofs sign through
+handles. Without `uol-signer` built, the Python reference still answers, with
+the bytes in a `Key`, and says so in each account's `signer` field.
+
+**What it is not.** The mnemonic still passes through the Python process: it
+is the program's input, and Python normalises it. The secret nonce of a MuSig2
+signer is still returned to Python between the two rounds (it is sealed on
+disk under the key's HMAC), and a FROST share is still read from its file by
+Python. A key handle for a hardware device (`key_handle`) is a separate thing
+and still has no device adapter.

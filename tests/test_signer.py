@@ -95,6 +95,88 @@ class SignerMatchesReference(unittest.TestCase):
         self.assertIn("UOL-KEY-012", str(ctx.exception))
 
 
+@unittest.skipUnless(HAVE, "uol-signer is not built (cargo build)")
+class KeyHandle(unittest.TestCase):
+    """The private key stays in uol-signer: an account carries a handle and a
+    path, and every operation on it gives the bytes the reference gives."""
+
+    def ref_key(self, mnemonic, path, curve="secp256k1", passphrase=""):
+        seed = c.mnemonic_to_seed(mnemonic, passphrase)
+        return (c.bip32_derive if curve == "secp256k1" else c.slip10_derive)(seed, path)[0]
+
+    def test_an_account_holds_no_key_bytes(self):
+        for chain in ("btc-regtest", "eth-devnet", "sol-devnet"):
+            acct = c.derive_account(MNEMONIC, chain)
+            self.assertNotIn("private_key", acct)
+            key = acct["key"]
+            self.assertIsInstance(key, uol_signer.Key)
+            self.assertTrue(key.native)
+            ref = self.ref_key(MNEMONIC, acct["path"], key.curve)
+            for shown in (repr(key), str(key), repr(acct)):
+                self.assertNotIn(ref.hex(), shown)
+            with self.assertRaises(TypeError):
+                key.raw()
+            with self.assertRaises(TypeError):
+                __import__("pickle").dumps(key)
+
+    def test_every_operation_matches_the_reference(self):
+        digest = hashlib.sha256(b"handle").digest()
+        aux = hashlib.sha256(b"aux").digest()
+        for path in ("m/84'/1'/0'/0/0", "m/86'/1'/0'/0/3", "m/44'/60'/0'/0/7"):
+            key = c.derive_account(MNEMONIC, "btc-regtest", path)["key"]
+            ref = self.ref_key(MNEMONIC, path)
+            self.assertEqual(c.pubkey_compressed(key), c._ref_pubkey_compressed(ref))
+            self.assertEqual(c.pubkey_uncompressed(key), c._ref_pubkey_uncompressed(ref))
+            self.assertEqual(c.ecdsa_sign_recoverable(key, digest), c._ref_ecdsa_sign_recoverable(ref, digest))
+            self.assertEqual(c.ecdsa_sign_secp256k1(key, digest), c._ref_ecdsa_sign_secp256k1(ref, digest))
+            internal, output, tweaked = c._ref_taproot(ref)
+            self.assertEqual(c.taproot_keys(key), (internal, output))
+            self.assertEqual(c.schnorr_sign_taproot(key, digest, aux), c._ref_schnorr_sign(tweaked, digest, aux))
+            data = b"uol/musig/secnonce" + digest
+            self.assertEqual(c.keyed_mac(key, data), c.keyed_mac(ref, data))
+            with self.assertRaises(ValueError):
+                c.keyed_mac(key, b"not labelled")
+        sol = c.derive_account(MNEMONIC, "sol-devnet")
+        ref = self.ref_key(MNEMONIC, sol["path"], "ed25519")
+        self.assertEqual(c.ed25519_pubkey(sol["key"]), c._ref_ed25519_pubkey(ref))
+        self.assertEqual(c.ed25519_sign(sol["key"], b"message"), c._ref_ed25519_sign(ref, b"message"))
+
+    def test_a_key_is_used_on_its_own_curve_only(self):
+        sol = c.derive_account(MNEMONIC, "sol-devnet")["key"]
+        with self.assertRaises(ValueError) as ctx:
+            c.ecdsa_sign_secp256k1(sol, bytes(32))
+        self.assertIn("UOL-KEY-015", str(ctx.exception))
+
+    def test_the_passphrase_is_normalised_as_bip39_says(self):
+        # NFC and NFD spellings of the same passphrase give the same seed
+        nfc, nfd = "caf\u00e9", "cafe\u0301"
+        for phrase in (nfc, nfd):
+            acct = c.derive_account(MNEMONIC, "eth-devnet", None, phrase)
+            ref = self.ref_key(MNEMONIC, acct["path"], passphrase=nfc)
+            self.assertEqual(acct["public_key"], c._ref_pubkey_uncompressed(ref).hex())
+
+    def test_the_seed_is_wiped_once_no_key_refers_to_it(self):
+        import gc
+        key = c.derive_account(MNEMONIC, "eth-devnet")["key"]
+        handle, path = key.fields()["handle"], key.path
+        del key
+        gc.collect()
+        uol_signer.call("version")  # the next request closes it first
+        with self.assertRaises(ValueError) as ctx:
+            uol_signer.call("derive", handle=handle, path=path, curve="secp256k1")
+        self.assertIn("not open", str(ctx.exception))
+
+    def test_a_key_from_a_signer_that_restarted_is_refused(self):
+        key = c.derive_account(MNEMONIC, "eth-devnet")["key"]
+        uol_signer._proc.kill()
+        uol_signer._proc.wait()
+        with self.assertRaises(RuntimeError) as ctx:
+            c.ecdsa_sign_secp256k1(key, bytes(32))
+        self.assertIn("UOL-KEY-013", str(ctx.exception))
+        fresh = c.derive_account(MNEMONIC, "eth-devnet")["key"]
+        self.assertEqual(len(c.ecdsa_sign_secp256k1(fresh, bytes(32))), 64)
+
+
 class Bip340Reference(unittest.TestCase):
     def test_vector_0_and_1(self):
         self.assertEqual(

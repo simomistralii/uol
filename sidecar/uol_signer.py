@@ -25,6 +25,8 @@ _lock = threading.Lock()
 _proc = None
 _path = None
 _failed = False
+_generation = 0      # one more each time a signer process starts
+_to_close = []       # seed handles no Python object refers to any more
 
 NATIVE = "uol-signer (k256, ed25519-dalek)"
 REFERENCE = "python reference (not constant time)"
@@ -43,7 +45,7 @@ def _locate():
 
 
 def _process():
-    global _proc, _path, _failed
+    global _proc, _path, _failed, _generation
     if _failed:
         return None
     if _proc is not None and _proc.poll() is None:
@@ -52,6 +54,8 @@ def _process():
     if _path is None:
         return None
     try:
+        _to_close.clear()  # a new process holds none of the old seeds
+        _generation += 1
         _proc = subprocess.Popen(
             [_path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1,
@@ -79,7 +83,15 @@ def call(op: str, **fields) -> dict:
         proc = _process()
         if proc is None:
             raise RuntimeError("uol-signer is not available")
+        while _to_close:
+            # seeds whose last Key went away: wiped in the signer before anything else
+            proc.stdin.write(json.dumps({"op": "close", "handle": _to_close.pop()}) + "\n")
+            proc.stdin.flush()
+            proc.stdout.readline()
         req = dict(fields)
+        if req.pop("_generation", _generation) != _generation:
+            raise RuntimeError("UOL-KEY-013: uol-signer restarted since this key was opened, so its seed is "
+                               "gone; derive the account again")
         req["op"] = op
         proc.stdin.write(json.dumps(req) + "\n")
         proc.stdin.flush()
@@ -90,3 +102,87 @@ def call(op: str, **fields) -> dict:
     if "error" in answer:
         raise ValueError("UOL-KEY-012: uol-signer refused: %s" % answer["error"])
     return answer
+
+
+# --------------------------------------------------------------------------
+# keys the Python process does not hold
+# --------------------------------------------------------------------------
+
+
+class _Seed:
+    """A BIP-39 seed kept in uol-signer. When the last Key that refers to it
+    goes away, the signer is told to wipe it (at the next request, since a
+    finaliser must not wait on the signer's lock)."""
+
+    __slots__ = ("handle", "generation", "__weakref__")
+
+    def __init__(self, handle: str, generation: int):
+        self.handle = handle
+        self.generation = generation
+
+    def __del__(self):
+        try:
+            if self.generation == _generation:
+                _to_close.append(self.handle)
+        except Exception:  # noqa: BLE001 - at interpreter exit the module may be half gone
+            pass
+
+
+class Key:
+    """A private key. With uol-signer it is a seed handle and a path: the 32
+    bytes are derived inside the signer for each operation and never cross
+    into Python. Without it (the Python reference), it holds the bytes, and
+    says so. It has no hex form and no str form that shows a secret."""
+
+    __slots__ = ("_seed", "path", "curve", "_raw")
+
+    def __init__(self, curve: str, path: str | None = None, seed: _Seed | None = None, raw: bytes | None = None):
+        if (seed is None) == (raw is None):
+            raise ValueError("a Key is a signer seed and a path, or raw bytes for the reference")
+        self._seed, self.path, self.curve, self._raw = seed, path, curve, raw
+
+    @property
+    def native(self) -> bool:
+        return self._seed is not None
+
+    def fields(self) -> dict:
+        """What a signer request needs to name this key."""
+        if self._seed is None:
+            return {"private_key": self._raw.hex()}
+        if self._seed.generation != _generation:
+            raise RuntimeError("UOL-KEY-013: uol-signer restarted since this key was opened, so its seed is "
+                               "gone; derive the account again")
+        return {"handle": self._seed.handle, "path": self.path, "curve": self.curve,
+                "_generation": self._seed.generation}
+
+    def raw(self) -> bytes:
+        """The bytes, for the Python reference only."""
+        if self._raw is None:
+            raise TypeError("UOL-KEY-014: this key lives in uol-signer and has no bytes in Python")
+        return self._raw
+
+    def __repr__(self) -> str:
+        return "<%s key %s>" % (self.curve, "in uol-signer" if self.native else "(python reference)")
+
+    __str__ = __repr__
+
+    def __reduce__(self):
+        raise TypeError("UOL-KEY-014: a private key is not serialisable")
+
+
+def open_seed(mnemonic_nfkd: str, passphrase_nfkd: str) -> _Seed:
+    """The BIP-39 seed of a mnemonic, computed and kept in uol-signer."""
+    out = call("open", mnemonic=mnemonic_nfkd, passphrase=passphrase_nfkd)
+    return _Seed(out["handle"], _generation)
+
+
+def key_fields(key) -> dict:
+    """The request fields for a Key, or for raw bytes from a caller that holds them."""
+    if isinstance(key, Key):
+        return key.fields()
+    return {"private_key": bytes(key).hex()}
+
+
+def raw(key) -> bytes:
+    """The bytes of a reference Key, or the bytes themselves."""
+    return key.raw() if isinstance(key, Key) else bytes(key)

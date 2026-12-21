@@ -177,8 +177,10 @@ Read this before believing anything above.
   machine are not built (`docs/deviations.md` sections 46 and 47).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
-  reference that tests compare against. The private key still passes through
-  the Python process (`docs/deviations.md` section 45). Constant time is
+  reference that tests compare against. The seed and the private keys stay
+  inside `uol-signer`: an account holds a handle and a path, never the bytes;
+  the mnemonic still passes through Python, which normalises it
+  (`docs/deviations.md` sections 45 and 69). Constant time is
   measured, not proven: `uol-ct`, a dudect-style test, sees no timing leak in
   BIP-340, Ed25519, BIP-32 derivation or FROST signing, and sees the leak of an early-exit
   compare, its control. ECDSA stays below the leak threshold but in the
@@ -210,8 +212,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 533 Python tests: the demo in three languages, the chain table, the
-- 533 Python tests: the demo in three languages, the chain table, the
+- 539 Python tests: the demo in three languages, the chain table, the
+- 539 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

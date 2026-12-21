@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-232 codes in 40 groups.
+235 codes in 40 groups.
 
 ## ABI
 
@@ -198,6 +198,9 @@ raises, both fail the build.
 | `UOL-KEY-010` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-011` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-012` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-013` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-014` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-015` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
 
 ## LEX
 

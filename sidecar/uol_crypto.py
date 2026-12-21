@@ -721,23 +721,35 @@ def chain_spec(chain: str) -> dict:
     return spec
 
 
-def _derive_keys(seed: bytes, path: str, curve: str):
-    """The private key and public keys at `path`: from uol-signer when it is
-    there, otherwise from the Python reference."""
+def _open_seed(mnemonic: str, passphrase: str):
+    """The BIP-39 seed: kept in uol-signer when it is there (the answer is a
+    handle), computed here for the Python reference otherwise."""
     if uol_signer.available():
-        out = uol_signer.call("derive", seed=seed.hex(), path=path, curve=curve)
-        return (bytes.fromhex(out["private_key"]), bytes.fromhex(out["public_key"]),
+        m = unicodedata.normalize("NFKD", mnemonic).strip()
+        return uol_signer.open_seed(m, unicodedata.normalize("NFKD", passphrase))
+    return mnemonic_to_seed(mnemonic, passphrase)
+
+
+def _derive_keys(seed, path: str, curve: str):
+    """The private key and public keys at `path`. With uol-signer the key is a
+    handle and a path, and only the public keys come back; with the Python
+    reference it holds the bytes."""
+    if isinstance(seed, uol_signer._Seed):
+        out = uol_signer.call("derive", handle=seed.handle, path=path, curve=curve)
+        return (uol_signer.Key(curve, path, seed=seed), bytes.fromhex(out["public_key"]),
                 bytes.fromhex(out.get("public_key_uncompressed", "")))
     if curve == "secp256k1":
         priv, _chain_code = bip32_derive(seed, path)
-        return priv, _ref_pubkey_compressed(priv), _ref_pubkey_uncompressed(priv)
+        return uol_signer.Key(curve, path, raw=priv), _ref_pubkey_compressed(priv), _ref_pubkey_uncompressed(priv)
     priv, _chain_code = slip10_derive(seed, path)
-    return priv, _ref_ed25519_pubkey(priv), b""
+    return uol_signer.Key(curve, path, raw=priv), _ref_ed25519_pubkey(priv), b""
 
 
 def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
+    """One account. Its "key" is a uol_signer.Key: never hex, never in the answer
+    the sidecar sends back."""
     spec = chain_spec(c)
-    seed = mnemonic_to_seed(mnemonic, passphrase)
+    seed = _open_seed(mnemonic, passphrase)
     if spec["family"] == "secp256k1":
         priv, compressed, uncompressed = _derive_keys(seed, path, "secp256k1")
         if "p2pkh_version" in spec:
@@ -748,7 +760,7 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
             pub = compressed
             internal, output = taproot_keys(priv)
             addr = bech32_encode(spec["hrp"], 1, output)
-            return {"chain": c, "path": path, "private_key": priv.hex(), "public_key": pub.hex(),
+            return {"chain": c, "path": path, "key": priv, "public_key": pub.hex(),
                     "internal_key": internal.hex(), "output_key": output.hex(), "type": "p2tr",
                     "address": addr, "backend": "uol builtin", "signer": uol_signer.name()}
         elif spec.get("hrp"):
@@ -760,7 +772,7 @@ def _derive_builtin(mnemonic: str, c: str, path: str, passphrase: str) -> dict:
     else:
         priv, pub, _ = _derive_keys(seed, path, "ed25519")
         addr = b58encode(pub)
-    return {"chain": c, "path": path, "private_key": priv.hex(), "public_key": pub.hex(),
+    return {"chain": c, "path": path, "key": priv, "public_key": pub.hex(),
             "address": addr, "backend": "uol builtin", "signer": uol_signer.name()}
 
 
@@ -889,47 +901,78 @@ def _ref_ecdsa_sign_recoverable(priv: bytes, digest: bytes):
 # --------------------------------------------------------------------------
 
 
-def pubkey_compressed(priv: bytes) -> bytes:
-    if uol_signer.available():
-        return bytes.fromhex(uol_signer.call("public_key", private_key=priv.hex(), curve="secp256k1")["public_key"])
-    return _ref_pubkey_compressed(priv)
+# A key argument is a uol_signer.Key (what derive_account returns) or 32 raw
+# bytes from a caller that holds them. A Key from uol-signer is named to the
+# signer by handle and path; its bytes never enter this process.
 
 
-def pubkey_uncompressed(priv: bytes) -> bytes:
-    if uol_signer.available():
-        out = uol_signer.call("public_key", private_key=priv.hex(), curve="secp256k1")
+def _kf(key, curve: str) -> dict:
+    fields = uol_signer.key_fields(key)
+    if fields.get("curve", curve) != curve:
+        raise ValueError("UOL-KEY-015: a %s key cannot be used on %s" % (fields["curve"], curve))
+    fields["curve"] = curve
+    return fields
+
+
+def _native(key) -> bool:
+    """Whether the signer answers for this key: always for a signer Key, and for
+    raw bytes whenever uol-signer is built."""
+    if isinstance(key, uol_signer.Key):
+        return key.native or uol_signer.available()
+    return uol_signer.available()
+
+
+def pubkey_compressed(priv) -> bytes:
+    if _native(priv):
+        return bytes.fromhex(uol_signer.call("public_key", **_kf(priv, "secp256k1"))["public_key"])
+    return _ref_pubkey_compressed(uol_signer.raw(priv))
+
+
+def pubkey_uncompressed(priv) -> bytes:
+    if _native(priv):
+        out = uol_signer.call("public_key", **_kf(priv, "secp256k1"))
         return bytes.fromhex(out["public_key_uncompressed"])
-    return _ref_pubkey_uncompressed(priv)
+    return _ref_pubkey_uncompressed(uol_signer.raw(priv))
 
 
-def ed25519_pubkey(seed: bytes) -> bytes:
-    if len(seed) != 32:
+def ed25519_pubkey(seed) -> bytes:
+    if not isinstance(seed, uol_signer.Key) and len(seed) != 32:
         raise ValueError("ed25519 seed must be 32 bytes")
-    if uol_signer.available():
-        return bytes.fromhex(uol_signer.call("public_key", private_key=seed.hex(), curve="ed25519")["public_key"])
-    return _ref_ed25519_pubkey(seed)
+    if _native(seed):
+        return bytes.fromhex(uol_signer.call("public_key", **_kf(seed, "ed25519"))["public_key"])
+    return _ref_ed25519_pubkey(uol_signer.raw(seed))
 
 
-def ecdsa_sign_recoverable(priv: bytes, digest: bytes):
+def ecdsa_sign_recoverable(priv, digest: bytes):
     """ECDSA with the recovery bit EIP-1559 needs, low-s normalised."""
-    if uol_signer.available():
-        out = uol_signer.call("sign_ecdsa", private_key=priv.hex(), digest=digest.hex())
+    if _native(priv):
+        out = uol_signer.call("sign_ecdsa", digest=digest.hex(), **_kf(priv, "secp256k1"))
         return int(out["r"], 16), int(out["s"], 16), int(out["recid"])
-    return _ref_ecdsa_sign_recoverable(priv, digest)
+    return _ref_ecdsa_sign_recoverable(uol_signer.raw(priv), digest)
 
 
-def ecdsa_sign_secp256k1(priv: bytes, digest: bytes) -> bytes:
+def ecdsa_sign_secp256k1(priv, digest: bytes) -> bytes:
     """Deterministic (RFC 6979) ECDSA over a 32-byte digest, low-s normalised."""
-    if uol_signer.available():
-        out = uol_signer.call("sign_ecdsa", private_key=priv.hex(), digest=digest.hex())
+    if _native(priv):
+        out = uol_signer.call("sign_ecdsa", digest=digest.hex(), **_kf(priv, "secp256k1"))
         return bytes.fromhex(out["r"]) + bytes.fromhex(out["s"])
-    return _ref_ecdsa_sign_secp256k1(priv, digest)
+    return _ref_ecdsa_sign_secp256k1(uol_signer.raw(priv), digest)
 
 
-def ed25519_sign(seed: bytes, message: bytes) -> bytes:
-    if uol_signer.available():
-        return bytes.fromhex(uol_signer.call("sign_ed25519", private_key=seed.hex(), message=message.hex())["signature"])
-    return _ref_ed25519_sign(seed, message)
+def ed25519_sign(seed, message: bytes) -> bytes:
+    if _native(seed):
+        return bytes.fromhex(uol_signer.call("sign_ed25519", message=message.hex(), **_kf(seed, "ed25519"))["signature"])
+    return _ref_ed25519_sign(uol_signer.raw(seed), message)
+
+
+def keyed_mac(key, data: bytes) -> bytes:
+    """HMAC-SHA256 keyed by a private key, over UOL-labelled data ("uol/..."),
+    computed where the key is."""
+    if _native(key):
+        return bytes.fromhex(uol_signer.call("keyed_mac", data=data.hex(), **_kf(key, "secp256k1"))["mac"])
+    if not data.startswith(b"uol/"):
+        raise ValueError("a keyed MAC covers UOL's own labelled data only")
+    return hmac.new(uol_signer.raw(key), data, hashlib.sha256).digest()
 
 
 # --------------------------------------------------------------------------
@@ -1006,28 +1049,28 @@ def schnorr_verify(xonly: bytes, msg: bytes, sig: bytes) -> bool:
     return pt is not None and pt[1] % 2 == 0 and pt[0] == r
 
 
-def taproot_keys(priv: bytes):
+def taproot_keys(priv):
     """(internal key, output key), both x-only, for a BIP-86 key-path output."""
-    if uol_signer.available():
-        out = uol_signer.call("taproot_key", private_key=priv.hex())
+    if _native(priv):
+        out = uol_signer.call("taproot_key", **_kf(priv, "secp256k1"))
         return bytes.fromhex(out["internal_key"]), bytes.fromhex(out["output_key"])
-    internal, output, _ = _ref_taproot(priv)
+    internal, output, _ = _ref_taproot(uol_signer.raw(priv))
     return internal, output
 
 
-def schnorr_sign_taproot(priv: bytes, digest: bytes, aux: bytes | None = None) -> bytes:
+def schnorr_sign_taproot(priv, digest: bytes, aux: bytes | None = None) -> bytes:
     """A BIP-341 key-path signature: BIP-340 with the BIP-86 tweak applied."""
     aux = os.urandom(32) if aux is None else aux
-    if uol_signer.available():
-        out = uol_signer.call("sign_schnorr", private_key=priv.hex(), digest=digest.hex(), aux=aux.hex(),
-                              tweak="taproot")
+    if _native(priv):
+        out = uol_signer.call("sign_schnorr", digest=digest.hex(), aux=aux.hex(), tweak="taproot",
+                              **_kf(priv, "secp256k1"))
         return bytes.fromhex(out["signature"])
-    return _ref_schnorr_sign(_ref_taproot(priv)[2], digest, aux)
+    return _ref_schnorr_sign(_ref_taproot(uol_signer.raw(priv))[2], digest, aux)
 
 
 def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None = None) -> dict:
     acct = derive_account(mnemonic, chain, path)
-    priv = bytes.fromhex(acct["private_key"])
+    priv = acct.pop("key")
     payload = bytes.fromhex(payload_hex)
     if family_of(normalize_chain(chain)) == "sol":
         sig = ed25519_sign(priv, payload)
