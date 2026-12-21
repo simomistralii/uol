@@ -278,6 +278,13 @@ def find_bitcoind():
 
 @unittest.skipUnless(find_bitcoind() and shutil.which("bitcoin-cli") or os.path.exists("/tmp/bitcoin-27.1/bin/bitcoin-cli"),
                      "bitcoind (Bitcoin Core) not installed")
+class CliError(subprocess.CalledProcessError):
+    """A bitcoin-cli failure that shows bitcoin-cli's own error text."""
+
+    def __str__(self):
+        return "%s: %s" % (super().__str__(), (self.stderr or "").strip())
+
+
 class Regtest(unittest.TestCase):
     """A transaction that bitcoind accepts and mines is the only proof that counts."""
 
@@ -324,9 +331,7 @@ class Regtest(unittest.TestCase):
         out = subprocess.run([cls.cli, "-regtest", "-datadir=" + cls.datadir, "-rpcuser=u", "-rpcpassword=p",
                               "-rpcport=18444", *args], capture_output=True, text=True)
         if out.returncode != 0:
-            # bitcoin-cli's error text, not only its exit status
-            raise AssertionError("bitcoin-cli %s failed (%d): %s" % (" ".join(args[:3]), out.returncode,
-                                                                    out.stderr.strip()))
+            raise CliError(out.returncode, out.args, out.stdout, out.stderr)
         return out.stdout.strip()
 
     @classmethod
