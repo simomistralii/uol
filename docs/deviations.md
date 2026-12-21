@@ -2356,3 +2356,56 @@ signer is still returned to Python between the two rounds (it is sealed on
 disk under the key's HMAC), and a FROST share is still read from its file by
 Python. A key handle for a hardware device (`key_handle`) is a separate thing
 and still has no device adapter.
+
+## 70. Key rotation: `rotate`, with a proof both keys signed
+
+**What the specification asks.** "Key rotation: `wallet.rotate(from=old,
+to=new)` with proof of ownership" (requirement 26). Section 59 built the Shamir
+backup; rotation was not built.
+
+**What this build does.** `rotate(old, new, chain[, options])`
+(`changer_clé`, `بدّل_المفتاح`) runs in sign mode, inside `secure`, and signs
+two things without sending either:
+
+- a statement, `UOL key rotation v1`, that names the chain, the old address
+  and the new one, signed by the old key and by the new key. Each signature is
+  the message signature its chain's wallets already check: EIP-191
+  `personal_sign` on EVM chains, BIP-137 on Bitcoin, Litecoin and Dogecoin (the
+  header byte says P2PKH, P2SH-P2WPKH or P2WPKH), Ed25519 over the text on
+  Solana. Each is checked before `rotate` returns;
+- a transaction that sweeps the old address to the new one: every output on
+  Bitcoin-family chains, with no change; the balance less the most the fee can
+  be on EVM chains, at exactly 21,000 gas, to an account with no code; the
+  balance less the fee the node prices on Solana, which closes the account.
+
+The program broadcasts the sweep (`broadcast(node, r["tx"])`), and the
+compiler knows that `r["tx"]` was signed in the program, as it knows for
+`sign`. `verify_rotation(proof)` (`vérifier_rotation`, `تحقق_من_التبديل`)
+checks a proof offline, from public data only: it rebuilds the statement from
+the proof's chain and addresses, recovers or checks each signer's key, and
+compares it with the address. It runs in every mode and under `--read-only`;
+a proof that is not one is refused (`UOL-ROTATE-002`), and one whose
+signatures do not hold answers `valid: false` with the reason. The sweep is
+also open to any transaction: `"amount": "all"` (`"value": "all"` on EVM).
+
+`options` takes `from_path` and `to_path`, so the old and new keys may come
+from one phrase, and any field a transaction takes (`fee`, `max_fee`, ...).
+Rotating to the same key is refused (`UOL-ROTATE-004`), as is a sweep with
+nothing left after its fee (`UOL-ROTATE-001`) and an EVM sweep with data or to
+a contract (`UOL-ROTATE-003`).
+
+The proofs: on bitcoind, a sweep of two outputs is mined and leaves the old
+address empty; the BIP-137 signature, given the legacy header, is accepted by
+bitcoind's `verifymessage`, and `signmessagewithprivkey` makes the same bytes.
+On anvil, both keys' signatures are the bytes of anvil's own `eth_sign`, the
+sweep is mined, and `examples/rotate.uol` runs end to end. Every family's
+proof is made and checked offline, and changed proofs (swapped addresses, a
+rewritten statement, swapped signatures, another chain) do not hold.
+
+**What it is not.** On EVM the sweep caps its fee at `max_fee`, and what the
+base fee did not use stays on the old address (the answer says the most it can
+be, `left_behind_at_most`). Tokens, NFTs and other assets on the old address
+are not moved. A Taproot address has no BIP-137 form, so its proof is BIP-340
+under the output key over a tagged hash of the statement: UOL's own scheme,
+checked by `verify_rotation` and named `uol-bip340-taproot` in the proof, not
+a BIP-322 signature. Social recovery with guardians is not built.

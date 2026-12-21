@@ -114,7 +114,7 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     if uol_crypto.family_of(c) not in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         raise ValueError("EIP-1559 is an EVM transaction; %s is not an EVM chain" % c)
     to = check_destination(c, tx)
-    acct = uol_crypto.derive_account(mnemonic, c)
+    acct = uol_crypto.derive_account(mnemonic, c, tx.get("path"))
     from_addr = acct["address"]
     priv = acct.pop("key")
 
@@ -128,8 +128,13 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         )
     nonce = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getTransactionCount", [from_addr, "pending"])["result"])
 
-    value = _hexint(tx.get("value", 0))
+    # "value": "all" moves the whole balance, less the most the fee can be
+    sweep = tx.get("value") == "all"
+    value = 0 if sweep else _hexint(tx.get("value", 0))
     data = _to_bytes(tx.get("data", ""))
+    if sweep and (data or not to):
+        raise ValueError("UOL-ROTATE-003: \"value\": \"all\" moves the balance in a plain transfer, with no "
+                         "data and a recipient")
 
     gas = tx.get("gas")
     if gas is None:
@@ -169,6 +174,22 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         except Exception as exc:  # noqa: BLE001 - a revert is the answer
             raise ValueError("UOL-SIM-003: the call reverts in simulation (%s); nothing was signed" % exc) from None
 
+    left_at_most = 0
+    if sweep:
+        code = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getCode", [to, "latest"])["result"]
+        if code not in ("0x", "", None):
+            raise ValueError("UOL-ROTATE-003: %s is a contract; a sweep goes to an account with no code, where "
+                             "21000 gas is exact" % to)
+        gas = 21000
+        balance = _hexint(uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getBalance",
+                                                     [from_addr, "pending"])["result"])
+        value = balance - gas * max_fee
+        if value <= 0:
+            raise ValueError("UOL-ROTATE-001: %s holds %d wei, which does not cover the fee of up to %d wei"
+                             % (from_addr, balance, gas * max_fee))
+        # the fee is charged at base fee + tip, so what max_fee did not use stays behind
+        left_at_most = gas * (max_fee - base_fee)
+
     fields = [chain_id, nonce, tip, max_fee, gas, to, value, data, []]
     signing_payload = b"\x02" + rlp_encode(fields)
     digest = uol_crypto.keccak256(signing_payload)
@@ -188,6 +209,7 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         "chain_id": chain_id,
         "network": TESTNET_NAMES.get(chain_id, "chain-id-%d" % chain_id),
         "type": "eip1559",
+        **({"sweep": True, "left_behind_at_most": str(left_at_most)} if sweep else {}),
         "signed_locally": True,
     }
 

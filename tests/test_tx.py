@@ -114,6 +114,42 @@ class Devnet(unittest.TestCase):
         unknown = uol_wait.wait("eth-devnet", self.urls, "0x" + "00" * 32, 1, 0)
         self.assertEqual((unknown["state"], unknown["confirmed"]), ("unknown", False))
 
+    def test_key_rotation_matches_anvils_own_signatures_and_sweeps_the_balance(self):
+        # anvil holds the same ten accounts; its eth_sign is EIP-191 with RFC 6979,
+        # so both keys' signatures over the statement must be its bytes exactly
+        import uol_rotate
+        import uol_rpc
+        old_path, new_path = "m/44'/60'/0'/0/8", "m/44'/60'/0'/0/9"
+        out = uol_rotate.rotate(MNEMONIC, MNEMONIC, "eth-devnet", {"from_path": old_path, "to_path": new_path},
+                                self.urls)
+        proof = out["proof"]
+        msg = "0x" + proof["statement"].encode().hex()
+        self.assertEqual(uol_rpc.rpc_call(self.urls[0], "eth_sign", [proof["from"], msg]), proof["old_signature"])
+        self.assertEqual(uol_rpc.rpc_call(self.urls[0], "eth_sign", [proof["to"], msg]), proof["new_signature"])
+        self.assertTrue(uol_rotate.verify(proof)["valid"])
+        balance = lambda a: int(uol_rpc.rpc_call(self.urls[0], "eth_getBalance", [a, "latest"]), 16)
+        before = balance(proof["to"])
+        result = uol_tx.send_raw(self.urls, out["tx"]["raw_tx"], 31337)
+        self.assertEqual(result["status"], 1)
+        self.assertEqual(balance(proof["to"]) - before, int(out["tx"]["value"]))
+        self.assertLessEqual(balance(proof["from"]), int(out["tx"]["left_behind_at_most"]))
+
+    def test_the_rotate_example_moves_one_anvil_account_to_another(self):
+        for profile in ("release", "debug"):
+            binary = os.path.join(ROOT, "target", profile, "uol")
+            if os.path.exists(binary):
+                break
+        else:
+            self.skipTest("build first: cargo build")
+        out = subprocess.run([binary, "run", os.path.join(ROOT, "examples", "rotate.uol")], capture_output=True,
+                             text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        lines = out.stdout.strip().splitlines()
+        self.assertEqual(lines[0], "from 0x976EA74026E726554dB657fA54763abd0C3a0aa9 to "
+                                   "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955")
+        self.assertEqual(lines[1], "proof holds: true")
+        self.assertTrue(lines[2].startswith("swept ") and lines[2].endswith("confirmed true"), lines)
+
     def test_inspect_reads_a_deployed_contract_and_a_7702_delegation(self):
         import uol_bytecode
         import uol_rpc
@@ -355,6 +391,44 @@ class Regtest(unittest.TestCase):
         raw = json.loads(self.cli_call("-rpcwallet=test", "getrawtransaction", result["tx_hash"], "true"))
         self.assertEqual(raw["confirmations"], 1)
         self.assertEqual(raw["vout"][0]["value"], 0.001)
+
+    def test_key_rotation_sweeps_every_output_and_bitcoind_checks_the_signature(self):
+        import base64
+        import uol_btc
+        import uol_crypto
+        import uol_rotate
+        old_path, new_path = "m/84'/1'/0'/0/21", "m/84'/1'/0'/0/22"
+        old = uol_crypto.derive_account(MNEMONIC, "btc-regtest", old_path)["address"]
+        for amount in ("0.2", "0.3"):
+            self.cli_call("-rpcwallet=test", "sendtoaddress", old, amount)
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        out = uol_rotate.rotate(MNEMONIC, MNEMONIC, "btc-regtest",
+                                {"from_path": old_path, "to_path": new_path, "fee": 2000}, self.urls)
+        self.assertTrue(out["tx"]["sweep"])
+        self.assertEqual((out["tx"]["inputs"], out["tx"]["outputs"]), (2, 1))
+        self.assertEqual(int(out["tx"]["value"]), 50_000_000 - 2000)
+        uol_btc.send_raw(self.urls, out["tx"]["raw_tx"], "btc-regtest")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        scan = lambda a: json.loads(self.cli_call("scantxoutset", "start", json.dumps(["addr(%s)" % a])))
+        self.assertEqual(scan(old)["unspents"], [])
+        self.assertEqual(round(scan(out["to"])["total_amount"] * 10 ** 8), 50_000_000 - 2000)
+
+        # BIP-137 differs between address kinds only by its header byte, so the
+        # same signature with the legacy header is the legacy address's: bitcoind's
+        # verifymessage reads that one, and signmessagewithprivkey makes the same
+        # bytes (RFC 6979 on both sides)
+        proof = out["proof"]
+        self.assertTrue(uol_rotate.verify(proof)["valid"])
+        sig = base64.b64decode(proof["old_signature"])
+        legacy = base64.b64encode(bytes([sig[0] - 8]) + sig[1:]).decode()
+        priv, _ = uol_crypto.bip32_derive(uol_crypto.mnemonic_to_seed(MNEMONIC), old_path)
+        pub = uol_crypto._ref_pubkey_compressed(priv)
+        payload = b"\x6f" + uol_crypto.hash160(pub)
+        p2pkh = uol_crypto.b58encode(payload + uol_crypto._dsha(payload)[:4])
+        self.assertEqual(self.cli_call("verifymessage", p2pkh, legacy, proof["statement"]), "true")
+        wif = b"\xef" + priv + b"\x01"
+        wif = uol_crypto.b58encode(wif + uol_crypto._dsha(wif)[:4])
+        self.assertEqual(self.cli_call("signmessagewithprivkey", wif, proof["statement"]), legacy)
 
     def test_psbt_built_online_signed_offline_is_accepted(self):
         # the air-gapped workflow: the online side has no key, the offline side

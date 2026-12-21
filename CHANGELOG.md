@@ -48,6 +48,15 @@
 
 ### Added
 
+- **`rotate(old, new, chain[, options])`** (`changer_clé`, `بدّل_المفتاح`)
+  moves everything from an old key to a new one: a statement signed by both
+  keys in the chain's own message form (EIP-191, BIP-137, Ed25519) and a signed
+  sweep of the old address, which the program broadcasts.
+  `verify_rotation(proof)` checks a proof offline. Transactions also take
+  `"amount": "all"` (`"value": "all"` on EVM) to sweep an address. Proven on
+  bitcoind (`verifymessage`, `signmessagewithprivkey`) and anvil (`eth_sign`)
+  (`UOL-ROTATE-001` to `-004`, `examples/rotate.uol`, `docs/deviations.md`
+  section 70).
 - **The private key stays in `uol-signer`.** The BIP-39 seed is computed and
   kept in Rust behind a handle; an account holds that handle and a path, never
   the key's bytes, and every signature, MuSig2 round and nonce seal names the

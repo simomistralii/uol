@@ -154,6 +154,8 @@ Builtin names are localized by the same mechanism:
 | MUSIG_KEY | musig_key | clé_musig | مفتاح_مشترك |
 | SHAMIR_SPLIT | shamir_split | partager_phrase | قسّم_العبارة |
 | SHAMIR_COMBINE | shamir_combine | réunir_parts | اجمع_الأجزاء |
+| ROTATE | rotate | changer_clé | بدّل_المفتاح |
+| VERIFY_ROTATION | verify_rotation | vérifier_rotation | تحقق_من_التبديل |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

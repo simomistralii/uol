@@ -249,6 +249,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "try و secure لا يجتمعان: الرفض الملتقط يصبح بيانات، ورفض كتلة آمنة يبقى داخلها."),
     ("WAIT", "Attente refusée : empreinte de transaction mal formée pour sa chaîne, nombre de confirmations hors de 1 à 1000, durée hors de 0 à 3600 secondes, ou réponse du nœud illisible.",
      "انتظار مرفوض: بصمة معاملة غير صالحة لسلسلتها، أو عدد تأكيدات خارج 1 إلى 1000، أو مدة خارج 0 إلى 3600 ثانية، أو جواب عقدة غير مقروء."),
+    ("ROTATE", "Rotation refusée : rien à déplacer après les frais, preuve illisible, transfert qui n'est pas simple (données ou contrat), ou la même clé des deux côtés.",
+     "تبديل مرفوض: لا شيء يُنقل بعد الرسوم، أو إثبات غير مقروء، أو تحويل غير بسيط (بيانات أو عقد)، أو المفتاح نفسه في الطرفين."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",
      "نوع مجهول، أو منصوص عليه في المواصفة لكنه غير مُنفَّذ بعد."),
 ];

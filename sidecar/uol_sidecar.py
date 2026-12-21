@@ -243,6 +243,28 @@ def _m_tx_build(params):
     return out
 
 
+def _m_wallet_rotate(params):
+    """Key rotation: the proof that both keys sign "old to new", and the signed
+    sweep. Nothing is sent; the program broadcasts the sweep if it chooses."""
+    import uol_rotate
+    _airgap()
+    chain = uol_crypto.normalize_chain(params["chain"])
+    urls = params.get("urls") or []
+    for url in urls:
+        uol_rpc.check_url(url)
+    out = uol_rotate.rotate(params["old"], params["new"], chain, params.get("opts") or {}, urls)
+    LOG.append("key_access", {"what": "rotate", "chain": chain, "from": out["from"], "to": out["to"]})
+    LOG.append("sign", {"what": "rotation", "chain": chain, "hash": out["tx"].get("hash"), "from": out["from"],
+                        "to": out["to"], "value": out["tx"].get("value"), "network": out["tx"].get("network")})
+    return out
+
+
+def _m_wallet_verify_rotation(params):
+    """Check a rotation proof offline, from public data only."""
+    import uol_rotate
+    return uol_rotate.verify(params.get("proof"))
+
+
 def _m_psbt_create(params):
     """An unsigned PSBT, built online with no key (the air-gapped workflow)."""
     _airgap()
@@ -320,6 +342,8 @@ def _m_audit_curve(params):
 
 
 METHODS = {
+    "wallet.rotate": _m_wallet_rotate,
+    "wallet.verify_rotation": _m_wallet_verify_rotation,
     "health": _m_health,
     "crypto.mnemonic": _m_crypto_mnemonic,
     "crypto.validate": _m_crypto_validate,

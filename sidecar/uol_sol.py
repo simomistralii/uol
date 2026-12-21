@@ -79,11 +79,13 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     cluster = cluster_of(urls)
     if cluster == "mainnet":
         raise ValueError("refusing to build a Solana mainnet transaction: UOL is testnet and devnet only")
-    acct = uol_crypto.derive_account(mnemonic, chain)
+    acct = uol_crypto.derive_account(mnemonic, chain, tx.get("path"))
     recipient = uol_address.b58decode(to)
-    lamports = int(tx.get("amount", 0))
-    if lamports <= 0:
-        raise ValueError("amount must be positive lamports")
+    # "amount": "all" closes the account: the whole balance, less the fee
+    sweep = tx.get("amount") == "all"
+    lamports = 0 if sweep else int(tx.get("amount", 0))
+    if lamports <= 0 and not sweep:
+        raise ValueError("amount must be positive lamports, or \"all\"")
 
     latest = uol_rpc.call_with_fallback(chain, urls, "getLatestBlockhash", [{"commitment": "finalized"}])["result"]
     blockhash = uol_crypto.b58decode(latest["value"]["blockhash"])
@@ -91,6 +93,21 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         raise ValueError("the node returned a blockhash that is not 32 bytes")
 
     payer = uol_crypto.b58decode(acct["address"])
+    if sweep:
+        # the fee does not depend on the amount, so the node prices the message
+        # with the amount left at zero, then the balance less that fee is sent
+        draft = compile_transfer(payer, recipient, 0, blockhash)
+        fee = uol_rpc.call_with_fallback(chain, urls, "getFeeForMessage",
+                                         [base64.b64encode(draft).decode(), {"commitment": "finalized"}])["result"]
+        fee = (fee or {}).get("value")
+        if not isinstance(fee, int):
+            raise ValueError("the node did not price this transfer (its blockhash may have expired); try again")
+        balance = uol_rpc.call_with_fallback(chain, urls, "getBalance",
+                                             [acct["address"], {"commitment": "finalized"}])["result"]["value"]
+        lamports = int(balance) - fee
+        if lamports <= 0:
+            raise ValueError("UOL-ROTATE-001: %s holds %d lamports, which does not cover the %d lamport fee"
+                             % (acct["address"], balance, fee))
     message = compile_transfer(payer, recipient, lamports, blockhash)
     seed = acct.pop("key")
     signature = uol_crypto.ed25519_sign(seed, message)
@@ -104,6 +121,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         "value": str(lamports),
         "network": cluster,
         "type": "sol-transfer",
+        **({"sweep": True} if sweep else {}),
         "encoding": "base64",
         "signed_locally": True,
     }
