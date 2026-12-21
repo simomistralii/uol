@@ -48,6 +48,11 @@
 
 ### Added
 
+- **FROST signs in Rust.** The nonces, their commitments and each signature
+  share are computed by `uol-signer` with `k256`, and `uol-ct` measures both
+  steps (`frost-commit`, `frost-sign-share`): no timing leak seen. Every
+  multiplication of a secret in the dealer and the key generation also goes
+  through `uol-signer` (`docs/deviations.md` sections 63 and 65).
 - **FROST with no dealer.** `uol frost dkg begin`, `round2` and `finish` make a
   k-of-n key on the participants' own machines, so no one ever holds it: each
   proof of knowledge and each share is checked and its sender named when it is

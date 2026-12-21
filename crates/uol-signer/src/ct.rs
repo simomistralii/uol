@@ -217,6 +217,8 @@ pub fn targets() -> Vec<&'static str> {
         "ed25519-sign",
         "bip32-derive",
         "ml-dsa-65-sign",
+        "frost-commit",
+        "frost-sign-share",
     ]
 }
 
@@ -304,6 +306,37 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 let _ = black_box(crate::mldsa_sign(k, &digest, b"uol-ct"));
             },
         ),
+        "frost-commit" => run(
+            target,
+            n,
+            seed,
+            |c, rng| if c == 0 { fixed } else { rng.bytes32() },
+            |k| {
+                let _ = black_box(crate::frost_commit(k, &digest, &digest, "FROST-secp256k1-SHA256-TR-v1"));
+            },
+        ),
+        "frost-sign-share" => {
+            use k256::elliptic_curve::ops::Reduce;
+            let public = <k256::Scalar as Reduce<k256::U256>>::reduce_bytes(&digest.into());
+            run(
+                target,
+                n,
+                seed,
+                // the share and both nonces are the secrets; class 0 fixes them
+                |c, rng| {
+                    if c == 0 {
+                        [fixed, [0x24u8; 32], [0x37u8; 32]]
+                    } else {
+                        [rng.bytes32(), rng.bytes32(), rng.bytes32()]
+                    }
+                },
+                |v| {
+                    let _ = black_box(crate::frost_sign(
+                        &v[0], &v[1], &v[2], public, public, public, false, public, false,
+                    ));
+                },
+            )
+        }
         _ => return None,
     };
     Some(report)

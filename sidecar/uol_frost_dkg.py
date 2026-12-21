@@ -66,8 +66,8 @@ def _challenge(identifier: int, verifying_key, R) -> int:
 
 def proof_of_knowledge(identifier: int, a0: int, rand=None) -> bytes:
     k = f._random_scalar(rand)
-    R = f._mul(k)
-    mu = (k + a0 * _challenge(identifier, f._mul(a0), R)) % f.N
+    R = f._secret_mul(k)
+    mu = (k + a0 * _challenge(identifier, f._secret_mul(a0), R)) % f.N
     return f.ser_element(R) + f.ser_scalar(mu)
 
 
@@ -234,11 +234,11 @@ def begin(chain: str, threshold: int, count: int, identifier: int, directory: st
     if os.path.exists(directory) and os.listdir(directory):
         raise _err("UOL-FROST-004", "%s is not empty; a key generation starts in a new, empty directory" % directory)
     coeffs = [f._random_scalar(rand) for _ in range(threshold)]
-    commitment = [f._mul(c) for c in coeffs]
+    commitment = [f._secret_mul(c) for c in coeffs]
     enc_secret = f._random_scalar(rand)
     public = {"format": ROUND1_FORMAT, "chain": chain, "threshold": threshold, "count": count,
               "identifier": identifier, "commitment": [f.ser_element(c).hex() for c in commitment],
-              "encryption_key": f.ser_element(f._mul(enc_secret)).hex(),
+              "encryption_key": f.ser_element(f._secret_mul(enc_secret)).hex(),
               "proof": proof_of_knowledge(identifier, coeffs[0], rand).hex()}
     secret = {"format": SECRET_FORMAT, "chain": chain, "threshold": threshold, "count": count,
               "identifier": identifier, "step": "round1", "coefficients": [f.ser_scalar(c).hex() for c in coeffs],
