@@ -322,7 +322,11 @@ class Regtest(unittest.TestCase):
     @classmethod
     def cli_call(cls, *args):
         out = subprocess.run([cls.cli, "-regtest", "-datadir=" + cls.datadir, "-rpcuser=u", "-rpcpassword=p",
-                              "-rpcport=18444", *args], capture_output=True, text=True, check=True)
+                              "-rpcport=18444", *args], capture_output=True, text=True)
+        if out.returncode != 0:
+            # bitcoin-cli's error text, not only its exit status
+            raise AssertionError("bitcoin-cli %s failed (%d): %s" % (" ".join(args[:3]), out.returncode,
+                                                                    out.stderr.strip()))
         return out.stdout.strip()
 
     @classmethod
