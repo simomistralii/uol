@@ -3,6 +3,6 @@ mode sign
 
 secure {
   @secret let h = key_handle("ledger-nano", "main")
-  let signed = sign(h, "eth", "deadbeef")
+  let signed = sign(h, "eth-devnet", "deadbeef")
   print(signed["address"])
 }

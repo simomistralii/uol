@@ -335,6 +335,20 @@ class Devnet(unittest.TestCase):
         self.assertTrue(lines[0].startswith("request for nonce "), lines)
         self.assertEqual(lines[1:], ["signature checked: true", "mined true status 1"])
 
+    def test_the_send_and_proof_examples_run_on_anvil(self):
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        out = {}
+        for name in ("send.evm.uol", "account_proof.uol"):
+            proc = subprocess.run([binary, "run", os.path.join(ROOT, "examples", name)], capture_output=True,
+                                  text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(proc.returncode, 0, "%s: %s" % (name, proc.stderr))
+            out[name] = proc.stdout
+        self.assertIn("status 1", out["send.evm.uol"])
+        self.assertIn("verified: storage_proof", out["account_proof.uol"])
+
     def test_tokens_are_found_from_anvils_own_logs(self):
         import uol_abi
         import uol_rpc
@@ -1008,6 +1022,30 @@ class Regtest(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             uol_spv.verify_merkle_block(raw, txid, "regtest")
         self.assertIn("UOL-SPV-004", str(ctx.exception))
+
+    def test_the_spv_example_runs_on_regtest(self):
+        import tempfile
+        import uol_crypto
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        addr = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/84'/1'/0'/0/12")["address"]
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.03")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "2", self.miner)
+        with open(os.path.join(ROOT, "examples", "spv.uol"), encoding="utf-8") as fh:
+            src = fh.read()
+        # the example names a transaction to replace and the usual regtest port
+        self.assertIn("0" * 64, src)
+        src = src.replace("0" * 64, txid).replace("127.0.0.1:18443", "127.0.0.1:18444")
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as fh:
+            fh.write(src)
+        try:
+            proc = subprocess.run([binary, "run", fh.name], capture_output=True, text=True, cwd=ROOT, timeout=120)
+        finally:
+            os.unlink(fh.name)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("confirmations proven: 2", proc.stdout)
 
     def test_tampered_signature_is_rejected_by_the_node(self):
         import uol_btc

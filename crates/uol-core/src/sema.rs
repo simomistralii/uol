@@ -953,6 +953,19 @@ impl Ctx {
         if name == "MNEMONIC" {
             self.uses_mnemonic = true;
         }
+        // a chain written in the program is checked here, not when the call runs:
+        // "eth" names no network, and "eht-devnet" no chain at all
+        let chain_at = match name {
+            "DERIVE" | "SIGN" => Some(1),
+            "ROTATE" => Some(2),
+            "MUSIG_KEY" => Some(0),
+            _ => None,
+        };
+        if let Some(Expr::Str(chain)) = chain_at.and_then(|i| args.get(i)) {
+            if let Some((code, message, hint)) = crate::interp::chain_refusal(chain) {
+                return Err(Diagnostic::new(code, message, 1, 1).with_hint(&hint));
+            }
+        }
         if let Some(reason) = self.mode.forbidden(name) {
             return Err(Diagnostic::new(
                 "UOL-MODE-003",

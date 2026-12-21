@@ -1264,6 +1264,15 @@ class ProvenChains(unittest.TestCase):
         self.assertTrue(out[1].startswith("high: 0x000000000000000000000000000000000000bEEF may move"))
         self.assertTrue(out[3].startswith("medium: 0x000000000000000000000000000000000000c0DE may move an unlimited"))
 
+    def test_every_example_passes_the_checks(self):
+        # parse and semantic checks for each example, those that need a node too:
+        # an example that no longer checks is a broken door into the language
+        names = sorted(n for n in os.listdir(EXAMPLES) if n.endswith(".uol"))
+        self.assertGreater(len(names), 30)
+        for name in names:
+            proc = run_uol("check", os.path.join(EXAMPLES, name), expect_ok=False)
+            self.assertEqual(proc.returncode, 0, "%s: %s" % (name, proc.stderr))
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

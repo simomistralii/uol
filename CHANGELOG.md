@@ -4,6 +4,13 @@
 
 ### Changed
 
+- **A chain written in the program is checked before it runs.** `derive`,
+  `sign`, `rotate` and `musig_key` with a chain given as text are refused by
+  `uol check` when it names no network (`UOL-CHAIN-005`) or no chain
+  (`UOL-NODE-003`), as a node declaration already was; before, the refusal
+  came only when the call ran. `examples/send.evm.uol` named `eth` and now
+  names `eth-devnet`, and every example is checked by the tests, those that
+  need a node run on anvil, bitcoind or the Solana validator.
 - **The phrase stays in uol.** The signer (`uol-signer`) now runs inside the
   `uol` process. A BIP-39 phrase the program holds is turned into a seed there,
   and the Python sidecar receives only the handle of that seed; it asks uol for
@@ -20,6 +27,10 @@
 
 ### Fixed
 
+- **A storage slot of an account with no storage is proven zero.** The
+  EIP-1186 check refused the empty trie's proof (no node, or its one node, the
+  empty string), so `account_proof` failed for any slot of an ordinary
+  account; `examples/account_proof.uol` now runs on anvil in the tests.
 - **`examples/send.sol.uol` signs on `sol-local`.** It named the chain `sol`,
   which names no network and has been refused since chains carry one, and a
   devnet node, which a local validator is not; it now runs on the validator in
