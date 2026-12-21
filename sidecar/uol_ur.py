@@ -3,12 +3,15 @@ QR codes: CBOR (RFC 8949, the subset UR types use), Bytewords (BCR-2020-012)
 with its CRC-32 checksum, and the single-part `ur:type/...` form.
 
 A multi-part UR (`ur:type/1-3/...`, fountain-coded for animated QR codes) is
-refused, not guessed at: one part carries an EIP-1559 request comfortably.
+read from a list of its parts and written by `encode_parts`, with the fountain
+code of BCR-2020-005 (`uol_fountain`).
 """
 
 from __future__ import annotations
 
 import zlib
+
+import uol_fountain
 
 MAX_UR = 16 * 1024      # characters of one UR
 MAX_DEPTH = 16
@@ -193,24 +196,76 @@ def encode(ur_type: str, value) -> str:
     return "ur:%s/%s" % (ur_type, bytewords_minimal(cbor_encode(value)))
 
 
-def decode(text: str, want: str | None = None):
-    """The type and the CBOR value of a single-part UR."""
+def encode_parts(ur_type: str, value, max_fragment: int | None = None, extra: int | None = None) -> list:
+    """The parts of a UR for an animated QR code. A value that fits in one
+    fragment is a single-part UR, alone in the list. Otherwise the list holds
+    every fragment once, then `extra` parts that mix several (as many again by
+    default), so that a reader that misses frames can still finish."""
+    _check_type(ur_type)
+    body = cbor_encode(value)
+    enc = uol_fountain.Encoder(body, max_fragment or uol_fountain.DEFAULT_FRAGMENT)
+    if enc.seq_len == 1:
+        return ["ur:%s/%s" % (ur_type, bytewords_minimal(body))]
+    count = enc.seq_len + (enc.seq_len if extra is None else max(0, int(extra)))
+    out = []
+    for _ in range(count):
+        part = enc.next_part()
+        out.append("ur:%s/%d-%d/%s" % (ur_type, part[0], part[1], bytewords_minimal(cbor_encode(part))))
+    return out
+
+
+def _split(text: str):
     if not isinstance(text, str) or len(text) > MAX_UR:
         raise URError("UOL-UR-001", "a UR is text of at most %d characters" % MAX_UR)
     t = text.strip().lower()
     if not t.startswith("ur:"):
         raise URError("UOL-UR-001", "a UR starts with \"ur:\"")
     parts = t[3:].split("/")
+    if len(parts) not in (2, 3):
+        raise URError("UOL-UR-001", "a UR is ur:type/data, or ur:type/seq-count/data for one part of several")
+    _check_type(parts[0])
+    return parts
+
+
+def decode(text, want: str | None = None):
+    """The type and the CBOR value of a UR: one single-part UR, or the list of
+    the parts of a multi-part one, in any order, with frames missing."""
+    if isinstance(text, (list, tuple)):
+        return _decode_parts(list(text), want)
+    parts = _split(text)
     if len(parts) == 3:
-        raise URError("UOL-UR-002", "this UR is one part of several (an animated QR code); UOL reads single-part "
-                                    "URs only")
-    if len(parts) != 2:
-        raise URError("UOL-UR-001", "a UR is ur:type/data")
+        raise URError("UOL-UR-002", "this UR is part %s of an animated QR code: pass every part you read, as a "
+                                    "list" % parts[1])
     ur_type, body = parts
-    _check_type(ur_type)
     if want is not None and ur_type != want:
         raise URError("UOL-UR-001", "this UR is a %s, not a %s" % (ur_type, want))
     return ur_type, cbor_decode(from_bytewords_minimal(body))
+
+
+def _decode_parts(texts: list, want: str | None):
+    if not texts:
+        raise URError("UOL-UR-006", "no part was given")
+    if len(texts) > uol_fountain.MAX_PARTS:
+        raise URError("UOL-UR-001", "at most %d parts" % uol_fountain.MAX_PARTS)
+    split = [_split(t) for t in texts]
+    if len(split) == 1 and len(split[0]) == 2:
+        return decode(texts[0], want)
+    types = {p[0] for p in split}
+    if len(types) != 1 or any(len(p) != 3 for p in split):
+        raise URError("UOL-UR-007", "these parts are not all of one multi-part UR")
+    ur_type = types.pop()
+    if want is not None and ur_type != want:
+        raise URError("UOL-UR-001", "this UR is a %s, not a %s" % (ur_type, want))
+    dec = uol_fountain.Decoder()
+    try:
+        for seq, body in ((p[1], p[2]) for p in split):
+            part = cbor_decode(from_bytewords_minimal(body))
+            if not (isinstance(part, list) and len(part) == 5 and "%s-%s" % (part[0], part[1]) == seq):
+                raise URError("UOL-UR-001", "a part's header %s does not match what it carries" % seq)
+            dec.receive(part)
+        return ur_type, cbor_decode(dec.message())
+    except uol_fountain.FountainError as e:
+        raise URError(e.code, str(e)) from None
 
 
 def _check_type(ur_type: str) -> None:

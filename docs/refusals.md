@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-264 codes in 47 groups.
+266 codes in 47 groups.
 
 ## ABI
 
@@ -498,11 +498,13 @@ raises, both fail the build.
 
 | code | message | raised in |
 | --- | --- | --- |
-| `UOL-UR-001` | attach_signature takes the request's text (ur:eth-sign-request/...) or the map sign_request returned | `crates/uol-core/src/interp.rs` |
-| `UOL-UR-002` | this UR is one part of several (an animated QR code); UOL reads single-part | `sidecar/uol_ur.py` |
+| `UOL-UR-001` | attach_signature takes the request's text (ur:...), the list of its parts, or the map sign_request returned; got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-UR-002` | this UR is part %s of an animated QR code: pass every part you read, as a | `sidecar/uol_ur.py` |
 | `UOL-UR-003` | a CBOR float or simple value UR types do not use | `sidecar/uol_ur.py` |
 | `UOL-UR-004` | UOL signs a single SOL transfer offline, with one signer, and this message is | `sidecar/uol_airgap_sol.py` |
 | `UOL-UR-005` | the request names no address, so the signature cannot be checked against one | `sidecar/uol_airgap.py` |
+| `UOL-UR-006` | these parts rebuild %s of %s fragments: keep reading the animated QR | `sidecar/uol_fountain.py` |
+| `UOL-UR-007` | these parts are not all of one message: their length, count or | `sidecar/uol_fountain.py` |
 
 ## WAIT
 
