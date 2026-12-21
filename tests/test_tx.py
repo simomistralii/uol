@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "sidecar"))
@@ -1078,6 +1079,61 @@ class Regtest(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             uol_spv.verify_merkle_block(raw, txid, "regtest")
         self.assertIn("UOL-SPV-004", str(ctx.exception))
+
+    def test_spv_from_a_checkpoint_on_the_chain_with_the_most_work(self):
+        import uol_spv
+        import uol_crypto
+        addr = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/84'/1'/0'/0/13")["address"]
+        start = int(self.cli_call("getblockcount"))
+        cp = {"height": start, "hash": self.cli_call("getblockhash", str(start))}
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.02")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "4", self.miner)
+        # two endpoints of the one node (bitcoind serves its RPC on a wallet path
+        # too), so the answer compares two chains
+        second = self.urls[0] + "/wallet/test"
+        with mock.patch.dict(os.environ, {"UOL_RPC_AUTH": json.dumps({self.urls[0]: "u:p", second: "u:p"})}):
+            out = uol_spv.inclusion("btc-regtest", self.urls + [second], txid, checkpoint=cp)
+        self.assertEqual((out["rules"], out["confirmations"], out["agree"]), ("regtest", 4, True), out["endpoints"])
+        self.assertEqual(len(out["endpoints"]), 2)
+        self.assertEqual(out["tip"], self.cli_call("getbestblockhash"))
+        self.assertEqual(out["height"], start + 1)
+        self.assertIn("difficulty_rules", out["verified"])
+        # a checkpoint that is not on this node's chain proves nothing
+        with self.assertRaises(ValueError) as ctx:
+            uol_spv.inclusion("btc-regtest", self.urls, txid, checkpoint={"height": start, "hash": "11" * 32})
+        self.assertIn("UOL-SPV-008", str(ctx.exception))
+        # nor does one above the transaction's block
+        tip = int(self.cli_call("getblockcount"))
+        with self.assertRaises(ValueError) as ctx:
+            uol_spv.inclusion("btc-regtest", self.urls, txid,
+                              checkpoint={"height": tip, "hash": self.cli_call("getblockhash", str(tip))})
+        self.assertIn("UOL-SPV-009", str(ctx.exception))
+
+    def test_a_program_proves_inclusion_from_a_checkpoint(self):
+        import tempfile
+        import uol_crypto
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        addr = uol_crypto.derive_account(MNEMONIC, "btc-regtest", "m/84'/1'/0'/0/14")["address"]
+        start = int(self.cli_call("getblockcount"))
+        cp_hash = self.cli_call("getblockhash", str(start))
+        txid = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.01")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "3", self.miner)
+        src = ('mode read\n'
+               'node btc = rpc("http://127.0.0.1:18444") chain "btc-regtest" network "regtest"\n'
+               'let p = inclusion(btc, "%s", {"checkpoint": {"height": %d, "hash": "%s"}})\n'
+               'print("proven " + p["confirmations"] + " under " + p["rules"] + " rules")\n'
+               % (txid, start, cp_hash))
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as fh:
+            fh.write(src)
+        try:
+            proc = subprocess.run([binary, "run", fh.name], capture_output=True, text=True, cwd=ROOT, timeout=120)
+        finally:
+            os.unlink(fh.name)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("proven 3 under regtest rules", proc.stdout)
 
     def test_the_spv_example_runs_on_regtest(self):
         import tempfile

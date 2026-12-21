@@ -1626,7 +1626,8 @@ wallet reports, and the proof of another transaction does not prove it.
 **What it is not.** The headers are checked from the transaction's block up,
 not from a checkpoint down to it: a node can withhold, but cannot invent
 inclusion without the work. The chain with the most work is not compared across
-nodes (`health` and `quorum` do part of that). Ethereum's EIP-1186 proofs and a
+nodes (`health` and `quorum` do part of that). Section 88 adds both, when the
+program gives a checkpoint. Ethereum's EIP-1186 proofs and a
 Solana light client are not built (`UOL-SPV-006` names the step).
 
 ## 53. `account_proof(node, address, slots)`: EIP-1186, checked locally
@@ -3171,3 +3172,60 @@ rounds across machines and in parallel) unchanged.
 65, and by the key generation of section 66, which writes each share file. A
 signer that is not built leaves the Python reference to read and use the share
 as before. The memory of used nonces lasts as long as the `uol-signer` process.
+
+## 88. Bitcoin headers from a checkpoint, on the chain with the most work
+
+**What the specification asks.** Light clients that verify rather than trust
+(requirement 16): SPV for Bitcoin, from headers the client checks.
+
+**What this build does.** Section 52's `inclusion` checks that each header above
+a transaction's block has its own proof of work and names the one before. A
+node that controls what it shows could still serve an easier chain of its own,
+or one that left the real chain before the block. Now a program can give a
+checkpoint, a block it already trusts:
+
+```
+let p = inclusion(btc, txid, {"checkpoint": {"height": 870000, "hash": "0000..."}})
+```
+
+`sidecar/uol_headers.py` asks each endpoint of the node for its own chain, from
+its tip back to the checkpoint (and the headers the rules read below it), and
+holds every header above the checkpoint to the rules Bitcoin Core applies to a
+header without its block:
+
+- it names the header before it, and hashes to what the node called it;
+- its proof of work meets its own target, no easier than the network's limit;
+- its `bits` are exactly what `GetNextWorkRequired` gives: unchanged inside a
+  2016-block period, retargeted at a period's start with the time span clamped
+  to a quarter and four times two weeks, with testnet's 20-minute
+  minimum-difficulty rule, testnet4's retarget from the period's first block
+  (BIP-94; a testnet node is told apart by its genesis), signet's limit, and
+  regtest's no retargeting;
+- its time is after the median of the eleven before it, and at most two hours
+  ahead of this machine's clock.
+
+The header at the checkpoint's height must be the checkpoint. Among the
+endpoints whose chains pass, the one with the most work wins: the rule that
+makes SPV safe with one honest node among several. The transaction's block must
+be on that chain, above the checkpoint (`UOL-SPV-009`), and its confirmations are
+counted on it. The answer lists each endpoint by host and port, never with its
+credentials, with its tip and work or the reason it was set aside, and says
+whether they all agreed. A bad checkpoint is `UOL-SPV-007`; no endpoint with a
+passing chain is `UOL-SPV-008`, with every endpoint's reason.
+
+The proofs: Bitcoin Core's own difficulty tests (`src/test/pow_tests.cpp`:
+`get_next_work`, its pow-limit, lower- and upper-limit, rounding, negative-span
+and first-block-time cases, and `PermittedDifficultyTransition`), byte for
+byte; testnet's minimum-difficulty rule and testnet4's; header chains ground on
+regtest's target and served by fake endpoints, where a longer chain off the
+checkpoint is set aside, a fork above it with more work wins, and wrong bits, a
+time before the median, a time far ahead and a header that is not the one named
+are each refused; on bitcoind, a transaction proven from a checkpoint with the
+confirmations counted on the node's best chain, a checkpoint that is not on the
+chain and one above the block refused, and a `.uol` program doing the same.
+
+**What it is not.** A block's contents are not checked, nor BIP-34/65/66's
+version floors, nor signet's block signature, which is in the coinbase. At most
+10,000 headers are read from an endpoint, so an old checkpoint asks for a newer
+one. Choosing the checkpoint is the program's trust decision; UOL ships none.
+The headers are read one call at a time, so a long range is slow.
