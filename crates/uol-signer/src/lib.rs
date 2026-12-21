@@ -13,6 +13,7 @@
 pub mod ct;
 pub mod slip39;
 
+pub mod backup;
 pub mod bip39;
 
 use hmac::{Hmac, Mac};

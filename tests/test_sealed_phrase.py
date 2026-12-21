@@ -94,6 +94,34 @@ class SealedPhrase(unittest.TestCase):
         self.assert_unseen(phrase, seen)
         self.assertIn("crypto.generated", seen, "the audit log still records that a phrase was made")
 
+    def test_shamir_shares_are_made_and_read_in_uol(self):
+        body = ('mode sign\nsecure {\n  @secret let phrase = "%s"\n'
+                '  @secret let backup = shamir_split(phrase, 2, 3)\n'
+                '  @secret let plan = guardians(phrase, {"need": 2, "groups": [{"name": "a", "threshold": 1, "count": 1},'
+                ' {"name": "b", "threshold": 2, "count": 3}, {"name": "c", "threshold": 1, "count": 1}]})\n'
+                '  @secret let back = shamir_combine([backup["shares"][2], backup["shares"][0]])\n'
+                '  print(back["phrase"] == phrase)\n  print(len(backup["shares"]))\n}\n' % PHRASE)
+        out, seen = self.run_program(body)
+        self.assertEqual(out.split(), ["true", "3"])
+        self.assert_unseen(PHRASE, seen)
+        self.assertNotIn("shamir.", seen, "no backup request reached the sidecar")
+
+    def test_the_backup_rules_hold_in_uol(self):
+        cases = [('shamir_split(phrase, 1, 3)', "UOL-SHARE-002"),
+                 ('shamir_split(phrase, 4, 3)', "UOL-SHARE-002"),
+                 ('guardians(phrase, {"need": 3, "groups": [{"name": "a", "threshold": 2, "count": 3}]})', "UOL-SHARE-004"),
+                 ('guardians(phrase, {"need": 1, "groups": [{"name": "a", "threshold": 1, "count": 2}]})', "UOL-SHARE-004"),
+                 ('shamir_combine(["not a share"])', "UOL-SHARE-002"),
+                 ('shamir_split("test test test test test test test test test test test test", 2, 3)', "UOL-SHARE-001")]
+        env = {k: v for k, v in os.environ.items() if k != "UOL_SIGNER"}
+        for call, code in cases:
+            src = os.path.join(self.dir, "rule.uol")
+            with open(src, "w", encoding="utf-8") as fh:
+                fh.write('mode sign\nsecure {\n  @secret let phrase = "%s"\n  @secret let x = %s\n}\n' % (PHRASE, call))
+            proc = subprocess.run([BIN, "run", src], capture_output=True, text=True, cwd=ROOT, env=env, timeout=120)
+            self.assertNotEqual(proc.returncode, 0, call)
+            self.assertIn(code, proc.stderr, call)
+
     def test_a_wrong_phrase_is_refused_before_anything_is_sent(self):
         src = os.path.join(self.dir, "bad.uol")
         bad = "test test test test test test test test test test test test"

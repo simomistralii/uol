@@ -199,6 +199,9 @@ impl Backend for Sidecar {
             if method == "crypto.mnemonic" {
                 return self.generate(&params);
             }
+            if method.starts_with("shamir.") {
+                return backup(method, &params);
+            }
             self.seal_params(method, &mut params)?;
         }
         self.exchange(method, params)
@@ -213,4 +216,23 @@ impl Drop for Sidecar {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Shamir backups are made and read here, by the signer, so that neither the
+/// phrase nor the shares reach the sidecar.
+fn backup(method: &str, params: &J) -> Result<J> {
+    let passphrase = params.get("passphrase").and_then(|p| p.as_str()).unwrap_or("");
+    let phrase = zeroize::Zeroizing::new(params.get("phrase").and_then(|p| p.as_str()).unwrap_or("").to_string());
+    let out = match method {
+        "shamir.split" => uol_signer::backup::split(
+            &phrase,
+            params.get("threshold").and_then(|v| v.as_i64()).unwrap_or(0),
+            params.get("count").and_then(|v| v.as_i64()).unwrap_or(0),
+            passphrase,
+        ),
+        "shamir.guardians" => uol_signer::backup::guardians(&phrase, &params["plan"], passphrase),
+        "shamir.combine" => uol_signer::backup::combine(&params["shares"], passphrase),
+        other => Err(format!("unknown method {:?}", other)),
+    };
+    out.map_err(|e| Diagnostic::new("UOL-RPC-007", format!("{} refused: ValueError: {}", method, e), 0, 0))
 }
