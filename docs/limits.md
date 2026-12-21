@@ -119,6 +119,14 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
+- **A contract's ABI is the signature the program gives.** `read_contract`,
+  `events` and `calldata` take a function or event as its Solidity signature and
+  encode and decode it locally; a JSON ABI file is not read yet, and nothing
+  checks that the signature is what the contract was compiled from (a wrong
+  signature reads as a revert or as data refused, never as a guessed value).
+  `events` scans at most 10,000 blocks and 1,000 logs per call, and an indexed
+  string, bytes, array or struct comes back as its hash, as the log stores it
+  (`docs/deviations.md` section 61).
 - **A checksum is not a guarantee everywhere.** A one-character typo in a
   Bech32 or Base58Check address is refused; an EVM address catches a changed
   letter case always, but another wrong hex digit only most of the time (EIP-55,
@@ -167,7 +175,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 99 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 100 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -181,8 +189,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 428 Python tests: the demo in three languages, the chain table, the
-- 428 Python tests: the demo in three languages, the chain table, the
+- 457 Python tests: the demo in three languages, the chain table, the
+- 457 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

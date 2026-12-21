@@ -19,6 +19,7 @@ import traceback
 
 import os
 
+import uol_abi
 import uol_attest
 import uol_audit
 import uol_auditlog
@@ -183,6 +184,23 @@ def _m_node_account_proof(params):
                                  float(params.get("timeout", 10.0)), params.get("network"))
 
 
+def _m_abi_read(params):
+    _airgap()
+    LOG.append("rpc", {"method": "read_contract", "chain": params["chain"], "address": params["address"],
+                       "signature": params["signature"]})
+    return uol_abi.read(params["chain"], params["urls"], params["address"], params["signature"], params.get("args"),
+                        float(params.get("timeout", 5.0)), params.get("network"))
+
+
+def _m_abi_events(params):
+    _airgap()
+    LOG.append("rpc", {"method": "events", "chain": params["chain"], "address": params["address"],
+                       "signature": params["signature"]})
+    return uol_abi.events(params["chain"], params["urls"], params["address"], params["signature"],
+                          params.get("from"), params.get("to"), float(params.get("timeout", 10.0)),
+                          params.get("network"))
+
+
 def _m_node_watch(params):
     _airgap()
     rows = []
@@ -287,6 +305,9 @@ METHODS = {
     "node.reorg": _m_node_reorg,
     "node.health": _m_node_health,
     "node.inspect": _m_node_inspect,
+    "abi.read": _m_abi_read,
+    "abi.events": _m_abi_events,
+    "abi.calldata": lambda params: {"data": uol_abi.calldata(params["signature"], params.get("args") or [])},
     "node.inclusion": _m_node_inclusion,
     "node.account_proof": _m_node_account_proof,
     "psbt.sign": _m_psbt_sign,

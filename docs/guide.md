@@ -158,7 +158,10 @@ in`, functions with `return`, lists, maps, string concatenation, comparison and
 boolean operators, `assert`, and `secure { ... }` blocks.
 
 Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`, `quorum`,
-`audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`.
+`audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`, and for
+contracts `read_contract`, `events` and `calldata`, which take the function or
+event as its Solidity signature and encode and decode it locally
+(`examples/contract.uol`).
 
 A node may declare what a program is allowed to ask it, and a run may be
 read-only:

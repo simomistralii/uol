@@ -1890,3 +1890,65 @@ a program runs. The signing seed is read from a file, as for packages, not from
 a hardware key. Nothing is timestamped by a third party, so a signature says who
 vouched, not when.
 
+## 61. Contracts without an explorer: the ABI, encoded and decoded locally
+
+**What the specification asks.** Requirement 17: work with contracts directly,
+without an explorer. Version 1.1 corrects how: an ABI cannot be recovered from
+`eth_getCode` (bytecode carries 4-byte selectors, not names or types), so ABIs
+come from local files or from recompiling verified source.
+
+**What this build does.** Three builtins take a function or an event as its
+Solidity signature, the form found in a contract's source or verified ABI
+(`balanceOf(address owner) view returns (uint256)`, `event Transfer(address
+indexed from, address indexed to, uint256 value)`):
+
+- `read_contract(node, address, signature[, args])` (`lire_contrat`,
+  `اقرأ_العقد`) encodes the call, sends `eth_call` to the user's node and decodes
+  the answer: one value, or a map when every output is named.
+- `events(node, address, event, from, to)` (`événements`, `أحداث`) asks
+  `eth_getLogs` for that event's topic at that address and decodes each log.
+  The node's answer is checked, not trusted: a log of another contract or from
+  outside the range is refused, and a removed log (a reorg) is left out.
+- `calldata(signature[, args])` (`données_appel`, `بيانات_الاستدعاء`) gives
+  the `data` of a transaction for `sign`'s map, so a contract call is signed
+  like any other transaction, simulated first.
+
+The selector, the topic, the encoding and the decoding are computed in the
+sidecar (`sidecar/uol_abi.py`): every type of the ABI but `fixed` and `function`,
+which Solidity cannot use either, with nested arrays and tuples. Integers come
+back as decimal strings, as balances do, since a uint256 does not fit the
+language's integers. A revert is `UOL-ABI-004` with its reason decoded
+(`Error(string)`, `Panic(uint256)`, or a custom error's selector). The two node
+calls are reads: every mode but `audit`, and `--read-only`; `calldata` asks
+nothing and runs in every mode.
+
+**Why strict.** What the node returns is outside bytes. Decoding follows
+Solidity's own `abi.decode`: offsets and lengths are bounded by the data, an
+integer must fit its type, an address, a bool and a `bytesN` must be
+zero-padded, a string must be UTF-8, nesting stops at 8 levels and one answer at
+4,096 values, so offsets that all point at one large array cannot make a small
+answer expensive. Anything else is `UOL-ABI-003`, never a guess. An address
+inside calldata needs its EIP-55 checksum, because it can be where money goes
+(`transfer(to, amount)`); a read accepts either case.
+
+The proofs: the five examples of the Solidity ABI specification, byte for byte
+(`tests/vectors/abi`); a mutation fuzz of the decoder and of the signature
+parser, and a generated fuzz that writes real encodings of random types and
+makes one word hostile, each read back through encode and decode
+(`fuzz/parsers.py`); on anvil, a contract assembled in the test is read, its
+revert reason decoded, and the log left by a signed call to it decoded by
+`events`.
+
+**What it is not.** A JSON ABI file is not read yet, and the source is not
+recompiled: nothing checks that a signature is what the contract was compiled
+from. A wrong signature reads as a revert, as data refused, or, when the shapes
+happen to match, as values of the wrong meaning, which is why the signature is
+the program's to give. An indexed string, bytes, array or struct comes back as
+its hash, because the log keeps nothing else. `events` scans at most 10,000
+blocks and returns at most 1,000 logs per call (`UOL-ABI-006`).
+
+`--locale` now explains the sidecar's own code: a refusal the sidecar gives
+arrives wrapped in `UOL-RPC-007`, and the explanation used to be that
+wrapper's. It is now the inner code's (`UOL-ABI-004`, `UOL-MUSIG-...`,
+`UOL-SHARE-...`).
+

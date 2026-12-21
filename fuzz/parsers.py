@@ -25,6 +25,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "sidecar"))
 
+import uol_abi  # noqa: E402
 import uol_address  # noqa: E402
 import uol_btc  # noqa: E402
 import uol_bytecode  # noqa: E402
@@ -59,6 +60,19 @@ def _merkle_sample() -> bytes:
     return header + (5).to_bytes(4, "little") + bytes([1]) + level[0] + bytes([1, 0])
 
 
+#: one type of every kind, nested: what an answer to eth_call is decoded as
+ABI_TYPES = [uol_abi.parse_type(t) for t in
+             ("uint8", "int64", "address", "bool", "bytes4", "bytes", "string", "uint256[]",
+              "(string name, uint16[2] pair, bytes[] blobs)", "string[][]")]
+
+
+def _abi_sample() -> bytes:
+    return uol_abi.encode(ABI_TYPES, [
+        "200", "-5", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", True, "0xdeadbeef", "0x0102", "héllo",
+        ["1", "2", "3"], {"name": "n", "pair": ["7", "8"], "blobs": ["0x", "0xff"]}, [["a", "b"], [], ["c"]],
+    ], strict_address=False)
+
+
 def _rlp_sample() -> bytes:
     return uol_mpt.rlp_encode([b"\x01", [b"cat", b"dog" * 30], b"", [[b"\x80"], b"x" * 70]])
 
@@ -85,6 +99,10 @@ SAMPLES = {
     "address": [b"bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu", b"0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
                 b"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
                 b"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", b"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"],
+    "abi": [_abi_sample()],
+    "abi-signature": [b"balanceOf(address owner) view returns (uint256)",
+                      b"event Transfer(address indexed from, address indexed to, uint256 value)",
+                      b"f((uint8,bytes32)[2][] calldata xs, tuple(string s) t) returns (bool[3] ok)"],
     "mnemonic": [b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
                  b"test test test test test test test test test test test junk"],
 }
@@ -136,6 +154,28 @@ def _address(data: bytes):
         raise ValueError("no chain reads %r" % text)
 
 
+def _abi_roundtrip(types: list, data: bytes):
+    values = uol_abi.decode(types, data)
+    # what was read is re-encoded and read again: the same values, or a bug
+    again = uol_abi.decode(types, uol_abi.encode(types, values, strict_address=False))
+    if again != values:
+        raise AssertionError("ABI values change through encode and decode: %r != %r" % (values, again))
+
+
+def _abi(data: bytes):
+    _abi_roundtrip(ABI_TYPES, data)
+
+
+def _abi_signature(data: bytes):
+    text = data.decode("utf-8", errors="replace")
+    try:
+        uol_abi.parse_signature(text)
+    except uol_abi.AbiError:
+        raise
+    except ValueError as exc:
+        raise AssertionError("a signature was refused without a code: %s" % exc) from None
+
+
 def _mnemonic(data: bytes):
     if not uol_crypto.validate_mnemonic(data.decode("utf-8", errors="replace")):
         raise ValueError("not a valid mnemonic")
@@ -151,6 +191,8 @@ TARGETS = {
     "bytecode": (_bytecode, "bytecode"),
     "address": (_address, "address"),
     "mnemonic": (_mnemonic, "mnemonic"),
+    "abi": (_abi, "abi"),
+    "abi-signature": (_abi_signature, "abi-signature"),
 }
 
 
@@ -381,7 +423,63 @@ def gen_rlp(rng: random.Random) -> bytes:
     return uol_mpt.rlp_encode(item(0))
 
 
+_ABI_LEAVES = ("uint8", "uint256", "int16", "int256", "address", "bool", "bytes1", "bytes32", "bytes", "string")
+
+
+def _gen_abi_type(rng: random.Random, depth: int = 0) -> str:
+    roll = rng.random()
+    if depth > 3 or roll < 0.5:
+        return rng.choice(_ABI_LEAVES)
+    if roll < 0.75:
+        return _gen_abi_type(rng, depth + 1) + rng.choice(("[]", "[1]", "[2]", "[3]"))
+    return "(%s)" % ",".join(_gen_abi_type(rng, depth + 1) for _ in range(rng.randint(1, 3)))
+
+
+def _gen_abi_value(rng: random.Random, t):
+    k = t.kind
+    if k == "uint":
+        return str(rng.choice((0, 1, (1 << t.size) - 1, rng.randrange(1 << t.size))))
+    if k == "int":
+        return str(rng.choice((-(1 << (t.size - 1)), -1, 0, (1 << (t.size - 1)) - 1)))
+    if k == "address":
+        return uol_crypto.eip55(bytes(rng.randrange(256) for _ in range(20)).hex())
+    if k == "bool":
+        return rng.random() < 0.5
+    if k == "fixed_bytes":
+        return "0x" + bytes(rng.randrange(256) for _ in range(t.size)).hex()
+    if k == "bytes":
+        return "0x" + bytes(rng.randrange(256) for _ in range(rng.choice((0, 1, 31, 32, 33)))).hex()
+    if k == "string":
+        return rng.choice(("", "a", "héllo", "x" * 40))
+    if k == "array":
+        n = t.length if t.length is not None else rng.randrange(4)
+        return [_gen_abi_value(rng, t.elem) for _ in range(n)]
+    return [_gen_abi_value(rng, c) for c in t.components]
+
+
+def gen_abi(rng: random.Random) -> bytes:
+    """A real encoding of a random type, then one word made hostile: a huge
+    length, an offset past the end, a dirty high bit, or a word cut out."""
+    text = _gen_abi_type(rng)
+    t = uol_abi.parse_type(text)
+    data = bytearray(uol_abi.encode([t], [_gen_abi_value(rng, t)], strict_address=False))
+    words = len(data) // 32
+    if words and rng.random() < 0.85:
+        i = rng.randrange(words) * 32
+        hostile = rng.choice(((1 << 256) - 1, 1 << 255, 1 << 64, len(data), len(data) + 32, 2, 0x20, 0x40))
+        data[i:i + 32] = hostile.to_bytes(32, "big")
+        if rng.random() < 0.2:
+            del data[rng.randrange(len(data)):]
+    return text.encode() + b"\n" + bytes(data)
+
+
+def _abi_typed(data: bytes):
+    text, _, body = data.partition(b"\n")
+    _abi_roundtrip([uol_abi.parse_type(text.decode())], body)
+
+
 GENERATED = {
+    "abi-structured": (_abi_typed, gen_abi),
     "rlp-structured": (_rlp, gen_rlp),
     "trie-structured": (_trie, gen_rlp),
     "psbt-summary": (_psbt_summary, gen_psbt_text),

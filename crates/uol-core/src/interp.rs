@@ -919,6 +919,9 @@ impl<'a> Interp<'a> {
                     | "INCLUSION"
                     | "ACCOUNT_PROOF"
                     | "MUSIG_KEY"
+                    | "READ_CONTRACT"
+                    | "EVENTS"
+                    | "CALLDATA"
             )
         {
             return Err(Diagnostic::new(
@@ -1313,6 +1316,49 @@ impl<'a> Interp<'a> {
                 };
                 let params = json!({"chain": chain, "pubkeys": keys});
                 Ok(Value::from_json(&self.backend.call("musig.key", params)?))
+            }
+            "READ_CONTRACT" | "EVENTS" => {
+                // read_contract(node, address, signature[, args]): eth_call on the
+                // user's node; events(node, address, event, from, to): eth_getLogs.
+                // The ABI is the signature the program gives; encoding and
+                // decoding happen locally, so no explorer is asked anything.
+                let what = if name == "EVENTS" { "events" } else { "read_contract" };
+                let (_node, chain, network, urls) = self.node_full(&args[0], &format!("{}'s node", what))?;
+                let addr = self.str_arg(&args[1], &format!("{}'s address", what))?;
+                if !matches!(address::validate(&chain, &addr, false), Ok(Some(ref c)) if c.family == "evm") {
+                    check_address(&chain, &addr, false)?;
+                    return Err(Diagnostic::new(
+                        "UOL-ABI-005",
+                        format!("{} reads EVM contracts, and {} is not an EVM chain", what, chain),
+                        1,
+                        1,
+                    ));
+                }
+                let signature = self.str_arg(&args[2], &format!("{}'s signature", what))?;
+                let mut params = json!({"chain": chain, "network": network, "address": addr, "urls": urls,
+                                        "signature": signature});
+                if name == "EVENTS" {
+                    params["from"] = self.eval(&args[3])?.to_json();
+                    params["to"] = self.eval(&args[4])?.to_json();
+                    Ok(Value::from_json(&self.backend.call("abi.events", params)?))
+                } else {
+                    params["args"] = match args.get(3) {
+                        Some(a) => self.eval(a)?.to_json(),
+                        None => json!([]),
+                    };
+                    Ok(Value::from_json(&self.backend.call("abi.read", params)?))
+                }
+            }
+            "CALLDATA" => {
+                // calldata(signature[, args]): the data of a transaction that calls
+                // a contract, for sign's map; encoded locally, nothing is asked
+                let signature = self.str_arg(&args[0], "calldata's signature")?;
+                let values = match args.get(1) {
+                    Some(a) => self.eval(a)?.to_json(),
+                    None => json!([]),
+                };
+                let out = self.backend.call("abi.calldata", json!({"signature": signature, "args": values}))?;
+                Ok(Value::from_json(&out["data"]))
             }
             "INSPECT" => {
                 // inspect(node, address): the code at an EVM address, read on the
