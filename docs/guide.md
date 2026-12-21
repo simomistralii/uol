@@ -160,7 +160,8 @@ boolean operators, `assert`, and `secure { ... }` blocks.
 Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`, `quorum`,
 `audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`, and for
 contracts `read_contract`, `events` and `calldata`, which take the function or
-event as its Solidity signature and encode and decode it locally
+event as its Solidity signature, or by name in an ABI (`erc20:balanceOf`, or
+`out/Token.json:transfer` for a JSON ABI file), and encode and decode it locally
 (`examples/contract.uol`).
 
 A node may declare what a program is allowed to ask it, and a run may be

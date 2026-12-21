@@ -44,6 +44,11 @@
 
 ### Added
 
+- **ABI files for contracts.** `read_contract`, `events` and `calldata` also
+  take `<abi>:<name>`: a standard ABI registry-lab ships (`erc20:balanceOf`,
+  `erc721:Transfer`) or a JSON ABI file, plain or a Foundry or Hardhat artifact
+  (`out/Token.json:transfer`). An overloaded name takes its types
+  (`UOL-ABI-007`, `docs/deviations.md` section 61).
 - **Contracts without an explorer.** `read_contract(node, address, signature[,
   args])` (`lire_contrat`, `اقرأ_العقد`), `events(node, address, event, from,
   to)` (`événements`, `أحداث`) and `calldata(signature[, args])`

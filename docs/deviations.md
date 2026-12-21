@@ -1913,6 +1913,15 @@ indexed from, address indexed to, uint256 value)`):
   the `data` of a transaction for `sign`'s map, so a contract call is signed
   like any other transaction, simulated first.
 
+The signature can also be named in an ABI, as `<abi>:<name>`: `erc20:balanceOf`,
+`erc721:Transfer` and the rest of the four standard ABIs registry-lab ships,
+each checked there against its ERC, or a JSON ABI file on this machine
+(`out/Token.json:transfer`), either a plain ABI list or a Foundry or Hardhat
+artifact, read from the working directory as `entropy seed_file` is. An
+overloaded name takes its types (`erc721:safeTransferFrom(address,address,uint256)`);
+without them it is refused with the choices listed. A missing, unreadable or
+oversized file (8 MB) and a name the ABI does not have are `UOL-ABI-007`.
+
 The selector, the topic, the encoding and the decoding are computed in the
 sidecar (`sidecar/uol_abi.py`): every type of the ABI but `fixed` and `function`,
 which Solidity cannot use either, with nested arrays and tuples. Integers come
@@ -1939,9 +1948,8 @@ makes one word hostile, each read back through encode and decode
 revert reason decoded, and the log left by a signed call to it decoded by
 `events`.
 
-**What it is not.** A JSON ABI file is not read yet, and the source is not
-recompiled: nothing checks that a signature is what the contract was compiled
-from. A wrong signature reads as a revert, as data refused, or, when the shapes
+**What it is not.** The source is not recompiled: nothing checks that a
+signature, or an ABI file, is what the contract was compiled from. A wrong signature reads as a revert, as data refused, or, when the shapes
 happen to match, as values of the wrong meaning, which is why the signature is
 the program's to give. An indexed string, bytes, array or struct comes back as
 its hash, because the log keeps nothing else. `events` scans at most 10,000
