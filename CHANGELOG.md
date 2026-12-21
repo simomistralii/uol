@@ -48,6 +48,13 @@
 
 ### Added
 
+- **`stream(nodes, "blocks" | "events"[, options])`** (`flux`, `تدفق`): new
+  blocks (EVM, Bitcoin-family, Solana) or decoded contract events (EVM) from
+  one node or several, read by a `for` loop that asks again only when it has
+  used what it holds. Bounded by a count and a time; a block whose parent
+  changed says `reorg: true` (`UOL-STREAM-001` to `-003`,
+  `examples/stream.uol`, `docs/deviations.md` section 71). Proven on bitcoind
+  and anvil.
 - **`rotate(old, new, chain[, options])`** (`changer_clé`, `بدّل_المفتاح`)
   moves everything from an old key to a new one: a statement signed by both
   keys in the chain's own message form (EIP-191, BIP-137, Ed25519) and a signed

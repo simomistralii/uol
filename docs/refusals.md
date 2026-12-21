@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-239 codes in 41 groups.
+242 codes in 42 groups.
 
 ## ABI
 
@@ -435,6 +435,14 @@ raises, both fail the build.
 | `UOL-SPV-004` | transaction %s is not among the leaves the proof marks | `sidecar/uol_spv.py` |
 | `UOL-SPV-005` | the node's hash for block %d is not its header's hash | `sidecar/uol_spv.py` |
 | `UOL-SPV-006` | inclusion proves Bitcoin transactions, and {} is not Bitcoin | `crates/uol-core/src/interp.rs` |
+
+## STREAM
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-STREAM-001` | events are EVM logs; %s is not an EVM chain | `sidecar/uol_stream.py` |
+| `UOL-STREAM-002` | a stream reads one or more nodes, with one cursor each | `sidecar/uol_stream.py` |
+| `UOL-STREAM-003` | asked for block %d, the node answered another header | `sidecar/uol_stream.py` |
 
 ## TRY
 

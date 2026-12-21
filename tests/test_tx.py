@@ -68,6 +68,37 @@ class Guards(unittest.TestCase):
         self.assertIn("not implemented", str(ctx.exception))
 
 
+def bump_contract_code() -> str:
+    # bump(uint256 x): reverts with Error("zero") when x is 0, otherwise logs
+    # Bumped(caller indexed, x) and returns (x + 1, caller)
+    import uol_abi
+    topic = uol_abi.parse_signature("event Bumped(address indexed by, uint256 value)").topic()
+    reason = b"zero".ljust(32, b"\0")
+    code, labels, fixups = bytearray(), {}, []
+
+    def op(*parts):
+        for part in parts:
+            if isinstance(part, str):
+                fixups.append((len(code) + 1, part))
+                code.extend(b"\x60\x00")  # PUSH1 label, patched below
+            else:
+                code.extend(part)
+    PUSH1 = lambda n: bytes([0x60, n])  # noqa: E731
+    PUSH32 = lambda b: b"\x7f" + b  # noqa: E731
+    op(PUSH1(4), b"\x35", b"\x80", b"\x15", "revert", b"\x57")            # x; if x == 0 goto revert
+    op(b"\x80", PUSH1(0), b"\x52")                                          # mem[0] = x
+    op(b"\x33", PUSH32(topic), PUSH1(32), PUSH1(0), b"\xa2")                 # LOG2(mem[0:32], topic, caller)
+    op(PUSH1(1), b"\x01", PUSH1(0), b"\x52", b"\x33", PUSH1(32), b"\x52")  # mem = (x + 1, caller)
+    op(PUSH1(64), PUSH1(0), b"\xf3")                                         # return mem[0:64]
+    labels["revert"] = len(code)
+    op(b"\x5b", PUSH32(bytes.fromhex("08c379a0") + bytes(28)), PUSH1(0), b"\x52")
+    op(PUSH1(32), PUSH1(4), b"\x52", PUSH1(4), PUSH1(36), b"\x52", PUSH32(reason), PUSH1(68), b"\x52")
+    op(PUSH1(100), PUSH1(0), b"\xfd")                                        # revert mem[0:100]
+    for at, label in fixups:
+        code[at] = labels[label]
+    return code.hex()
+
+
 @unittest.skipUnless(find_anvil(), "anvil (Foundry) not installed")
 class Devnet(unittest.TestCase):
     @classmethod
@@ -172,34 +203,8 @@ class Devnet(unittest.TestCase):
     def test_a_contract_is_called_and_its_events_decoded_with_a_local_abi(self):
         import uol_abi
         import uol_rpc
-        # bump(uint256 x): reverts with Error("zero") when x is 0, otherwise logs
-        # Bumped(caller indexed, x) and returns (x + 1, caller)
-        topic = uol_abi.parse_signature("event Bumped(address indexed by, uint256 value)").topic()
-        reason = b"zero".ljust(32, b"\0")
-        code, labels, fixups = bytearray(), {}, []
-
-        def op(*parts):
-            for part in parts:
-                if isinstance(part, str):
-                    fixups.append((len(code) + 1, part))
-                    code.extend(b"\x60\x00")  # PUSH1 label, patched below
-                else:
-                    code.extend(part)
-        PUSH1 = lambda n: bytes([0x60, n])  # noqa: E731
-        PUSH32 = lambda b: b"\x7f" + b  # noqa: E731
-        op(PUSH1(4), b"\x35", b"\x80", b"\x15", "revert", b"\x57")            # x; if x == 0 goto revert
-        op(b"\x80", PUSH1(0), b"\x52")                                          # mem[0] = x
-        op(b"\x33", PUSH32(topic), PUSH1(32), PUSH1(0), b"\xa2")                 # LOG2(mem[0:32], topic, caller)
-        op(PUSH1(1), b"\x01", PUSH1(0), b"\x52", b"\x33", PUSH1(32), b"\x52")  # mem = (x + 1, caller)
-        op(PUSH1(64), PUSH1(0), b"\xf3")                                         # return mem[0:64]
-        labels["revert"] = len(code)
-        op(b"\x5b", PUSH32(bytes.fromhex("08c379a0") + bytes(28)), PUSH1(0), b"\x52")
-        op(PUSH1(32), PUSH1(4), b"\x52", PUSH1(4), PUSH1(36), b"\x52", PUSH32(reason), PUSH1(68), b"\x52")
-        op(PUSH1(100), PUSH1(0), b"\xfd")                                        # revert mem[0:100]
-        for at, label in fixups:
-            code[at] = labels[label]
         contract = "0x000000000000000000000000000000000000bEEF"
-        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [contract, "0x" + code.hex()])
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [contract, "0x" + bump_contract_code()])
         sig = "bump(uint256 x) returns (uint256 next, address by)"
         out = uol_abi.read("eth-devnet", self.urls, contract, sig, [41])
         self.assertEqual(out["value"], {"next": "42", "by": "0x0000000000000000000000000000000000000000"})
@@ -215,6 +220,32 @@ class Devnet(unittest.TestCase):
         got = uol_abi.events("eth-devnet", self.urls, contract, "event Bumped(address indexed by, uint256 value)",
                              0, "latest")
         self.assertEqual([e["args"] for e in got["events"]], [{"by": signed["from"], "value": "7"}])
+
+    def test_streams_of_blocks_and_events_follow_anvil(self):
+        import uol_abi
+        import uol_rpc
+        import uol_stream
+        target = {"chain": "eth-devnet", "urls": self.urls, "network": "devnet"}
+        contract = "0x000000000000000000000000000000000000Ba5e"
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [contract, "0x" + bump_contract_code()])
+        event = "event Bumped(address indexed by, uint256 value)"
+        blocks = uol_stream.next_items([target], [None], {"kind": "blocks"}, 0, 10)
+        events = uol_stream.next_items([target], [None], {"kind": "events", "address": contract, "event": event}, 0, 10)
+        self.assertEqual((blocks["items"], events["items"]), ([], []))
+        sent = []
+        for x in (3, 4):
+            signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": contract, "value": 0,
+                                                           "data": uol_abi.calldata("bump(uint256)", [x])}, self.urls)
+            sent.append(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337))
+        got = uol_stream.next_items([target], blocks["cursors"], {"kind": "blocks"}, 5, 10)
+        self.assertEqual([b["height"] for b in got["items"]], [m["block"] for m in sent])
+        for b in got["items"]:
+            node = uol_rpc.rpc_call(self.urls[0], "eth_getBlockByNumber", [hex(b["height"]), False])
+            self.assertEqual((b["hash"], b["parent"], b["reorg"], b["txs"]), (node["hash"], node["parentHash"], False, 1))
+        got = uol_stream.next_items([target], events["cursors"], {"kind": "events", "address": contract,
+                                                                  "event": event}, 5, 10)
+        self.assertEqual([(e["args"]["value"], e["block"]) for e in got["items"]],
+                         [("3", sent[0]["block"]), ("4", sent[1]["block"])])
 
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt
@@ -429,6 +460,43 @@ class Regtest(unittest.TestCase):
         wif = b"\xef" + priv + b"\x01"
         wif = uol_crypto.b58encode(wif + uol_crypto._dsha(wif)[:4])
         self.assertEqual(self.cli_call("signmessagewithprivkey", wif, proof["statement"]), legacy)
+
+    def test_a_block_stream_follows_bitcoind_and_marks_a_replaced_block(self):
+        import tempfile
+        import uol_stream
+        target = {"chain": "btc-regtest", "urls": self.urls, "network": "regtest"}
+        first = uol_stream.next_items([target], [None], {"kind": "blocks"}, 0, 10)
+        self.assertEqual(first["items"], [])
+        start = first["cursors"][0]["next"]
+        mined = json.loads(self.cli_call("-rpcwallet=test", "generatetoaddress", "3", self.miner))
+        got = uol_stream.next_items([target], first["cursors"], {"kind": "blocks"}, 5, 10)
+        self.assertEqual([(b["height"], b["hash"], b["reorg"]) for b in got["items"]],
+                         [(start + i, h, False) for i, h in enumerate(mined)])
+        # the last block is replaced by another branch: the stream's next block
+        # sits on a parent it did not give, and says so
+        self.cli_call("invalidateblock", mined[-1])
+        fresh = self.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "2", fresh)
+        after = uol_stream.next_items([target], got["cursors"], {"kind": "blocks"}, 5, 10)
+        self.assertEqual([(b["height"], b["reorg"]) for b in after["items"]], [(start + 3, True)])
+        # the same stream in the language, through the interpreter and the sidecar
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            return
+        src = ('mode read\nnode btc = rpc("http://127.0.0.1:18444") chain "btc-regtest" network "regtest"\n'
+               'for b in stream(btc, "blocks", {"from": %d, "count": 3, "seconds": 10}) do\n'
+               '  print(str(b["height"]) + " " + b["hash"])\nend\n' % start)
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as fh:
+            fh.write(src)
+        try:
+            out = subprocess.run([binary, "run", fh.name, "--read-only"], capture_output=True, text=True,
+                                 cwd=ROOT, timeout=60)
+        finally:
+            os.unlink(fh.name)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        want = ["%d %s" % (start + i, self.cli_call("getblockhash", str(start + i))) for i in range(3)]
+        self.assertEqual(out.stdout.strip().splitlines(), want)
 
     def test_psbt_built_online_signed_offline_is_accepted(self):
         # the air-gapped workflow: the online side has no key, the offline side

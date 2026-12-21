@@ -64,7 +64,8 @@ impl Mode {
             (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
             (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
             | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS")
-            | (Mode::Audit, "WAIT_TX") => {
+            | (Mode::Audit, "WAIT_TX")
+            | (Mode::Audit, "STREAM") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -911,6 +912,7 @@ impl Ctx {
             "SHAMIR_SPLIT" => (3, 4),
             "SHAMIR_COMBINE" => (1, 2),
             "ROTATE" => (3, 4),
+            "STREAM" => (2, 3),
             "VERIFY_ROTATION" => (1, 1),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),

@@ -1210,6 +1210,12 @@ class ProvenChains(unittest.TestCase):
         self.assertEqual(out, ["mined: true, 10 confirmations", "failed: failed",
                                "unknown after 1 look: confirmed false"])
 
+    def test_stream_example_on_the_mock_nodes(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "stream.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, ["eth-devnet 19031336 reorg false", "btc-regtest 869999 reorg false",
+                               "eth-devnet 19031337 reorg false", "btc-regtest 870000 reorg false",
+                               "stopped at the block it wanted, after 6"])
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

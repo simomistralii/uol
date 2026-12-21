@@ -432,6 +432,9 @@ impl<'a> Interp<'a> {
             }
             Stmt::For { var, iter, body, .. } => {
                 let it = self.eval(iter)?;
+                if let Value::Stream { spec } = it {
+                    return self.run_stream(var, body, spec);
+                }
                 let items = match it {
                     Value::List(items) => items,
                     Value::Map(entries) => entries.into_iter().map(|(k, _)| Value::Str(k)).collect(),
@@ -892,6 +895,52 @@ impl<'a> Interp<'a> {
         Ok((name, chain, urls))
     }
 
+    /// A for loop over a stream: ask the sidecar for what is new, run the body
+    /// for each item, and ask again only when those are used up, so a slow
+    /// body slows the reading (the backpressure). The stream ends after its
+    /// count of items, after its seconds, or at a break.
+    fn run_stream(&mut self, var: &str, body: &[Stmt], spec: serde_json::Value) -> Result<Flow> {
+        let started = std::time::Instant::now();
+        let seconds = spec["seconds"].as_u64().unwrap_or(60) as f64;
+        let count = spec["count"].as_u64().unwrap_or(10);
+        let targets = spec["targets"].clone();
+        let n = targets.as_array().map(|a| a.len()).unwrap_or(0);
+        let mut cursors = json!(vec![serde_json::Value::Null; n]);
+        let mut buffer: std::collections::VecDeque<serde_json::Value> = std::collections::VecDeque::new();
+        let mut given = 0u64;
+        let mut asked = false;
+        while given < count {
+            if buffer.is_empty() {
+                let elapsed = started.elapsed().as_secs_f64();
+                if asked && elapsed >= seconds {
+                    break;
+                }
+                let wait = (seconds - elapsed).clamp(0.0, 30.0);
+                let params = json!({"targets": targets, "cursors": cursors, "options": spec, "wait": wait,
+                                    "most": count - given});
+                let out = self.backend.call("stream.next", params)?;
+                asked = true;
+                cursors = out["cursors"].clone();
+                if let Some(items) = out["items"].as_array() {
+                    buffer.extend(items.iter().cloned());
+                }
+                continue;
+            }
+            let item = buffer.pop_front().expect("the buffer holds an item");
+            given += 1;
+            self.push_scope();
+            self.declare(var, Value::from_json(&item));
+            let flow = self.exec_block(body);
+            self.pop_scope();
+            match flow? {
+                Flow::Break => break,
+                Flow::Return(v) => return Ok(Flow::Return(v)),
+                _ => {}
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
     fn node_full(&self, e: &Expr, argname: &str) -> Result<(String, String, String, Vec<String>)> {
         let v = match e {
             Expr::Var(name) => self
@@ -976,6 +1025,7 @@ impl<'a> Interp<'a> {
                     | "CALLDATA"
                     | "WAIT_TX"
                     | "VERIFY_ROTATION"
+                    | "STREAM"
             )
         {
             return Err(Diagnostic::new(
@@ -1299,6 +1349,71 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "STREAM" => {
+                // stream(node or [nodes], "blocks" | "events"[, options]): new
+                // blocks or events as they arrive, read by a for loop. Nothing is
+                // asked here; the loop asks, item by item.
+                let targets = match &args[0] {
+                    Expr::List(items) => items.iter().map(|e| self.node_full(e, "a stream's node")).collect::<Result<Vec<_>>>()?,
+                    e => vec![self.node_full(e, "stream's node")?],
+                };
+                if targets.is_empty() || targets.len() > MAX_STREAM_NODES {
+                    return Err(Diagnostic::new(
+                        "UOL-STREAM-002",
+                        format!("a stream reads 1 to {} nodes", MAX_STREAM_NODES),
+                        1,
+                        1,
+                    ));
+                }
+                let kind = self.str_arg(&args[1], "stream's kind")?;
+                if kind != "blocks" && kind != "events" {
+                    return Err(Diagnostic::new(
+                        "UOL-STREAM-002",
+                        format!("a stream is of \"blocks\" or \"events\", not {:?}", kind),
+                        1,
+                        1,
+                    ));
+                }
+                let opts = match args.get(2) {
+                    Some(e) => match self.eval(e)? {
+                        v @ Value::Map(_) => v.to_json(),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("stream's options must be a map, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    },
+                    None => json!({}),
+                };
+                let bounded = |name: &str, default: i64, max: i64| -> Result<i64> {
+                    match opts.get(name) {
+                        None => Ok(default),
+                        Some(v) => match v.as_i64() {
+                            Some(n) if (0..=max).contains(&n) && (name != "count" || n >= 1) => Ok(n),
+                            _ => Err(Diagnostic::new(
+                                "UOL-STREAM-002",
+                                format!("a stream's {:?} is a whole number from {} to {}", name, if name == "count" { 1 } else { 0 }, max),
+                                1,
+                                1,
+                            )),
+                        },
+                    }
+                };
+                let count = bounded("count", 10, MAX_STREAM_COUNT)?;
+                let seconds = bounded("seconds", 60, MAX_STREAM_SECONDS)?;
+                let mut spec = opts.clone();
+                spec["kind"] = json!(kind);
+                spec["count"] = json!(count);
+                spec["seconds"] = json!(seconds);
+                spec["targets"] = json!(targets
+                    .iter()
+                    .map(|(_n, chain, network, urls)| json!({"chain": chain, "network": network, "urls": urls}))
+                    .collect::<Vec<_>>());
+                Ok(Value::Stream { spec })
             }
             "ROTATE" => {
                 // rotate(old, new, chain[, opts]): the proof that both keys sign
@@ -1843,6 +1958,11 @@ fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
 /// else, including anything added later, is refused until someone decides it is a
 /// read, because a closed boundary is one that does not need updating to stay
 /// closed.
+/// A stream's bounds: nodes read at once, items in all, and seconds in all.
+const MAX_STREAM_NODES: usize = 16;
+const MAX_STREAM_COUNT: i64 = 10_000;
+const MAX_STREAM_SECONDS: i64 = 3_600;
+
 fn is_read_builtin(name: &str) -> bool {
     matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE" | "LOOKALIKE")
 }
