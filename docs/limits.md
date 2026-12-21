@@ -219,8 +219,9 @@ Read this before believing anything above.
 - **MuSig2 is n-of-n, on Bitcoin Taproot key paths.** `musig_key(chain, keys)`
   gives the shared address; `sign([a, b], chain, tx)` spends it in one program,
   and a PSBT with BIP-373 fields carries the two rounds between machines. Each
-  machine keeps its secret nonce sealed in a state directory between the rounds,
-  so that directory must stay private; the signers can fill copies in parallel
+  machine keeps its secret nonce sealed in a state directory between the rounds
+  (sealed inside `uol-signer`, which alone opens it, once; section 86), so that
+  directory must stay private; the signers can fill copies in parallel
   and `uol psbt combine` merges them, refusing any field two copies disagree
   on (`docs/deviations.md` section 67). Script paths and threshold ECDSA for EVM are not
   built (`docs/deviations.md` sections 57 and 64).
@@ -294,8 +295,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 690 Python tests: the demo in three languages, the chain table, the
-- 690 Python tests: the demo in three languages, the chain table, the
+- 691 Python tests: the demo in three languages, the chain table, the
+- 691 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

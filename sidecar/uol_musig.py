@@ -208,16 +208,32 @@ def _ref_nonce_gen(sk, pk: bytes, aggpk, msg, extra_in, rand_: bytes):
     return secnonce, pubnonce
 
 
+class SealedNonce:
+    """A secret nonce made by uol-signer, sealed under the signer's private key
+    (HMAC-SHA256 over "uol/musig/secnonce" || public nonce, XORed). Only the signer
+    opens it, and only to sign with the public nonce it was made with; it signs
+    once there, whatever copy is kept here. Python never holds the nonce itself."""
+
+    __slots__ = ("sealed", "pubnonce", "used")
+
+    def __init__(self, sealed: bytes, pubnonce: bytes):
+        self.sealed, self.pubnonce, self.used = bytes(sealed), bytes(pubnonce), False
+
+    def __repr__(self) -> str:
+        return "SealedNonce(%s...)" % self.pubnonce[:4].hex()
+
+
 def nonce_gen(sk, pk: bytes, aggpk=None, msg=None, extra_in=None, rand_: bytes | None = None):
     """(secnonce, pubnonce). rand_ is 32 fresh random bytes; it is a parameter only
     for the test vectors, and a nonce made twice from the same inputs and rand_ is
-    the same nonce."""
+    the same nonce. With uol-signer, the secret nonce is a SealedNonce."""
     rand_ = os.urandom(32) if rand_ is None else rand_
     if sk is not None and uol_crypto._native(sk):
         out = uol_signer.call("musig_nonce_gen", public_key=pk.hex(), **uol_crypto._kf(sk, "secp256k1"),
                               aggpk=None if aggpk is None else aggpk.hex(), msg=None if msg is None else msg.hex(),
                               extra_in=None if extra_in is None else extra_in.hex(), rand=rand_.hex())
-        return bytearray(bytes.fromhex(out["secnonce"])), bytes.fromhex(out["pubnonce"])
+        pubnonce = bytes.fromhex(out["pubnonce"])
+        return SealedNonce(bytes.fromhex(out["sealed"]), pubnonce), pubnonce
     return _ref_nonce_gen(None if sk is None else uol_signer.raw(sk), pk, aggpk, msg, extra_in, rand_)
 
 
@@ -288,7 +304,9 @@ def _ref_sign(secnonce: bytearray, sk: bytes, session: Session):
 
 def sign(secnonce: bytearray, sk: bytes, session: Session) -> bytes:
     """A partial signature, checked before it is returned. The secret nonce is
-    overwritten whatever happens."""
+    overwritten (or, sealed, marked used) whatever happens."""
+    if isinstance(secnonce, SealedNonce):
+        return _sign_sealed(secnonce, sk, session)
     try:
         if len(secnonce) != 97:
             raise _err("a secret nonce is 97 bytes")
@@ -309,6 +327,25 @@ def sign(secnonce: bytearray, sk: bytes, session: Session) -> bytes:
     finally:
         secnonce[:64] = bytes(64)
     if not partial_sig_verify_internal(psig, pubnonce, pk, session):
+        raise _err("the partial signature just made does not verify")
+    return psig
+
+
+def _sign_sealed(nonce: SealedNonce, sk, session: Session) -> bytes:
+    if nonce.used:
+        raise _err("this secret nonce was already used, and a nonce signs once")
+    nonce.used = True
+    if not uol_crypto._native(sk):
+        raise _err("a sealed nonce is opened by uol-signer only")
+    pk = uol_crypto.pubkey_compressed(sk)
+    a = session.coeff(pk)
+    g = 1 if _has_even_y(session.ctx.Q) else N - 1
+    out = uol_signer.call("musig_sign", **uol_crypto._kf(sk, "secp256k1"), sealed=nonce.sealed.hex(),
+                          pubnonce=nonce.pubnonce.hex(), b=_bytes(session.b).hex(), e=_bytes(session.e).hex(),
+                          a=_bytes(a).hex(), g=_bytes(g * session.ctx.gacc % N).hex(),
+                          negate_nonce=not _has_even_y(session.R))
+    psig = bytes.fromhex(out["psig"])
+    if not partial_sig_verify_internal(psig, nonce.pubnonce, bytes.fromhex(out["public_key"]), session):
         raise _err("the partial signature just made does not verify")
     return psig
 

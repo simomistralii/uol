@@ -133,10 +133,8 @@ class KeyHandle(unittest.TestCase):
             internal, output, tweaked = c._ref_taproot(ref)
             self.assertEqual(c.taproot_keys(key), (internal, output))
             self.assertEqual(c.schnorr_sign_taproot(key, digest, aux), c._ref_schnorr_sign(tweaked, digest, aux))
-            data = b"uol/musig/secnonce" + digest
-            self.assertEqual(c.keyed_mac(key, data), c.keyed_mac(ref, data))
-            with self.assertRaises(ValueError):
-                c.keyed_mac(key, b"not labelled")
+            # no keyed MAC is offered: it would open a sealed MuSig2 nonce
+            self.assertFalse(hasattr(c, "keyed_mac"))
         sol = c.derive_account(MNEMONIC, "sol-devnet")
         ref = self.ref_key(MNEMONIC, sol["path"], "ed25519")
         self.assertEqual(c.ed25519_pubkey(sol["key"]), c._ref_ed25519_pubkey(ref))

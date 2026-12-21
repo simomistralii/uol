@@ -322,10 +322,6 @@ fn a_seed_handle_derives_and_signs_without_giving_the_key_back() {
     let a = req(serde_json::json!({"op": "taproot_key", "private_key": k}));
     let b = req(serde_json::json!({"op": "taproot_key", "handle": h, "path": path}));
     assert_eq!(a, b);
-    let data = hex(b"uol/musig/secnonce test");
-    let a = req(serde_json::json!({"op": "keyed_mac", "private_key": k, "data": data}));
-    let b = req(serde_json::json!({"op": "keyed_mac", "handle": h, "path": path, "data": data}));
-    assert_eq!(a, b);
 
     let ed = "m/44'/501'/0'/0'";
     let by_seed = req(serde_json::json!({"op": "derive", "seed": hex(&seed[..]), "path": ed, "curve": "ed25519"}));
@@ -346,10 +342,47 @@ fn a_seed_handle_derives_and_signs_without_giving_the_key_back() {
 }
 
 #[test]
-fn the_keyed_mac_covers_labelled_data_only() {
+fn no_keyed_mac_is_left_to_open_a_sealed_nonce_with() {
     let k = "01".repeat(32);
-    let out = handle(&serde_json::json!({"op": "keyed_mac", "private_key": k, "data": hex(b"anything else")}));
+    let out = handle(&serde_json::json!({"op": "keyed_mac", "private_key": k, "data": hex(b"uol/musig/secnonce")}));
     assert!(out.get("error").is_some());
+}
+
+#[test]
+fn a_musig_nonce_leaves_sealed_and_signs_once() {
+    let u = |s: &str| unhex(s).unwrap().to_vec();
+    let k = "07".repeat(32);
+    let pk = req(serde_json::json!({"op": "public_key", "private_key": k, "curve": "secp256k1"}))["public_key"].as_str().unwrap().to_string();
+    let gen = req(serde_json::json!({"op": "musig_nonce_gen", "private_key": k, "public_key": pk, "rand": "42".repeat(32)}));
+    assert!(gen.get("secnonce").is_none());
+    let sealed = gen["sealed"].as_str().unwrap().to_string();
+    let pubnonce = gen["pubnonce"].as_str().unwrap().to_string();
+    // opening it by hand gives the nonce the BIP's NonceGen makes
+    let kb = u(&k);
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&kb);
+    let clear = uol_signer::nonce_seal(&key, &u(&pubnonce), &u(&sealed));
+    let (sec, pubn) = uol_signer::musig_nonce_gen(&key, &u(&pk), None, None, None, &[0x42u8; 32]).unwrap();
+    assert_eq!(&clear[..], &sec[..]);
+    assert_eq!(hex(&pubn), pubnonce);
+    let one = "00".repeat(31) + "01";
+    let sign = |sealed: &str, pubnonce: &str| {
+        handle(&serde_json::json!({"op": "musig_sign", "private_key": k, "sealed": sealed, "pubnonce": pubnonce,
+                                   "b": one, "e": one, "a": one, "g": one}))
+    };
+    // without its public nonce, or with another one, it does not open
+    let bare = handle(&serde_json::json!({"op": "musig_sign", "private_key": k, "sealed": sealed,
+                                          "b": one, "e": one, "a": one, "g": one}));
+    assert!(bare.get("error").is_some());
+    let mut other = u(&pubnonce);
+    other[5] ^= 1;
+    assert!(sign(&sealed, &hex(&other)).get("error").is_some());
+    let mut bent = u(&sealed);
+    bent[3] ^= 1;
+    assert!(sign(&hex(&bent), &pubnonce).get("error").is_some());
+    // it signs once; the second time is refused, whatever the caller kept
+    assert!(sign(&sealed, &pubnonce).get("psig").is_some());
+    assert!(sign(&sealed, &pubnonce)["error"].as_str().unwrap().contains("signs once"));
 }
 
 #[test]

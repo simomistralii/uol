@@ -19,8 +19,9 @@ the next:
 The secret nonce is what makes this dangerous: two partial signatures with the
 same secret nonce give the private key away (BIP-327). So it is kept sealed on
 disk, under a key derived from the signer's private key and the public nonce,
-in a file only its owner can read; it is bound to the exact message it was made
-for; and the file is erased before the partial signature is computed, so a
+in a file only its owner can read. uol-signer seals it as it makes it and opens
+it only to sign, so the nonce itself is never in Python. It is bound to the
+exact message it was made for; and the file is erased before the partial signature is computed, so a
 crash halfway through leaves no nonce to use twice. A PSBT that changed between
 the rounds is refused, and its nonce is erased unused.
 """
@@ -28,6 +29,7 @@ the rounds is refused, and its nonce is erased unused.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 
@@ -35,6 +37,7 @@ import uol_btc
 import uol_crypto
 import uol_musig
 import uol_psbt
+import uol_signer
 
 IN_TAP_INTERNAL_KEY = 0x17
 IN_MUSIG2_PARTICIPANT_PUBKEYS = 0x1A
@@ -108,10 +111,11 @@ def _per_signer(entries: list, ktype: int, agg: bytes) -> dict:
 # ------------------------------------------------------------------ the sealed secret nonce
 
 def _stream(sk, pubnonce: bytes, n: int) -> bytes:
-    # HMAC-SHA256 under the private key, computed in uol-signer when it holds the key
-    out, counter = b"", 0
+    # without uol-signer only: HMAC-SHA256 under the private key, the stream
+    # uol-signer seals its nonces with (so a file kept by either opens in either)
+    out, counter, raw = b"", 0, uol_signer.raw(sk)
     while len(out) < n:
-        out += uol_crypto.keyed_mac(sk, b"uol/musig/secnonce" + pubnonce + counter.to_bytes(4, "big"))
+        out += hmac.new(raw, b"uol/musig/secnonce" + pubnonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
         counter += 1
     return out[:n]
 
@@ -120,8 +124,11 @@ def _nonce_path(pubnonce: bytes) -> str:
     return os.path.join(state_dir(), hashlib.sha256(pubnonce).hexdigest()[:40] + ".json")
 
 
-def _keep(sk: bytes, pk: bytes, pubnonce: bytes, secnonce: bytearray, msg: bytes) -> None:
-    sealed = bytes(a ^ b for a, b in zip(secnonce, _stream(sk, pubnonce, len(secnonce))))
+def _keep(sk: bytes, pk: bytes, pubnonce: bytes, secnonce, msg: bytes) -> None:
+    if isinstance(secnonce, uol_musig.SealedNonce):
+        sealed = secnonce.sealed  # sealed by uol-signer already
+    else:
+        sealed = bytes(a ^ b for a, b in zip(secnonce, _stream(sk, pubnonce, len(secnonce))))
     record = json.dumps({"pk": pk.hex(), "msg": msg.hex(), "sealed": sealed.hex()}).encode()
     fd = os.open(_nonce_path(pubnonce), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as fh:
@@ -157,6 +164,8 @@ def _take(sk: bytes, pk: bytes, pubnonce: bytes, msg: bytes) -> bytearray:
         raise _err("UOL-MUSIG-007", "the transaction changed between the two rounds; its nonce is erased unused. "
                                     "Start again from round 1 with the new PSBT")
     sealed = bytes.fromhex(record["sealed"])
+    if uol_crypto._native(sk):
+        return uol_musig.SealedNonce(sealed, pubnonce)  # opened in uol-signer, to sign
     return bytearray(a ^ b for a, b in zip(sealed, _stream(sk, pubnonce, len(sealed))))
 
 
@@ -212,7 +221,8 @@ def nonce_round(mnemonic: str, chain: str, psbt_text: str, opts: dict) -> dict:
         output_key = uol_musig.taproot_context(keys).xonly()
         secnonce, pubnonce = uol_musig.nonce_gen(sk, pk, output_key, digests[n])
         _keep(sk, pk, pubnonce, secnonce, digests[n])
-        secnonce[:] = bytes(len(secnonce))
+        if isinstance(secnonce, bytearray):
+            secnonce[:] = bytes(len(secnonce))
         uol_psbt._set(psbt["inputs"][n], IN_MUSIG2_PUB_NONCE, pubnonce, keydata=pk + agg)
         added += 1
     waiting = _waiting(psbt, IN_MUSIG2_PUB_NONCE)
