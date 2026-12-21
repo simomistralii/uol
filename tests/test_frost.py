@@ -333,3 +333,178 @@ class AcrossMachines(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ------------------------------------------------------------------ no dealer: the distributed key generation
+
+import uol_frost_dkg as dkg  # noqa: E402
+
+
+class KeyGenerationVectors(unittest.TestCase):
+    def test_frost_core_dkg_vectors(self):
+        with open(os.path.join(VECTORS, "dkg-secp256k1.json")) as fh:
+            inp = json.load(fh)["inputs"]
+        commitments = {}
+        for i in ("1", "2", "3"):
+            p = inp[i]
+            c = [f.de_element(bytes.fromhex(x)) for x in p["vss_commitments"]]
+            commitments[int(i)] = c
+            self.assertTrue(dkg.verify_proof(int(i), c, bytes.fromhex(p["proof_of_knowledge"])))
+            self.assertFalse(dkg.verify_proof(int(i) % 3 + 1, c, bytes.fromhex(p["proof_of_knowledge"])))
+        p1 = inp["1"]
+        a = [int(p1["signing_key"], 16), int(p1["coefficient"], 16)]
+        self.assertEqual(f.ser_element(f._mul(a[0])).hex(), p1["vss_commitments"][0])
+        total = f._poly(a, 1)
+        for j, s in p1["signing_shares"].items():
+            self.assertTrue(f.vss_verify(int(s, 16), 1, commitments[int(j)]))
+            total += int(s, 16)
+        self.assertEqual(f.ser_scalar(total).hex(), p1["signing_share"])
+        summed = [None, None]
+        for c in commitments.values():
+            summed = [f._add(x, y) for x, y in zip(summed, c)]
+        self.assertEqual(f.ser_element(summed[0]).hex(), inp["verifying_key"])
+        for i in ("1", "2", "3"):
+            self.assertEqual(f.ser_element(f.verifying_share(summed, int(i))).hex(), inp[i]["verifying_share"])
+
+    def test_our_own_proof_verifies_and_a_changed_one_does_not(self):
+        a0 = f._random_scalar()
+        proof = dkg.proof_of_knowledge(4, a0)
+        self.assertTrue(dkg.verify_proof(4, [f._mul(a0)], proof))
+        self.assertFalse(dkg.verify_proof(5, [f._mul(a0)], proof))
+        self.assertFalse(dkg.verify_proof(4, [f._mul(a0 + 1)], proof))
+        self.assertFalse(dkg.verify_proof(4, [f._mul(a0)], proof[:-1] + bytes([proof[-1] ^ 1])))
+        self.assertFalse(dkg.verify_proof(4, [f._mul(a0)], b"\x02" * 10))
+
+
+class KeyGeneration(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.work, True)
+        self.addCleanup(os.environ.pop, "UOL_STATE_DIR", None)
+
+    def dirs(self, n):
+        return {i: os.path.join(self.work, "p%d" % i) for i in range(1, n + 1)}
+
+    def run_all(self, k=2, n=3):
+        dirs = self.dirs(n)
+        r1 = {i: dkg.begin(CHAIN, k, n, i, dirs[i])["round1"] for i in dirs}
+        prints = {dkg.round2(dirs[i], [r1[j] for j in dirs if j != i])["fingerprint"] for i in dirs}
+        self.assertEqual(len(prints), 1)
+        out = {}
+        for i in dirs:
+            mine = [os.path.join(dirs[j], "round2-%d-to-%d.json" % (j, i)) for j in dirs if j != i]
+            out[i] = dkg.finish(dirs[i], mine)
+        return dirs, r1, out
+
+    def test_every_machine_builds_the_same_key_and_no_one_holds_it(self):
+        dirs, _r1, out = self.run_all(3, 5)
+        self.assertEqual(len({o["address"] for o in out.values()}), 1)
+        self.assertEqual(len({o["fingerprint"] for o in out.values()}), 1)
+        for i, d in dirs.items():
+            self.assertNotIn("secret.json", os.listdir(d))
+            self.assertEqual(stat.S_IMODE(os.stat(out[i]["share"]).st_mode), 0o600)
+            self.assertEqual(f.check(out[i]["share"])["identifier"], i)
+            for name in os.listdir(d):
+                with open(os.path.join(d, name)) as fh:
+                    text = fh.read()
+                self.assertNotIn("coefficients", text)
+        # any 3 of the 5 shares give the group's secret; no file held it
+        shares = {i: int(json.load(open(out[i]["share"]))["signing_share"], 16) for i in out}
+        secret = sum(shares[i] * f.lagrange([1, 3, 5], i) for i in (1, 3, 5)) % f.N
+        self.assertEqual(f.ser_element(f._mul(secret)).hex(), out[1]["group_key"])
+
+    def test_the_shares_spend_through_a_psbt(self):
+        _dirs, _r1, out = self.run_all()
+        with open(out[1]["group"]) as fh:
+            group = dict(json.load(fh))
+        text = make_psbt(group)
+        for round_ in ("nonce", "sign"):
+            for i in (3, 2):
+                os.environ["UOL_STATE_DIR"] = os.path.join(self.work, "state-%d" % i)
+                fn = fp.nonce_round if round_ == "nonce" else fp.sign_round
+                result = fn(out[i]["share"], CHAIN, text)
+                text = result["psbt"]
+        self.assertTrue(result["complete"])
+
+    def test_steps_in_order_and_every_participant_needed(self):
+        dirs = self.dirs(3)
+        r1 = {i: dkg.begin(CHAIN, 2, 3, i, dirs[i])["round1"] for i in dirs}
+        self.assertEqual(code(dkg.begin, CHAIN, 2, 3, 1, dirs[1]), "UOL-FROST-004")
+        self.assertEqual(code(dkg.finish, dirs[1], []), "UOL-FROST-011")
+        self.assertEqual(code(dkg.round2, dirs[1], [r1[2]]), "UOL-FROST-011")
+        self.assertEqual(code(dkg.round2, dirs[1], [r1[2], r1[2]]), "UOL-FROST-008")
+        dkg.round2(dirs[1], [r1[2], r1[3], r1[1]])  # its own file again is harmless
+        self.assertEqual(code(dkg.round2, dirs[1], [r1[2], r1[3]]), "UOL-FROST-011")
+        dkg.round2(dirs[2], [r1[1], r1[3]])
+        self.assertEqual(code(dkg.finish, dirs[1], [os.path.join(dirs[2], "round2-2-to-1.json")]),
+                         "UOL-FROST-011")
+        self.assertEqual(code(dkg.finish, dirs[1], [os.path.join(dirs[2], "round2-2-to-3.json")]),
+                         "UOL-FROST-008")
+
+    def test_parameters_and_impossible_keys(self):
+        self.assertEqual(code(dkg.begin, CHAIN, 1, 3, 1, os.path.join(self.work, "a")), "UOL-FROST-002")
+        self.assertEqual(code(dkg.begin, CHAIN, 2, 3, 4, os.path.join(self.work, "b")), "UOL-FROST-002")
+        self.assertEqual(code(dkg.begin, "btc-mainnet", 2, 3, 1, os.path.join(self.work, "c")), "UOL-FROST-002")
+        a = dkg.begin(CHAIN, 2, 3, 1, os.path.join(self.work, "d"))["round1"]
+        b = dkg.begin(CHAIN, 2, 4, 2, os.path.join(self.work, "e"))["round1"]
+        c = dkg.begin(CHAIN, 2, 3, 3, os.path.join(self.work, "g"))["round1"]
+        self.assertEqual(code(dkg.round2, os.path.join(self.work, "d"), [b, c]), "UOL-FROST-008")
+
+    def test_a_forged_commitment_is_named(self):
+        dirs = self.dirs(3)
+        r1 = {i: dkg.begin(CHAIN, 2, 3, i, dirs[i])["round1"] for i in dirs}
+        data = json.load(open(r1[3]))
+        data["commitment"][0] = f.ser_element(f._mul(7)).hex()  # a key participant 3 cannot prove
+        forged = os.path.join(self.work, "forged.json")
+        with open(forged, "w") as fh:
+            json.dump(data, fh)
+        with self.assertRaises(ValueError) as ctx:
+            dkg.round2(dirs[1], [r1[2], forged])
+        self.assertTrue(str(ctx.exception).startswith("UOL-FROST-009: participant 3"))
+
+    def run_to_round2(self):
+        dirs = self.dirs(3)
+        r1 = {i: dkg.begin(CHAIN, 2, 3, i, dirs[i])["round1"] for i in dirs}
+        for i in dirs:
+            dkg.round2(dirs[i], [r1[j] for j in dirs if j != i])
+        return dirs, r1
+
+    def test_a_changed_share_is_refused_before_it_is_read(self):
+        dirs, _r1 = self.run_to_round2()
+        path = os.path.join(dirs[2], "round2-2-to-1.json")
+        box = json.load(open(path))
+        ct = bytearray(bytes.fromhex(box["ciphertext"]))
+        ct[0] ^= 1
+        box["ciphertext"] = ct.hex()
+        with open(path, "w") as fh:
+            json.dump(box, fh)
+        self.assertEqual(code(dkg.finish, dirs[1], [path, os.path.join(dirs[3], "round2-3-to-1.json")]),
+                         "UOL-FROST-010")
+
+    def test_a_wrong_share_that_authenticates_is_named(self):
+        # participant 2 encrypts a value off their own polynomial, properly
+        dirs, r1 = self.run_to_round2()
+        sec = json.load(open(os.path.join(dirs[2], "secret.json")))
+        session = bytes.fromhex(sec["session"])
+        enc = f.de_scalar(bytes.fromhex(sec["encryption_secret"]))
+        their = f.de_element(bytes.fromhex(json.load(open(r1[1]))["encryption_key"]))
+        box = dkg.seal(enc, their, session, 2, 1, 12345)
+        path = os.path.join(dirs[2], "round2-2-to-1.json")
+        with open(path, "w") as fh:
+            json.dump(dict(box, format=dkg.ROUND2_FORMAT, sender=2, recipient=1, session=session.hex()), fh)
+        with self.assertRaises(ValueError) as ctx:
+            dkg.finish(dirs[1], [path, os.path.join(dirs[3], "round2-3-to-1.json")])
+        self.assertTrue(str(ctx.exception).startswith("UOL-FROST-009: participant 2"))
+
+    def test_two_different_round1_sets_do_not_mix(self):
+        # participant 3 is shown another participant 2: the fingerprints differ,
+        # and 3's share to 1 is refused
+        dirs = self.dirs(3)
+        r1 = {i: dkg.begin(CHAIN, 2, 3, i, dirs[i])["round1"] for i in dirs}
+        other2 = dkg.begin(CHAIN, 2, 3, 2, os.path.join(self.work, "impostor"))["round1"]
+        a = dkg.round2(dirs[1], [r1[2], r1[3]])["fingerprint"]
+        dkg.round2(dirs[2], [r1[1], r1[3]])
+        b = dkg.round2(dirs[3], [r1[1], other2])["fingerprint"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(code(dkg.finish, dirs[1], [os.path.join(dirs[2], "round2-2-to-1.json"),
+                                                    os.path.join(dirs[3], "round2-3-to-1.json")]), "UOL-FROST-010")

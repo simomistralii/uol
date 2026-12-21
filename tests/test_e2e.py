@@ -1139,6 +1139,33 @@ class ProvenChains(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+    def test_frost_key_generation_with_no_dealer_on_three_machines(self):
+        work = tempfile.mkdtemp()
+        try:
+            dirs = {i: os.path.join(work, "p%d" % i) for i in (1, 2, 3)}
+            for i, d in dirs.items():
+                out = run_uol("frost", "dkg", "begin", "--chain", "btc-regtest", "--threshold", "2", "--count", "3",
+                              "--id", str(i), "--dir", d).stdout
+                self.assertIn("participant %d of a 2-of-3 key on btc-regtest: step 1 done" % i, out)
+            r1 = {i: os.path.join(d, "round1-%d.json" % i) for i, d in dirs.items()}
+            prints = set()
+            for i, d in dirs.items():
+                out = run_uol("frost", "dkg", "round2", "--dir", d, *[r1[j] for j in dirs if j != i]).stdout
+                prints.add([l for l in out.splitlines() if l.startswith("fingerprint")][0])
+            self.assertEqual(len(prints), 1)
+            addresses = set()
+            for i, d in dirs.items():
+                mine = [os.path.join(dirs[j], "round2-%d-to-%d.json" % (j, i)) for j in dirs if j != i]
+                out = run_uol("frost", "dkg", "finish", "--dir", d, *mine).stdout
+                addresses.add([l for l in out.splitlines() if l.startswith("a 2-of-3 FROST key")][0])
+                self.assertIn("consistent: share %d" % i,
+                              run_uol("frost", "check", os.path.join(d, "share-%d.json" % i)).stdout)
+            self.assertEqual(len(addresses), 1)
+            again = run_uol("frost", "dkg", "finish", "--dir", dirs[1], expect_ok=False)
+            self.assertIn("UOL-FROST-011", again.stderr)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

@@ -31,6 +31,7 @@ import uol_btc  # noqa: E402
 import uol_bytecode  # noqa: E402
 import uol_crypto  # noqa: E402
 import uol_frost  # noqa: E402
+import uol_frost_dkg  # noqa: E402
 import uol_frost_psbt  # noqa: E402
 import uol_mpt  # noqa: E402
 import uol_psbt  # noqa: E402
@@ -102,6 +103,19 @@ def _frost_samples() -> tuple:
 FROST_SHARE, FROST_PSBT = _frost_samples()
 
 
+def _dkg_round1_sample() -> bytes:
+    import json
+    a0, a1 = 0x5150 * 7907, 0x4242 * 6151
+    data = {"format": uol_frost_dkg.ROUND1_FORMAT, "chain": "btc-regtest", "threshold": 2, "count": 3,
+            "identifier": 2, "commitment": [uol_frost.ser_element(uol_frost._mul(c)).hex() for c in (a0, a1)],
+            "encryption_key": uol_frost.ser_element(uol_frost._mul(99991)).hex(),
+            "proof": uol_frost_dkg.proof_of_knowledge(2, a0, rand=lambda n: bytes([7]) * n).hex()}
+    return json.dumps(data, sort_keys=True).encode()
+
+
+DKG_ROUND1 = _dkg_round1_sample()
+
+
 def _rlp_sample() -> bytes:
     return uol_mpt.rlp_encode([b"\x01", [b"cat", b"dog" * 30], b"", [[b"\x80"], b"x" * 70]])
 
@@ -135,6 +149,7 @@ SAMPLES = {
                       b"f((uint8,bytes32)[2][] calldata xs, tuple(string s) t) returns (bool[3] ok)"],
     "frost-share": [FROST_SHARE],
     "frost-psbt": [FROST_PSBT],
+    "frost-dkg-round1": [DKG_ROUND1],
     "mnemonic": [b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
                  b"test test test test test test test test test test test junk"],
 }
@@ -219,6 +234,17 @@ def _frost_psbt(data: bytes):
         uol_frost_psbt._shares(entries)
 
 
+def _frost_dkg_round1(data: bytes):
+    import json
+    try:
+        parsed = json.loads(data)
+    except (ValueError, RecursionError):
+        raise ValueError("not JSON") from None
+    if not isinstance(parsed, dict):
+        raise ValueError("not an object")
+    uol_frost_dkg._parse_round1(parsed)
+
+
 def _mnemonic(data: bytes):
     if not uol_crypto.validate_mnemonic(data.decode("utf-8", errors="replace")):
         raise ValueError("not a valid mnemonic")
@@ -238,6 +264,7 @@ TARGETS = {
     "abi-signature": (_abi_signature, "abi-signature"),
     "frost-share": (_frost_share, "frost-share"),
     "frost-psbt": (_frost_psbt, "frost-psbt"),
+    "frost-dkg-round1": (_frost_dkg_round1, "frost-dkg-round1"),
 }
 
 

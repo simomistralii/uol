@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-224 codes in 39 groups.
+228 codes in 39 groups.
 
 ## ABI
 
@@ -167,10 +167,14 @@ raises, both fail the build.
 | `UOL-FROST-001` | signer %d's nonce commitments in the PSBT are malformed | `sidecar/uol_frost_psbt.py` |
 | `UOL-FROST-002` | the sending address is not the Taproot address of this FROST group key; | `sidecar/uol_frost_psbt.py` |
 | `UOL-FROST-003` | the inputs of this PSBT have different signing sets; each signer takes | `sidecar/uol_frost_psbt.py` |
-| `UOL-FROST-004` | %s is not empty; shares are written to a new, empty directory | `sidecar/uol_frost.py` |
+| `UOL-FROST-004` | %s is not empty; a key generation starts in a new, empty directory | `sidecar/uol_frost_dkg.py` |
 | `UOL-FROST-005` | signer %d gave no commitments in round 1, so is not in this signing set | `sidecar/uol_frost_psbt.py` |
 | `UOL-FROST-006` | this machine holds no secret nonces for this signer's commitments in the | `sidecar/uol_frost_psbt.py` |
 | `UOL-FROST-007` | the transaction changed between the two rounds; the nonces are erased | `sidecar/uol_frost_psbt.py` |
+| `UOL-FROST-008` | participant %d's round-1 file is for a %d-of-%d key on %s; this one is | `sidecar/uol_frost_dkg.py` |
+| `UOL-FROST-009` | participant %d's proof of knowledge does not verify: their commitment | `sidecar/uol_frost_dkg.py` |
+| `UOL-FROST-010` | participant %d's round-2 share does not authenticate: it was changed, or it | `sidecar/uol_frost_dkg.py` |
+| `UOL-FROST-011` | %s holds no key generation in progress (no secret.json): run begin first, | `sidecar/uol_frost_dkg.py` |
 
 ## HIST
 

@@ -15,5 +15,11 @@ Apache-2.0), as published on crates.io at version 2.1.0, from each crate's
   the BIP-340 variant, "FROST-secp256k1-SHA256-TR-v1", whose signatures are
   ordinary 64-byte Schnorr signatures.
 
-`tests/test_frost.py` runs all four: key shares, nonces and commitments, binding
+- `dkg-secp256k1.json`, from `frost-secp256k1` (`vectors_dkg.json`): one
+  participant's view of a 2-of-3 distributed key generation, the proofs of
+  knowledge of all three, the shares participant 1 receives, its final share,
+  every verifying share and the group key.
+
+`tests/test_frost.py` runs the four signing files: key shares, nonces and commitments, binding
 factors, signature shares and the final signature.
+It also runs the key generation file against `sidecar/uol_frost_dkg.py`.
