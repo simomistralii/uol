@@ -1,0 +1,28 @@
+// airgap.evm.uol - an EVM transaction signed on a machine with no network.
+//
+// Three steps, normally on two machines:
+//   1. online, with no key: sign_request reads the nonce, the fees and the gas
+//      from your node and returns an eth-sign-request (ERC-4527), the text of
+//      the QR code a hardware wallet or an offline UOL machine reads;
+//   2. offline, with no node: sign(phrase, chain, {"request": ...}) checks the
+//      request (a plain EIP-1559 transfer or call, for this key, under the fee
+//      ceiling) and returns an eth-signature, the QR code that goes back;
+//   3. online: attach_signature checks that the signature is the request's
+//      own address's, and returns the transaction to broadcast.
+// Here the three run in one program against anvil (127.0.0.1:8545); the phrase
+// is anvil's public test phrase.
+mode sign
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let req = sign_request(eth, "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720", {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1000000000000000, "path": "m/44'/60'/0'/0/9"})
+print("request for nonce " + str(req["nonce"]) + ", " + str(len(req["request"])) + " characters of QR text")
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let answer = sign(phrase, "eth-devnet", {"request": req["request"]})
+  let tx = attach_signature(req["request"], answer["signature"])
+  print("signature checked: " + str(tx["signature_checked"]))
+  let sent = broadcast(eth, tx)
+  print("mined " + str(sent["mined"]) + " status " + str(sent["status"]))
+}

@@ -47,6 +47,9 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "airgap.request" => json!({"request": "ur:eth-sign-request/x", "from": params["from"], "nonce": 5, "signed_locally": false}),
+            "airgap.sign" => json!({"signature": "ur:eth-signature/x", "raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
+            "airgap.attach" => json!({"raw_tx": "0x02", "hash": "0x01", "chain_id": 31337, "signature_checked": true}),
             "stream.next" => {
                 // two blocks per call, numbered after the cursor this stream sent
                 let next = params["cursors"][0]["next"].as_i64().unwrap_or(100);
@@ -1970,4 +1973,52 @@ fn a_stream_is_read_by_a_for_loop_pulled_and_bounded() {
     let ar = parse_ok(&format!("mode read\n{}print(تدفق(eth, \"blocks\"))", node)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
+}
+
+#[test]
+fn a_transaction_is_requested_online_signed_offline_and_attached() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let from = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
+    let to = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    // online, with no key: a read, so it runs under --read-only
+    let src = format!("mode read\n{}let r = sign_request(eth, \"{}\", {{\"to\": \"{}\", \"value\": 1}})\nprint(r[\"request\"])", node, from, to);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["ur:eth-sign-request/x"]);
+    // the addresses are checked before anything is asked
+    let (program, _) = analyze(&format!("mode read\n{}print(sign_request(eth, \"{}\", {{\"to\": \"{}\"}}))", node, from.to_lowercase(), to))
+        .unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ADDR-003");
+    assert!(backend.calls.is_empty());
+    expect_refusal(&format!("mode audit\n{}print(sign_request(eth, \"{}\", {{\"to\": \"{}\"}}))", node, from, to), "UOL-MODE-003");
+    // offline: sign reads the request and asks no node (no node is even declared)
+    let src = "mode sign\nsecure {\n@secret let k = \"test test test test test test test test test test test junk\"\nlet s = sign(k, \"eth-devnet\", {\"request\": \"ur:eth-sign-request/x\"})\nprint(s[\"signature\"])\n}";
+    let (program, _) = analyze(src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["ur:eth-signature/x"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "airgap.sign").expect("airgap.sign called");
+    assert!(params.get("urls").is_none());
+    // online again: what attach_signature returns can be broadcast; a map that
+    // merely looks signed cannot
+    let src = format!("mode sign\n{}let t = attach_signature(\"ur:eth-sign-request/x\", \"ur:eth-signature/x\")\nprint(broadcast(eth, t)[\"tx_hash\"])", node);
+    analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    expect_refusal(&format!("mode sign\n{}let t = {{\"raw_tx\": \"0x02\"}}\nprint(broadcast(eth, t))", node), "UOL-SEC-002");
+    let (program, _) = analyze("mode audit\nprint(attach_signature(\"a\", \"b\")[\"signature_checked\"])").unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["true"]);
+    for (en, fr, ar) in [("sign_request", "demande_signature", "طلب_توقيع"), ("attach_signature", "joindre_signature", "أرفق_التوقيع")] {
+        let p = |w: &str| parse_ok(&format!("mode read\n{}print({}(eth, \"a\", {{}}))", node, w)).to_json();
+        assert_eq!(p(en), p(fr));
+        assert_eq!(p(en), p(ar));
+    }
 }

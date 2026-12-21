@@ -48,6 +48,15 @@
 
 ### Added
 
+- **Air-gapped EVM signing, in the QR format hardware wallets read.**
+  `sign_request(node, from, tx)` (`demande_signature`, `طلب_توقيع`) builds an
+  ERC-4527 `eth-sign-request` online with no key; `sign(key, chain, {"request":
+  ...})` checks and signs it offline with no node, returning an
+  `eth-signature`; `attach_signature(request, signature)` (`joindre_signature`,
+  `أرفق_التوقيع`) checks who signed and gives the transaction to broadcast.
+  Uniform Resources (CBOR, Bytewords) are held to Blockchain Commons' published
+  examples (`UOL-UR-001` to `-005`, `examples/airgap.evm.uol`,
+  `docs/deviations.md` section 72). Proven on anvil.
 - **`stream(nodes, "blocks" | "events"[, options])`** (`flux`, `تدفق`): new
   blocks (EVM, Bitcoin-family, Solana) or decoded contract events (EVM) from
   one node or several, read by a `for` loop that asks again only when it has

@@ -60,6 +60,60 @@ def rlp_encode(item) -> bytes:
     raise TypeError("cannot RLP-encode %r" % (type(item),))
 
 
+def rlp_decode(data: bytes, depth: int = 0):
+    """One RLP item, the whole input: bytes, or a list of items. Non-canonical
+    lengths are refused, so one transaction has one encoding."""
+    item, at = _rlp_item(bytes(data), 0, depth)
+    if at != len(data):
+        raise ValueError("RLP: %d bytes after the item" % (len(data) - at))
+    return item
+
+
+def _rlp_len(d: bytes, at: int, size: int) -> int:
+    if at + size > len(d) or d[at] == 0:
+        raise ValueError("RLP: a length that is cut short or has a leading zero")
+    n = int.from_bytes(d[at:at + size], "big")
+    if n < 56:
+        raise ValueError("RLP: a long length that fits in a short one")
+    return n
+
+
+def _rlp_item(d: bytes, at: int, depth: int):
+    if depth > 16:
+        raise ValueError("RLP: nested too deeply")
+    if at >= len(d):
+        raise ValueError("RLP: the item ends early")
+    b = d[at]
+    if b < 0x80:
+        return d[at:at + 1], at + 1
+    if b < 0xB8:
+        n, start = b - 0x80, at + 1
+        if n == 1 and start < len(d) and d[start] < 0x80:
+            raise ValueError("RLP: a single byte under 0x80 is its own encoding")
+    elif b < 0xC0:
+        size = b - 0xB7
+        n, start = _rlp_len(d, at + 1, size), at + 1 + size
+    else:
+        if b < 0xF8:
+            n, start = b - 0xC0, at + 1
+        else:
+            size = b - 0xF7
+            n, start = _rlp_len(d, at + 1, size), at + 1 + size
+        end = start + n
+        if end > len(d):
+            raise ValueError("RLP: a list runs past the end")
+        out, pos = [], start
+        while pos < end:
+            item, pos = _rlp_item(d, pos, depth + 1)
+            out.append(item)
+        if pos != end:
+            raise ValueError("RLP: a list's items overrun it")
+        return out, end
+    if start + n > len(d):
+        raise ValueError("RLP: a string runs past the end")
+    return d[start:start + n], start + n
+
+
 # --------------------------------------------------------------------------
 # EVM EIP-1559
 # --------------------------------------------------------------------------
@@ -108,16 +162,16 @@ def check_destination(chain: str, tx: dict) -> str:
     return uol_address.validate(chain, to, strict=True)["address"]
 
 
-def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = None) -> dict:
-    """Build, sign and describe an EIP-1559 transaction. Nothing is sent here."""
+def _evm_chain(chain: str) -> str:
     c = uol_crypto.normalize_chain(chain)
     if uol_crypto.family_of(c) not in ("eth", "bnb", "polygon", "arbitrum", "optimism", "base", "avalanche"):
         raise ValueError("EIP-1559 is an EVM transaction; %s is not an EVM chain" % c)
-    to = check_destination(c, tx)
-    acct = uol_crypto.derive_account(mnemonic, c, tx.get("path"))
-    from_addr = acct["address"]
-    priv = acct.pop("key")
+    return c
 
+
+def prepare_eip1559(chain: str, from_addr: str, tx: dict, urls: list | None, to: str) -> dict:
+    """Everything an EIP-1559 transaction needs from the node, with no key:
+    nonce, chain id, fees, gas (from a simulation), and the fields to sign."""
     urls = urls or []
     if not urls:
         raise ValueError("signing a transaction needs the node it is meant for, to read nonce and chain id")
@@ -191,14 +245,16 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         left_at_most = gas * (max_fee - base_fee)
 
     fields = [chain_id, nonce, tip, max_fee, gas, to, value, data, []]
-    signing_payload = b"\x02" + rlp_encode(fields)
-    digest = uol_crypto.keccak256(signing_payload)
-    r, s, recid = uol_crypto.ecdsa_sign_recoverable(priv, digest)
-    raw = b"\x02" + rlp_encode(fields + [recid, r, s])
-    raw_hex = "0x" + raw.hex()
+    extra = {"sweep": True, "left_behind_at_most": str(left_at_most)} if sweep else {}
+    return {"fields": fields, "from": from_addr, "extra": extra}
+
+
+def describe_eip1559(fields: list, from_addr: str) -> dict:
+    """The fields of an EIP-1559 transaction, as a program reads them."""
+    chain_id, nonce, tip, max_fee, gas, to, value = fields[:7]
+    if isinstance(to, (bytes, bytearray)):
+        to = uol_crypto.eip55(bytes(to).hex()) if to else ""
     return {
-        "raw_tx": raw_hex,
-        "hash": "0x" + uol_crypto.keccak256(raw).hex(),
         "from": from_addr,
         "to": to,
         "value": str(value),
@@ -209,9 +265,32 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
         "chain_id": chain_id,
         "network": TESTNET_NAMES.get(chain_id, "chain-id-%d" % chain_id),
         "type": "eip1559",
-        **({"sweep": True, "left_behind_at_most": str(left_at_most)} if sweep else {}),
-        "signed_locally": True,
     }
+
+
+def signed_eip1559(fields: list, recid: int, r: int, s: int) -> dict:
+    raw = b"\x02" + rlp_encode(list(fields) + [recid, r, s])
+    return {"raw_tx": "0x" + raw.hex(), "hash": "0x" + uol_crypto.keccak256(raw).hex()}
+
+
+def eip1559_digest(fields: list) -> bytes:
+    return uol_crypto.keccak256(b"\x02" + rlp_encode(fields))
+
+
+def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = None) -> dict:
+    """Build, sign and describe an EIP-1559 transaction. Nothing is sent here."""
+    c = _evm_chain(chain)
+    to = check_destination(c, tx)
+    acct = uol_crypto.derive_account(mnemonic, c, tx.get("path"))
+    priv = acct.pop("key")
+    prep = prepare_eip1559(c, acct["address"], tx, urls, to)
+    fields = prep["fields"]
+    r, s, recid = uol_crypto.ecdsa_sign_recoverable(priv, eip1559_digest(fields))
+    out = signed_eip1559(fields, recid, r, s)
+    out.update(describe_eip1559(fields, acct["address"]))
+    out.update(prep["extra"])
+    out["signed_locally"] = True
+    return out
 
 
 #: chains whose writes this build has actually run against a real node. Adding a

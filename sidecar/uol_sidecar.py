@@ -243,6 +243,35 @@ def _m_tx_build(params):
     return out
 
 
+def _m_airgap_request(params):
+    """Online, with no key: an eth-sign-request (ERC-4527) for an offline signer."""
+    import uol_airgap
+    _airgap()
+    for url in params.get("urls") or []:
+        uol_rpc.check_url(url)
+    out = uol_airgap.request(params["chain"], params["from"], params.get("tx") or {}, params.get("urls") or [])
+    LOG.append("sign_request", {"chain": params["chain"], "from": out["from"], "to": out["to"],
+                                "value": out["value"], "request_id": out.get("request_id")})
+    return out
+
+
+def _m_airgap_sign(params):
+    """Offline, with no node: sign an eth-sign-request (this runs under --airgap)."""
+    import uol_airgap
+    out = uol_airgap.sign(params["mnemonic"], params["chain"], params["request"], params.get("tx") or {})
+    LOG.append("sign", {"what": "eth-sign-request", "chain": params["chain"], "hash": out["hash"],
+                        "to": out["to"], "value": out["value"], "request_id": out.get("request_id")})
+    return out
+
+
+def _m_airgap_attach(params):
+    """Join a signature made offline to its request, after checking who signed."""
+    import uol_airgap
+    out = uol_airgap.attach(params["request"], params["signature"])
+    LOG.append("attach", {"hash": out["hash"], "from": out["from"], "request_id": out.get("request_id")})
+    return out
+
+
 def _m_stream_next(params):
     """What is new on a stream's nodes since its cursors (the loop asks again)."""
     import uol_stream
@@ -358,6 +387,9 @@ def _m_audit_curve(params):
 
 
 METHODS = {
+    "airgap.request": _m_airgap_request,
+    "airgap.sign": _m_airgap_sign,
+    "airgap.attach": _m_airgap_attach,
     "stream.next": _m_stream_next,
     "wallet.rotate": _m_wallet_rotate,
     "wallet.verify_rotation": _m_wallet_verify_rotation,

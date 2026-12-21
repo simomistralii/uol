@@ -72,6 +72,8 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("MUSIG_KEY", &["musig_key", "clé_musig", "cle_musig", "مفتاح_مشترك"]),
     ("SHAMIR_SPLIT", &["shamir_split", "partager_phrase", "قسّم_العبارة", "قسم_العبارة"]),
     ("SHAMIR_COMBINE", &["shamir_combine", "réunir_parts", "reunir_parts", "اجمع_الأجزاء"]),
+    ("SIGN_REQUEST", &["sign_request", "demande_signature", "طلب_توقيع"]),
+    ("ATTACH_SIGNATURE", &["attach_signature", "joindre_signature", "أرفق_التوقيع"]),
     ("STREAM", &["stream", "flux", "تدفق"]),
     ("ROTATE", &["rotate", "changer_clé", "changer_cle", "بدّل_المفتاح", "بدل_المفتاح"]),
     ("VERIFY_ROTATION", &["verify_rotation", "vérifier_rotation", "verifier_rotation", "تحقق_من_التبديل"]),

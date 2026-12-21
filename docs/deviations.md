@@ -2467,3 +2467,57 @@ fit, and `reorg(node, ...)` measures the depth. Events are EVM logs only, and
 a stream of an address's transactions, or of Solana or Bitcoin events, is not
 built. Solana blocks carry no transaction count and are read at the confirmed
 level, so a replaced Solana block is not marked.
+
+## 72. Air-gapped EVM signing: ERC-4527 requests and signatures, as QR text
+
+**What the specification asks.** "QR-based signing (EVM/Solana)" beside PSBT
+as air-gapped primitives (requirements 15 and 19), and a fully offline mode
+whose signed artefact a second, online machine can check. Section 46 built the
+PSBT workflow for Bitcoin.
+
+**What this build does.** Three steps, normally on two machines, in the format
+that air-gapped hardware wallets read (ERC-4527, as Uniform Resources):
+
+- `sign_request(node, from, tx)` (`demande_signature`, `طلب_توقيع`) runs online
+  with no key, in read or sign mode and under `--read-only`: it reads the
+  nonce, the chain id and the fees from the user's node, simulates the call for
+  its gas, and returns an `eth-sign-request` (`ur:eth-sign-request/...`, the
+  text of a QR code) with the unsigned EIP-1559 transaction, the chain id, the
+  derivation path (`"path"`, BIP-44 account 0 by default, and the master key
+  fingerprint if `"xfp"` names it), the sender's address and a fresh request id;
+- `sign(key, chain, {"request": ...})` runs offline with no node (under
+  `--airgap`): it decodes the request and signs only an EIP-1559 transfer or
+  call, with a recipient and no access list, whose chain id agrees with itself
+  and is not a mainnet's, for the address the request names (the key at the
+  request's path must be that address), under the same fee ceiling as any send
+  (`UOL-FEE-004`). It answers an `eth-signature` with the request's id, and the
+  signed transaction too;
+- `attach_signature(request, signature)` (`joindre_signature`,
+  `أرفق_التوقيع`) joins the two on the online machine: it recovers the signer
+  from the signature and requires the request's own address and id, refuses a
+  high-s signature, and returns the signed transaction, which the compiler lets
+  `broadcast` send, as it does a `sign` result.
+
+Underneath, `sidecar/uol_ur.py` writes and reads deterministic CBOR (the subset
+UR types use: no floats, no indefinite lengths, sorted map keys, a depth
+bound), Bytewords with their CRC-32, and single-part URs.
+
+The proofs: the Bytewords word list, the worked example (CBOR body, CRC-32,
+words and minimal form) and the two single-part `ur:seed` examples of
+Blockchain Commons' papers, decoded and encoded back byte for byte; every
+letter pair of a minimal Bytewords changed is caught by the checksum. The three
+steps give the same signed bytes as signing directly (RFC 6979), the signer
+asks no node, and a request for another key, a message, typed data, a legacy
+transaction, another chain id, mainnet, a contract creation, an access list or
+a fee above the ceiling is refused; a signature from another key, for another
+request or high-s is refused at attach. On anvil, a transaction requested,
+signed with every node call replaced by a failure, and attached is mined from
+the right account, and `examples/airgap.evm.uol` runs end to end.
+
+**What it is not.** Single-part URs only: the animated, fountain-coded QR codes
+that long requests need are refused (`UOL-UR-002`). Messages (EIP-191), typed
+data (EIP-712), legacy and EIP-2930 transactions and Solana's QR format are not
+signed this way. No hardware wallet has been tested against these requests;
+they follow ERC-4527's CDDL and the layout of Keystone's registry, and ERC-4527
+publishes no test vectors. The QR image itself is drawn by whatever shows the
+text.
