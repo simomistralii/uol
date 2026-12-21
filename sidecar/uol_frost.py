@@ -299,17 +299,63 @@ def _ref_commit(suite: Suite, share: int, hiding_rand: bytes, binding_rand: byte
     return (hiding, binding), (_mul(hiding), _mul(binding))
 
 
-def commit(suite: Suite, share: int, hiding_rand: bytes | None = None, binding_rand: bytes | None = None):
+class ShareHandle:
+    """A signing share that uol-signer read from its file and keeps: Python holds
+    only this name for it. `close()` has the signer wipe it."""
+
+    __slots__ = ("handle",)
+
+    def __init__(self, handle: str):
+        self.handle = handle
+
+    def close(self) -> None:
+        if self.handle is not None:
+            try:
+                uol_signer.call("frost_share_close", share_handle=self.handle)
+            except (OSError, RuntimeError, ValueError):
+                pass  # a restarted signer has already forgotten it
+            self.handle = None
+
+    def __repr__(self) -> str:
+        return "ShareHandle(open)" if self.handle else "ShareHandle(closed)"
+
+
+class SealedNonces:
+    """FROST's two secret nonces as uol-signer gives them: sealed under the
+    signing share and bound to their commitments (D || E). Only the signer opens
+    them, to sign once."""
+
+    __slots__ = ("sealed", "commitment", "used")
+
+    def __init__(self, sealed: bytes, commitment: bytes):
+        self.sealed, self.commitment, self.used = bytes(sealed), bytes(commitment), False
+
+    def __repr__(self) -> str:
+        return "SealedNonces(%s...)" % self.commitment[:4].hex()
+
+
+def _share_args(share) -> dict:
+    if isinstance(share, ShareHandle):
+        if share.handle is None:
+            raise _err("UOL-FROST-002", "this share was closed")
+        return {"share_handle": share.handle}
+    return {"share": ser_scalar(share).hex()}
+
+
+def commit(suite: Suite, share, hiding_rand: bytes | None = None, binding_rand: bytes | None = None):
     """Round 1: two secret nonces and their public commitments. uol-signer does
-    it when it is built; `_ref_commit` is the reference the tests compare."""
+    it when it is built, and then the nonces are a SealedNonces; `_ref_commit`
+    is the reference the tests compare."""
     hiding_rand = hiding_rand if hiding_rand is not None else os.urandom(32)
     binding_rand = binding_rand if binding_rand is not None else os.urandom(32)
     if not uol_signer.available():
+        if isinstance(share, ShareHandle):
+            raise _err("UOL-FROST-002", "a share kept by uol-signer needs uol-signer")
         return _ref_commit(suite, share, hiding_rand, binding_rand)
-    out = uol_signer.call("frost_commit", share=ser_scalar(share).hex(), hiding_rand=hiding_rand.hex(),
+    out = uol_signer.call("frost_commit", **_share_args(share), hiding_rand=hiding_rand.hex(),
                           binding_rand=binding_rand.hex(), context=suite.name)
-    return ((int(out["hiding"], 16), int(out["binding"], 16)),
-            (de_element(bytes.fromhex(out["hiding_commitment"])), de_element(bytes.fromhex(out["binding_commitment"]))))
+    dc, ec = bytes.fromhex(out["hiding_commitment"]), bytes.fromhex(out["binding_commitment"])
+    return SealedNonces(bytes.fromhex(out["sealed"]), dc + ec), (de_element(dc), de_element(ec))
 
 
 def encode_commitments(commitments: dict) -> bytes:
@@ -386,16 +432,26 @@ def sign_share(suite: Suite, pkg: KeyPackage, nonces: tuple, commitments: dict, 
         pkg = pkg.even_y()
     factors = binding_factors(suite, pkg.group_key, commitments, msg)
     R = group_commitment(commitments, factors)
-    hiding, binding = nonces
     negate_nonces = suite.taproot and not _even(R)
     lam = lagrange(sorted(commitments), pkg.identifier)
     c = suite.challenge(R, pkg.group_key, msg)
     rho = factors[pkg.identifier]
+    public = dict(rho=ser_scalar(rho).hex(), challenge=ser_scalar(c).hex(), offset=ser_scalar(pkg.offset).hex(),
+                  negate_share=pkg.negate, negate_nonces=negate_nonces, **{"lambda": ser_scalar(lam).hex()})
+    if isinstance(nonces, SealedNonces):
+        if nonces.used:
+            raise _err("UOL-FROST-002", "these secret nonces already signed, and a nonce signs once")
+        nonces.used = True
+        mine = commitments[pkg.identifier]
+        if ser_element(mine[0]) + ser_element(mine[1]) != nonces.commitment:
+            raise _err("UOL-FROST-002", "these nonces were not made for this signer's commitments")
+        out = uol_signer.call("frost_sign", **_share_args(pkg.share), sealed=nonces.sealed.hex(),
+                              commitment=nonces.commitment.hex(), **public)
+        return int(out["share"], 16)
+    hiding, binding = nonces
     if uol_signer.available():
-        out = uol_signer.call("frost_sign", share=ser_scalar(pkg.share).hex(), hiding=ser_scalar(hiding).hex(),
-                              binding=ser_scalar(binding).hex(), rho=ser_scalar(rho).hex(),
-                              challenge=ser_scalar(c).hex(), offset=ser_scalar(pkg.offset).hex(),
-                              negate_share=pkg.negate, negate_nonces=negate_nonces, **{"lambda": ser_scalar(lam).hex()})
+        out = uol_signer.call("frost_sign", **_share_args(pkg.share), hiding=ser_scalar(hiding).hex(),
+                              binding=ser_scalar(binding).hex(), **public)
         return int(out["share"], 16)
     return _ref_sign_share(pkg, hiding, binding, rho, lam, c, negate_nonces)
 
@@ -526,8 +582,10 @@ def deal(chain: str, threshold: int, count: int, directory: str, rand=None) -> d
             "suite": TAPROOT}
 
 
-def _check_public(data: dict, need_share: bool) -> KeyPackage:
-    """Parse a share or group file and check it against its own commitment."""
+def _check_public(data: dict, need_share: bool, kept=None) -> KeyPackage:
+    """Parse a share or group file and check it against its own commitment.
+    `kept` is (ShareHandle, the share's public key) when uol-signer read the
+    share and left it out of `data`."""
     try:
         if data.get("format") not in (SHARE_FORMAT, GROUP_FORMAT) or data.get("suite") != TAPROOT:
             raise ValueError("not a UOL FROST file")
@@ -548,7 +606,13 @@ def _check_public(data: dict, need_share: bool) -> KeyPackage:
         if taproot_address(data["chain"], commitment[0]) != data["address"]:
             raise ValueError("the address does not match the group key")
         share, ident = None, 0
-        if data.get("format") == SHARE_FORMAT:
+        if data.get("format") == SHARE_FORMAT and kept is not None:
+            ident = int(data["identifier"])
+            share, point = kept
+            if ident not in verifying or de_element(point) != verifying[ident]:
+                raise ValueError("this share does not match the commitment: it was damaged or does not "
+                                 "belong to this key")
+        elif data.get("format") == SHARE_FORMAT:
             ident = int(data["identifier"])
             share = de_scalar(bytes.fromhex(data["signing_share"]))
             if ident not in verifying or not vss_verify(share, ident, commitment):
@@ -576,6 +640,26 @@ def parse(raw: bytes, need_share: bool = True):
 
 
 def load(path: str, need_share: bool = True):
+    """With uol-signer, the signer reads the file and keeps the signing share:
+    the package holds a ShareHandle, and Python never reads the share."""
+    if uol_signer.available():
+        try:
+            out = uol_signer.call("frost_share_load", path=os.path.abspath(path))
+        except (OSError, RuntimeError, ValueError) as e:
+            raise _err("UOL-FROST-004", str(e).replace("uol-signer: ", "")) from None
+        data = json.loads(out["public"])
+        if not isinstance(data, dict):
+            raise _err("UOL-FROST-004", "not a UOL FROST file")
+        handle = ShareHandle(out["handle"]) if out.get("handle") else None
+        try:
+            kept = (handle, bytes.fromhex(out["verifying_share"])) if handle else None
+            if kept is None and data.get("format") == SHARE_FORMAT:
+                raise _err("UOL-FROST-004", "this share file has no signing share")
+            return data, _check_public(data, need_share, kept)
+        except BaseException:
+            if handle is not None:
+                handle.close()
+            raise
     try:
         with open(path, "rb") as fh:
             raw = fh.read(MAX_FILE + 1)
@@ -591,5 +675,7 @@ def check(path: str) -> dict:
            "count": int(data["count"]), "chain": data["chain"], "consistent": True}
     if pkg.share is not None:
         out["identifier"] = pkg.identifier
+    if isinstance(pkg.share, ShareHandle):
+        pkg.share.close()
     pkg.share = None
     return out

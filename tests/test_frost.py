@@ -5,6 +5,8 @@ No node is needed: the PSBT is built here around made-up outputs of the group's
 address. The real spend is proven on regtest in tests/test_tx.py.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -34,6 +36,19 @@ def code(fn, *args, **kw):
     raise AssertionError("no refusal")
 
 
+
+def opened(share: int, nonces):
+    """Open nonces uol-signer sealed, with the share the test holds, to compare them."""
+    if not isinstance(nonces, f.SealedNonces):
+        return nonces
+    stream, n = b"", 0
+    while len(stream) < 64:
+        stream += hmac.new(f.ser_scalar(share), b"uol/frost/nonces" + nonces.commitment + n.to_bytes(4, "big"),
+                           hashlib.sha256).digest()
+        n += 1
+    plain = bytes(a ^ b for a, b in zip(nonces.sealed, stream))
+    return int.from_bytes(plain[:32], "big"), int.from_bytes(plain[32:], "big")
+
 class Vectors(unittest.TestCase):
     def run_vector(self, name, suite):
         with open(os.path.join(VECTORS, name)) as fh:
@@ -53,11 +68,14 @@ class Vectors(unittest.TestCase):
         nonces, commitments = {}, {}
         for o in v["round_one_outputs"]["outputs"]:
             i = o["identifier"]
-            (h, b), (d, e) = f.commit(S, made["shares"][i], bytes.fromhex(o["hiding_nonce_randomness"]),
-                                      bytes.fromhex(o["binding_nonce_randomness"]))
+            made_nonces, (d, e) = f.commit(S, made["shares"][i], bytes.fromhex(o["hiding_nonce_randomness"]),
+                                           bytes.fromhex(o["binding_nonce_randomness"]))
+            h, b = opened(made["shares"][i], made_nonces)
             self.assertEqual((f.ser_scalar(h).hex(), f.ser_scalar(b).hex()), (o["hiding_nonce"], o["binding_nonce"]))
             self.assertEqual((f.ser_element(d).hex(), f.ser_element(e).hex()),
                              (o["hiding_nonce_commitment"], o["binding_nonce_commitment"]))
+            # the vectors' nonces are fixed, and a sealed nonce signs once per signer
+            # process, so the vectors sign with them in the clear
             nonces[i], commitments[i] = (h, b), (d, e)
         public = f.KeyPackage(0, None, group_key, verifying, k)
         factors = f.binding_factors(S, public.even_y().group_key if S.taproot else group_key, commitments, msg)
@@ -518,13 +536,66 @@ class InRust(unittest.TestCase):
         if not uol_signer.available():
             self.skipTest("uol-signer is not built")
 
+    def test_a_share_file_is_read_by_the_signer_only(self):
+        d = tempfile.mkdtemp()
+        try:
+            out = f.deal("btc-regtest", 2, 3, os.path.join(d, "keys"))
+            path = out["shares"][0]
+            _data, pkg = f.load(path)
+            self.assertIsInstance(pkg.share, f.ShareHandle)
+            self.assertNotIn("signing_share", _data)
+            self.assertEqual(f.check(path)["identifier"], pkg.identifier)
+            pkg.share.close()
+            with self.assertRaises(ValueError):
+                f.commit(f.Suite(f.TAPROOT), pkg.share)
+            # a share changed on disk does not match the commitment, and is refused
+            with open(path) as fh:
+                body = json.load(fh)
+            body["signing_share"] = f.ser_scalar((int(body["signing_share"], 16) + 1) % f.N).hex()
+            bad = os.path.join(d, "bad.json")
+            with open(bad, "w") as fh:
+                json.dump(body, fh)
+            with self.assertRaises(ValueError) as ctx:
+                f.load(bad)
+            self.assertIn("UOL-FROST-004", str(ctx.exception))
+            self.assertEqual(f.check(out["group"])["consistent"], True)
+        finally:
+            shutil.rmtree(d)
+
+    def test_sealed_nonces_sign_once_and_only_for_their_commitments(self):
+        S = f.Suite(f.TAPROOT)
+        made = f.split(f._random_scalar(), 2, 3)
+        verifying = {i: f.verifying_share(made["commitment"], i) for i in (1, 2, 3)}
+        pkgs = {i: f.KeyPackage(i, made["shares"][i], made["group_key"], verifying, 2).tweaked() for i in (1, 2)}
+        msg = os.urandom(32)
+        nonces, commitments = {}, {}
+        for i in (1, 2):
+            nonces[i], commitments[i] = f.commit(S, made["shares"][i])
+            self.assertIsInstance(nonces[i], f.SealedNonces)
+            self.assertNotIn(f.ser_scalar(opened(made["shares"][i], nonces[i])[0]).hex(), repr(nonces[i]))
+        copy = f.SealedNonces(nonces[1].sealed, nonces[1].commitment)
+        bent = bytearray(nonces[2].sealed)
+        bent[7] ^= 1
+        shares = {i: f.sign_share(S, pkgs[i], nonces[i], commitments, msg) for i in (1, 2)}
+        public = f.KeyPackage(0, None, made["group_key"], verifying, 2).tweaked()
+        sig = f.aggregate(S, public, shares, commitments, msg)
+        self.assertTrue(uol_crypto.schnorr_verify(f._xonly(public.even_y().group_key), msg, sig))
+        with self.assertRaises(ValueError):
+            f.sign_share(S, pkgs[1], nonces[1], commitments, msg)  # this object knows
+        with self.assertRaises(ValueError):
+            f.sign_share(S, pkgs[1], copy, commitments, msg)  # and uol-signer refuses a copy
+        with self.assertRaises(ValueError):
+            f.sign_share(S, pkgs[2], f.SealedNonces(bytes(bent), nonces[2].commitment), commitments, msg)
+
     def test_commit_and_sign_share_match_the_reference(self):
         for suite in f.SUITES:
             S = f.Suite(suite)
             for _ in range(5):
                 share = f._random_scalar()
                 hr, br = os.urandom(32), os.urandom(32)
-                self.assertEqual(f.commit(S, share, hr, br), f._ref_commit(S, share, hr, br))
+                sealed, points = f.commit(S, share, hr, br)
+                self.assertIsInstance(sealed, f.SealedNonces)
+                self.assertEqual((opened(share, sealed), points), f._ref_commit(S, share, hr, br))
                 for negate in (False, True):
                     pkg = f.KeyPackage(2, share, f._mul(5), {}, 2, negate, f._random_scalar())
                     nonces = (f._random_scalar(), f._random_scalar())
