@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-258 codes in 45 groups.
+259 codes in 45 groups.
 
 ## ABI
 
@@ -57,8 +57,8 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-APPROVE-001` | this transaction lets %s move an unlimited amount of this token, now and later; approve | `sidecar/uol_approvals.py` |
-| `UOL-APPROVE-002` | this transaction lets %s move every token of this collection, now and later; if that is | `sidecar/uol_approvals.py` |
-| `UOL-APPROVE-003` | the spender %s is %s, not a contract: an approval to a plain address is how most token | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-002` | in simulation, this transaction lets %s move every token of %s, now and later; if that is | `sidecar/uol_effects.py` |
+| `UOL-APPROVE-003` | in simulation, this transaction approves %s, which is not a contract; if it is meant, say | `sidecar/uol_effects.py` |
 | `UOL-APPROVE-004` | %d approvals in this range, at most %d: narrow it | `sidecar/uol_approvals.py` |
 | `UOL-APPROVE-005` | the node's answer to getTokenAccountsByOwner has no list of accounts | `sidecar/uol_approvals.py` |
 | `UOL-APPROVE-006` | %s has no token approvals (EVM and Solana do) | `sidecar/uol_approvals.py` |
@@ -436,7 +436,8 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-SIM-001` | _(message assembled at run time)_ | `sidecar/uol_btc.py` |
 | `UOL-SIM-002` | _(message assembled at run time)_ | `sidecar/uol_sol.py` |
-| `UOL-SIM-003` | _(message assembled at run time)_ | `sidecar/uol_tx.py` |
+| `UOL-SIM-003` | the call reverts in simulation (%s); nothing was signed | `sidecar/uol_effects.py` |
+| `UOL-SIM-004` | the simulation has more than %d calls; it is not shown | `sidecar/uol_effects.py` |
 
 ## SPV
 
