@@ -4,7 +4,13 @@
 
 use std::io::{BufRead, Write};
 
+// every freed block is wiped: no copy of a request's seed or phrase stays
+// readable in the heap after it is dropped
+#[global_allocator]
+static ALLOC: uol_signer::memory::ZeroOnFree = uol_signer::memory::ZeroOnFree::system();
+
 fn main() {
+    uol_signer::memory::harden();
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();

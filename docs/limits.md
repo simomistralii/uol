@@ -177,7 +177,9 @@ Read this before believing anything above.
   made in uol. The phrase is a string in the program until the run ends, the
   cross-check against hd-wallet-lab does not run for it, and
   `UOL_SIGNER=python` keeps the old path on purpose (`docs/deviations.md`
-  section 76).
+  section 76). Every copy it frees is wiped first, and on Linux the process
+  writes no core file and no other process can read it, but its memory is not
+  locked, so a live copy can reach swap (section 81).
 - **Approvals are found in a window of blocks too, and the check before
   signing reads calldata only.** `approvals` lists what is still in force among
   the approvals emitted in up to 10,000 blocks. The check refuses an unlimited
@@ -275,8 +277,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 645 Python tests: the demo in three languages, the chain table, the
-- 645 Python tests: the demo in three languages, the chain table, the
+- 648 Python tests: the demo in three languages, the chain table, the
+- 648 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

@@ -675,6 +675,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "uol-core",
+ "uol-signer",
 ]
 
 [[package]]
