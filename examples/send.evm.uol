@@ -11,7 +11,7 @@ node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
 secure {
   @secret let phrase = "test test test test test test test test test test test junk"
   let tx = {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1000000000000000}
-  let signed = sign(phrase, "eth", tx)
+  let signed = sign(phrase, "eth-devnet", tx)
   print("from " + signed["from"] + " nonce " + signed["nonce"] + " chain " + signed["chain_id"])
   print("raw " + signed["hash"])
 

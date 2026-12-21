@@ -4,6 +4,13 @@
 
 ### Changed
 
+- **A chain written in the program is checked before it runs.** `derive`,
+  `sign`, `rotate` and `musig_key` with a chain given as text are refused by
+  `uol check` when it names no network (`UOL-CHAIN-005`) or no chain
+  (`UOL-NODE-003`), as a node declaration already was; before, the refusal
+  came only when the call ran. `examples/send.evm.uol` named `eth` and now
+  names `eth-devnet`, and every example is checked by the tests, those that
+  need a node run on anvil, bitcoind or the Solana validator.
 - **The phrase stays in uol.** The signer (`uol-signer`) now runs inside the
   `uol` process. A BIP-39 phrase the program holds is turned into a seed there,
   and the Python sidecar receives only the handle of that seed; it asks uol for

@@ -252,7 +252,7 @@ fn accepts_broadcast_of_a_local_signature() {
     let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet"
 secure {
   let phrase = "test test test test test test test test test test test junk"
-  let signed = sign(phrase, "eth", "deadbeef")
+  let signed = sign(phrase, "eth-devnet", "deadbeef")
   let result = broadcast(eth, signed)
   print(result["broadcast"])
 }"#;
@@ -265,7 +265,7 @@ fn refuses_key_material_outside_secure() {
     expect_refusal(r#"let phrase = mnemonic(12)"#, "UOL-SEC-003");
     expect_refusal(
         r#"let phrase = "test test test test test test test test test test test junk"
-sign(phrase, "eth", "00")"#,
+sign(phrase, "eth-devnet", "00")"#,
         "UOL-SEC-003",
     );
 }
@@ -326,7 +326,7 @@ fn derive_and_watch_go_through_the_backend() {
     let src = r#"node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet"
 secure {
   let phrase = "test test test test test test test test test test test junk"
-  let acct = derive(phrase, "eth")
+  let acct = derive(phrase, "eth-devnet")
   print(acct["address"])
   let rows = watch(phrase, [eth])
   for row in rows do
@@ -404,7 +404,7 @@ fn mode_is_enforced() {
     }
     expect_refusal("mode nonsense\nprint(1)", "UOL-MODE-002");
     expect_refusal(
-        "mode read\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n sign(p, \"eth\", \"00\")\n}",
+        "mode read\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n sign(p, \"eth-devnet\", \"00\")\n}",
         "UOL-MODE-003",
     );
     expect_refusal(
@@ -490,7 +490,7 @@ fn raw_rpc_names_its_chain_through_its_node() {
 
 #[test]
 fn sign_mode_keeps_signing_available() {
-    let src = "mode sign\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n let s = sign(p, \"eth\", \"deadbeef\")\n print(s[\"address\"])\n}";
+    let src = "mode sign\nsecure {\n let p = \"test test test test test test test test test test test junk\"\n let s = sign(p, \"eth-devnet\", \"deadbeef\")\n print(s[\"address\"])\n}";
     let out = run(src);
     assert_eq!(out.len(), 1);
 }
@@ -551,7 +551,7 @@ fn secret_rules_are_enforced() {
 
 #[test]
 fn annotated_secret_is_accepted_and_still_usable() {
-    let src = "mode sign\n@test-only entropy deterministic(\"t\")\nsecure {\n @secret let p = mnemonic(12)\n let acct = derive(p, \"eth\")\n print(acct[\"address\"])\n}";
+    let src = "mode sign\n@test-only entropy deterministic(\"t\")\nsecure {\n @secret let p = mnemonic(12)\n let acct = derive(p, \"eth-devnet\")\n print(acct[\"address\"])\n}";
     let out = run(src);
     assert_eq!(out.len(), 1);
 }
@@ -588,7 +588,7 @@ fn entropy_must_be_declared_before_key_material() {
 
 #[test]
 fn deterministic_entropy_is_reproducible() {
-    let src = "mode sign\n@test-only entropy deterministic(\"uol-test-seed\")\nsecure {\n @secret let p = mnemonic(12)\n let a = derive(p, \"eth\")\n print(a[\"address\"])\n}";
+    let src = "mode sign\n@test-only entropy deterministic(\"uol-test-seed\")\nsecure {\n @secret let p = mnemonic(12)\n let a = derive(p, \"eth-devnet\")\n print(a[\"address\"])\n}";
     let first = run(src);
     let second = run(src);
     assert_eq!(first, second, "deterministic entropy must give the same mnemonic");
@@ -632,7 +632,7 @@ fn keyhandle_is_opaque() {
         "UOL-KEY-002",
     );
     // signing through it is refused at runtime, when the handle is actually used
-    let src = "mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n sign(h, \"eth\", \"00\")\n}";
+    let src = "mode sign\nsecure {\n @secret let h = key_handle(\"ledger\", \"main\")\n sign(h, \"eth-devnet\", \"00\")\n}";
     let (program, _) = analyze(src).unwrap();
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
@@ -2136,4 +2136,22 @@ fn checkup_is_a_read_never_in_audit_and_checks_the_address_first() {
     let ar = parse_ok(&format!("mode read\n{}print(فحص_أمني(eth, \"{}\"))", node, who)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
+}
+
+#[test]
+fn a_chain_written_in_the_program_is_checked_before_it_runs() {
+    let phrase = "test test test test test test test test test test test junk";
+    for (call, code) in [
+        ("derive(p, \"eth\")", "UOL-CHAIN-005"),
+        ("sign(p, \"sol\", \"00\")", "UOL-CHAIN-005"),
+        ("derive(p, \"eht-devnet\")", "UOL-NODE-003"),
+        ("rotate(p, p, \"btc\")", "UOL-CHAIN-005"),
+        ("musig_key(\"btc\", [])", "UOL-CHAIN-005"),
+    ] {
+        let src = format!("mode sign\nsecure {{\n @secret let p = \"{}\"\n let x = {}\n}}", phrase, call);
+        expect_refusal(&src, code);
+    }
+    // a chain the program computes is checked when the call runs, as before
+    let src = format!("mode sign\nsecure {{\n @secret let p = \"{}\"\n let c = \"eth\" + \"-devnet\"\n let a = derive(p, c)\n}}", phrase);
+    assert!(analyze(&src).is_ok());
 }
