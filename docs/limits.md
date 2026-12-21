@@ -170,9 +170,11 @@ Read this before believing anything above.
   reference that tests compare against. The private key still passes through
   the Python process (`docs/deviations.md` section 45). Constant time is
   measured, not proven: `uol-ct`, a dudect-style test, sees no timing leak in
-  ECDSA, BIP-340, Ed25519 or BIP-32 derivation at 100,000 measurements on one
-  machine, and sees the leak of an early-exit compare, its control; ML-DSA
-  signing is not constant time by design (`docs/deviations.md` section 63). Without `uol-signer` built, the Python
+  BIP-340, Ed25519 or BIP-32 derivation, and sees the leak of an early-exit
+  compare, its control. ECDSA stays below the leak threshold but in the
+  "possible leak" band on cropped times (|t| 5 to 6), a value that did not grow
+  from 200,000 to 1,000,000 measurements as a real leak would; ML-DSA signing
+  is not constant time by design (`docs/deviations.md` section 63). Without `uol-signer` built, the Python
   reference signs and says so. Do not sign real funds with this build.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
