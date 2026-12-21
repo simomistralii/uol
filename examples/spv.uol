@@ -4,7 +4,11 @@
 // it, then checks everything here: the merkle tree's root against the block
 // header, the proof of work of every header against the network's limit, and
 // that each header builds on the one before. The confirmations are the headers
-// that passed. Needs a Bitcoin Core node that can find the transaction's block
+// that passed. With a checkpoint, a block you already trust, every header above
+// it is also held to Bitcoin Core's rules (exact difficulty, median time) on
+// each endpoint of the node, and the chain with the most work wins:
+//   inclusion(btc, txid, {"checkpoint": {"height": 100, "hash": "..."}})
+// Needs a Bitcoin Core node that can find the transaction's block
 // (-txindex, or an unspent output). Run it against regtest:
 //   uol run examples/spv.uol --nodes nodes.toml
 mode read

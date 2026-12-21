@@ -3262,7 +3262,8 @@ made with a known trapdoor that verify for their inputs only, under their key
 only, and not when A and C swap or C comes from another proof; every refusal
 (`UOL-ZK-001` shape, `-002` a point off its curve or subgroup, `-003` another
 protocol or curve, `-004` inputs); and `zk_verify` from `.uol` programs in
-English and French, in read, sign and audit mode.
+English and French, in read, sign and audit mode, and `examples/zk.uol`, which
+runs with no node.
 
 **What it is not.** No circuit DSL, no prover and no witness: a proof comes
 from outside (snarkjs, rapidsnark). Only Groth16 on BN254; PLONK, FFLONK,
