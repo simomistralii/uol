@@ -94,7 +94,7 @@ were skipping.
 
 ## How much of the specification that is
 
-About 49 %, measured requirement by requirement in
+About 50 %, measured requirement by requirement in
 [`progress.md`](progress.md), which also lists what the specification itself
 needs corrected.
 

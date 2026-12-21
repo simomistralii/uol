@@ -168,8 +168,11 @@ Read this before believing anything above.
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The private key still passes through
-  the Python process, and no constant-time measurement has been run yet
-  (`docs/deviations.md` section 45). Without `uol-signer` built, the Python
+  the Python process (`docs/deviations.md` section 45). Constant time is
+  measured, not proven: `uol-ct`, a dudect-style test, sees no timing leak in
+  ECDSA, BIP-340, Ed25519 or BIP-32 derivation at 100,000 measurements on one
+  machine, and sees the leak of an early-exit compare, its control; ML-DSA
+  signing is not constant time by design (`docs/deviations.md` section 63). Without `uol-signer` built, the Python
   reference signs and says so. Do not sign real funds with this build.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and

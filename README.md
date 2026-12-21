@@ -9,7 +9,7 @@ what a scheduled machine proves and what is not started - read
 [`docs/status.md`](docs/status.md). It is one page.
 
 This is **v0.2.0**. Measured against the original specification, which has seven
-phases (0 to 6) and 27 requirements, about **49 %** is implemented and
+phases (0 to 6) and 27 requirements, about **50 %** is implemented and
 tested: the language core, the three modes, the security refusals, and signed
 writes on three chain families, on test networks only. [`docs/progress.md`](docs/progress.md)
 gives the figure phase by phase and requirement by requirement, and counts
@@ -24,7 +24,8 @@ tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
 at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
 mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,
-and no external audit or constant-time measurement has been done.
+and no external audit has been done; constant time is measured by a dudect-style
+test (`uol-ct`), not proven.
 
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml
