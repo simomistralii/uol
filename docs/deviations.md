@@ -2845,3 +2845,46 @@ blockhash expires about a minute after it is read, so the round has to be
 quick; durable nonces, which would lift that limit, are not used. The format
 was implemented from Keystone's published source and has not been tried with a
 Keystone device; a sweep (`"amount": "all"`) is signed online only.
+
+## 80. A local language model, declared like a node, never asked when signing
+
+**What the specification asks.** Language, vision, audio and video primitives
+"without an external library" (requirement 2). Specification 1.1 says how that
+can hold: a hosted model breaks the rule against third parties, so a model is
+local and declared like a node, as a later module.
+
+**What this build does.** `model m = local("http://127.0.0.1:11434")`
+(`modèle`, `نموذج`) declares a model served on this machine. The compiler
+accepts only this machine (127.0.0.0/8, `::1`, `localhost`), with the same
+rules on the address as a node's (no credentials, no hosted provider), and
+refuses any other address (`UOL-MODEL-001`). `ask(m, prompt[, options])`
+(`demander`, `اسأل`) sends the prompt, with an optional `system` text, to the
+model's OpenAI-style chat completions endpoint (`POST /v1/chat/completions`),
+which Ollama, llama.cpp's server, vLLM and LM Studio serve, and returns the
+answer's text, the model that served it, why it stopped and its token counts,
+with `untrusted: true`. Options are bounded (`max_tokens` 1 to 4096, default
+512; `temperature` 0 to 2, default 0; `timeout` up to 600 seconds; a prompt
+of at most 64 KiB) and checked before anything is sent (`UOL-MODEL-003`); a
+model that does not answer, or answers something that is not a chat
+completion, is refused (`UOL-MODEL-004`). Redirects are refused. The audit log
+records each question by the digests of the prompt and the answer, not their
+text.
+
+`ask` is refused by the compiler in sign programs, and in audit programs,
+which have no network (`UOL-MODE-003`): a model's answer can be read, printed
+and compared, but it never reaches a program that signs, so it never decides
+what is signed or where money goes. Its first argument must be a declared
+model (`UOL-MODEL-002`).
+
+The proofs: the prompt, the system text and the options as the endpoint
+receives them, and the answer marked; only this machine asked; every bad
+prompt and option refused before anything is sent; answers that are not chat
+completions refused; a model that is not there named; the refusals in sign and
+audit programs and for a model elsewhere; the three spellings giving one AST;
+`examples/model.uol` against the mock model.
+
+**What it is not.** Text in, text out: no image, audio or video, no tool
+calls, no streaming, and no model is bundled; the program's author runs one.
+The answer is a model's, which may be wrong, and the result says it is
+untrusted. A program cannot pass an answer from a read program to a sign
+program except through the person running them.

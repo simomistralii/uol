@@ -48,6 +48,7 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "model.ask" => json!({"text": format!("answer to {}", params["prompt"].as_str().unwrap_or("")), "untrusted": true, "local": true}),
             "node.checkup" => json!({"address": params["address"], "counts": {"high": 1, "medium": 0, "low": 0}, "clean": false, "findings": [{"severity": "high", "kind": "approval", "what": "0x22 may move 5 of USDC"}]}),
             "node.approvals" => json!({"address": params["address"], "approvals": [{"contract": "0x11", "standard": "erc20", "spender": "0x22", "amount": "5", "unlimited": true, "spender_kind": "account"}]}),
             "node.tokens" => json!({"address": params["address"], "tokens": [{"contract": "0x11", "standard": "erc20", "balance": "400", "symbol": "USDC", "unsolicited": false}]}),
@@ -2154,4 +2155,36 @@ fn a_chain_written_in_the_program_is_checked_before_it_runs() {
     // a chain the program computes is checked when the call runs, as before
     let src = format!("mode sign\nsecure {{\n @secret let p = \"{}\"\n let c = \"eth\" + \"-devnet\"\n let a = derive(p, c)\n}}", phrase);
     assert!(analyze(&src).is_ok());
+}
+
+#[test]
+fn a_model_is_local_declared_and_never_asked_in_a_sign_program() {
+    let decl = "model m = local(\"http://127.0.0.1:11434\")\n";
+    let src = format!("mode read\n{}let a = ask(m, \"hello\", {{\"max_tokens\": 8}})\nprint(a[\"text\"])", decl);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["answer to hello"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "model.ask").expect("model.ask called");
+    assert_eq!((params["url"].as_str(), params["options"]["max_tokens"].as_i64()), (Some("http://127.0.0.1:11434"), Some(8)));
+    // a model elsewhere, a model's answer in a sign or audit program, an undeclared model
+    expect_refusal("mode read\nmodel m = local(\"http://10.0.0.5:11434\")\nprint(ask(m, \"x\"))", "UOL-MODEL-001");
+    expect_refusal("mode read\nmodel m = local(\"https://api.example.com\")\nprint(ask(m, \"x\"))", "UOL-SEC-001");
+    expect_refusal(&format!("mode sign\n{}print(ask(m, \"x\"))", decl), "UOL-MODE-003");
+    expect_refusal(&format!("mode audit\n{}print(ask(m, \"x\"))", decl), "UOL-MODE-003");
+    expect_refusal("mode read\nprint(ask(m, \"x\"))", "UOL-NAME-003");
+    expect_refusal("mode read\nlet m = \"http://127.0.0.1:11434\"\nprint(ask(m, \"x\"))", "UOL-MODEL-002");
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    expect_refusal(&format!("mode read\n{}print(ask(eth, \"x\"))", node), "UOL-MODEL-002");
+    for local in ["http://localhost:8080", "http://[::1]:11434", "http://127.0.0.2:1234/v1"] {
+        assert!(analyze(&format!("mode read\nmodel m = local(\"{}\")\nprint(ask(m, \"x\"))", local)).is_ok(), "{}", local);
+    }
+    // one AST in three languages
+    let en = parse_ok(&format!("mode read\n{}print(ask(m, \"x\"))", decl)).to_json();
+    let fr = parse_ok("mode read\nmodèle m = local(\"http://127.0.0.1:11434\")\nprint(demander(m, \"x\"))").to_json();
+    let ar = parse_ok("mode read\nنموذج m = local(\"http://127.0.0.1:11434\")\nprint(اسأل(m, \"x\"))").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
 }

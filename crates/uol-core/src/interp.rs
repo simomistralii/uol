@@ -118,6 +118,8 @@ pub struct AgentRun {
 pub struct Interp<'a> {
     backend: &'a mut dyn Backend,
     nodes: HashMap<String, Value>,
+    /// declared models: name to the local endpoint that answers `ask`
+    models: HashMap<String, String>,
     /// per node, the methods its declaration allows through `raw_rpc`.
     /// `None` means the declaration did not say, which keeps today's behaviour.
     allow: HashMap<String, Option<Vec<String>>>,
@@ -164,6 +166,7 @@ impl<'a> Interp<'a> {
         Interp {
             backend,
             nodes,
+            models: HashMap::new(),
             allow: HashMap::new(),
             read_only: false,
             lifecycle: Vec::new(),
@@ -530,6 +533,10 @@ impl<'a> Interp<'a> {
                 flow
             }
             Stmt::Mode(_, _) | Stmt::Entropy { .. } => Ok(Flow::Normal),
+            Stmt::Model { name, url, .. } => {
+                self.models.insert(name.clone(), url.clone());
+                Ok(Flow::Normal)
+            }
             Stmt::Node(n) => {
                 self.allow.insert(n.name.clone(), n.allow.clone());
                 let mut urls = n.urls.clone();
@@ -1031,6 +1038,7 @@ impl<'a> Interp<'a> {
                     | "TOKENS"
                     | "APPROVALS"
                     | "CHECKUP"
+                    | "ASK"
             )
         {
             return Err(Diagnostic::new(
@@ -1372,6 +1380,34 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "ASK" => {
+                // ask(model, prompt[, options]): a local model's answer, as text
+                // the program reads; sema keeps it out of sign programs
+                let model = match &args[0] {
+                    Expr::Var(v) => v.clone(),
+                    _ => String::new(),
+                };
+                let url = self.models.get(&model).cloned().ok_or_else(|| {
+                    Diagnostic::new("UOL-MODEL-002", format!("no model named {:?} is declared", model), 1, 1)
+                })?;
+                let prompt = self.str_arg(&args[1], "ask's prompt")?;
+                let opts = match args.get(2) {
+                    Some(e) => match self.eval(e)? {
+                        v @ Value::Map(_) => v.to_json(),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("ask's options must be a map, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    },
+                    None => json!({}),
+                };
+                let params = json!({"model": model, "url": url, "prompt": prompt, "options": opts});
+                Ok(Value::from_json(&self.backend.call("model.ask", params)?))
             }
             "TOKENS" | "APPROVALS" | "CHECKUP" => {
                 // tokens(node, address[, options]): the tokens an address holds,

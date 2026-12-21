@@ -467,6 +467,30 @@ impl Parser {
                 self.expect_punct("}")?;
                 Ok(Stmt::Secure(body, line))
             }
+            Tok::Kw("MODEL") => {
+                // model name = local("http://127.0.0.1:11434")
+                self.advance();
+                let name = self.expect_ident()?;
+                self.expect_punct("=")?;
+                match self.peek().clone() {
+                    Tok::Ident(_) => {
+                        self.advance();
+                    }
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-PARSE-005",
+                            format!("expected local(...) after model {}, found {}", name, describe(&other)),
+                            line,
+                            self.col(),
+                        ))
+                    }
+                }
+                self.expect_punct("(")?;
+                let url = self.expect_string()?;
+                self.expect_punct(")")?;
+                self.eat_punct(";");
+                Ok(Stmt::Model { name, url, line })
+            }
             Tok::Kw("NODE") => {
                 self.advance();
                 let name = self.expect_ident()?;

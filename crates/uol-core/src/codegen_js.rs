@@ -465,6 +465,11 @@ impl Emitter {
                 }
                 Ok(())
             }
+            Stmt::Model { name, line, .. } => Err(refuse(
+                "UOL-CODEGEN-001",
+                format!("model {:?} is asked over the network: this backend compiles programs with no network", name),
+                *line,
+            )),
             Stmt::Node(node) => Err(refuse(
                 "UOL-CODEGEN-001",
                 format!(

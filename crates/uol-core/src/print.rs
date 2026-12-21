@@ -153,6 +153,9 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
     let pad = indent(depth);
     match stmt {
         Stmt::Mode(m, _) => out.push_str(&format!("{}{} {}\n", pad, kw("MODE"), m)),
+        Stmt::Model { name, url, .. } => {
+            out.push_str(&format!("{}{} {} = local(\"{}\")\n", pad, kw("MODEL"), name, url))
+        }
         Stmt::Node(n) => {
             out.push_str(&format!("{}{} {} = rpc(\"{}\") {} \"{}\"", pad, kw("NODE"), n.name, n.urls.first().cloned().unwrap_or_default(), kw("CHAIN"), n.chain));
             if !n.network.is_empty() {

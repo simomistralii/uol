@@ -155,6 +155,9 @@ pub enum Stmt {
     Print(Expr, usize),
     ExprStmt(Expr, usize),
     Node(NodeDecl),
+    /// `model name = local("http://127.0.0.1:11434")`: a language model on this
+    /// machine, declared like a node; `ask(name, prompt)` asks it.
+    Model { name: String, url: String, line: usize },
     Secure(Vec<Stmt>, usize),
     /// `try ... catch err ... end`: a refusal raised in `body` is bound to `var`
     /// as a map (code, message, line) and `handler` runs. Security refusals are
@@ -195,6 +198,7 @@ impl Stmt {
             Stmt::Return(_, line) | Stmt::Print(_, line) | Stmt::ExprStmt(_, line) => *line,
             Stmt::Mode(_, line) | Stmt::Entropy { line, .. } => *line,
             Stmt::Node(n) => n.line,
+            Stmt::Model { line, .. } => *line,
         }
     }
 
@@ -243,6 +247,7 @@ impl Stmt {
                 "fallback": n.fallback,
                 "allow": n.allow
             }),
+            Stmt::Model { name, url, .. } => json!({"kind": "model", "name": name, "url": url}),
             Stmt::Secure(body, _) => json!({
                 "kind": "secure",
                 "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()

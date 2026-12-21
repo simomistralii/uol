@@ -700,6 +700,11 @@ impl Emitter {
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
         match stmt {
             Stmt::Mode(_, _) => Ok(()),
+            Stmt::Model { name, line, .. } => Err(refuse(
+                "UOL-CODEGEN-001",
+                format!("model {:?} is asked over the network: this backend compiles programs with no network", name),
+                *line,
+            )),
             Stmt::Let { name, ty, value, line, .. } => {
                 let (text, inferred) = self.expr(value)?;
                 let ty = match ty.as_deref() {

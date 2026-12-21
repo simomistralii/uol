@@ -283,6 +283,17 @@ def _m_node_checkup(params):
                                params.get("options") or {}, params.get("network"))
 
 
+def _m_model_ask(params):
+    """A local model's answer to a prompt; the log keeps digests, not the text."""
+    import uol_model
+    _airgap()
+    out = uol_model.ask(params["url"], params.get("prompt"), params.get("options") or {})
+    LOG.append("ask", {"model": params.get("model"), "url": params["url"],
+                       "prompt_sha256": uol_model.digest(params.get("prompt") or ""),
+                       "answer_sha256": uol_model.digest(out["text"])})
+    return out
+
+
 def _m_airgap_request(params):
     """Online, with no key: an eth-sign-request (ERC-4527) for an offline signer."""
     import uol_airgap
@@ -431,6 +442,7 @@ METHODS = {
     "node.tokens": _m_node_tokens,
     "node.approvals": _m_node_approvals,
     "node.checkup": _m_node_checkup,
+    "model.ask": _m_model_ask,
     "airgap.request": _m_airgap_request,
     "airgap.sign": _m_airgap_sign,
     "airgap.attach": _m_airgap_attach,

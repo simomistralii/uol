@@ -151,6 +151,10 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
+- **A model is text in, text out, and only in read programs.** `ask` sends a
+  prompt to a model on this machine and returns its text; there are no image,
+  audio or video primitives, no tools for the model, no streaming, and a model
+  is never asked in a program that signs (`docs/deviations.md` section 80).
 - **Solana is signed offline only for a SOL transfer.** `sign_request` and
   `sign` with a request take a `sol-sign-request` for one System Program
   transfer; the blockhash expires about a minute after it is read, and the
@@ -257,7 +261,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 113 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 114 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -271,8 +275,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 639 Python tests: the demo in three languages, the chain table, the
-- 639 Python tests: the demo in three languages, the chain table, the
+- 645 Python tests: the demo in three languages, the chain table, the
+- 645 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
