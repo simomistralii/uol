@@ -48,6 +48,11 @@
 
 ### Added
 
+- **Constant time, measured.** `uol-ct`, a dudect-style timing test of ECDSA,
+  BIP-340, Ed25519, BIP-32 and ML-DSA signing, with a leaky and a constant-time
+  control; no leak seen in the constant-time targets at 100,000 measurements,
+  ML-DSA's rejection loop reported as expected. Weekly in CI
+  (`.github/workflows/ct.yml`, `docs/deviations.md` section 63).
 - **`try ... catch err ... end`** (`essayer ... attraper`, `حاول ... التقط`): a
   refusal is bound to `err` as a map of `code`, `message` and `line`, and the
   run goes on. Security, mode, secret, key, capability, entropy, loop and proof

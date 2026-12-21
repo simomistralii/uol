@@ -9,11 +9,11 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, contract calls and events decoded with a local ABI, from a signature or an ABI file, and `try ... catch`.
+Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, contract calls and events decoded with a local ABI, from a signature or an ABI file, `try ... catch`, and a dudect-style constant-time test.
 
 ## The answer
 
-About **49 %**: 49 % as the plain average of the 27 requirements, 50 % over
+About **50 %**: 50 % as the plain average of the 27 requirements, 51 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
@@ -27,7 +27,7 @@ hardening).
 | 0. Specification | 5 % | 85 % | `phase0-spec.md`, `SPEC.md`, the EN/FR/AR keyword table, the security model | the corrections below; no PQC, ZK or threshold model |
 | 1. MVP | 15 % | 95 % | lexer, parser, AST, interpreter, identical AST in three languages, modes, declared entropy, five-chain demo, address validation, PSBT (BIP-174) built online and signed offline | `--locale` explains each code of the money groups and each other group, not the generated detail |
 | 2. Multi-chain and UI | 25 % | 50 % | logged fallback through rpc-mesh, EIP-1559, P2WPKH, Taproot and Solana transfers proven on real nodes, each simulated before it is sent, with bounded fees; reorgs measured on regtest; SPV and EIP-1186 proofs checked locally; contract calls and events decoded with a local ABI, which an explorer is built from | wallet UI and explorer generated from `.uol` |
-| 3. Verification | 15 % | 45 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules, secrets handled by `k256` and `ed25519-dalek` | Z3/CVC5, TLA+, a real curvecheck call, dudect/ctgrind, a key handle that keeps the key out of Python |
+| 3. Verification | 15 % | 50 % | `certify`/`verify` (linear arithmetic), `--require-proof`, reproducible build and SBOM, the `@secret` rules, secrets handled by `k256` and `ed25519-dalek`, a dudect-style timing test of every secret operation | Z3/CVC5, TLA+, a real curvecheck call, ctgrind-style tracing of secret-dependent branches and memory, a key handle that keeps the key out of Python |
 | 4. Agents | 10 % | 20 % | `agent` + `spawn` in a sandbox, budgets, a run record, the look-alike check a `scam_detector` would run | none of the seven crypto agents, `plan`/`act`/`memory` |
 | 5. Tooling | 10 % | 45 % | `fmt`, `dbg` (a trace), `pkg` (signed, local), `lsp`, Python and JS bindings | a package registry, a real debugger, a localised LSP, Go bindings |
 | 6. Hardening | 20 % | 30 % | the differential fuzz of the compiled targets, a mutation fuzz of every parser of outside bytes, an 11-block reorg on regtest, an offline-signed PSBT accepted by bitcoind, a MuSig2 spend accepted by bitcoind, packages, the audit log and the SBOM signed with ML-DSA-65 beside Ed25519 (`--strict-pqc`) | coverage-guided fuzzing, FROST and MuSig2 across machines, an external audit, SLSA 3 |
@@ -48,7 +48,7 @@ hardening).
 | 10 | post-quantum | 30 % |
 | 11 | threshold and multisig | 20 % |
 | 12 | zero knowledge | 0 % |
-| 13 | constant time | 40 % |
+| 13 | constant time | 55 % |
 | 14 | entropy | 85 % |
 | 15 | hardware wallets, HSM | 15 % |
 | 16 | light clients | 55 % |

@@ -10,6 +10,7 @@
 //! (hardened only). Signatures are ECDSA over a 32-byte digest with RFC 6979
 //! nonces, low-s, with the recovery id, and Ed25519 (RFC 8032).
 
+pub mod ct;
 pub mod slip39;
 
 use hmac::{Hmac, Mac};
