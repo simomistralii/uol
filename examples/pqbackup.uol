@@ -1,0 +1,18 @@
+// pqbackup.uol - a secret sealed to a vault that a quantum computer cannot open.
+//
+// The vault key joins ML-KEM-768 (FIPS 203) with secp256k1: a box opens only
+// if both halves are broken, so it is no weaker than today's keys and holds up
+// against a future quantum computer. The key comes from the vault's phrase, so
+// the phrase alone opens every box sealed to it; the key itself can be shared.
+// The phrase here is the public test phrase; a real one comes from mnemonic().
+mode sign
+
+secure {
+  @secret let vault = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  let key = pq_key(vault)
+  print("vault " + key["fingerprint"])
+  let sealed = pq_seal(key["public"], "the safe is behind the blue door")
+  @secret let opened = pq_open(vault, sealed["box"])
+  print("opened by the same vault: " + (opened["fingerprint"] == key["fingerprint"]))
+  print("text comes back: " + (opened["text"] == "the safe is behind the blue door"))
+}

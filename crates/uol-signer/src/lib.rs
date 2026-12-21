@@ -14,6 +14,7 @@ pub mod ct;
 pub mod slip39;
 
 pub mod backup;
+pub mod pqbox;
 pub mod bip39;
 pub mod memory;
 

@@ -195,6 +195,11 @@ impl Sidecar {
 
 impl Backend for Sidecar {
     fn call(&mut self, method: &str, mut params: J) -> Result<J> {
+        if method.starts_with("pqbox.") {
+            // post-quantum boxes are made and opened here, by the signer: the
+            // vault's phrase and the text never reach the sidecar
+            return pqbox(method, &params);
+        }
         if self.sealed {
             if method == "crypto.mnemonic" {
                 return self.generate(&params);
@@ -216,6 +221,18 @@ impl Drop for Sidecar {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+fn pqbox(method: &str, params: &J) -> Result<J> {
+    let s = |k: &str| zeroize::Zeroizing::new(params.get(k).and_then(|p| p.as_str()).unwrap_or("").to_string());
+    let (phrase, passphrase) = (s("phrase"), s("passphrase"));
+    let out = match method {
+        "pqbox.key" => uol_signer::pqbox::key(&phrase, &passphrase),
+        "pqbox.seal" => uol_signer::pqbox::seal(&s("public"), &s("text")),
+        "pqbox.open" => uol_signer::pqbox::open(&phrase, &passphrase, &s("box")),
+        other => Err(format!("unknown method {:?}", other)),
+    };
+    out.map_err(|e| Diagnostic::new("UOL-RPC-007", format!("{} refused: ValueError: {}", method, e), 0, 0))
 }
 
 /// Shamir backups are made and read here, by the signer, so that neither the

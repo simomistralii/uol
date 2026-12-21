@@ -76,6 +76,8 @@ impl Mode {
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
             (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") | (Mode::Audit, "GUARDIANS") => Some("audit programs do not handle key material"),
+            (Mode::Audit, "PQ_KEY") | (Mode::Audit, "PQ_SEAL") | (Mode::Audit, "PQ_OPEN") => Some("audit programs do not handle key material"),
+            (Mode::Read, "PQ_KEY") | (Mode::Read, "PQ_SEAL") | (Mode::Read, "PQ_OPEN") => Some("read programs do not handle key material"),
             (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") | (Mode::Read, "GUARDIANS") => Some("read programs do not handle key material"),
             (Mode::Read, "ROTATE") => Some("read programs do not sign"),
             (Mode::Audit, "ROTATE") => Some("audit programs do not sign"),
@@ -971,6 +973,9 @@ impl Ctx {
             "ATTACH_SIGNATURE" => (2, 2),
             "VERIFY_ROTATION" => (1, 1),
             "ZK_VERIFY" => (3, 3),
+            "PQ_KEY" => (1, 2),
+            "PQ_SEAL" => (2, 2),
+            "PQ_OPEN" => (2, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -1026,7 +1031,7 @@ impl Ctx {
         // anything that may be a mnemonic (a secret, a mnemonic() call, a
         // literal phrase) still does. The interpreter checks the value again.
         let watch_by_address = name == "WATCH" && self.watch_is_by_address(&args[0]);
-        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE" | "GUARDIANS" | "ROTATE") && !watch_by_address && self.secure_depth == 0 {
+        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE" | "GUARDIANS" | "ROTATE" | "PQ_KEY" | "PQ_SEAL" | "PQ_OPEN") && !watch_by_address && self.secure_depth == 0 {
             return Err(Diagnostic::new(
                 "UOL-SEC-003",
                 format!("{} touches key material and must be called inside a secure {{ ... }} block", name),
@@ -1144,6 +1149,7 @@ fn is_sensitive_expr(e: &Expr) -> bool {
             | Expr::Call(Callee::Builtin("SHAMIR_SPLIT"), _)
             | Expr::Call(Callee::Builtin("SHAMIR_COMBINE"), _)
             | Expr::Call(Callee::Builtin("GUARDIANS"), _)
+            | Expr::Call(Callee::Builtin("PQ_OPEN"), _)
     )
 }
 

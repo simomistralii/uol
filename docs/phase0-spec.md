@@ -166,6 +166,9 @@ Builtin names are localized by the same mechanism:
 | ROTATE | rotate | changer_clé | بدّل_المفتاح |
 | VERIFY_ROTATION | verify_rotation | vérifier_rotation | تحقق_من_التبديل |
 | ZK_VERIFY | zk_verify | vérifier_zk | تحقق_من_الإثبات_الصفري |
+| PQ_KEY | pq_key | clé_pq | مفتاح_ما_بعد_الكم |
+| PQ_SEAL | pq_seal | sceller_pq | اختم_ما_بعد_الكم |
+| PQ_OPEN | pq_open | ouvrir_pq | افتح_ما_بعد_الكم |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

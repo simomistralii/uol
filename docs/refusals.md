@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-280 codes in 50 groups.
+284 codes in 51 groups.
 
 ## ABI
 
@@ -336,6 +336,15 @@ raises, both fail the build.
 | `UOL-PKG-011` | a package is signed with ML-DSA too, which needs uol-signer (cargo build) | `sidecar/uol_pkg.py` |
 | `UOL-PKG-012` | --strict-pqc: the package is signed with Ed25519 alone, and no ML-DSA signature | `sidecar/uol_pkg.py` |
 
+## PQ
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PQ-001` | the vault's phrase is not a valid BIP-39 phrase (word, count or checksum) | `crates/uol-signer/src/pqbox.rs` |
+| `UOL-PQ-002` | the ML-KEM half of the vault key is not a valid key | `crates/uol-signer/src/pqbox.rs` |
+| `UOL-PQ-003` | the ephemeral key was out of range; try again | `crates/uol-signer/src/pqbox.rs` |
+| `UOL-PQ-004` | the box does not open with this phrase: it is for another vault, or it was changed | `crates/uol-signer/src/pqbox.rs` |
+
 ## PROOF
 
 | code | message | raised in |
@@ -449,10 +458,10 @@ raises, both fail the build.
 
 | code | message | raised in |
 | --- | --- | --- |
-| `UOL-SHARE-001` | the phrase to split is not a valid BIP-39 phrase (word, count or checksum) | `sidecar/uol_slip39.py` |
-| `UOL-SHARE-002` | a threshold of 1 with several shares would make each share the whole secret; | `sidecar/uol_slip39.py` |
+| `UOL-SHARE-001` | the phrase to split is not a valid BIP-39 phrase (word, count or checksum) | `crates/uol-signer/src/backup.rs` |
+| `UOL-SHARE-002` | a threshold of 1 with several shares would make each share the whole secret; keep the phrase itself, or ask for at least 2 | `crates/uol-signer/src/backup.rs` |
 | `UOL-SHARE-003` | Shamir shares are made and read by uol-signer, which is not built (cargo build) | `sidecar/uol_slip39.py` |
-| `UOL-SHARE-004` | group %r: a threshold of 1 with several members would give each member the | `sidecar/uol_slip39.py` |
+| `UOL-SHARE-004` | group {:?}: a threshold of 1 with several members would give each member the whole group; give it one member, or a threshold of 2 or more | `crates/uol-signer/src/backup.rs` |
 
 ## SIM
 
