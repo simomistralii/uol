@@ -166,8 +166,8 @@ Read this before believing anything above.
   `uol frost deal` makes the key on one machine; `uol frost dkg` makes it with
   no dealer, but every participant must take part in all three steps and
   compare the fingerprint, and a wrong share stops it rather than excluding its
-  sender. The secret arithmetic is Python, not constant time, and not measured
-  by `uol-ct`. The PSBT carries the rounds in UOL's own proprietary fields, as
+  sender. Signing runs in `uol-signer` and is measured by `uol-ct`; the key
+  setup still evaluates polynomials in Python, once per key. The PSBT carries the rounds in UOL's own proprietary fields, as
   no BIP defines FROST fields yet (`docs/deviations.md` sections 65 and 66).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
@@ -179,7 +179,7 @@ Read this before believing anything above.
   reference that tests compare against. The private key still passes through
   the Python process (`docs/deviations.md` section 45). Constant time is
   measured, not proven: `uol-ct`, a dudect-style test, sees no timing leak in
-  BIP-340, Ed25519 or BIP-32 derivation, and sees the leak of an early-exit
+  BIP-340, Ed25519, BIP-32 derivation or FROST signing, and sees the leak of an early-exit
   compare, its control. ECDSA stays below the leak threshold but in the
   "possible leak" band on cropped times (|t| 5 to 6), a value that did not grow
   from 200,000 to 1,000,000 measurements as a real leak would; ML-DSA signing
@@ -209,8 +209,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 511 Python tests: the demo in three languages, the chain table, the
-- 511 Python tests: the demo in three languages, the chain table, the
+- 513 Python tests: the demo in three languages, the chain table, the
+- 513 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

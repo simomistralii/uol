@@ -34,6 +34,7 @@ import json
 import os
 
 import uol_crypto
+import uol_signer
 
 N = uol_crypto.N_SECP
 P = uol_crypto.P_SECP
@@ -116,6 +117,15 @@ def _mul(k: int, pt=G):
     zi = pow(z, -1, P)
     zi2 = zi * zi % P
     return (x * zi2 % P, y * zi2 * zi % P)
+
+
+def _secret_mul(k: int):
+    """k * G for a secret k: by uol-signer (k256, constant time) when it is built."""
+    k %= N
+    if k and uol_signer.available():
+        out = uol_signer.call("public_key", private_key=ser_scalar(k).hex(), curve="secp256k1")
+        return de_element(bytes.fromhex(out["public_key"]))
+    return _mul(k)
 
 
 def _neg(pt):
@@ -263,7 +273,7 @@ def split(secret: int, threshold: int, count: int, coefficients: list | None = N
     if len(coeffs) != threshold:
         raise _err("UOL-FROST-002", "a threshold of %d needs %d coefficients" % (threshold, threshold - 1))
     shares = {i: _poly(coeffs, i) for i in range(1, count + 1)}
-    commitment = [_mul(c) for c in coeffs]
+    commitment = [_secret_mul(c) for c in coeffs]
     coeffs[:] = [0] * len(coeffs)
     return {"shares": shares, "commitment": commitment, "group_key": commitment[0]}
 
@@ -283,11 +293,23 @@ def vss_verify(share: int, i: int, commitment: list) -> bool:
 
 # ------------------------------------------------------------------ the two rounds
 
-def commit(suite: Suite, share: int, hiding_rand: bytes | None = None, binding_rand: bytes | None = None):
-    """Round 1: two secret nonces and their public commitments."""
-    hiding = suite.H3((hiding_rand if hiding_rand is not None else os.urandom(32)) + ser_scalar(share))
-    binding = suite.H3((binding_rand if binding_rand is not None else os.urandom(32)) + ser_scalar(share))
+def _ref_commit(suite: Suite, share: int, hiding_rand: bytes, binding_rand: bytes):
+    hiding = suite.H3(hiding_rand + ser_scalar(share))
+    binding = suite.H3(binding_rand + ser_scalar(share))
     return (hiding, binding), (_mul(hiding), _mul(binding))
+
+
+def commit(suite: Suite, share: int, hiding_rand: bytes | None = None, binding_rand: bytes | None = None):
+    """Round 1: two secret nonces and their public commitments. uol-signer does
+    it when it is built; `_ref_commit` is the reference the tests compare."""
+    hiding_rand = hiding_rand if hiding_rand is not None else os.urandom(32)
+    binding_rand = binding_rand if binding_rand is not None else os.urandom(32)
+    if not uol_signer.available():
+        return _ref_commit(suite, share, hiding_rand, binding_rand)
+    out = uol_signer.call("frost_commit", share=ser_scalar(share).hex(), hiding_rand=hiding_rand.hex(),
+                          binding_rand=binding_rand.hex(), context=suite.name)
+    return ((int(out["hiding"], 16), int(out["binding"], 16)),
+            (de_element(bytes.fromhex(out["hiding_commitment"])), de_element(bytes.fromhex(out["binding_commitment"]))))
 
 
 def encode_commitments(commitments: dict) -> bytes:
@@ -314,20 +336,30 @@ class KeyPackage:
 
     For the Taproot suite, `tweaked()` gives the package that signs for the
     group's Taproot output key (BIP-341, key path, no script tree), with the
-    keys negated as BIP-340 wants an even y."""
+    keys negated as BIP-340 wants an even y. The share itself is never changed:
+    the package records the public transform, share -> (-1 or 1) * share +
+    offset, and the signer applies it in `sign_share`."""
 
-    def __init__(self, identifier: int, share: int | None, group_key, verifying: dict, threshold: int):
+    def __init__(self, identifier: int, share: int | None, group_key, verifying: dict, threshold: int,
+                 negate: bool = False, offset: int = 0):
         self.identifier = identifier
         self.share = share
         self.group_key = group_key
         self.verifying = dict(verifying)
         self.threshold = threshold
+        self.negate = negate
+        self.offset = offset
+
+    def effective_share(self) -> int:
+        """The reference value of the transformed share (tests, and no uol-signer)."""
+        return ((-self.share if self.negate else self.share) + self.offset) % N
 
     def even_y(self) -> "KeyPackage":
         if _even(self.group_key):
             return self
-        return KeyPackage(self.identifier, None if self.share is None else (-self.share) % N,
-                          _neg(self.group_key), {i: _neg(v) for i, v in self.verifying.items()}, self.threshold)
+        return KeyPackage(self.identifier, self.share, _neg(self.group_key),
+                          {i: _neg(v) for i, v in self.verifying.items()}, self.threshold,
+                          not self.negate, (-self.offset) % N)
 
     def tweaked(self) -> "KeyPackage":
         t = int.from_bytes(uol_crypto.tagged_hash("TapTweak", _xonly(self.group_key)), "big")
@@ -335,9 +367,9 @@ class KeyPackage:
             raise _err("UOL-FROST-002", "the Taproot tweak of this key is out of range")
         even = self.even_y()
         tp = _mul(t)
-        out = KeyPackage(even.identifier, None if even.share is None else (even.share + t) % N,
-                         _add(even.group_key, tp), {i: _add(v, tp) for i, v in even.verifying.items()},
-                         even.threshold)
+        out = KeyPackage(even.identifier, even.share, _add(even.group_key, tp),
+                         {i: _add(v, tp) for i, v in even.verifying.items()}, even.threshold,
+                         even.negate, (even.offset + t) % N)
         return out.even_y()
 
 
@@ -355,11 +387,23 @@ def sign_share(suite: Suite, pkg: KeyPackage, nonces: tuple, commitments: dict, 
     factors = binding_factors(suite, pkg.group_key, commitments, msg)
     R = group_commitment(commitments, factors)
     hiding, binding = nonces
-    if suite.taproot and not _even(R):
-        hiding, binding = (-hiding) % N, (-binding) % N
+    negate_nonces = suite.taproot and not _even(R)
     lam = lagrange(sorted(commitments), pkg.identifier)
     c = suite.challenge(R, pkg.group_key, msg)
-    return (hiding + binding * factors[pkg.identifier] + lam * pkg.share * c) % N
+    rho = factors[pkg.identifier]
+    if uol_signer.available():
+        out = uol_signer.call("frost_sign", share=ser_scalar(pkg.share).hex(), hiding=ser_scalar(hiding).hex(),
+                              binding=ser_scalar(binding).hex(), rho=ser_scalar(rho).hex(),
+                              challenge=ser_scalar(c).hex(), offset=ser_scalar(pkg.offset).hex(),
+                              negate_share=pkg.negate, negate_nonces=negate_nonces, **{"lambda": ser_scalar(lam).hex()})
+        return int(out["share"], 16)
+    return _ref_sign_share(pkg, hiding, binding, rho, lam, c, negate_nonces)
+
+
+def _ref_sign_share(pkg: KeyPackage, hiding: int, binding: int, rho: int, lam: int, c: int, negate_nonces: bool) -> int:
+    if negate_nonces:
+        hiding, binding = (-hiding) % N, (-binding) % N
+    return (hiding + binding * rho + lam * pkg.effective_share() * c) % N
 
 
 def verify_share(suite: Suite, pkg: KeyPackage, i: int, z: int, commitments: dict, msg: bytes) -> bool:

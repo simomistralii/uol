@@ -2017,8 +2017,10 @@ percentiles, where a leak hidden by a long tail shows; the largest |t| counts.
 Above 10 is a leak, above 4.5 calls for a longer run.
 
 The targets are what `uol-signer` does with a secret: ECDSA over secp256k1
-(`k256`), BIP-340 Schnorr, Ed25519 (`ed25519-dalek`), BIP-32 derivation and
-ML-DSA-65 signing. Two controls keep the test honest: a compare that stops at
+(`k256`), BIP-340 Schnorr, Ed25519 (`ed25519-dalek`), BIP-32 derivation,
+ML-DSA-65 signing, and FROST's two secret steps, the nonces and their
+commitments (`frost-commit`) and the signature share (`frost-sign-share`).
+Two controls keep the test honest: a compare that stops at
 the first differing byte must be seen as a leak, or the run measured nothing,
 and the same compare done in constant time must not. A unit test checks the
 first on every push; `uol-ct --check` fails on a leak in a target meant to be
@@ -2175,10 +2177,12 @@ deriving the same address from the internal key with `tr()`, then accepting
 and mining a 2-of-3 spend made by signers 1 and 3.
 
 **What it is not.** The dealer is trusted: for the moment `uol frost deal` runs,
-one machine holds the whole key. Section 66 makes a key with no dealer. The
-arithmetic on secret shares and nonces is Python
-integers, not constant time, and is not in `uol-signer` yet, so `uol-ct` does
-not measure it. A share file is a secret like a key file: whoever holds k of
+one machine holds the whole key. Section 66 makes a key with no dealer. Each
+signature's secret steps (the nonces, their commitments and the signature
+share) run in `uol-signer` with `k256`, and `uol-ct` sees no timing leak in
+them at 200,000 measurements (`frost-commit` |t| 1.5, `frost-sign-share` |t|
+0.8); the Python code is the reference the tests compare. The dealer's
+polynomial is still evaluated in Python, once per key. A share file is a secret like a key file: whoever holds k of
 them holds the coins. Script paths, refreshing or repairing shares, and
 threshold ECDSA for EVM chains are not built. The proprietary PSBT fields are
 UOL's own until a BIP defines FROST fields.
@@ -2236,5 +2240,6 @@ and 3 and mined by bitcoind.
 **What it is not.** It needs every participant online for all three steps: one
 who drops out means starting again. There is no complaint round, so a
 participant who sends a wrong share stops the generation rather than being
-excluded from it. The arithmetic is Python integers, not constant time. Shares
-cannot be refreshed or repaired yet.
+excluded from it. The commitments and proofs use `uol-signer` for every
+multiplication by a secret, but each polynomial is still evaluated in Python,
+once per key. Shares cannot be refreshed or repaired yet.

@@ -508,3 +508,48 @@ class KeyGeneration(unittest.TestCase):
         self.assertNotEqual(a, b)
         self.assertEqual(code(dkg.finish, dirs[1], [os.path.join(dirs[2], "round2-2-to-1.json"),
                                                     os.path.join(dirs[3], "round2-3-to-1.json")]), "UOL-FROST-010")
+
+
+class InRust(unittest.TestCase):
+    """uol-signer does the secret arithmetic; the Python reference must agree."""
+
+    def setUp(self):
+        import uol_signer
+        if not uol_signer.available():
+            self.skipTest("uol-signer is not built")
+
+    def test_commit_and_sign_share_match_the_reference(self):
+        for suite in f.SUITES:
+            S = f.Suite(suite)
+            for _ in range(5):
+                share = f._random_scalar()
+                hr, br = os.urandom(32), os.urandom(32)
+                self.assertEqual(f.commit(S, share, hr, br), f._ref_commit(S, share, hr, br))
+                for negate in (False, True):
+                    pkg = f.KeyPackage(2, share, f._mul(5), {}, 2, negate, f._random_scalar())
+                    nonces = (f._random_scalar(), f._random_scalar())
+                    rho, lam, c = f._random_scalar(), f._random_scalar(), f._random_scalar()
+                    for neg_nonces in (False, True):
+                        import uol_signer
+                        out = uol_signer.call("frost_sign", share=f.ser_scalar(share).hex(),
+                                              hiding=f.ser_scalar(nonces[0]).hex(),
+                                              binding=f.ser_scalar(nonces[1]).hex(), rho=f.ser_scalar(rho).hex(),
+                                              challenge=f.ser_scalar(c).hex(), offset=f.ser_scalar(pkg.offset).hex(),
+                                              negate_share=negate, negate_nonces=neg_nonces,
+                                              **{"lambda": f.ser_scalar(lam).hex()})
+                        self.assertEqual(int(out["share"], 16),
+                                         f._ref_sign_share(pkg, nonces[0], nonces[1], rho, lam, c, neg_nonces))
+                self.assertEqual(f._secret_mul(share), f._mul(share))
+
+    def test_the_vectors_pass_without_the_signer_too(self):
+        os.environ["UOL_SIGNER"] = "python"
+        import importlib
+        import uol_signer
+        try:
+            importlib.reload(uol_signer)
+            self.assertFalse(uol_signer.available())
+            Vectors("run_vector").run_vector("taproot.json", f.TAPROOT)
+            Vectors("run_vector").run_vector("rfc9591-secp256k1.json", f.RFC)
+        finally:
+            os.environ.pop("UOL_SIGNER")
+            importlib.reload(uol_signer)

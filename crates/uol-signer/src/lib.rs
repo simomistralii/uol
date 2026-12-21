@@ -393,6 +393,116 @@ pub fn musig_sign(
     Ok((psig, pubnonce, pk))
 }
 
+// ---------------------------------------------------------------- FROST (RFC 9591)
+
+/// expand_message_xmd with SHA-256 (RFC 9380, 5.3.1), for 48 bytes.
+fn expand_xmd_48(msg: &[&[u8]], dst: &[u8]) -> Zeroizing<[u8; 48]> {
+    use sha2::{Digest, Sha256};
+    let dst_prime: Vec<u8> = dst.iter().copied().chain(std::iter::once(dst.len() as u8)).collect();
+    let mut h = Sha256::new();
+    h.update([0u8; 64]);
+    for m in msg {
+        h.update(m);
+    }
+    h.update(48u16.to_be_bytes());
+    h.update([0u8]);
+    h.update(&dst_prime);
+    let b0 = Zeroizing::new(h.finalize());
+    let mut out = Zeroizing::new([0u8; 48]);
+    let mut prev = Zeroizing::new([0u8; 32]);
+    for i in 1..=2u8 {
+        let mut h = Sha256::new();
+        if i == 1 {
+            h.update(&b0[..]);
+        } else {
+            let x: Vec<u8> = b0.iter().zip(prev.iter()).map(|(a, b)| a ^ b).collect();
+            h.update(&x);
+        }
+        h.update([i]);
+        h.update(&dst_prime);
+        prev.copy_from_slice(&h.finalize());
+        let at = (i as usize - 1) * 32;
+        let take = if i == 1 { 32 } else { 16 };
+        out[at..at + take].copy_from_slice(&prev[..take]);
+    }
+    out
+}
+
+/// A 48-byte big-endian number reduced mod n: hash_to_field for one scalar.
+fn scalar_from_48(bytes: &[u8; 48]) -> Scalar {
+    // value = hi * 2^256 + lo, with hi < 2^128
+    let mut hi = [0u8; 32];
+    hi[16..].copy_from_slice(&bytes[..16]);
+    let mut lo = [0u8; 32];
+    lo.copy_from_slice(&bytes[16..]);
+    let two128 = {
+        let mut b = [0u8; 32];
+        b[15] = 1;
+        reduce(b)
+    };
+    reduce(hi) * two128 * two128 + reduce(lo)
+}
+
+/// RFC 9591 round 1 for one signer: the hiding and binding nonces, each
+/// H3(random || share) under the ciphersuite's context, and their commitments.
+pub fn frost_commit(
+    share: &[u8; 32],
+    hiding_rand: &[u8; 32],
+    binding_rand: &[u8; 32],
+    context: &str,
+) -> Result<([u8; 32], [u8; 32], [u8; 33], [u8; 33]), String> {
+    let s = Option::<Scalar>::from(Scalar::from_repr((*share).into()))
+        .filter(|d| !bool::from(d.is_zero()))
+        .ok_or("the signing share is out of range")?;
+    let mut dst = context.as_bytes().to_vec();
+    dst.extend_from_slice(b"nonce");
+    let enc = Zeroizing::new(s.to_repr());
+    let d = scalar_from_48(&expand_xmd_48(&[hiding_rand, &enc[..]], &dst));
+    let e = scalar_from_48(&expand_xmd_48(&[binding_rand, &enc[..]], &dst));
+    let mut dh = [0u8; 32];
+    dh.copy_from_slice(&d.to_repr());
+    let mut eh = [0u8; 32];
+    eh.copy_from_slice(&e.to_repr());
+    Ok((
+        dh,
+        eh,
+        point_bytes(&(k256::ProjectivePoint::GENERATOR * d)),
+        point_bytes(&(k256::ProjectivePoint::GENERATOR * e)),
+    ))
+}
+
+/// RFC 9591 round 2 for one signer, the secret part only:
+/// z = d + e*rho + lambda*c*(±share + offset), with d and e negated when the
+/// group commitment needs an even y (the BIP-340 variant). rho, lambda, c, the
+/// offset (a Taproot tweak) and both signs are public; the caller computes them.
+#[allow(clippy::too_many_arguments)]
+pub fn frost_sign(
+    share: &[u8; 32],
+    hiding: &[u8; 32],
+    binding: &[u8; 32],
+    rho: Scalar,
+    lambda: Scalar,
+    c: Scalar,
+    negate_share: bool,
+    offset: Scalar,
+    negate_nonces: bool,
+) -> Result<[u8; 32], String> {
+    let secret = |b: &[u8; 32], what: &str| -> Result<Scalar, String> {
+        Option::<Scalar>::from(Scalar::from_repr((*b).into()))
+            .filter(|d| !bool::from(d.is_zero()))
+            .ok_or_else(|| format!("the {} is out of range", what))
+    };
+    let s = secret(share, "signing share")?;
+    let d = secret(hiding, "hiding nonce")?;
+    let e = secret(binding, "binding nonce")?;
+    let s = if negate_share { -s } else { s } + offset;
+    let (d, e) = if negate_nonces { (-d, -e) } else { (d, e) };
+    let z = d + e * rho + lambda * c * s;
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&z.to_repr());
+    Ok(out)
+}
+
 // ---------------------------------------------------------------- ML-DSA (FIPS 204)
 
 /// The ML-DSA-65 seed of a package signing key: derived from the package's 32-byte
@@ -588,6 +698,35 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let negate = req.get("negate_nonce").and_then(|v| v.as_bool()).unwrap_or(false);
                 let (psig, pubn, pk) = musig_sign(&k, &secnonce, b, e, a, g, negate)?;
                 Ok(json!({ "psig": hex(&psig), "pubnonce": hex(&pubn), "public_key": hex(&pk) }))
+            }
+            "frost_commit" => {
+                let k = key32(field(req, "share")?)?;
+                let hr = unhex(field(req, "hiding_rand")?)?;
+                let br = unhex(field(req, "binding_rand")?)?;
+                if hr.len() != 32 || br.len() != 32 {
+                    return Err("the nonce randomness is 32 bytes".into());
+                }
+                let mut h = [0u8; 32];
+                h.copy_from_slice(&hr);
+                let mut b = [0u8; 32];
+                b.copy_from_slice(&br);
+                let (d, e, dc, ec) = frost_commit(&k, &h, &b, field(req, "context")?)?;
+                let (d, e) = (Zeroizing::new(d), Zeroizing::new(e));
+                Ok(json!({ "hiding": hex(&d[..]), "binding": hex(&e[..]),
+                           "hiding_commitment": hex(&dc), "binding_commitment": hex(&ec) }))
+            }
+            "frost_sign" => {
+                let k = key32(field(req, "share")?)?;
+                let d = key32(field(req, "hiding")?)?;
+                let e = key32(field(req, "binding")?)?;
+                let rho = public_scalar(&unhex(field(req, "rho")?)?, "rho")?;
+                let lambda = public_scalar(&unhex(field(req, "lambda")?)?, "lambda")?;
+                let c = public_scalar(&unhex(field(req, "challenge")?)?, "challenge")?;
+                let offset = public_scalar(&unhex(field(req, "offset")?)?, "offset")?;
+                let neg_share = req.get("negate_share").and_then(|v| v.as_bool()).unwrap_or(false);
+                let neg_nonces = req.get("negate_nonces").and_then(|v| v.as_bool()).unwrap_or(false);
+                let z = frost_sign(&k, &d, &e, rho, lambda, c, neg_share, offset, neg_nonces)?;
+                Ok(json!({ "share": hex(&z) }))
             }
             "mldsa_public_key" => {
                 // the ML-DSA-65 key of a package seed (see mldsa_seed)
