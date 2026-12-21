@@ -71,16 +71,18 @@ Read this before believing anything above.
   transfer, proven on `solana-test-validator` (accepted, confirmed, recipient
   balance checked). Mainnet is refused by chain id (EVM), by the node's own
   `chain` field (Bitcoin) and by genesis hash (Solana) inside the sidecar.
-- **Three chains have been run against a real node, and not in CI.**
-  `btc-regtest`, `eth-devnet` and `sol-devnet` have tests that start `bitcoind`,
+- **Three chains are run against a real node, on a schedule.**
+  `btc-regtest`, `eth-devnet` and `sol-local` have tests that start `bitcoind`,
   `anvil` and `solana-test-validator`, send a real transaction and assert the node
-  accepted and mined it. None of those three binaries is installed on the CI
-  runner, so those tests skip there and the proof was established by hand.
-  [`PROVENANCE.md`](PROVENANCE.md) has a column that says which row is which. The
-  end-to-end demo and every other chain run against `scripts/mocknode.py`; the RPC
-  methods are the ones real nodes serve, so pointing at a real node is a config
-  change, but for those chains it is unproven here and this page will not pretend
-  otherwise.
+  accepted and mined it. They skip in the build that runs on every push, which
+  installs none of the three, and run in
+  [`nodes.yml`](https://github.com/simomistralii/uol/blob/main/.github/workflows/nodes.yml): `bitcoind` and `anvil` every
+  night, the Solana validator every week, and on demand for a change that
+  touches a chain. [`PROVENANCE.md`](PROVENANCE.md) has a column that says which
+  row is which. The end-to-end demo and every other chain run against
+  `scripts/mocknode.py`; the RPC methods are the ones real nodes serve, so
+  pointing at a real node is a config change, but for those chains it is
+  unproven here and this page will not pretend otherwise.
 - **Addresses are checked, but a Solana typo cannot be.** Every address is
   decoded in full before it is signed or read (`UOL-ADDR-001` to `-006`,
   `docs/deviations.md` section 40): Bech32 and Bech32m checksums, the network's
@@ -237,9 +239,10 @@ Read this before believing anything above.
 - **Air-gapped EVM signing reads and writes single-part QR texts.**
   `sign_request`, `sign` with `{"request": ...}` and `attach_signature` speak
   ERC-4527 (`eth-sign-request`, `eth-signature`) for EIP-1559 transfers and
-  calls with no access list. Animated multi-part QR codes, messages, typed data,
-  legacy transactions and Solana's QR format are not read; no hardware wallet
-  has been tested against it (`docs/deviations.md` section 72).
+  calls with no access list. Animated multi-part QR codes, messages, typed data
+  and legacy transactions are not read; Solana has its own QR format, below
+  (section 79). No hardware wallet has been tested against either
+  (`docs/deviations.md` section 72).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The seed and the private keys stay
