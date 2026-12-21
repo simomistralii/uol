@@ -210,6 +210,11 @@ secure {
 }
 ```
 
+A text payload is a message, signed the way the chain's own wallets sign and
+check one: EIP-191 `personal_sign` on EVM chains, BIP-137 on Bitcoin, the
+Solana SDK's off-chain message format on Solana. It is never signed as a bare
+digest, which could be a transaction's hash.
+
 ## Architecture
 
 ```

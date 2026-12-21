@@ -78,7 +78,8 @@ class SignerMatchesReference(unittest.TestCase):
         for chain in ("btc-mainnet", "eth-mainnet", "sol-mainnet"):
             acct = c.derive_account(MNEMONIC, chain)
             self.assertEqual(acct["signer"], uol_signer.NATIVE)
-        out = c.sign_payload(MNEMONIC, "eth-devnet", "deadbeef")
+        import uol_message
+        out = uol_message.sign(MNEMONIC, "eth-devnet", "deadbeef")
         self.assertEqual(out["signer"], uol_signer.NATIVE)
 
     def test_published_addresses_still_derive(self):

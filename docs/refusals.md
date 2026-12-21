@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-266 codes in 47 groups.
+269 codes in 48 groups.
 
 ## ABI
 
@@ -253,6 +253,14 @@ raises, both fail the build.
 | `UOL-MODEL-002` | ask's first argument must be a declared model name | `crates/uol-core/src/sema.rs` |
 | `UOL-MODEL-003` | the prompt is %d bytes, at most %d | `sidecar/uol_model.py` |
 | `UOL-MODEL-004` | the answer is not a chat completion (choices[0].message.content) | `sidecar/uol_model.py` |
+
+## MSG
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-MSG-001` | a message to sign is given as hex (an even number of 0-9a-f) | `sidecar/uol_message.py` |
+| `UOL-MSG-002` | a Solana message is text (UTF-8): the off-chain format signs nothing else, so | `sidecar/uol_message.py` |
+| `UOL-MSG-003` | a Taproot address has no BIP-137 message signature, and BIP-322 is not | `sidecar/uol_message.py` |
 
 ## MUSIG
 

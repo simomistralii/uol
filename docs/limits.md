@@ -236,6 +236,12 @@ Read this before believing anything above.
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
   Taproot script paths and an in-language broadcast of a PSBT signed on another
   machine are not built (`docs/deviations.md` sections 46 and 47).
+- **A message is signed in each chain's message format, and only that.**
+  `sign(phrase, chain, "<hex>")` signs EIP-191 messages on EVM chains, BIP-137
+  messages on Bitcoin, Litecoin and Dogecoin and Solana off-chain messages (v0);
+  there is no way to sign a bare 32-byte digest. A Taproot address has no
+  message signature here (BIP-322 is not built), EIP-712 typed data is not
+  signed, and a Solana message must be text (`docs/deviations.md` section 83).
 - **Air-gapped signing reads and writes QR texts, animated ones included.**
   `sign_request`, `sign` with `{"request": ...}` and `attach_signature` speak
   ERC-4527 (`eth-sign-request`, `eth-signature`) for EIP-1559 transfers and
@@ -283,8 +289,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 665 Python tests: the demo in three languages, the chain table, the
-- 665 Python tests: the demo in three languages, the chain table, the
+- 672 Python tests: the demo in three languages, the chain table, the
+- 672 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

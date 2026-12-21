@@ -142,7 +142,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_sign_example(self):
         out = run_uol("run", os.path.join(EXAMPLES, "sign.en.uol"), "--nodes", NODES).stdout
-        self.assertIn("signature scheme: ecdsa-secp256k1-rfc6979", out)
+        self.assertIn("signature scheme: eip191-personal-sign", out)
         self.assertIn("signing address: 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", out)
         self.assertIn("broadcast: false", out)
         self.assertIn("sum 1..4 = 10", out)

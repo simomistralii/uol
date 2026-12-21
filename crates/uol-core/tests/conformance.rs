@@ -83,7 +83,7 @@ impl Backend for Fake {
                  "provenance": [{"url": "http://127.0.0.1:8332", "ok": true, "ms": 1.0, "error": null}]}
             ]}),
             "crypto.sign" => json!({
-                "signature": "00ff", "scheme": "ecdsa-secp256k1-rfc6979",
+                "signature": "00ff", "scheme": "eip191-personal-sign",
                 "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "path": "m/44'/60'/0'/0/0"
             }),
             "audit.curve" => json!({"curve": params["curve"], "security_bits_rho": 128.0}),
