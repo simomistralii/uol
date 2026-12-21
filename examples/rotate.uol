@@ -1,0 +1,23 @@
+// rotate.uol - move everything to a new key, with a proof that you hold both.
+//
+// rotate(old, new, chain, options) signs two things and sends nothing: a
+// statement "old to new" signed by both keys (EIP-191 here, the form every EVM
+// wallet checks), and a transaction that sweeps the old address to the new
+// one. The program broadcasts the sweep when it chooses, and anyone can check
+// the proof offline with verify_rotation.
+//
+// Runs against a local devnet (anvil on 127.0.0.1:8545). The phrase is anvil's
+// public test phrase; accounts 6 and 7 stand for an old key and a new one.
+mode sign
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let moved = rotate(phrase, phrase, "eth-devnet", {"from_path": "m/44'/60'/0'/0/6", "to_path": "m/44'/60'/0'/0/7"})
+  print("from " + moved["from"] + " to " + moved["to"])
+  print("proof holds: " + str(verify_rotation(moved["proof"])["valid"]))
+  let sent = broadcast(eth, moved["tx"])
+  let done = wait_tx(eth, sent["tx_hash"], 1, 30)
+  print("swept " + moved["tx"]["value"] + " wei, confirmed " + str(done["confirmed"]))
+}

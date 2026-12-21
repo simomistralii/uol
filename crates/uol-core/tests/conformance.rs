@@ -47,6 +47,8 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "wallet.rotate" => json!({"from": "a", "to": "b", "chain": params["chain"], "proof": {"statement": "s", "chain": params["chain"]}, "tx": {"raw_tx": "0x02", "hash": "0x01", "sweep": true}}),
+            "wallet.verify_rotation" => json!({"valid": true, "from": "a", "to": "b", "reason": "both keys signed this statement"}),
             "node.wait" => json!({"confirmed": true, "state": "mined", "confirmations": 3, "block": 12, "waited": 0.0, "polls": 1, "timed_out": false}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
@@ -1856,6 +1858,55 @@ fn wait_tx_is_a_read_never_in_audit_and_the_same_in_three_languages() {
     let en = parse_ok(&format!("mode read\n{}print(wait_tx(eth, \"{}\", 2))", node, hash)).to_json();
     let fr = parse_ok(&format!("mode read\n{}print(attendre_tx(eth, \"{}\", 2))", node, hash)).to_json();
     let ar = parse_ok(&format!("mode read\n{}print(انتظر_المعاملة(eth, \"{}\", 2))", node, hash)).to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn rotate_signs_in_a_secure_block_and_verify_runs_anywhere() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let body = "@secret let a = \"test test test test test test test test test test test junk\"\n@secret let b = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n";
+    let src = format!(
+        "mode sign\n{}secure {{\n{}let r = rotate(a, b, \"eth-devnet\", {{\"to_path\": \"m/44'/60'/0'/0/1\"}})\nprint(r[\"tx\"][\"sweep\"])\nprint(verify_rotation(r[\"proof\"])[\"valid\"])\n}}",
+        node, body
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["true", "true"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "wallet.rotate").expect("wallet.rotate called");
+    assert_eq!(params["opts"]["to_path"], json!("m/44'/60'/0'/0/1"));
+    assert_eq!(params["urls"], json!(["http://127.0.0.1:8545"]));
+    // the sweep a rotate signed can be broadcast; another map's "tx" cannot
+    let send = format!("mode sign\n{}secure {{\n{}let r = rotate(a, b, \"eth-devnet\")\nprint(broadcast(eth, r[\"tx\"]))\n}}", node, body);
+    analyze(&send).unwrap_or_else(|d| panic!("{}", d));
+    let send = format!("mode sign\n{}secure {{\n{}let r = rotate(a, b, \"eth-devnet\")\nlet s = r[\"tx\"]\nprint(broadcast(eth, s))\n}}", node, body);
+    analyze(&send).unwrap_or_else(|d| panic!("{}", d));
+    expect_refusal(&format!("mode sign\n{}let r = {{\"tx\": {{\"raw_tx\": \"0x02\"}}}}\nprint(broadcast(eth, r[\"tx\"]))", node), "UOL-SEC-002");
+    // outside a secure block, in read or audit: refused before anything runs
+    expect_refusal(&format!("mode sign\n{}print(rotate(\"x\", \"y\", \"eth-devnet\"))", node), "UOL-SEC-003");
+    expect_refusal("mode read\nsecure {\nprint(rotate(\"x\", \"y\", \"eth-devnet\"))\n}", "UOL-MODE-003");
+    expect_refusal("mode audit\nsecure {\nprint(rotate(\"x\", \"y\", \"eth-devnet\"))\n}", "UOL-MODE-003");
+    // verify_rotation is offline: it runs in audit and under --read-only
+    let (program, _) = analyze("mode audit\nprint(verify_rotation({\"statement\": \"s\"})[\"valid\"])").unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["true"]);
+    let (program, _) = analyze("mode audit\nprint(verify_rotation(\"not a map\"))").unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ROTATE-002");
+    let en = parse_ok("mode audit\nprint(verify_rotation({}))").to_json();
+    let fr = parse_ok("mode audit\nprint(vérifier_rotation({}))").to_json();
+    let ar = parse_ok("mode audit\nprint(تحقق_من_التبديل({}))").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+    let en = parse_ok("mode sign\nsecure {\nprint(rotate(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
+    let fr = parse_ok("mode sign\nsecure {\nprint(changer_clé(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
+    let ar = parse_ok("mode sign\nsecure {\nprint(بدّل_المفتاح(\"a\", \"b\", \"eth-devnet\"))\n}").to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }

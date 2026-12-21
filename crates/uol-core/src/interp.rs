@@ -975,6 +975,7 @@ impl<'a> Interp<'a> {
                     | "EVENTS"
                     | "CALLDATA"
                     | "WAIT_TX"
+                    | "VERIFY_ROTATION"
             )
         {
             return Err(Diagnostic::new(
@@ -1298,6 +1299,44 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "ROTATE" => {
+                // rotate(old, new, chain[, opts]): the proof that both keys sign
+                // "old to new", and the signed sweep of old to new. Nothing is sent.
+                let old = self.str_arg(&args[0], "rotate's old mnemonic")?;
+                let new = self.str_arg(&args[1], "rotate's new mnemonic")?;
+                let chain = self.str_arg(&args[2], "rotate's chain")?;
+                let opts = if args.len() == 4 {
+                    match self.eval(&args[3])? {
+                        v @ Value::Map(_) => v.to_json(),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("rotate's options must be a map, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                } else {
+                    json!({})
+                };
+                let urls = self.urls_for_chain(&chain)?;
+                let params = json!({"old": old, "new": new, "chain": chain, "opts": opts, "urls": urls});
+                Ok(Value::from_json(&self.backend.call("wallet.rotate", params)?))
+            }
+            "VERIFY_ROTATION" => {
+                // verify_rotation(proof): offline, public data only
+                let proof = self.eval(&args[0])?;
+                if !matches!(proof, Value::Map(_)) {
+                    return Err(Diagnostic::new(
+                        "UOL-ROTATE-002",
+                        format!("verify_rotation takes the proof map rotate returned, got a {}", proof.type_name()),
+                        1,
+                        1,
+                    ));
+                }
+                Ok(Value::from_json(&self.backend.call("wallet.verify_rotation", json!({"proof": proof.to_json()}))?))
             }
             "SHAMIR_SPLIT" => {
                 // shamir_split(phrase, threshold, count[, passphrase]): SLIP-39

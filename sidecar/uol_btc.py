@@ -191,10 +191,12 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     to = tx.get("to")
     if not to:
         raise ValueError("a Bitcoin transaction needs a recipient")
-    amount = int(tx.get("amount", 0))
+    # "amount": "all" sweeps every output of the address, less the fee, with no change
+    sweep = tx.get("amount") == "all"
+    amount = 0 if sweep else int(tx.get("amount", 0))
     fee = int(tx.get("fee", 2000))
-    if amount <= 0:
-        raise ValueError("amount must be positive satoshis")
+    if amount <= 0 and not sweep:
+        raise ValueError("amount must be positive satoshis, or \"all\"")
 
     scan = uol_rpc.call_with_fallback(chain, urls, "scantxoutset", ["start", ["addr(%s)" % address]])["result"]
     utxos = sorted(scan.get("unspents", []), key=lambda u: u["amount"], reverse=True)
@@ -204,8 +206,13 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
     for u in utxos:
         selected.append(u)
         total += int(round(u["amount"] * 10 ** 8))
-        if total >= amount + fee:
+        if total >= amount + fee and not sweep:
             break
+    if sweep:
+        amount = total - fee
+        if amount <= DUST_CHANGE:
+            raise ValueError("UOL-ROTATE-001: %s holds %d sats; after the %d sat fee nothing worth sending is "
+                             "left" % (address, total, fee))
     if total < amount + fee:
         raise ValueError("insufficient funds: %d sats available, %d needed" % (total, amount + fee))
 
@@ -256,6 +263,7 @@ def build(mnemonic: str, chain: str, tx: dict, urls: list) -> dict:
         "fee_rate": round(paid / vsize, 2),
         "vsize": vsize,
         "change_absorbed": str(absorbed),
+        **({"sweep": True} if sweep else {}),
         "inputs": len(inputs),
         "outputs": len(outputs),
         "network": network,

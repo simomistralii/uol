@@ -70,6 +70,8 @@ impl Mode {
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
             (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") => Some("audit programs do not handle key material"),
             (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") => Some("read programs do not handle key material"),
+            (Mode::Read, "ROTATE") => Some("read programs do not sign"),
+            (Mode::Audit, "ROTATE") => Some("audit programs do not sign"),
             _ => None,
         }
     }
@@ -96,6 +98,8 @@ struct Ctx {
     secrets: HashSet<String>,
     scopes: Vec<HashSet<String>>,
     signed: HashSet<String>,
+    /// names bound to rotate(...): their "tx" is a sweep signed in this program
+    rotated: HashSet<String>,
     nodes: HashMap<String, String>,
     functions: HashMap<String, usize>,
     secure_depth: usize,
@@ -138,6 +142,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         secrets: HashSet::new(),
         scopes: vec![HashSet::new()],
         signed: HashSet::new(),
+        rotated: HashSet::new(),
         nodes: HashMap::new(),
         functions: HashMap::new(),
         secure_depth: 0,
@@ -357,8 +362,11 @@ impl Ctx {
                 }
                 self.expr(value)?;
                 self.remember_map(name, value);
-                if is_signed_expr(value) {
+                if is_signed_expr(value) || self.is_rotated_sweep(value) {
                     self.signed.insert(name.clone());
+                }
+                if matches!(value, Expr::Call(Callee::Builtin("ROTATE"), _)) {
+                    self.rotated.insert(name.clone());
                 }
                 // A mnemonic is key material: binding one without @secret is a
                 // refusal, not a warning.
@@ -387,10 +395,15 @@ impl Ctx {
                 }
                 self.expr(value)?;
                 self.remember_map(name, value);
-                if is_signed_expr(value) {
+                if is_signed_expr(value) || self.is_rotated_sweep(value) {
                     self.signed.insert(name.clone());
                 } else {
                     self.signed.remove(name);
+                }
+                if matches!(value, Expr::Call(Callee::Builtin("ROTATE"), _)) {
+                    self.rotated.insert(name.clone());
+                } else {
+                    self.rotated.remove(name);
                 }
             }
             Stmt::If { cond, then_body, else_body, .. } => {
@@ -897,6 +910,8 @@ impl Ctx {
             "MUSIG_KEY" => (2, 2),
             "SHAMIR_SPLIT" => (3, 4),
             "SHAMIR_COMBINE" => (1, 2),
+            "ROTATE" => (3, 4),
+            "VERIFY_ROTATION" => (1, 1),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -934,7 +949,7 @@ impl Ctx {
         // anything that may be a mnemonic (a secret, a mnemonic() call, a
         // literal phrase) still does. The interpreter checks the value again.
         let watch_by_address = name == "WATCH" && self.watch_is_by_address(&args[0]);
-        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE") && !watch_by_address && self.secure_depth == 0 {
+        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE" | "ROTATE") && !watch_by_address && self.secure_depth == 0 {
             return Err(Diagnostic::new(
                 "UOL-SEC-003",
                 format!("{} touches key material and must be called inside a secure {{ ... }} block", name),
@@ -978,7 +993,7 @@ impl Ctx {
             let signed_ok = match &args[1] {
                 Expr::Call(Callee::Builtin("SIGN"), _) => true,
                 Expr::Var(v) => self.signed.contains(v),
-                _ => false,
+                e => self.is_rotated_sweep(e),
             };
             if !signed_ok {
                 return Err(Diagnostic::new(
@@ -1010,6 +1025,18 @@ impl Ctx {
         }
         self.check_addresses(name, args)?;
         Ok(())
+    }
+}
+
+impl Ctx {
+    /// `r["tx"]` where `r` was bound to rotate(...): the sweep, signed here.
+    fn is_rotated_sweep(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Index(base, idx) => {
+                matches!((&**base, &**idx), (Expr::Var(v), Expr::Str(k)) if k == "tx" && self.rotated.contains(v))
+            }
+            _ => false,
+        }
     }
 }
 
