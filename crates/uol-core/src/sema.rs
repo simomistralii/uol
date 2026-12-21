@@ -67,6 +67,8 @@ impl Mode {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
+            (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") => Some("audit programs do not handle key material"),
+            (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") => Some("read programs do not handle key material"),
             _ => None,
         }
     }
@@ -845,6 +847,8 @@ impl Ctx {
             "INCLUSION" => (2, 2),
             "ACCOUNT_PROOF" => (2, 3),
             "MUSIG_KEY" => (2, 2),
+            "SHAMIR_SPLIT" => (3, 4),
+            "SHAMIR_COMBINE" => (1, 2),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),
@@ -882,7 +886,7 @@ impl Ctx {
         // anything that may be a mnemonic (a secret, a mnemonic() call, a
         // literal phrase) still does. The interpreter checks the value again.
         let watch_by_address = name == "WATCH" && self.watch_is_by_address(&args[0]);
-        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH") && !watch_by_address && self.secure_depth == 0 {
+        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE") && !watch_by_address && self.secure_depth == 0 {
             return Err(Diagnostic::new(
                 "UOL-SEC-003",
                 format!("{} touches key material and must be called inside a secure {{ ... }} block", name),
@@ -967,7 +971,13 @@ fn is_signed_expr(e: &Expr) -> bool {
 
 /// Values that carry key material.
 fn is_sensitive_expr(e: &Expr) -> bool {
-    matches!(e, Expr::Call(Callee::Builtin("MNEMONIC"), _) | Expr::Call(Callee::Builtin("KEY_HANDLE"), _))
+    matches!(
+        e,
+        Expr::Call(Callee::Builtin("MNEMONIC"), _)
+            | Expr::Call(Callee::Builtin("KEY_HANDLE"), _)
+            | Expr::Call(Callee::Builtin("SHAMIR_SPLIT"), _)
+            | Expr::Call(Callee::Builtin("SHAMIR_COMBINE"), _)
+    )
 }
 
 /// The first @secret name an expression mentions, if any.

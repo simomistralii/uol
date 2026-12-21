@@ -968,6 +968,10 @@ class ProvenChains(unittest.TestCase):
         self.assertIn("SUSPICIOUS: resembles 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 (5 + 4 characters)", out[1])
         self.assertEqual(out[2], "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc new, resembles nothing known")
 
+    def test_shamir_shares_give_the_phrase_back(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "shamir.uol"), "--airgap").stdout.strip().splitlines()
+        self.assertEqual(out, ["shares: 3, any 2 recover the phrase", "shares 3 and 1 give the same phrase: true"])
+
     def test_musig_shared_address_is_the_same_in_any_order(self):
         out = run_uol("run", os.path.join(EXAMPLES, "musig.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out[0], "signers  2")

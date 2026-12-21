@@ -40,6 +40,8 @@ impl Backend for Fake {
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
+            "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
+            "shamir.combine" => json!({"phrase": "abandon about", "words": 12}),
             "musig.key" => json!({"address": "bcrt1pwdh5urwev2tduazw4ndjt39akdmmj2l6uvxax5r7rxklxcgcutys3v5xre", "signers": 2, "keys": params["pubkeys"]}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
@@ -1704,5 +1706,21 @@ fn several_keys_sign_a_transaction_together_and_nothing_else() {
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
     assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-MUSIG-003");
+}
+
+#[test]
+fn shamir_shares_are_key_material() {
+    let ok = "mode sign\nsecure {\n@secret let p = \"x\"\n@secret let s = shamir_split(p, 2, 3)\n@secret let b = shamir_combine([s[\"shares\"][0], s[\"shares\"][1]])\n}";
+    analyze(ok).unwrap_or_else(|d| panic!("{}", d));
+    // outside a secure block, in read or audit mode, or bound without @secret: refused
+    expect_refusal("mode sign\n@secret let s = shamir_split(\"x\", 2, 3)", "UOL-SEC-003");
+    expect_refusal("mode read\nsecure {\n@secret let s = shamir_combine([\"a\"])\n}", "UOL-MODE-003");
+    expect_refusal("mode audit\nsecure {\n@secret let s = shamir_combine([\"a\"])\n}", "UOL-MODE-003");
+    expect_refusal("mode sign\nsecure {\nlet s = shamir_combine([\"a\"])\n}", "UOL-SECRET-003");
+    let en = parse_ok("mode sign\nsecure {\n@secret let s = shamir_combine([\"a\"])\n}").to_json();
+    let fr = parse_ok("mode sign\nsecure {\n@secret let s = réunir_parts([\"a\"])\n}").to_json();
+    let ar = parse_ok("mode sign\nsecure {\n@secret let s = اجمع_الأجزاء([\"a\"])\n}").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
 }
 

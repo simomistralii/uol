@@ -42,6 +42,12 @@
 
 ### Added
 
+- **Shamir backup of a phrase (SLIP-39).** `shamir_split(phrase, threshold,
+  count)` (`partager_phrase`, `قسّم_العبارة`) gives SLIP-39 shares, any
+  `threshold` of which `shamir_combine(shares)` (`réunir_parts`,
+  `اجمع_الأجزاء`) turns back into the same phrase. Made and read in
+  `uol-signer`; all 45 reference vectors pass (`docs/deviations.md` section 59,
+  `examples/shamir.uol`).
 - **Post-quantum package signatures.** `uol pkg sign` signs with ML-DSA-65
   (FIPS 204) beside Ed25519, from the same seed; the trust file can name both
   keys, and `uol pkg verify --strict-pqc` (and `install`) refuses a package

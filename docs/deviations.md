@@ -1824,3 +1824,39 @@ their curves. The audit log and the SBOM are not signed post-quantum yet, and no
 key encapsulation (ML-KEM) is used anywhere. `ml-dsa` 0.1 is not audited, and
 its constant-time behaviour has not been measured here.
 
+## 59. Shamir backup of a phrase: SLIP-39 shares
+
+**What the specification asks.** Recovery and rotation (requirement 26);
+version 1.1 places Shamir sharing (SLIP-39) there, as a backup scheme rather
+than a threshold signature.
+
+**What this build does.** `crates/uol-signer/src/slip39.rs` implements SLIP-0039
+as its reference implementation does: GF(256) Shamir sharing with a digest
+share, the four-round Feistel encryption of the secret with a passphrase
+(PBKDF2-HMAC-SHA256), the RS1024 checksum, the share encoding in 10-bit words,
+groups, and the extendable flag. All 45 reference vectors pass, in Rust and
+through the sidecar: the 15 valid share sets give their master secret, and the
+30 invalid ones (bad checksum, padding, digest, mismatched parameters, too few
+groups or members) are refused. Every share, the encrypted secret and the
+secret stay in `Zeroizing` buffers; the randomness of a split comes from the
+operating system, passed in by the sidecar.
+
+In the language, `shamir_split(phrase, threshold, count[, passphrase])` splits
+the BIP-39 entropy of a phrase into one group of shares, reads a threshold of
+them back before it returns, and `shamir_combine(shares[, passphrase])` gives
+the phrase back. Both run in sign mode only, inside `secure`, and their results
+must be bound `@secret`, as a mnemonic must (`UOL-SECRET-003`).
+
+**Why split the entropy.** The phrase is what the user already has and what
+every wallet reads; splitting its entropy gives the same phrase, and the same
+keys, back. SLIP-39 wallets treat the recovered secret as a BIP-32 seed instead,
+so they would derive other keys from these shares; that is said wherever the
+builtin is described.
+
+**What it is not.** Multi-group sharing (for example 2 of 3 groups, each 2 of 3)
+is implemented in `uol-signer` and covered by the vectors, but the language has
+one group. A wrong passphrase gives another phrase without an error; SLIP-39
+defines it so, to give plausible deniability. The GF(256) arithmetic uses log
+tables, as the reference does, and is not constant time; it runs once per
+backup, on the user's machine. Key rotation is not built.
+

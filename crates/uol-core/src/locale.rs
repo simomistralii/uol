@@ -11,7 +11,7 @@
 /// Refusal groups whose every code has its own explanation: the ones that stand
 /// between a user and their money (addresses, fees, simulation, look-alikes,
 /// modes, secrets, keys, PSBT, SPV, reorgs). A test holds them complete.
-pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG"];
+pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG", "SHARE"];
 
 /// One explanation per code, in French and Arabic. A code here wins over its
 /// group's line.
@@ -90,6 +90,12 @@ const CODES: &[(&str, &str, &str)] = &[
      "MuSig2 مرفوض: يلزم مفتاحان مختلفان على الأقل، على بيتكوين Taproot، والرقم العابر السري يُستعمل مرة واحدة فقط."),
     ("UOL-MUSIG-003", "Plusieurs clés signent ensemble une transaction décrite par une table (destinataire, montant) ; des octets ou une PSBT sont signés par une seule clé.",
      "تُوقِّع عدة مفاتيح معاً معاملة موصوفة بجدول (المستلم، المبلغ)؛ أما البايتات أو PSBT فيوقّعها مفتاح واحد."),
+    ("UOL-SHARE-001", "La phrase à partager n'est pas une phrase BIP-39 valide (mot, nombre de mots ou somme de contrôle).",
+     "العبارة المراد تقسيمها ليست عبارة BIP-39 صالحة (كلمة أو عدد كلمات أو مجموع تحقق)."),
+    ("UOL-SHARE-002", "Parts refusées : seuil impossible, part mal recopiée, pas assez de parts, ou parts de deux sauvegardes différentes.",
+     "أجزاء مرفوضة: عتبة مستحيلة، أو جزء منسوخ بخطأ، أو أجزاء غير كافية، أو أجزاء من نسختين احتياطيتين مختلفتين."),
+    ("UOL-SHARE-003", "Les parts Shamir sont faites par uol-signer, qui n'est pas compilé : lancez cargo build.",
+     "أجزاء شامير يصنعها uol-signer، وهو غير مبني: نفّذ cargo build."),
     ("UOL-PSBT-009", "Montants impossibles : des sorties plus grandes que les entrées, ou plus de 21 millions de BTC. Rien n'est montré ni signé.",
      "مبالغ مستحيلة: مخرجات أكبر من المدخلات، أو أكثر من 21 مليون بيتكوين. لا يُعرض ولا يُوقَّع شيء."),
     ("UOL-SPV-001", "Preuve de Merkle ou identifiant de transaction mal formé : rien ne peut être vérifié.",
@@ -189,6 +195,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "قاعدة أمان: نقطة اتصال خارجية، أو معاملة غير موقّعة محليًا، أو مفتاح خارج كتلة آمنة."),
     ("SECRET", "Une valeur @secret ne peut décider d'une branche ni servir d'index, et doit être annotée.",
      "القيمة السرية لا تقرّر فرعًا ولا تُستخدم فهرسًا، ويجب وسمها بـ @secret."),
+    ("SHARE", "Sauvegarde en parts refusée : phrase invalide, seuil impossible, part mal recopiée ou pas assez de parts.",
+     "نسخ احتياطي بالأجزاء مرفوض: عبارة غير صالحة، أو عتبة مستحيلة، أو جزء منسوخ بخطأ، أو أجزاء غير كافية."),
     ("SIM", "La simulation du nœud échoue : la transaction serait rejetée ; rien n'a été envoyé.",
      "فشلت محاكاة العقدة: كانت المعاملة ستُرفض؛ لم يُرسَل شيء."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",
