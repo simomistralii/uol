@@ -243,6 +243,17 @@ def _m_tx_build(params):
     return out
 
 
+def _m_node_tokens(params):
+    """The tokens an address holds, from the node's own logs or token accounts."""
+    import uol_tokens
+    _airgap()
+    for url in params.get("urls") or []:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "tokens", "chain": params["chain"], "address": params["address"]})
+    return uol_tokens.tokens(params["chain"], params.get("urls") or [], params["address"], params.get("options") or {},
+                             params.get("network"))
+
+
 def _m_airgap_request(params):
     """Online, with no key: an eth-sign-request (ERC-4527) for an offline signer."""
     import uol_airgap
@@ -387,6 +398,7 @@ def _m_audit_curve(params):
 
 
 METHODS = {
+    "node.tokens": _m_node_tokens,
     "airgap.request": _m_airgap_request,
     "airgap.sign": _m_airgap_sign,
     "airgap.attach": _m_airgap_attach,

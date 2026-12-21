@@ -48,6 +48,14 @@
 
 ### Added
 
+- **`tokens(node, address[, options])`** (`jetons`, `رموز`): the tokens an
+  address holds, found from the node's own logs, never an explorer or a token
+  list. On EVM chains, every ERC-20, ERC-721 and ERC-1155 transfer to or from
+  the address in a window of blocks, then each contract's balance, decimals and
+  symbol; `unsolicited` marks a token the address only ever received, as
+  airdropped scam tokens are. On Solana, the SPL token accounts
+  (`UOL-TOKEN-001` to `-003`, `examples/tokens.uol`, `docs/deviations.md`
+  section 74). Proven on anvil.
 - **`guardians(phrase, plan[, passphrase])`** (`gardiens`, `أوصياء`): social
   recovery. The phrase is split among named groups of guardians (SLIP-39
   groups), and `threshold` members of any `need` groups give it back with

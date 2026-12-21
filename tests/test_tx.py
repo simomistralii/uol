@@ -99,6 +99,44 @@ def bump_contract_code() -> str:
     return code.hex()
 
 
+def token_contract_code() -> str:
+    """A small ERC-20-shaped contract: balanceOf answers 1000, decimals 6, symbol
+    "UOLT", and transfer(to, amount) logs Transfer(caller, to, amount)."""
+    import uol_tokens
+    code, labels, fixups = bytearray(), {}, []
+
+    def op(*parts):
+        for part in parts:
+            if isinstance(part, str):
+                fixups.append((len(code) + 1, part))
+                code.extend(b"\x61\x00\x00")  # PUSH2 label, patched below
+            else:
+                code.extend(part)
+    PUSH1 = lambda n: bytes([0x60, n])  # noqa: E731
+    PUSH4 = lambda h: b"\x63" + bytes.fromhex(h)  # noqa: E731
+    PUSH32 = lambda b: b"\x7f" + b  # noqa: E731
+    op(PUSH1(0), b"\x35", PUSH1(0xE0), b"\x1c")                     # selector = calldata[0:4]
+    for sel, label in (("70a08231", "balance"), ("313ce567", "decimals"), ("95d89b41", "symbol"),
+                       ("a9059cbb", "transfer")):
+        op(b"\x80", PUSH4(sel), b"\x14", label, b"\x57")               # DUP1 PUSH4 EQ PUSH2 JUMPI
+    op(PUSH1(0), b"\x80", b"\xfd")                                    # REVERT(0, 0)
+    labels["balance"] = len(code)
+    op(b"\x5b", b"\x61\x03\xe8", PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
+    labels["decimals"] = len(code)
+    op(b"\x5b", PUSH1(6), PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
+    labels["symbol"] = len(code)
+    op(b"\x5b", PUSH1(0x20), PUSH1(0), b"\x52", PUSH1(4), PUSH1(0x20), b"\x52",
+       PUSH32(b"UOLT".ljust(32, b"\0")), PUSH1(0x40), b"\x52", PUSH1(0x60), PUSH1(0), b"\xf3")
+    labels["transfer"] = len(code)
+    op(b"\x5b", PUSH1(0x24), b"\x35", PUSH1(0), b"\x52",                # mem[0] = amount
+       PUSH1(4), b"\x35", b"\x33", PUSH32(bytes.fromhex(uol_tokens.TRANSFER[2:])),
+       PUSH1(32), PUSH1(0), b"\xa3",                                     # LOG3(mem[0:32], Transfer, caller, to)
+       PUSH1(1), PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
+    for at, label in fixups:
+        code[at:at + 2] = labels[label].to_bytes(2, "big")
+    return code.hex()
+
+
 @unittest.skipUnless(find_anvil(), "anvil (Foundry) not installed")
 class Devnet(unittest.TestCase):
     @classmethod
@@ -282,6 +320,26 @@ class Devnet(unittest.TestCase):
         lines = out.stdout.strip().splitlines()
         self.assertTrue(lines[0].startswith("request for nonce "), lines)
         self.assertEqual(lines[1:], ["signature checked: true", "mined true status 1"])
+
+    def test_tokens_are_found_from_anvils_own_logs(self):
+        import uol_abi
+        import uol_rpc
+        import uol_tokens
+        token = "0x0000000000000000000000000000000000007070"
+        holder = "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65"
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [token, "0x" + token_contract_code()])
+        start = int(uol_rpc.rpc_call(self.urls[0], "eth_blockNumber", []), 16)
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": token, "value": 0,
+                                                       "data": uol_abi.calldata("transfer(address,uint256)", [holder, 5])},
+                              self.urls)
+        self.assertEqual(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337)["status"], 1)
+        got = uol_tokens.tokens("eth-devnet", self.urls, holder, {"from": start})
+        row = next(r for r in got["tokens"] if r["contract"].lower() == token.lower())
+        self.assertEqual((row["standard"], row["balance"], row["decimals"], row["symbol"], row["received"],
+                          row["unsolicited"]), ("erc20", "1000", 6, "UOLT", 1, True))
+        sender = uol_tokens.tokens("eth-devnet", self.urls, signed["from"], {"from": start})
+        row = next(r for r in sender["tokens"] if r["contract"].lower() == token.lower())
+        self.assertEqual((row["sent"], row["unsolicited"]), (1, False))
 
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt

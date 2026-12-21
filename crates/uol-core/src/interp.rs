@@ -1028,6 +1028,7 @@ impl<'a> Interp<'a> {
                     | "STREAM"
                     | "SIGN_REQUEST"
                     | "ATTACH_SIGNATURE"
+                    | "TOKENS"
             )
         {
             return Err(Diagnostic::new(
@@ -1369,6 +1370,29 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "TOKENS" => {
+                // tokens(node, address[, options]): the tokens an address holds,
+                // found from the node's own logs (EVM) or token accounts (Solana)
+                let (_node, chain, network, urls) = self.node_full(&args[0], "tokens' node")?;
+                let addr = self.str_arg(&args[1], "tokens' address")?;
+                check_address(&chain, &addr, false)?;
+                let opts = match args.get(2) {
+                    Some(e) => match self.eval(e)? {
+                        v @ Value::Map(_) => v.to_json(),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("tokens' options must be a map, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    },
+                    None => json!({}),
+                };
+                let params = json!({"chain": chain, "network": network, "urls": urls, "address": addr, "options": opts});
+                Ok(Value::from_json(&self.backend.call("node.tokens", params)?))
             }
             "SIGN_REQUEST" => {
                 // sign_request(node, from, tx): online, with no key, the

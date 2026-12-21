@@ -255,6 +255,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "رمز QR مرفوض: نص « ur: » غير مقروء أو مجموع تحقق خاطئ، أو QR متحرك من عدة أجزاء (لا يُقرأ)، أو CBOR غير سليم، أو طلب ليس معاملة EIP-1559 بسيطة لهذا المفتاح وهذه الشبكة، أو توقيع ليس لعنوان الطلب."),
     ("STREAM", "Flux refusé : un flux lit des « blocks » ou des « events » (EVM, avec un contrat et un événement), sur 1 à 16 nœuds, au plus 10 000 éléments et 3600 secondes ; ou un nœud a répondu un autre bloc que celui demandé.",
      "تدفق مرفوض: التدفق يقرأ « blocks » أو « events » (EVM، مع عقد وحدث)، من 1 إلى 16 عقدة، وبحد أقصى 10000 عنصر و3600 ثانية؛ أو أجابت عقدة بكتلة غير المطلوبة."),
+    ("TOKEN", "Jetons refusés : chaîne sans norme de jeton lue par UOL (EVM et Solana en ont), plage de blocs hors de 1 à 10 000 ou trop de transferts ou de contrats, ou réponse du nœud illisible.",
+     "رموز مرفوضة: سلسلة بلا معيار رموز يقرؤه UOL (لـEVM وSolana معيار)، أو مدى كتل خارج 1 إلى 10000 أو تحويلات أو عقود أكثر من اللازم، أو جواب عقدة غير مقروء."),
     ("ROTATE", "Rotation refusée : rien à déplacer après les frais, preuve illisible, transfert qui n'est pas simple (données ou contrat), ou la même clé des deux côtés.",
      "تبديل مرفوض: لا شيء يُنقل بعد الرسوم، أو إثبات غير مقروء، أو تحويل غير بسيط (بيانات أو عقد)، أو المفتاح نفسه في الطرفين."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",

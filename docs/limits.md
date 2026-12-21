@@ -151,6 +151,13 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
+- **Tokens are found in a window of blocks, from the node's own logs.**
+  `tokens` reads up to 10,000 blocks per call (the last 10,000 by default), so
+  a token received earlier and never moved since is missed unless the program
+  names its contract or a wider window is read in parts. A token's name and
+  symbol are what its contract says; `unsolicited` marks what the address only
+  ever received. Bitcoin-family chains have no token standard UOL reads
+  (`docs/deviations.md` section 74).
 - **Key rotation moves one address to another, with a proof.** `rotate` signs a
   statement with both keys and sweeps the old address, on EVM, Bitcoin-family
   (proven on regtest) and Solana chains. On EVM what the fee cap does not use
@@ -219,7 +226,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 109 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 110 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -233,8 +240,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 586 Python tests: the demo in three languages, the chain table, the
-- 586 Python tests: the demo in three languages, the chain table, the
+- 596 Python tests: the demo in three languages, the chain table, the
+- 596 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

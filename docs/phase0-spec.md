@@ -158,6 +158,7 @@ Builtin names are localized by the same mechanism:
 | SIGN_REQUEST | sign_request | demande_signature | طلب_توقيع |
 | ATTACH_SIGNATURE | attach_signature | joindre_signature | أرفق_التوقيع |
 | STREAM | stream | flux | تدفق |
+| TOKENS | tokens | jetons | رموز |
 | ROTATE | rotate | changer_clé | بدّل_المفتاح |
 | VERIFY_ROTATION | verify_rotation | vérifier_rotation | تحقق_من_التبديل |
 | AUDIT | audit | auditer | دقّق |
