@@ -1087,9 +1087,11 @@ class Regtest(unittest.TestCase):
         cp = {"height": start, "hash": self.cli_call("getblockhash", str(start))}
         txid = self.cli_call("-rpcwallet=test", "sendtoaddress", addr, "0.02")
         self.cli_call("-rpcwallet=test", "generatetoaddress", "4", self.miner)
-        # two endpoints of the one node, so the answer compares two chains
-        out = uol_spv.inclusion("btc-regtest", self.urls + ["http://localhost:18444"], txid, checkpoint=cp)
-        self.assertEqual((out["rules"], out["confirmations"], out["agree"]), ("regtest", 4, True))
+        # two endpoints of the one node (bitcoind serves its RPC on a wallet path
+        # too), so the answer compares two chains
+        out = uol_spv.inclusion("btc-regtest", self.urls + [self.urls[0] + "/wallet/test"], txid, checkpoint=cp)
+        self.assertEqual((out["rules"], out["confirmations"], out["agree"]), ("regtest", 4, True), out["endpoints"])
+        self.assertEqual(len(out["endpoints"]), 2)
         self.assertEqual(out["tip"], self.cli_call("getbestblockhash"))
         self.assertEqual(out["height"], start + 1)
         self.assertIn("difficulty_rules", out["verified"])
