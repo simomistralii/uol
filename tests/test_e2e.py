@@ -1247,6 +1247,11 @@ class ProvenChains(unittest.TestCase):
                                "eth-devnet 19031337 reorg false", "btc-regtest 870000 reorg false",
                                "stopped at the block it wanted, after 6"])
 
+    def test_tokens_example_reads_the_mock_nodes_own_logs(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "tokens.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, ["UOL erc20 balance 1234500000000000000000 (18 decimals)",
+                               "received 1, sent 1, unsolicited false"])
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

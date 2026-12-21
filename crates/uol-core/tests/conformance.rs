@@ -48,6 +48,7 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "node.tokens" => json!({"address": params["address"], "tokens": [{"contract": "0x11", "standard": "erc20", "balance": "400", "symbol": "USDC", "unsolicited": false}]}),
             "airgap.request" => json!({"request": "ur:eth-sign-request/x", "from": params["from"], "nonce": 5, "signed_locally": false}),
             "airgap.sign" => json!({"signature": "ur:eth-signature/x", "raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "airgap.attach" => json!({"raw_tx": "0x02", "hash": "0x01", "chain_id": 31337, "signature_checked": true}),
@@ -1303,6 +1304,10 @@ fn a_wrong_address_is_refused_with_the_reason() {
     assert!(validate("eth-devnet", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", false).is_ok());
     assert_eq!(code("eth-devnet", "0x70997970C51812dc3A010C7d01b50e0d17dc79c8", false), "UOL-ADDR-004");
     assert_eq!(code("eth-devnet", "0xabc", false), "UOL-ADDR-001");
+    // an address EIP-55 leaves as it is (all digits, or no letter it raises) is its own checksum
+    assert!(validate("eth-devnet", "0x0000000000000000000000000000000000007070", true).is_ok());
+    assert!(validate("eth-devnet", "0xa000000000000000000000000000000000000000", true).is_ok());
+    assert_eq!(code("eth-devnet", "0xA000000000000000000000000000000000000000", true), "UOL-ADDR-003");
     // Solana: too short to be 32 bytes, and a character outside the alphabet.
     // A Solana address has no checksum, so a changed character that still
     // decodes to 32 bytes cannot be caught by any validator.
@@ -2043,6 +2048,33 @@ fn guardians_are_key_material_in_a_secure_block_of_a_sign_program() {
     let en = parse_ok("mode sign\nsecure {\nprint(guardians(\"a\", {}))\n}").to_json();
     let fr = parse_ok("mode sign\nsecure {\nprint(gardiens(\"a\", {}))\n}").to_json();
     let ar = parse_ok("mode sign\nsecure {\nprint(أوصياء(\"a\", {}))\n}").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn tokens_is_a_read_never_in_audit_and_checks_the_address_first() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let who = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    let src = format!("mode read\n{}for t in tokens(eth, \"{}\", {{\"from\": 10}})[\"tokens\"] do\nprint(t[\"symbol\"] + \" \" + t[\"balance\"])\nend", node, who);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["USDC 400"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "node.tokens").expect("node.tokens called");
+    assert_eq!(params["options"]["from"], json!(10));
+    let (program, _) = analyze(&format!("mode read\n{}print(tokens(eth, \"0x7099\"))", node)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ADDR-001");
+    assert!(backend.calls.is_empty());
+    expect_refusal(&format!("mode audit\n{}print(tokens(eth, \"{}\"))", node, who), "UOL-MODE-003");
+    expect_refusal(&format!("mode read\nprint(tokens(\"eth\", \"{}\"))", who), "UOL-NODE-001");
+    let en = parse_ok(&format!("mode read\n{}print(tokens(eth, \"{}\"))", node, who)).to_json();
+    let fr = parse_ok(&format!("mode read\n{}print(jetons(eth, \"{}\"))", node, who)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}print(رموز(eth, \"{}\"))", node, who)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }

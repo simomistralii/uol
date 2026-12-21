@@ -123,8 +123,14 @@ class Handler(BaseHTTPRequestHandler):
                 return "0x" + "00" * 32
             if method == "eth_getLogs":
                 flt = params[0] if params else {}
-                if str(flt.get("address", "")).lower().endswith("7070"):
-                    return _token_logs(int(flt["fromBlock"], 16), int(flt["toBlock"], 16), flt.get("topics") or [])
+                addr = str(flt.get("address", "")).lower()
+                if addr.endswith("7070") or not addr:
+                    want = flt.get("topics") or []
+                    logs = _token_logs(int(flt["fromBlock"], 16), int(flt["toBlock"], 16), want)
+                    # a filter on the sender or the recipient keeps the logs that match it
+                    return [lg for lg in logs if all(w is None or isinstance(w, list) or
+                                                     (i < len(lg["topics"]) and lg["topics"][i] == w.lower())
+                                                     for i, w in enumerate(want))]
                 return []
             if method == "eth_getCode":
                 # an address ending in c0de holds a small contract with an owner

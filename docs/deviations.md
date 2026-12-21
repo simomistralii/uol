@@ -2560,3 +2560,56 @@ guardian, checks that a share is still held, or replaces one group's shares
 alone. The group arithmetic is not constant time (section 59). As in
 section 59, what comes back is the BIP-39 phrase, which a SLIP-39 wallet would
 read as a seed and derive other keys from.
+
+## 74. The tokens an address holds, from the node's own logs
+
+**What the specification asks.** "Token discovery: by local logs, never by a
+third-party API" (requirement 5), and token standards read without an explorer
+(requirement 17). Until now a program could read a token it already knew
+(`call` with an ABI, section 63) but could not ask what an address holds.
+
+**What this build does.** `tokens(node, address[, options])` (`jetons`,
+`رموز`) asks the program's own node. On EVM chains it reads `eth_getLogs` for
+every ERC-20 and ERC-721 `Transfer` and every ERC-1155 `TransferSingle` and
+`TransferBatch` to or from the address, over a window of blocks: the last
+10,000 by default, or `from` and `to`, at most 10,000 per call. Each contract
+found is then asked, with `eth_call`, for `balanceOf` and, where it answers,
+`decimals`, `symbol` and `name`. A row says the contract, the standard (told
+apart by the shape of the log, since ERC-20 and ERC-721 share one event), the
+balance (by token ID for ERC-1155), how many transfers came in and went out,
+the first and last block, and the IDs seen. `contracts` names contracts the
+program already knows, which are read even with no transfer in the window and
+marked `known`.
+
+A token's name and symbol are what its contract says about itself, and anyone
+can deploy a contract that calls itself by a well-known name and sends it to
+thousands of addresses. So each row says `unsolicited: true` when the address
+only ever received that token and the program did not name it: the shape of an
+airdropped scam token, which asks to be "claimed" on a site. The result says
+how the tokens were found (`eth_getLogs on this node`) and that names are as
+each contract states them.
+
+On Solana it reads `getTokenAccountsByOwner` for the Token and Token-2022
+programs and lists each account's mint, amount, decimals and state; an account
+of another owner in the answer is refused. Bitcoin-family chains have no token
+standard UOL reads (`UOL-TOKEN-001`). A window outside the rules, more than
+1,000 transfers or 100 contracts in it, is refused with the advice to narrow it
+(`UOL-TOKEN-002`); an answer UOL cannot read, or a log from outside the window
+asked, is refused (`UOL-TOKEN-003`). The address is checked before any node is
+asked. It is a read: it runs under `--read-only` and in modes read and sign,
+and is refused in audit.
+
+The proofs: the three standards found from scripted logs, both directions,
+known and unsolicited contracts, every refused window and every malformed
+answer; Solana accounts of both programs; the three spellings giving one AST;
+`examples/tokens.uol` on the mock node; on anvil, a token contract deployed by
+the test, two transfers made with it, and `tokens` finding it from anvil's own
+logs with its balance, decimals and symbol, unsolicited for the address that
+only received it and not for the one that sent.
+
+**What it is not.** It sees only the window it reads: a token received before
+it and never moved since is missed, unless the program names its contract or
+reads earlier windows. A contract that emits no standard `Transfer` event, or
+lies in its events, is not seen as it is; the balance comes from `balanceOf`,
+not from adding up the logs. No price or value is given, since that would need
+an outside source.

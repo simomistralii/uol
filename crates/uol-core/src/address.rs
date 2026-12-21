@@ -364,6 +364,11 @@ fn evm(text: &str, strict: bool) -> Result<Checked, Refused> {
         return Err(refuse("UOL-ADDR-001", format!("{:?} contains a character that is not hex", text)));
     }
     let checksummed = eip55(body);
+    // An address whose EIP-55 form has no letter to raise (all digits, or every
+    // letter's hash nibble below 8) is its own checksum: one case is all it has.
+    if checksummed[2..] == *body {
+        return Ok(Checked { family: "evm", network: None, kind: "account" });
+    }
     if body == body.to_lowercase() || body == body.to_uppercase() {
         if strict {
             return Err(refuse(

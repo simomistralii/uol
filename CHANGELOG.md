@@ -11,6 +11,10 @@
 
 ### Fixed
 
+- **An EVM address that EIP-55 leaves as it is now counts as checksummed.**
+  An address with no letter to raise (all digits, or letters whose hash keeps
+  them lowercase) is its own checksum, and it was refused as a destination
+  with advice to write the same address again (`UOL-ADDR-003`).
 - The C target compiles a function returning `str` or `bool` whose `return`
   statements are all inside branches: the default return it adds at the end
   had a list's type, and the C compiler refused it. The arity refusal also
@@ -52,6 +56,14 @@
 
 ### Added
 
+- **`tokens(node, address[, options])`** (`jetons`, `رموز`): the tokens an
+  address holds, found from the node's own logs, never an explorer or a token
+  list. On EVM chains, every ERC-20, ERC-721 and ERC-1155 transfer to or from
+  the address in a window of blocks, then each contract's balance, decimals and
+  symbol; `unsolicited` marks a token the address only ever received, as
+  airdropped scam tokens are. On Solana, the SPL token accounts
+  (`UOL-TOKEN-001` to `-003`, `examples/tokens.uol`, `docs/deviations.md`
+  section 74). Proven on anvil.
 - **`guardians(phrase, plan[, passphrase])`** (`gardiens`, `أوصياء`): social
   recovery. The phrase is split among named groups of guardians (SLIP-39
   groups), and `threshold` members of any `need` groups give it back with

@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-248 codes in 43 groups.
+251 codes in 44 groups.
 
 ## ABI
 
@@ -444,6 +444,14 @@ raises, both fail the build.
 | `UOL-STREAM-001` | events are EVM logs; %s is not an EVM chain | `sidecar/uol_stream.py` |
 | `UOL-STREAM-002` | a stream reads one or more nodes, with one cursor each | `sidecar/uol_stream.py` |
 | `UOL-STREAM-003` | asked for block %d, the node answered another header | `sidecar/uol_stream.py` |
+
+## TOKEN
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-TOKEN-001` | %s has no token standard UOL reads (EVM and Solana do) | `sidecar/uol_tokens.py` |
+| `UOL-TOKEN-002` | %d transfers in this range, at most %d: narrow it with \ | `sidecar/uol_tokens.py` |
+| `UOL-TOKEN-003` | the node's answer to getTokenAccountsByOwner has no list of accounts | `sidecar/uol_tokens.py` |
 
 ## TRY
 

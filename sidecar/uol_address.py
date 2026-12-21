@@ -235,6 +235,10 @@ def _evm(text: str, strict: bool) -> dict:
     if any(c not in "0123456789abcdefABCDEF" for c in body):
         raise _err("UOL-ADDR-001", "%r contains a character that is not hex" % text)
     checksummed = uol_crypto.eip55(body)
+    # an address whose EIP-55 form has no letter to raise (all digits, or every
+    # letter's hash nibble below 8) is its own checksum: one case is all it has
+    if checksummed[2:] == body:
+        return {"family": "evm", "kind": "account", "checksum": True, "address": checksummed}
     if body.lower() == body or body.upper() == body:
         if strict:
             raise _err("UOL-ADDR-003",

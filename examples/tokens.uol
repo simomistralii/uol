@@ -1,0 +1,18 @@
+// tokens.uol - the tokens an address holds, found on your own node.
+//
+// tokens(node, address) reads the node's own logs for every ERC-20, ERC-721 and
+// ERC-1155 transfer to or from the address (the last 10,000 blocks, or "from"
+// and "to"), then asks each contract for the balance, decimals and symbol. No
+// explorer, no token list. A name or symbol is what the contract says about
+// itself, so "unsolicited" says when the address only ever received a token,
+// which is how airdropped scam tokens look. On Solana it lists SPL token
+// accounts. Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let found = tokens(eth, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
+for t in found["tokens"] do
+  print(t["symbol"] + " " + t["standard"] + " balance " + t["balance"] + " (" + str(t["decimals"]) + " decimals)")
+  print("received " + str(t["received"]) + ", sent " + str(t["sent"]) + ", unsolicited " + str(t["unsolicited"]))
+end
