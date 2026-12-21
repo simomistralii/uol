@@ -14,6 +14,9 @@ Parts of this repository carry their own licence and are not covered by it:
   SLIP-39 reference vectors and wordlist, MIT, copyright SatoshiLabs.
 - tests/vectors/abi: the encoding examples of the Solidity ABI specification
   (docs.soliditylang.org, abi-spec), checked against the published text.
+- tests/vectors/frost: FROST test vectors from the Zcash Foundation's
+  frost-secp256k1 and frost-secp256k1-tr crates, MIT or Apache-2.0 (see
+  tests/vectors/frost/README.md).
 - tests/vectors/ml-dsa: ML-DSA-65 vectors taken from NIST's ACVP-Server, a work
   of the United States government.
 

@@ -30,6 +30,8 @@ import uol_address  # noqa: E402
 import uol_btc  # noqa: E402
 import uol_bytecode  # noqa: E402
 import uol_crypto  # noqa: E402
+import uol_frost  # noqa: E402
+import uol_frost_psbt  # noqa: E402
 import uol_mpt  # noqa: E402
 import uol_psbt  # noqa: E402
 import uol_spv  # noqa: E402
@@ -73,6 +75,33 @@ def _abi_sample() -> bytes:
     ], strict_address=False)
 
 
+def _frost_samples() -> tuple:
+    """A share file and a PSBT holding FROST commitments and a share, made from
+    fixed numbers so that every run of the fuzz starts from the same bytes."""
+    import json
+    made = uol_frost.split(0x1234567 * 7919, 2, 3, coefficients=[0xABCDEF * 104729])
+    public = uol_frost._public("btc-regtest", 2, 3, made["commitment"])
+    share = dict(public, format=uol_frost.SHARE_FORMAT, identifier=2,
+                 signing_share=uol_frost.ser_scalar(made["shares"][2]).hex())
+    script = b"\x51\x20" + bytes.fromhex(public["output_key"])
+    tx = {"version": 2, "inputs": [{"txid_le": b"\x07" * 32, "vout": 0, "script_sig": b"", "sequence": 0xFFFFFFFD}],
+          "outputs": [{"value": 50_000, "script": script}], "locktime": 0}
+    psbt = {"global": [(b"\x00", uol_psbt.serialize_tx(tx))], "tx": tx,
+            "inputs": [[(bytes([uol_psbt.IN_WITNESS_UTXO]), uol_psbt._txout(60_000, script))]], "outputs": [[]]}
+    uol_frost_psbt.add_group(psbt, public["group_key"], script)
+    suite = uol_frost.Suite(uol_frost.TAPROOT)
+    for i in (1, 2):
+        _n, (d, e) = uol_frost.commit(suite, made["shares"][i], bytes([i]) * 32, bytes([i + 8]) * 32)
+        uol_psbt._set(psbt["inputs"][0], uol_frost_psbt.IN_PROPRIETARY, uol_frost.ser_element(d)
+                      + uol_frost.ser_element(e), keydata=uol_frost_psbt._key(uol_frost_psbt.SUB_COMMITMENT, i))
+    uol_psbt._set(psbt["inputs"][0], uol_frost_psbt.IN_PROPRIETARY, uol_frost.ser_scalar(12345),
+                  keydata=uol_frost_psbt._key(uol_frost_psbt.SUB_SHARE, 1))
+    return json.dumps(share, sort_keys=True).encode(), base64.b64decode(uol_psbt.encode(psbt))
+
+
+FROST_SHARE, FROST_PSBT = _frost_samples()
+
+
 def _rlp_sample() -> bytes:
     return uol_mpt.rlp_encode([b"\x01", [b"cat", b"dog" * 30], b"", [[b"\x80"], b"x" * 70]])
 
@@ -104,6 +133,8 @@ SAMPLES = {
                       b"erc721:safeTransferFrom(address,address,uint256)",
                       b"event Transfer(address indexed from, address indexed to, uint256 value)",
                       b"f((uint8,bytes32)[2][] calldata xs, tuple(string s) t) returns (bool[3] ok)"],
+    "frost-share": [FROST_SHARE],
+    "frost-psbt": [FROST_PSBT],
     "mnemonic": [b"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
                  b"test test test test test test test test test test test junk"],
 }
@@ -177,6 +208,17 @@ def _abi_signature(data: bytes):
         raise AssertionError("a signature was refused without a code: %s" % exc) from None
 
 
+def _frost_share(data: bytes):
+    uol_frost.parse(data, need_share=True)
+
+
+def _frost_psbt(data: bytes):
+    psbt = uol_psbt.decode(base64.b64encode(data).decode())
+    for entries in psbt["inputs"]:
+        uol_frost_psbt._commitments(entries)
+        uol_frost_psbt._shares(entries)
+
+
 def _mnemonic(data: bytes):
     if not uol_crypto.validate_mnemonic(data.decode("utf-8", errors="replace")):
         raise ValueError("not a valid mnemonic")
@@ -194,6 +236,8 @@ TARGETS = {
     "mnemonic": (_mnemonic, "mnemonic"),
     "abi": (_abi, "abi"),
     "abi-signature": (_abi_signature, "abi-signature"),
+    "frost-share": (_frost_share, "frost-share"),
+    "frost-psbt": (_frost_psbt, "frost-psbt"),
 }
 
 

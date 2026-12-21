@@ -11,7 +11,7 @@
 /// Refusal groups whose every code has its own explanation: the ones that stand
 /// between a user and their money (addresses, fees, simulation, look-alikes,
 /// modes, secrets, keys, PSBT, SPV, reorgs). A test holds them complete.
-pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG", "SHARE"];
+pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG", "SHARE", "FROST"];
 
 /// One explanation per code, in French and Arabic. A code here wins over its
 /// group's line.
@@ -84,6 +84,20 @@ const CODES: &[(&str, &str, &str)] = &[
      "نوع التوقيع المطلوب غير مدعوم: يوقّع UOL بـ SIGHASH_ALL فقط (وSIGHASH_DEFAULT لـ Taproot)."),
     ("UOL-PSBT-008", "Le champ \"psbt\" donné à sign doit être le texte base64 de la PSBT.",
      "الحقل \"psbt\" المعطى لـ sign يجب أن يكون نص PSBT بترميز base64."),
+    ("UOL-FROST-001", "Un signataire FROST a fourni une part de signature ou des engagements invalides ; le message dit lequel. Rien n'est signé.",
+     "قدّم أحد موقّعي FROST جزء توقيع أو التزامات غير صالحة؛ الرسالة تذكر أيّهم. لم يُوقَّع شيء."),
+    ("UOL-FROST-002", "FROST refusé : seuil impossible, chaîne autre que Bitcoin testnet ou regtest, clé de groupe ou adresse qui ne correspondent pas.",
+     "FROST مرفوض: عتبة مستحيلة، أو سلسلة غير بيتكوين testnet أو regtest، أو مفتاح مجموعة أو عنوان لا يتطابقان."),
+    ("UOL-FROST-003", "Pas assez de signataires : il en faut au moins le seuil, chacun présent sur toutes les entrées.",
+     "عدد الموقّعين غير كافٍ: يلزم على الأقل عدد العتبة، وكل واحد حاضر في كل المدخلات."),
+    ("UOL-FROST-004", "Fichier de part FROST refusé : illisible, abîmé, d'une autre clé, ou dossier de destination non vide.",
+     "ملف جزء FROST مرفوض: غير مقروء أو تالف أو لمفتاح آخر، أو مجلد الوجهة غير فارغ."),
+    ("UOL-FROST-005", "Pas dans cet ordre : chaque signataire donne ses engagements une fois, le tour 1 se ferme à la première part, et le tour 2 attend le seuil.",
+     "ليس بهذا الترتيب: كل موقّع يعطي التزاماته مرة واحدة، والجولة الأولى تُغلق عند أول جزء، والجولة الثانية تنتظر العتبة."),
+    ("UOL-FROST-006", "Cette machine n'a pas les nonces secrets de ce signataire : faits ailleurs ou déjà utilisés. Reprenez au tour 1 avec une nouvelle PSBT.",
+     "هذا الجهاز لا يحمل الأرقام العابرة السرية لهذا الموقّع: صُنعت في مكان آخر أو استُعملت. ابدأ من الجولة الأولى بـ PSBT جديدة."),
+    ("UOL-FROST-007", "La transaction a changé entre les deux tours ; les nonces sont effacés sans servir. Reprenez au tour 1 avec la nouvelle PSBT.",
+     "تغيّرت المعاملة بين الجولتين؛ مُحيت الأرقام العابرة دون استعمال. ابدأ من الجولة الأولى بـ PSBT الجديدة."),
     ("UOL-MUSIG-001", "Un des signataires a fourni une clé publique, un nonce ou une signature partielle invalide ; le message dit lequel. Rien n'est signé.",
      "قدّم أحد الموقّعين مفتاحاً عاماً أو رقماً عابراً أو توقيعاً جزئياً غير صالح؛ الرسالة تذكر أيّهم. لم يُوقَّع شيء."),
     ("UOL-MUSIG-002", "MuSig2 refusé : il faut au moins deux clés différentes, sur Bitcoin Taproot, et un nonce secret ne sert qu'une fois.",
@@ -165,6 +179,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "مصدر العشوائية غائب أو غير مُعلن لتوليد مفتاح."),
     ("FEE", "Frais refusés : trop bas pour être relayés, ou anormalement élevés. Indiquez le plafond si c'est voulu.",
      "رسوم مرفوضة: أقل من حد النقل أو مرتفعة بشكل غير طبيعي. حدّد السقف إن كان ذلك مقصودًا."),
+    ("FROST", "Signature FROST k-sur-n refusée : part invalide d'un signataire, seuil non atteint, fichier de part abîmé, ou tours dans le mauvais ordre.",
+     "توقيع FROST (ك من ن) مرفوض: جزء غير صالح من أحد الموقّعين، أو العتبة لم تُبلغ، أو ملف جزء تالف، أو الجولات بترتيب خاطئ."),
     ("FMT", "Le formateur refuse d'écrire : il changerait le programme ou perdrait un commentaire.",
      "المُنسِّق يرفض الكتابة: سيغيّر البرنامج أو يفقد تعليقًا."),
     ("HIST", "Historique indisponible : index local absent, ou lié à une autre chaîne.",

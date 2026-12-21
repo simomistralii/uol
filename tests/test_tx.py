@@ -476,6 +476,49 @@ class Regtest(unittest.TestCase):
         self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
         self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
 
+    def test_frost_two_of_three_spend_is_accepted_and_mined_by_bitcoind(self):
+        # FROST (RFC 9591, BIP-340 variant): a dealer makes a 2-of-3 key;
+        # bitcoind derives the same address from the internal key with tr();
+        # signers 1 and 3, each with only their share and their own state
+        # directory, spend it through a PSBT, and bitcoind mines the result
+        import shutil
+        import tempfile
+        import uol_frost
+        import uol_frost_psbt
+        import uol_psbt
+        work = tempfile.mkdtemp()
+        try:
+            dealt = uol_frost.deal("btc-regtest", 2, 3, os.path.join(work, "keys"))
+            with open(dealt["group"]) as fh:
+                group = json.load(fh)
+            desc = json.loads(self.cli_call("getdescriptorinfo", "tr(%s)" % group["internal_key"]))["descriptor"]
+            self.assertEqual(json.loads(self.cli_call("deriveaddresses", desc)), [group["address"]])
+            self.cli_call("-rpcwallet=test", "sendtoaddress", group["address"], "0.2")
+            self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+            made = uol_psbt.create("btc-regtest", group["address"],
+                                   {"to": self.miner, "amount": 40000, "fee": 1500, "frost": group["group_key"]},
+                                   self.urls)
+            decoded = json.loads(self.cli_call("decodepsbt", made["psbt"]))
+            self.assertEqual(decoded["inputs"][0].get("taproot_internal_key"), group["internal_key"])
+            text = made["psbt"]
+            for round_ in ("nonce", "sign"):
+                for i in (1, 3):
+                    os.environ["UOL_STATE_DIR"] = os.path.join(work, "state-%d" % i)
+                    try:
+                        fn = uol_frost_psbt.nonce_round if round_ == "nonce" else uol_frost_psbt.sign_round
+                        out = fn(dealt["shares"][i - 1], "btc-regtest", text)
+                    finally:
+                        os.environ.pop("UOL_STATE_DIR", None)
+                    text = out["psbt"]
+            self.assertTrue(out["complete"])
+            accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([out["raw_tx"]])))
+            self.assertTrue(accepted[0]["allowed"], accepted)
+            txid = self.cli_call("sendrawtransaction", out["raw_tx"])
+            self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+            self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class

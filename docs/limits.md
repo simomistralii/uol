@@ -160,8 +160,13 @@ Read this before believing anything above.
   and a PSBT with BIP-373 fields carries the two rounds between machines. Each
   machine keeps its secret nonce sealed in a state directory between the rounds,
   so that directory must stay private; the PSBT goes from signer to signer (no
-  combiner merges copies). Script paths, FROST (k-of-n) and threshold ECDSA for
-  EVM are not built (`docs/deviations.md` sections 57 and 64).
+  combiner merges copies). Script paths and threshold ECDSA for EVM are not
+  built (`docs/deviations.md` sections 57 and 64).
+- **FROST (k of n) has a trusted dealer.** `uol frost deal` makes the key and
+  the shares on one machine; a distributed key generation is not built. The
+  secret arithmetic is Python, not constant time, and not measured by `uol-ct`.
+  The PSBT carries the rounds in UOL's own proprietary fields, as no BIP
+  defines FROST fields yet (`docs/deviations.md` section 65).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
   `psbt(node, from, tx)` builds one online with no key;
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
@@ -202,8 +207,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 474 Python tests: the demo in three languages, the chain table, the
-- 474 Python tests: the demo in three languages, the chain table, the
+- 499 Python tests: the demo in three languages, the chain table, the
+- 499 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

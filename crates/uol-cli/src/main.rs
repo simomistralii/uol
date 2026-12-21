@@ -27,6 +27,10 @@ uol - Universal One Language (Phase 1)
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol attest sign <file> --key-file <seed>   sign a file (audit log, SBOM) with Ed25519 and ML-DSA-65
   uol attest verify <file> --trust <keys.txt> [--strict-pqc]   check <file>.sig against trusted keys
+  uol frost deal --chain btc-regtest --threshold K --count N --dir DIR   a new K-of-N Taproot key, one share file each
+  uol frost check <share.json|group.json>   check a share against the group's commitment
+  uol frost nonce <share.json> <tx.psbt> [--out PATH]   round 1: add this signer's nonce commitments
+  uol frost sign <share.json> <tx.psbt> [--out PATH]    round 2: add this signer's share; the last one finalises
   uol version
 
 Flags that exist as refusals, not features: --fuzz.
@@ -64,6 +68,7 @@ fn main() -> ExitCode {
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
         "attest" => cmd_attest(rest),
+        "frost" => cmd_frost(rest),
         "sbom" => cmd_sbom(rest),
         "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
@@ -938,6 +943,89 @@ fn cmd_attest(args: &[String]) -> Result<(), String> {
                     "ML-DSA-65 signature valid, but the trust file names no ML-DSA key for this signer"
                 }
             );
+            Ok(())
+        }
+        _ => Err(usage.to_string()),
+    }
+}
+
+/// `uol frost`: a K-of-N Taproot key (FROST, RFC 9591) and the two signing
+/// rounds, each on the machine that holds the share. No node is asked anything.
+fn cmd_frost(args: &[String]) -> Result<(), String> {
+    let usage = "usage: uol frost deal --chain btc-regtest --threshold K --count N --dir DIR\n       \
+                 uol frost check <share.json|group.json>\n       \
+                 uol frost nonce <share.json> <tx.psbt> [--out PATH]\n       \
+                 uol frost sign <share.json> <tx.psbt> [--out PATH]";
+    let sub = args.first().cloned().ok_or_else(|| usage.to_string())?;
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    let number = |name: &str| -> Result<u64, String> {
+        flag_value(args, name)
+            .ok_or_else(|| format!("uol frost deal needs {} <number>", name))?
+            .parse::<u64>()
+            .map_err(|_| format!("{} is a whole number", name))
+    };
+    match sub.as_str() {
+        "deal" => {
+            let chain = flag_value(args, "--chain").ok_or("uol frost deal needs --chain (btc-regtest, btc-testnet, ...)")?;
+            let dir = flag_value(args, "--dir").ok_or("uol frost deal needs --dir <new directory>")?;
+            let params = json!({"chain": chain, "threshold": number("--threshold")?, "count": number("--count")?, "dir": dir});
+            let out = backend.call("frost.deal", params).map_err(|d| d.to_string())?;
+            println!(
+                "a {}-of-{} FROST key on {}: {}",
+                out["threshold"], out["count"], out["chain"].as_str().unwrap_or("?"), out["address"].as_str().unwrap_or("?")
+            );
+            println!("group key (for psbt's \"frost\"): {}", out["group_key"].as_str().unwrap_or("?"));
+            println!("public file: {}", out["group"].as_str().unwrap_or("?"));
+            for f in out["shares"].as_array().into_iter().flatten() {
+                println!("share (secret, give it to one signer, then delete it here): {}", f.as_str().unwrap_or("?"));
+            }
+            Ok(())
+        }
+        "check" => {
+            let path = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
+            let out = backend.call("frost.check", json!({"path": path})).map_err(|d| d.to_string())?;
+            let who = match out.get("identifier") {
+                Some(i) => format!("share {} of", i),
+                None => "the public file of".to_string(),
+            };
+            println!(
+                "consistent: {} a {}-of-{} key on {}, {}",
+                who, out["threshold"], out["count"], out["chain"].as_str().unwrap_or("?"), out["address"].as_str().unwrap_or("?")
+            );
+            Ok(())
+        }
+        "nonce" | "sign" => {
+            let share = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
+            let file = args.get(2).cloned().ok_or_else(|| usage.to_string())?;
+            let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file, e))?;
+            let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&share).map_err(|e| format!("{}: {}", share, e))?)
+                .map_err(|_| format!("{} is not a UOL FROST share file", share))?;
+            let chain = data["chain"].as_str().ok_or_else(|| format!("{} names no chain", share))?.to_string();
+            let params = json!({"round": sub, "share": share, "chain": chain, "psbt": text.trim()});
+            let out = backend.call("frost.round", params).map_err(|d| d.to_string())?;
+            let dest = flag_value(args, "--out").unwrap_or(file);
+            std::fs::write(&dest, format!("{}\n", out["psbt"].as_str().unwrap_or(""))).map_err(|e| format!("{}: {}", dest, e))?;
+            let signers: Vec<String> = out["signers"].as_array().into_iter().flatten().map(|v| v.to_string()).collect();
+            println!("signer {}: {} on {}", out["identifier"], if sub == "nonce" { "commitments added" } else { "share added" }, chain);
+            println!("signing set so far: {} (needs {})", signers.join(", "), data["threshold"]);
+            println!("fee {} sats; outputs:", out["fee"].as_str().unwrap_or("?"));
+            for o in out["outputs"].as_array().into_iter().flatten() {
+                println!(
+                    "  {} {} sats{}",
+                    o["address"].as_str().unwrap_or("?"),
+                    o["value"].as_str().unwrap_or("?"),
+                    if o["change"] == true { " (change)" } else { "" }
+                );
+            }
+            println!("psbt written to {}", dest);
+            if out["complete"] == true {
+                println!("complete: every share checked, the BIP-340 signature verifies");
+                println!("raw transaction: {}", out["raw_tx"].as_str().unwrap_or("?"));
+            } else if sub == "sign" {
+                let waiting: Vec<String> = out["waiting_for"].as_array().into_iter().flatten().map(|v| v.to_string()).collect();
+                println!("waiting for the shares of: {}", waiting.join(", "));
+            }
             Ok(())
         }
         _ => Err(usage.to_string()),
