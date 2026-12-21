@@ -936,7 +936,12 @@ impl Ctx {
         if args.len() < min || args.len() > max {
             return Err(Diagnostic::new(
                 "UOL-ARITY-001",
-                format!("{} takes {}{} argument(s), got {}", name, min, if max > min { " to " } else { "" }, args.len()),
+                format!(
+                    "{} takes {} argument(s), got {}",
+                    name,
+                    if max > min { format!("{} to {}", min, max) } else { min.to_string() },
+                    args.len()
+                ),
                 1,
                 1,
             ));

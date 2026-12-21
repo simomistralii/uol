@@ -686,9 +686,9 @@ impl Emitter {
             match sig.ret {
                 Ty::Int => self.line("return 0;"),
                 Ty::Float => self.line("return 0.0;"),
-                _ => self.line("return (__uol_list *)0;"),
                 Ty::Str => self.line("return \"\";"),
                 Ty::Bool => self.line("return false;"),
+                _ => self.line("return (__uol_list *)0;"),
             }
         }
         self.indent -= 1;
