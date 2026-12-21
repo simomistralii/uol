@@ -2410,7 +2410,7 @@ be, `left_behind_at_most`). Tokens, NFTs and other assets on the old address
 are not moved. A Taproot address has no BIP-137 form, so its proof is BIP-340
 under the output key over a tagged hash of the statement: UOL's own scheme,
 checked by `verify_rotation` and named `uol-bip340-taproot` in the proof, not
-a BIP-322 signature. Social recovery with guardians is not built.
+a BIP-322 signature. Social recovery with guardians came after, in section 73.
 
 ## 71. Streams of new blocks and events, read by a `for` loop
 
@@ -2521,3 +2521,42 @@ signed this way. No hardware wallet has been tested against these requests;
 they follow ERC-4527's CDDL and the layout of Keystone's registry, and ERC-4527
 publishes no test vectors. The QR image itself is drawn by whatever shows the
 text.
+
+## 73. Social recovery: a phrase shared among groups of guardians
+
+**What the specification asks.** "Social recovery (Shamir + guardians)
+native" (requirement 26). Section 59 split a phrase into one group of shares;
+SLIP-39's groups were in `uol-signer` but not in the language.
+
+**What this build does.** `guardians(phrase, plan[, passphrase])` (`gardiens`,
+`أوصياء`) splits the phrase's BIP-39 entropy into SLIP-39 groups, one for each
+named group of guardians in the plan:
+
+```
+@secret let plan = guardians(phrase, {"need": 2, "groups": [
+  {"name": "me", "threshold": 1, "count": 1},
+  {"name": "family", "threshold": 2, "count": 3},
+  {"name": "friends", "threshold": 2, "count": 3}]})
+```
+
+Here `threshold` members of any 2 groups give the phrase back, through the same
+`shamir_combine` as a plain split, whatever order the shares come in; fewer
+give nothing about it, and `shamir_combine` refuses them. A plan has 1 to 16
+groups with their own names, each of 1 to 16 members; a threshold of 1 with
+several members is refused, as SLIP-39 refuses it, since each member would hold
+the whole group (`UOL-SHARE-004`). Before the shares are returned, the
+smallest recovery the plan allows is read back. It runs in sign mode, inside
+`secure`, and its result must be bound `@secret`, like the phrase.
+
+The proofs: for the plan above, every pair of groups, with every choice of
+their members, gives the phrase back, and one member of each, two members of
+one group alone, or the owner's share with one friend's do not; a passphrase
+is part of the backup; every malformed plan is refused; `examples/guardians.uol`
+runs end to end. The share format and the group arithmetic are SLIP-39's, held
+to its 45 reference vectors since section 59.
+
+**What it is not.** The plan is made once, on one machine: nothing reminds a
+guardian, checks that a share is still held, or replaces one group's shares
+alone. The group arithmetic is not constant time (section 59). As in
+section 59, what comes back is the BIP-39 phrase, which a SLIP-39 wallet would
+read as a seed and derive other keys from.

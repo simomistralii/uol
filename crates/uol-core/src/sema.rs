@@ -70,8 +70,8 @@ impl Mode {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
-            (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") => Some("audit programs do not handle key material"),
-            (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") => Some("read programs do not handle key material"),
+            (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") | (Mode::Audit, "GUARDIANS") => Some("audit programs do not handle key material"),
+            (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") | (Mode::Read, "GUARDIANS") => Some("read programs do not handle key material"),
             (Mode::Read, "ROTATE") => Some("read programs do not sign"),
             (Mode::Audit, "ROTATE") => Some("audit programs do not sign"),
             _ => None,
@@ -912,6 +912,7 @@ impl Ctx {
             "MUSIG_KEY" => (2, 2),
             "SHAMIR_SPLIT" => (3, 4),
             "SHAMIR_COMBINE" => (1, 2),
+            "GUARDIANS" => (2, 3),
             "ROTATE" => (3, 4),
             "STREAM" => (2, 3),
             "SIGN_REQUEST" => (3, 3),
@@ -954,7 +955,7 @@ impl Ctx {
         // anything that may be a mnemonic (a secret, a mnemonic() call, a
         // literal phrase) still does. The interpreter checks the value again.
         let watch_by_address = name == "WATCH" && self.watch_is_by_address(&args[0]);
-        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE" | "ROTATE") && !watch_by_address && self.secure_depth == 0 {
+        if matches!(name, "MNEMONIC" | "SIGN" | "WATCH" | "SHAMIR_SPLIT" | "SHAMIR_COMBINE" | "GUARDIANS" | "ROTATE") && !watch_by_address && self.secure_depth == 0 {
             return Err(Diagnostic::new(
                 "UOL-SEC-003",
                 format!("{} touches key material and must be called inside a secure {{ ... }} block", name),
@@ -1059,6 +1060,7 @@ fn is_sensitive_expr(e: &Expr) -> bool {
             | Expr::Call(Callee::Builtin("KEY_HANDLE"), _)
             | Expr::Call(Callee::Builtin("SHAMIR_SPLIT"), _)
             | Expr::Call(Callee::Builtin("SHAMIR_COMBINE"), _)
+            | Expr::Call(Callee::Builtin("GUARDIANS"), _)
     )
 }
 

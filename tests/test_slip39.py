@@ -76,3 +76,59 @@ class Slip39(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(uol_signer.available(), "SLIP-39 runs in uol-signer (cargo build)")
+class Guardians(unittest.TestCase):
+    """Social recovery: groups of guardians, any `need` of which give the phrase back."""
+
+    PLAN = {"need": 2, "groups": [{"name": "me", "threshold": 1, "count": 1},
+                                  {"name": "family", "threshold": 2, "count": 3},
+                                  {"name": "friends", "threshold": 2, "count": 3}]}
+
+    def test_every_pair_of_groups_recovers_and_less_does_not(self):
+        out = uol_slip39.guardians(PHRASE24, self.PLAN)
+        self.assertEqual((out["need"], [g["name"] for g in out["groups"]]), (2, ["me", "family", "friends"]))
+        groups = {g["name"]: g for g in out["groups"]}
+        self.assertEqual([len(g["shares"]) for g in out["groups"]], [1, 3, 3])
+        for a, b in itertools.combinations(groups, 2):
+            for ma in itertools.combinations(groups[a]["shares"], groups[a]["threshold"]):
+                for mb in itertools.combinations(groups[b]["shares"], groups[b]["threshold"]):
+                    self.assertEqual(uol_slip39.combine(list(mb) + list(ma))["phrase"], PHRASE24)
+        too_few = [groups["family"]["shares"][:2], groups["friends"]["shares"][:1] + groups["family"]["shares"][:2],
+                   groups["me"]["shares"] + groups["friends"]["shares"][:1]]
+        for shares in too_few:
+            with self.assertRaises(ValueError):
+                uol_slip39.combine(shares)
+
+    def test_one_group_alone_is_a_plain_split(self):
+        out = uol_slip39.guardians(PHRASE, {"need": 1, "groups": [{"name": "vault", "threshold": 3, "count": 5}]})
+        shares = out["groups"][0]["shares"]
+        self.assertEqual(uol_slip39.combine(shares[2:])["phrase"], PHRASE)
+
+    def test_the_passphrase_is_part_of_the_backup(self):
+        out = uol_slip39.guardians(PHRASE, self.PLAN, "TREZOR")
+        pick = out["groups"][0]["shares"] + out["groups"][1]["shares"][:2]
+        self.assertEqual(uol_slip39.combine(pick, "TREZOR")["phrase"], PHRASE)
+        self.assertNotEqual(uol_slip39.combine(pick)["phrase"], PHRASE)
+
+    def test_a_plan_that_is_not_one_is_refused(self):
+        bad = [
+            "plan", {"need": 1}, {"need": 0, "groups": [{"name": "a", "threshold": 1, "count": 1}]},
+            {"need": 2, "groups": [{"name": "a", "threshold": 1, "count": 1}]},
+            {"need": True, "groups": [{"name": "a", "threshold": 1, "count": 1}]},
+            {"need": 1, "groups": [{"name": "a", "threshold": 1, "count": 2}]},
+            {"need": 1, "groups": [{"name": "a", "threshold": 3, "count": 2}]},
+            {"need": 1, "groups": [{"name": "a", "threshold": 2, "count": 17}]},
+            {"need": 1, "groups": [{"name": "", "threshold": 1, "count": 1}]},
+            {"need": 1, "groups": [{"name": "a", "threshold": 1, "count": 1}, {"name": "a", "threshold": 1, "count": 1}]},
+            {"need": 1, "groups": [{"name": "x" * 33, "threshold": 1, "count": 1}]},
+            {"need": 1, "groups": [{"name": "g%d" % i, "threshold": 1, "count": 1} for i in range(17)]},
+        ]
+        for plan in bad:
+            with self.assertRaises(ValueError) as ctx:
+                uol_slip39.guardians(PHRASE, plan)
+            self.assertIn("UOL-SHARE-004", str(ctx.exception), plan)
+        with self.assertRaises(ValueError) as ctx:
+            uol_slip39.guardians("not a phrase", self.PLAN)
+        self.assertIn("UOL-SHARE-001", str(ctx.exception))

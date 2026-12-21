@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, contract calls and events decoded with a local ABI, from a signature or an ABI file, `try ... catch`, a dudect-style constant-time test, MuSig2 across machines (BIP-373), and FROST k-of-n signing (RFC 9591) on a Taproot key path, with a dealer or a distributed key generation, a PSBT combiner for signing in parallel, `wait_tx`, a bounded wait for a transaction, private keys and seeds kept inside `uol-signer` behind a handle, key rotation with a proof signed by both keys, streams of new blocks and events over several nodes, and air-gapped EVM signing in the QR format of ERC-4527.
+Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, contract calls and events decoded with a local ABI, from a signature or an ABI file, `try ... catch`, a dudect-style constant-time test, MuSig2 across machines (BIP-373), and FROST k-of-n signing (RFC 9591) on a Taproot key path, with a dealer or a distributed key generation, a PSBT combiner for signing in parallel, `wait_tx`, a bounded wait for a transaction, private keys and seeds kept inside `uol-signer` behind a handle, key rotation with a proof signed by both keys, streams of new blocks and events over several nodes, air-gapped EVM signing in the QR format of ERC-4527, and social recovery among groups of guardians.
 
 ## The answer
 
@@ -61,7 +61,7 @@ hardening).
 | 23 | bindings | 45 % |
 | 24 | async, streaming, errors | 60 % |
 | 25 | execution modes | 100 % |
-| 26 | recovery and rotation | 60 % |
+| 26 | recovery and rotation | 70 % |
 | 27 | governance and licence | 60 % |
 
 ## What the specification itself needs corrected

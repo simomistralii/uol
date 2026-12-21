@@ -132,6 +132,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "أجزاء مرفوضة: عتبة مستحيلة، أو جزء منسوخ بخطأ، أو أجزاء غير كافية، أو أجزاء من نسختين احتياطيتين مختلفتين."),
     ("UOL-SHARE-003", "Les parts Shamir sont faites par uol-signer, qui n'est pas compilé : lancez cargo build.",
      "أجزاء شامير يصنعها uol-signer، وهو غير مبني: نفّذ cargo build."),
+    ("UOL-SHARE-004", "Plan de gardiens refusé : des groupes nommés (1 à 16), chacun avec un seuil et au plus 16 membres, et « need » le nombre de groupes qui suffisent.",
+     "خطة الأوصياء مرفوضة: مجموعات مسماة (من 1 إلى 16)، لكل منها عتبة و16 عضواً على الأكثر، و« need » عدد المجموعات التي تكفي."),
     ("UOL-PSBT-009", "Montants impossibles : des sorties plus grandes que les entrées, ou plus de 21 millions de BTC. Rien n'est montré ni signé.",
      "مبالغ مستحيلة: مخرجات أكبر من المدخلات، أو أكثر من 21 مليون بيتكوين. لا يُعرض ولا يُوقَّع شيء."),
     ("UOL-PSBT-010", "Copies impossibles à fusionner : il en faut de 2 à 64, toutes de la même transaction.",

@@ -48,6 +48,12 @@
 
 ### Added
 
+- **`guardians(phrase, plan[, passphrase])`** (`gardiens`, `أوصياء`): social
+  recovery. The phrase is split among named groups of guardians (SLIP-39
+  groups), and `threshold` members of any `need` groups give it back with
+  `shamir_combine`; the smallest recovery is read back before the shares are
+  handed out (`UOL-SHARE-004`, `examples/guardians.uol`, `docs/deviations.md`
+  section 73).
 - **Air-gapped EVM signing, in the QR format hardware wallets read.**
   `sign_request(node, from, tx)` (`demande_signature`, `طلب_توقيع`) builds an
   ERC-4527 `eth-sign-request` online with no key; `sign(key, chain, {"request":
