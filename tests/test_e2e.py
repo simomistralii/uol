@@ -576,6 +576,32 @@ class Codegen(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, interpreted)
 
+    def test_str_and_bool_functions_that_return_in_every_branch_compile_to_c(self):
+        """A branch-only return leaves a default return at the end; it must have the function's type."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        source = os.path.join(self.dir, "branches.uol")
+        with open(source, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\n"
+                         "fn kind(n: int) -> str\n  if n < 0 then\n    return \"negative\"\n  else\n"
+                         "    return \"not negative\"\n  end\nend\n"
+                         "fn big(n: int) -> bool\n  if n > 100 then\n    return true\n  else\n"
+                         "    return false\n  end\nend\n"
+                         "print(kind(-3))\nprint(kind(4))\nprint(big(500))\nprint(big(5))\n")
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "branches.c")
+        build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, "branches")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                   "-o", binary, target], capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.stdout, interpreted)
+
     def test_mixed_numbers_widen_the_same_way_in_every_target(self):
         """Spec 5: int op float widens, int op int stays integer, comparisons compare numerically."""
         compiler = shutil.which("cc") or shutil.which("gcc")
