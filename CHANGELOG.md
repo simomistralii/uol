@@ -11,6 +11,10 @@
 
 ### Fixed
 
+- **An EVM address that EIP-55 leaves as it is now counts as checksummed.**
+  An address with no letter to raise (all digits, or letters whose hash keeps
+  them lowercase) is its own checksum, and it was refused as a destination
+  with advice to write the same address again (`UOL-ADDR-003`).
 - **A runtime refusal says its line.** One raised without a position took
   line 1; it now takes the line of the statement that raised it.
 - **The sidecar no longer prints a refusal on its own**, which printed it twice,

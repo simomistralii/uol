@@ -105,6 +105,14 @@ class Refusals(unittest.TestCase):
         self.assertEqual(code(a.validate, "eth-devnet", "0xabc"), "UOL-ADDR-001")
         self.assertEqual(code(a.validate, "eth-devnet", "0x" + "g" * 40), "UOL-ADDR-001")
 
+    def test_an_evm_address_with_no_letter_to_raise_is_its_own_checksum(self):
+        # all digits, and a letter whose hash nibble keeps it lowercase: EIP-55 leaves both as they are
+        for own in ("0x0000000000000000000000000000000000007070", "0xa000000000000000000000000000000000000000"):
+            self.assertEqual(uol_crypto.eip55(own[2:]), own)
+            self.assertTrue(a.validate("eth-devnet", own, strict=True)["checksum"])
+        self.assertEqual(code(a.validate, "eth-devnet", "0xA000000000000000000000000000000000000000", strict=True),
+                         "UOL-ADDR-003")
+
     def test_solana_length(self):
         a.validate("sol-devnet", "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
         self.assertEqual(code(a.validate, "sol-devnet", "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi47"), "UOL-ADDR-001")

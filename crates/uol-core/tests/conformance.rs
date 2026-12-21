@@ -1304,6 +1304,10 @@ fn a_wrong_address_is_refused_with_the_reason() {
     assert!(validate("eth-devnet", "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", false).is_ok());
     assert_eq!(code("eth-devnet", "0x70997970C51812dc3A010C7d01b50e0d17dc79c8", false), "UOL-ADDR-004");
     assert_eq!(code("eth-devnet", "0xabc", false), "UOL-ADDR-001");
+    // an address EIP-55 leaves as it is (all digits, or no letter it raises) is its own checksum
+    assert!(validate("eth-devnet", "0x0000000000000000000000000000000000007070", true).is_ok());
+    assert!(validate("eth-devnet", "0xa000000000000000000000000000000000000000", true).is_ok());
+    assert_eq!(code("eth-devnet", "0xA000000000000000000000000000000000000000", true), "UOL-ADDR-003");
     // Solana: too short to be 32 bytes, and a character outside the alphabet.
     // A Solana address has no checksum, so a changed character that still
     // decodes to 32 bytes cannot be caught by any validator.
