@@ -109,8 +109,10 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol agents --record <file>` | read back the agent runs a previous `uol run --agent-record <file>` wrote |
 | `uol run <file> --agent-steps <n>` | cap the steps every agent in the run may use together; a spawn past it is `skipped` with a code |
 | `uol run <file> --read-only` | refuse every builtin, agent and RPC method that is not a read (see `docs/deviations.md` 34) |
-| `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 |
-| `uol pkg verify <dir> --trust <keys>` | check the signature against a key you trust, then every file hash |
+| `uol pkg sign <dir>` | hash every file into a manifest and sign it with Ed25519 and ML-DSA-65; prints the trust line to give users |
+| `uol pkg verify <dir> --trust <keys>` | check both signatures against keys you trust, then every file hash; `--strict-pqc` demands the ML-DSA key |
+| `uol attest sign <file> --key-file <seed>` | sign an audit log or an SBOM with Ed25519 and ML-DSA-65, into `<file>.sig` |
+| `uol attest verify <file> --trust <keys>` | check that file and its `.sig` against keys you trust; `--strict-pqc` demands the ML-DSA key |
 | `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
 

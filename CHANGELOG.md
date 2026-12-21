@@ -42,6 +42,12 @@
 
 ### Added
 
+- **Post-quantum attestations on the audit log and the SBOM.** `uol attest
+  sign FILE --key-file SEED` writes `FILE.sig`, signed with Ed25519 and
+  ML-DSA-65 by the keys packages use; `uol attest verify FILE --trust TRUST
+  [--strict-pqc]` checks both. A signed audit log shows a cut tail, which its
+  hash chain alone cannot (`UOL-ATTEST-001` to `004`, `docs/deviations.md`
+  section 60).
 - **Shamir backup of a phrase (SLIP-39).** `shamir_split(phrase, threshold,
   count)` (`partager_phrase`, `قسّم_العبارة`) gives SLIP-39 shares, any
   `threshold` of which `shamir_combine(shares)` (`réunir_parts`,

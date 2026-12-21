@@ -132,13 +132,15 @@ Read this before believing anything above.
   sharing is in `uol-signer` but not in the language, and a wrong passphrase
   gives another phrase without an error, as SLIP-39 defines it. The GF(256)
   arithmetic is not constant time (`docs/deviations.md` section 59).
-- **Post-quantum signatures sign packages, not transactions.** `uol pkg sign`
-  adds an ML-DSA-65 (FIPS 204) signature beside Ed25519, and `--strict-pqc`
-  refuses a package without a trusted one. No chain UOL talks to accepts a
-  post-quantum signature on a transaction, so transactions keep their curves;
-  the audit log and the SBOM are not signed post-quantum yet. The ML-DSA code is
-  RustCrypto `ml-dsa` 0.1, checked against NIST's ACVP vectors, not audited
-  (`docs/deviations.md` section 58).
+- **Post-quantum signatures sign packages and UOL's own records, not
+  transactions.** `uol pkg sign` and `uol attest sign` (for the audit log and the
+  SBOM) add an ML-DSA-65 (FIPS 204) signature beside Ed25519, and `--strict-pqc`
+  refuses one without a trusted ML-DSA key. No chain UOL talks to accepts a
+  post-quantum signature on a transaction, so transactions keep their curves.
+  An attestation covers the file as it was when signed: a log that grows after
+  it must be signed again. No key encapsulation (ML-KEM) is used yet. The ML-DSA
+  code is RustCrypto `ml-dsa` 0.1, checked against NIST's ACVP vectors, not
+  audited (`docs/deviations.md` sections 58 and 60).
 - **MuSig2 runs both rounds in one process.** `musig_key(chain, keys)` gives the
   shared Taproot address from public keys alone, anywhere; `sign([a, b], chain,
   tx)` spends it when every signer's key is in the same program. The exchange of
@@ -179,8 +181,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 415 Python tests: the demo in three languages, the chain table, the
-- 415 Python tests: the demo in three languages, the chain table, the
+- 428 Python tests: the demo in three languages, the chain table, the
+- 428 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

@@ -25,10 +25,12 @@ uol - Universal One Language (Phase 1)
   uol build <file.uol> --target c [--out PATH]    compile a program with no chain to C
   uol build <module.uol> --target js --exports    compile a module whose functions a host imports
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
+  uol attest sign <file> --key-file <seed>   sign a file (audit log, SBOM) with Ed25519 and ML-DSA-65
+  uol attest verify <file> --trust <keys.txt> [--strict-pqc]   check <file>.sig against trusted keys
   uol version
 
 Flags that exist as refusals, not features: --fuzz.
---strict-pqc (uol pkg verify|install) refuses a package without a trusted ML-DSA-65 signature.
+--strict-pqc (uol pkg verify|install, uol attest verify) refuses a signature without a trusted ML-DSA-65 key.
 --locale en|fr|ar adds, under a refusal, what it means in French or Arabic.
 --require-proof refuses a program without a current certificate.
 --airgap is real: it refuses every node call.
@@ -61,6 +63,7 @@ fn main() -> ExitCode {
         "keywords" => cmd_keywords(),
         "doctor" => cmd_doctor(rest),
         "audit" => cmd_audit(rest),
+        "attest" => cmd_attest(rest),
         "sbom" => cmd_sbom(rest),
         "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
@@ -211,7 +214,7 @@ fn diagnostic_json(d: &uol_core::diag::Diagnostic) -> String {
 
 fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
     for (flag, why) in [
-        ("--strict-pqc", "it applies to `uol pkg verify` and `uol pkg install`, which then refuse a package without a trusted ML-DSA signature; transactions use the curves their chains define"),
+        ("--strict-pqc", "it applies to `uol pkg verify`, `uol pkg install` and `uol attest verify`, which then refuse a signature without a trusted ML-DSA key; transactions use the curves their chains define"),
         ("--fuzz", "the fuzzer is not implemented"),
         ("--require-proof", "PCC certificates are not implemented yet (Phase 3)"),
     ] {
@@ -893,6 +896,52 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
         println!("  {}: {}", kind, n);
     }
     Ok(())
+}
+
+/// `uol attest`: a detached Ed25519 + ML-DSA-65 signature over a file, for the
+/// records a build or a run leaves (the audit log, the SBOM).
+fn cmd_attest(args: &[String]) -> Result<(), String> {
+    let usage = "usage: uol attest sign <file> --key-file <seed>\n       uol attest verify <file> --trust <keys.txt> [--strict-pqc]";
+    let sub = args.first().cloned().ok_or_else(|| usage.to_string())?;
+    let path = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    match sub.as_str() {
+        "sign" => {
+            let key_file = flag_value(args, "--key-file").ok_or("uol attest sign needs --key-file <hex seed file>")?;
+            let seed = std::fs::read_to_string(&key_file).map_err(|e| format!("{}: {}", key_file, e))?;
+            let out = backend
+                .call("attest.sign", json!({"path": path, "seed": seed.trim()}))
+                .map_err(|d| d.to_string())?;
+            println!("signed: {} (sha256 {})", out["signed"].as_str().unwrap_or("?"), out["sha256"].as_str().unwrap_or("?"));
+            println!("signed with Ed25519 and ML-DSA-65 (FIPS 204); trust line for readers:");
+            println!("{}", out["trust_line"].as_str().unwrap_or("?"));
+            Ok(())
+        }
+        "verify" => {
+            let trust = flag_value(args, "--trust").ok_or("uol attest verify needs --trust <file of trusted keys>")?;
+            let strict = args.iter().any(|a| a == "--strict-pqc");
+            let out = backend
+                .call("attest.verify", json!({"path": path, "trust": trust, "strict_pqc": strict}))
+                .map_err(|d| d.to_string())?;
+            println!(
+                "verified: {} (sha256 {}), signed by {}",
+                path,
+                out["sha256"].as_str().unwrap_or("?"),
+                out["public_key"].as_str().unwrap_or("?")
+            );
+            println!(
+                "post-quantum: {}",
+                if out["post_quantum"] == "verified" {
+                    "ML-DSA-65 signature verified against the trusted key"
+                } else {
+                    "ML-DSA-65 signature valid, but the trust file names no ML-DSA key for this signer"
+                }
+            );
+            Ok(())
+        }
+        _ => Err(usage.to_string()),
+    }
 }
 
 fn cmd_doctor(args: &[String]) -> Result<(), String> {
