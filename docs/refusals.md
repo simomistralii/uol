@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-273 codes in 49 groups.
+276 codes in 49 groups.
 
 ## ABI
 
@@ -468,11 +468,14 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-SPV-001` | the merkle block's flag bytes do not match its length | `sidecar/uol_spv.py` |
-| `UOL-SPV-002` | block %s claims a target easier than %s allows | `sidecar/uol_spv.py` |
+| `UOL-SPV-002` | block %s claims a target the network does not allow | `sidecar/uol_headers.py` |
 | `UOL-SPV-003` | the merkle block carries flag bytes the tree does not use | `sidecar/uol_spv.py` |
 | `UOL-SPV-004` | transaction %s is not among the leaves the proof marks | `sidecar/uol_spv.py` |
-| `UOL-SPV-005` | the node's hash for block %d is not its header's hash | `sidecar/uol_spv.py` |
+| `UOL-SPV-005` | the node's header for block %d does not hash to the hash it named | `sidecar/uol_headers.py` |
 | `UOL-SPV-006` | inclusion proves Bitcoin transactions, and {} is not Bitcoin | `crates/uol-core/src/interp.rs` |
+| `UOL-SPV-007` | this testnet's genesis block is neither testnet3's nor testnet4's | `sidecar/uol_headers.py` |
+| `UOL-SPV-008` | %d headers from the checkpoint to the tip; at most %d are read, so give a | `sidecar/uol_headers.py` |
+| `UOL-SPV-009` | block %s is not on the chain with the most work from the checkpoint | `sidecar/uol_spv.py` |
 
 ## STREAM
 

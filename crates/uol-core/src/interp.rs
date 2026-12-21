@@ -1386,7 +1386,25 @@ impl<'a> Interp<'a> {
                     )
                     .with_hint("EVM state is proven with eth_getProof (EIP-1186), which is a separate step"));
                 }
-                let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
+                let mut params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
+                if let Some(opts) = args.get(2) {
+                    // inclusion(node, txid, {"checkpoint": {"height": ..., "hash": ...}})
+                    let opts = opts.to_json();
+                    let cp = opts.get("checkpoint").cloned();
+                    let only = opts.as_object().map(|o| o.keys().all(|k| k == "checkpoint")).unwrap_or(false);
+                    match cp {
+                        Some(cp) if only => params["checkpoint"] = cp,
+                        _ => {
+                            return Err(Diagnostic::new(
+                                "UOL-SPV-007",
+                                "inclusion's third argument is {\"checkpoint\": {\"height\": ..., \"hash\": ...}}"
+                                    .to_string(),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
             }
             "ASK" => {

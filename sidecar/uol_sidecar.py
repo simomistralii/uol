@@ -194,7 +194,8 @@ def _m_node_inclusion(params):
         uol_rpc.check_url(url)
     LOG.append("rpc", {"method": "inclusion", "chain": params["chain"], "txid": params["txid"]})
     return uol_spv.inclusion(params["chain"], params["urls"], params["txid"],
-                             float(params.get("timeout", 10.0)), params.get("network"))
+                             float(params.get("timeout", 10.0)), params.get("network"),
+                             params.get("checkpoint"))
 
 
 def _m_node_account_proof(params):

@@ -163,14 +163,34 @@ def verify_merkle_block(raw: bytes, txid: str, network: str) -> dict:
     return header
 
 
-def inclusion(chain: str, urls: list, txid: str, timeout: float = 10.0, network: str | None = None) -> dict:
-    """Prove that `txid` is in a block, and count the proven work above it."""
+def inclusion(chain: str, urls: list, txid: str, timeout: float = 10.0, network: str | None = None,
+              checkpoint=None) -> dict:
+    """Prove that `txid` is in a block, and count the proven work above it. With a
+    checkpoint, the block must be on the chain with the most work among the
+    node's endpoints, every header above the checkpoint held to the consensus
+    rules (uol_headers)."""
     if len(txid) != 64 or any(c not in "0123456789abcdefABCDEF" for c in txid):
         raise _err("UOL-SPV-001", "a txid is 64 hex characters")
     net = network or chain.partition("-")[2] or "mainnet"
     out = uol_rpc.call_with_fallback(chain, urls, "gettxoutproof", [[txid]], timeout=timeout, network=network)
     source = out.get("source")
     header = verify_merkle_block(bytes.fromhex(out["result"]), txid, net)
+    if checkpoint is not None:
+        import uol_headers
+        best = uol_headers.best_chain(chain, urls, checkpoint, timeout, network)
+        on = [h for h, block in best["hashes"].items() if block == header["hash"]]
+        if not on:
+            raise _err("UOL-SPV-009", "block %s is not on the chain with the most work from the checkpoint "
+                                      "(%d to %d)" % (header["hash"], best["checkpoint"]["height"], best["height"]))
+        height = on[0]
+        if height == best["checkpoint"]["height"]:
+            raise _err("UOL-SPV-009", "the block is the checkpoint itself; a checkpoint below it proves it")
+        return {"txid": txid, "included": True, "block": header["hash"], "height": height,
+                "confirmations": best["height"] - height + 1,
+                "verified": ["proof_of_work", "merkle_root", "header_chain", "difficulty_rules", "median_time",
+                             "checkpoint", "most_work"],
+                "network": net, "source": source, "rules": best["rules"], "tip": best["tip"],
+                "checkpoint": best["checkpoint"], "endpoints": best["endpoints"], "agree": best["agree"]}
 
     # the headers above it: linked, each with its own work
     info = uol_rpc.call_with_fallback(chain, urls, "getblockheader", [header["hash"], True], timeout=timeout,

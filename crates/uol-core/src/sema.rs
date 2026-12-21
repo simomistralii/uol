@@ -952,7 +952,7 @@ impl Ctx {
             "LOOKALIKE" => (2, 2),
             "INSPECT" => (2, 2),
             "WAIT_TX" => (2, 4),
-            "INCLUSION" => (2, 2),
+            "INCLUSION" => (2, 3),
             "ACCOUNT_PROOF" => (2, 3),
             "READ_CONTRACT" => (3, 4),
             "EVENTS" => (5, 5),
