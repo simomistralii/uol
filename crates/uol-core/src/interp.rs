@@ -234,7 +234,15 @@ impl<'a> Interp<'a> {
 
     fn exec_block(&mut self, stmts: &[Stmt]) -> Result<Flow> {
         for stmt in stmts {
-            match self.exec_stmt(stmt)? {
+            // a refusal raised without a position takes the line of the
+            // statement that raised it: the innermost one, since it is set first
+            let flow = self.exec_stmt(stmt).map_err(|mut d| {
+                if d.line <= 1 {
+                    d.line = stmt.line();
+                }
+                d
+            });
+            match flow? {
                 Flow::Normal => {}
                 other => return Ok(other),
             }
@@ -466,6 +474,50 @@ impl<'a> Interp<'a> {
             }
             Stmt::Break(_) => Ok(Flow::Break),
             Stmt::Continue(_) => Ok(Flow::Continue),
+            Stmt::Try { body, var, handler, line } => {
+                // whatever the body left half-done in the interpreter's own
+                // state (scopes, the secure depth) is put back before the
+                // handler runs; what it did outside, it did
+                let scopes = self.scopes.len();
+                let secure = self.secure_depth;
+                self.push_scope();
+                let flow = self.exec_block(body);
+                match flow {
+                    Ok(f) => {
+                        self.pop_scope();
+                        Ok(f)
+                    }
+                    Err(d) => {
+                        self.scopes.truncate(scopes);
+                        self.secure_depth = secure;
+                        let code = crate::locale::code_in(&format!("{}: {}", d.code, d.message))
+                            .unwrap_or(&d.code)
+                            .to_string();
+                        if !catchable(&d.code) || !catchable(&code) {
+                            return Err(d);
+                        }
+                        if let Some(trace) = self.trace.as_mut() {
+                            trace.push(format!("line {}: caught {}", line, code));
+                        }
+                        // a sidecar refusal arrives wrapped (UOL-RPC-007 ... UOL-ABI-004:
+                        // why); the program gets the inner code and its own words
+                        let message = match d.message.find(&format!("{}: ", code)) {
+                            Some(at) if code != d.code => d.message[at + code.len() + 2..].to_string(),
+                            _ => d.message.clone(),
+                        };
+                        let err = Value::Map(vec![
+                            ("code".to_string(), Value::Str(code)),
+                            ("message".to_string(), Value::Str(message)),
+                            ("line".to_string(), Value::Int(d.line as i64)),
+                        ]);
+                        self.push_scope();
+                        self.declare(var, err);
+                        let flow = self.exec_block(handler);
+                        self.pop_scope();
+                        flow
+                    }
+                }
+            }
             Stmt::Secure(body, _) => {
                 self.push_scope();
                 self.secure_depth += 1;
@@ -1824,6 +1876,16 @@ fn check_known(tx: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Refusal groups `try` never catches: they say the program broke a rule, not
+/// that the world said no, and a program that could catch them could carry on
+/// as if the rule did not exist.
+pub const UNCATCHABLE: &[&str] = &["SEC", "SECRET", "MODE", "KEY", "AIRGAP", "CAP", "ENTROPY", "LOOP", "PROOF", "TRY"];
+
+fn catchable(code: &str) -> bool {
+    let group = code.strip_prefix("UOL-").and_then(|r| r.split('-').next()).unwrap_or("");
+    !UNCATCHABLE.contains(&group)
 }
 
 fn check_address(chain: &str, addr: &str, strict: bool) -> Result<()> {

@@ -145,7 +145,12 @@ impl Parser {
 
     fn parse_block(&mut self) -> Result<Vec<Stmt>> {
         let mut out = Vec::new();
-        while !self.check_kw("END") && !self.check_kw("ELSE") && !self.check_punct("}") && !matches!(self.peek(), Tok::Eof) {
+        while !self.check_kw("END")
+            && !self.check_kw("ELSE")
+            && !self.check_kw("CATCH")
+            && !self.check_punct("}")
+            && !matches!(self.peek(), Tok::Eof)
+        {
             out.push(self.parse_stmt()?);
         }
         Ok(out)
@@ -445,6 +450,15 @@ impl Parser {
                 let body = self.parse_block()?;
                 self.expect_kw("END")?;
                 Ok(Stmt::Agent { name, params, mode: agent_mode, budget, body, line })
+            }
+            Tok::Kw("TRY") => {
+                self.advance();
+                let body = self.parse_block()?;
+                self.expect_kw("CATCH")?;
+                let var = self.expect_ident()?;
+                let handler = self.parse_block()?;
+                self.expect_kw("END")?;
+                Ok(Stmt::Try { body, var, handler, line })
             }
             Tok::Kw("SECURE") => {
                 self.advance();

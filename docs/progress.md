@@ -9,7 +9,7 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, and contract calls and events decoded with a local ABI, from a signature or an ABI file.
+Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, contract calls and events decoded with a local ABI, from a signature or an ABI file, and `try ... catch`.
 
 ## The answer
 
@@ -59,7 +59,7 @@ hardening).
 | 21 | supply chain | 55 % |
 | 22 | scam detection | 60 % |
 | 23 | bindings | 45 % |
-| 24 | async, streaming, errors | 15 % |
+| 24 | async, streaming, errors | 35 % |
 | 25 | execution modes | 100 % |
 | 26 | recovery and rotation | 45 % |
 | 27 | governance and licence | 60 % |

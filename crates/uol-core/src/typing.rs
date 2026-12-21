@@ -116,6 +116,15 @@ impl Infer {
                 self.expr(cond);
                 self.block(body);
             }
+            Stmt::Try { body, var, handler, .. } => {
+                self.block(body);
+                self.scopes.push(HashMap::new());
+                self.bind(var, Ty::Unknown);
+                for inner in handler {
+                    self.stmt(inner);
+                }
+                self.scopes.pop();
+            }
             Stmt::For { var, iter, body, .. } => {
                 self.expr(iter);
                 self.scopes.push(HashMap::new());

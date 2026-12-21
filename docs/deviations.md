@@ -1960,3 +1960,46 @@ arrives wrapped in `UOL-RPC-007`, and the explanation used to be that
 wrapper's. It is now the inner code's (`UOL-ABI-004`, `UOL-MUSIG-...`,
 `UOL-SHARE-...`).
 
+## 62. `try ... catch`: a refusal as data, a broken rule never
+
+**What the specification asks.** Requirement 24: asynchrony, streaming and
+errors handled by the language. Until now a refusal ended the run, except
+inside an agent, whose failure was already a value the caller branched on.
+
+**What this build does.** `try <body> catch err <handler> end` (`essayer ...
+attraper ... fin`, `حاول ... التقط ... نهاية`) runs the body; when a statement in
+it is refused, the interpreter puts its own state back (its scopes and the
+secure depth), binds `err` to a map of `code`, `message` and `line`, and runs the
+handler. `err` exists in the handler only. `break`, `continue` and `return` pass
+through a `try` unchanged, since they are not refusals, and a refusal in the
+handler is an ordinary refusal. A refusal the sidecar gives arrives wrapped in
+`UOL-RPC-007`; `err` carries the inner code and its own words (`UOL-ABI-004`,
+`the contract reverted: ...`), and `--locale` explains that inner code too.
+
+Two corrections came with it. A refusal raised without a position now takes the
+line of the statement that raised it, where it used to say line 1; and the
+sidecar no longer prints a refusal to standard error on its own, since the
+caller prints it, or the program caught it (`UOL_SIDECAR_DEBUG=1` still shows
+it with its traceback).
+
+**What is never caught.** A refusal that says the program broke a rule rather
+than that the world said no: the groups `SEC`, `SECRET`, `MODE`, `KEY`,
+`AIRGAP`, `CAP`, `ENTROPY`, `LOOP`, `PROOF` and `TRY` go through any `try`.
+A program that could catch "this endpoint is a third-party provider" or "this
+loop invariant does not hold" could carry on as if the rule did not exist.
+What a refusal means for the world is unchanged by catching it: a refused
+`sign` signed nothing, a refused `broadcast` sent nothing.
+
+**Why try and secure do not mix.** A caught message is ordinary data: the
+program can print it, put it in a map, pass it to a node. Inside or around a
+`secure` block it could carry what that block holds, so the checker refuses a
+`try` inside a `secure` block and a `secure` block anywhere inside a `try`,
+functions and agents defined there included (`UOL-TRY-001`).
+
+**What it is not.** Asynchrony and streaming, the other two parts of the
+requirement, are not built. The compiled targets do not catch: JavaScript,
+WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and
+`certify` refuses it as outside the certified fragment. There is no `finally`,
+no typed catch by group, and no way to raise a refusal of one's own; a program
+compares `err["code"]` instead.
+

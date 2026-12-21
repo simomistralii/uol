@@ -32,6 +32,8 @@ const TABLE: &[(&str, &[&str])] = &[
     ("CHAIN", &["chain", "chaine", "chaîne", "سلسلة"]),
     ("NETWORK", &["network", "reseau", "réseau", "شبكة"]),
     ("SECURE", &["secure", "securise", "sécurisé", "آمن"]),
+    ("TRY", &["try", "essayer", "حاول"]),
+    ("CATCH", &["catch", "attraper", "التقط"]),
     ("BREAK", &["break", "interrompre", "توقف"]),
     ("CONTINUE", &["continue", "continuer", "تابع"]),
     ("ASSERT", &["assert", "verifier", "vérifier", "تحقق"]),

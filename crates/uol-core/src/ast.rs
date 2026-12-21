@@ -156,6 +156,10 @@ pub enum Stmt {
     ExprStmt(Expr, usize),
     Node(NodeDecl),
     Secure(Vec<Stmt>, usize),
+    /// `try ... catch err ... end`: a refusal raised in `body` is bound to `var`
+    /// as a map (code, message, line) and `handler` runs. Security refusals are
+    /// never caught.
+    Try { body: Vec<Stmt>, var: String, handler: Vec<Stmt>, line: usize },
     Break(usize),
     Continue(usize),
     Assert(Expr, usize),
@@ -183,6 +187,7 @@ impl Stmt {
             | Stmt::For { line, .. }
             | Stmt::Fn { line, .. }
             | Stmt::Secure(_, line)
+            | Stmt::Try { line, .. }
             | Stmt::Break(line)
             | Stmt::Continue(line)
             | Stmt::Assert(_, line)
@@ -241,6 +246,12 @@ impl Stmt {
             Stmt::Secure(body, _) => json!({
                 "kind": "secure",
                 "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
+            }),
+            Stmt::Try { body, var, handler, .. } => json!({
+                "kind": "try",
+                "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
+                "var": var,
+                "handler": handler.iter().map(|s| s.to_json()).collect::<Vec<_>>()
             }),
             Stmt::Break(_) => json!({"kind": "break"}),
             Stmt::Continue(_) => json!({"kind": "continue"}),

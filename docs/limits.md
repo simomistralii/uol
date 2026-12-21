@@ -119,6 +119,11 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
+- **`try` catches refusals in the interpreter only.** The compiled targets
+  (JavaScript, WebAssembly, C) refuse a program with `try`
+  (`UOL-CODEGEN-033`), and so does `certify`. A broken rule is never caught,
+  `try` and `secure` do not mix, and there is no `finally` and no way to raise
+  a refusal of one's own (`docs/deviations.md` section 62).
 - **A contract's ABI is the one the program gives.** `read_contract`, `events`
   and `calldata` take a function or event as its Solidity signature, or by name
   in a standard ABI from registry-lab (`erc20:balanceOf`) or a JSON ABI file, and
@@ -176,7 +181,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 100 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 104 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -190,8 +195,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 461 Python tests: the demo in three languages, the chain table, the
-- 461 Python tests: the demo in three languages, the chain table, the
+- 462 Python tests: the demo in three languages, the chain table, the
+- 462 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
