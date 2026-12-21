@@ -203,6 +203,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "نسخ احتياطي بالأجزاء مرفوض: عبارة غير صالحة، أو عتبة مستحيلة، أو جزء منسوخ بخطأ، أو أجزاء غير كافية."),
     ("SIM", "La simulation du nœud échoue : la transaction serait rejetée ; rien n'a été envoyé.",
      "فشلت محاكاة العقدة: كانت المعاملة ستُرفض؛ لم يُرسَل شيء."),
+    ("TRY", "try et secure ne se mélangent pas : un refus attrapé devient une donnée, et ceux d'un bloc secure y restent.",
+     "try و secure لا يجتمعان: الرفض الملتقط يصبح بيانات، ورفض كتلة آمنة يبقى داخلها."),
     ("TYPE", "Type inconnu, ou prévu par la spécification mais pas encore implémenté.",
      "نوع مجهول، أو منصوص عليه في المواصفة لكنه غير مُنفَّذ بعد."),
 ];

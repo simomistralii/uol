@@ -1772,3 +1772,70 @@ fn contracts_are_read_and_their_events_decoded_with_a_local_abi() {
     assert_eq!(en, ar);
 }
 
+
+fn run_err(src: &str) -> Diagnostic {
+    let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).expect_err("expected a refusal")
+}
+
+#[test]
+fn try_catches_a_refusal_as_a_map_and_the_program_goes_on() {
+    let out = run("let a = 1\ntry\n  let b = a / 0\n  print(\"not reached\")\ncatch e\n  print(e[\"code\"])\n  print(e[\"line\"])\nend\nprint(\"after\")");
+    // with_mode puts `mode read` on line 1, so the division is on line 4
+    assert_eq!(out, vec!["UOL-RUN-013", "4", "after"]);
+    // nothing raised: the handler does not run
+    assert_eq!(run("try\n  print(1)\ncatch e\n  print(2)\nend"), vec!["1"]);
+    // the error is bound in the handler only
+    expect_refusal("try\n  print(1)\ncatch e\n  print(2)\nend\nprint(e)", "UOL-NAME-003");
+    // control flow goes through a try: break, continue and return are not errors
+    let out = run("fn f(x)\n  try\n    return x * 2\n  catch e\n    return 0\n  end\nend\nfor i in [1, 2, 3] do\n  try\n    if i == 2 then\n      continue\n    end\n    print(f(i))\n  catch e\n    print(\"no\")\n  end\nend");
+    assert_eq!(out, vec!["2", "6"]);
+    // a refusal inside the handler is an ordinary refusal
+    assert_eq!(run_err("try\n  let x = 1 / 0\ncatch e\n  assert false\nend").code, "UOL-RUN-001");
+    // nested: the inner try catches first
+    assert_eq!(
+        run("try\n  try\n    let x = 1 / 0\n  catch inner\n    print(\"inner \" + inner[\"code\"])\n  end\n  let y = [1][5]\ncatch outer\n  print(\"outer \" + outer[\"code\"])\nend"),
+        vec!["inner UOL-RUN-013", "outer UOL-RUN-004"]
+    );
+}
+
+#[test]
+fn try_never_catches_a_broken_rule() {
+    // a loop invariant that does not hold is a proof obligation, not bad luck
+    let d = run_err("try\n  let i = 0\n  while i < 3 invariant i < 2 variant 3 - i do\n    i = i + 1\n  end\ncatch e\n  print(\"caught\")\nend");
+    assert_eq!(d.code.split('-').nth(1), Some("LOOP"), "{}", d);
+    // a policy refusal that only means "not done" is caught: a write under
+    // --read-only is refused before anything is asked
+    let src = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\"\ntry\n  print(raw_rpc(eth, \"eth_sendRawTransaction\", [\"0x00\"]))\ncatch e\n  print(e[\"code\"])\nend";
+    let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert!(interp.output[0].starts_with("UOL-RPC-"), "{:?}", interp.output);
+}
+
+#[test]
+fn try_and_secure_do_not_mix() {
+    let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    expect_refusal(&format!("mode sign\ntry\n  secure {{\n    @secret let m = \"{}\"\n  }}\ncatch e\n  print(e)\nend", phrase), "UOL-TRY-001");
+    expect_refusal(&format!("mode sign\nsecure {{\n  @secret let m = \"{}\"\n  try\n    print(1)\n  catch e\n    print(e)\n  end\n}}", phrase), "UOL-TRY-001");
+    expect_refusal("mode sign\ntry\n  print(1)\ncatch e\n  fn g()\n    secure {\n      print(2)\n    }\n  end\nend", "UOL-TRY-001");
+}
+
+#[test]
+fn try_is_the_same_program_in_three_languages_and_formats_back() {
+    let en = parse_ok("try\n  print(1 / 0)\ncatch e\n  print(e[\"code\"])\nend").to_json();
+    let fr = parse_ok("essayer\n  afficher(1 / 0)\nattraper e\n  afficher(e[\"code\"])\nfin").to_json();
+    let ar = parse_ok("حاول\n  اطبع(1 / 0)\nالتقط e\n  اطبع(e[\"code\"])\nنهاية").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+    let program = parse_ok("try\n  print(1 / 0)\ncatch e\n  print(e[\"code\"])\nend");
+    let printed = uol_core::print::program(&program);
+    assert_eq!(parse_ok(&printed).to_json(), program.to_json());
+    // the compiled targets refuse it rather than drop it
+    let (program, _) = analyze(&with_mode("try\n  print(1)\ncatch e\n  print(2)\nend")).unwrap();
+    assert_eq!(uol_core::codegen_js::compile(&program, "read").expect_err("refused").code, "UOL-CODEGEN-033");
+}

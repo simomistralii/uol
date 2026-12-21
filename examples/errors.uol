@@ -1,0 +1,31 @@
+// errors.uol - a refusal caught as data, so one failure does not end the run.
+//
+// try ... catch err ... end runs the body; if something in it is refused, err
+// is a map with the refusal's code, its message and its line, and the handler
+// runs. A refusal from the sidecar is caught by its own code (UOL-ABI-004 for a
+// revert, not the wrapper that carried it). A broken rule is never caught: a
+// security refusal, a mode, a secret, a loop invariant. try and secure do not
+// mix, so a caught message can never carry what a secure block holds.
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+let token = "0x0000000000000000000000000000000000007070"
+
+for f in ["erc20:symbol", "erc20:totalSupply"] do
+  try
+    print(f + " = " + read_contract(eth, token, f)["value"])
+  catch err
+    print(f + " refused: " + err["code"] + " " + err["message"])
+  end
+end
+
+let amounts = ["10", "x", "30"]
+let total = 0
+for a in amounts do
+  try
+    total = total + int(a)
+  catch err
+    print("skipped " + a + " (" + err["code"] + ")")
+  end
+end
+print("total " + total)

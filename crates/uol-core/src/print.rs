@@ -193,6 +193,17 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
         },
         Stmt::Break(_) => out.push_str(&format!("{}{}\n", pad, kw("BREAK"))),
         Stmt::Continue(_) => out.push_str(&format!("{}{}\n", pad, kw("CONTINUE"))),
+        Stmt::Try { body, var, handler, .. } => {
+            out.push_str(&format!("{}{}\n", pad, kw("TRY")));
+            for s in body {
+                stmt_into(out, s, depth + 1, comments, cursor, surf);
+            }
+            out.push_str(&format!("{}{} {}\n", pad, kw("CATCH"), var));
+            for s in handler {
+                stmt_into(out, s, depth + 1, comments, cursor, surf);
+            }
+            out.push_str(&format!("{}{}\n", pad, kw("END")));
+        }
         Stmt::If { cond, then_body, else_body, .. } => {
             out.push_str(&format!("{}{} {} {}\n", pad, kw("IF"), expr(cond, surf.lang_at(line)), kw("THEN")));
             for s in then_body {

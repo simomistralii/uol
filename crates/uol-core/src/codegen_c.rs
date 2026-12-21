@@ -923,6 +923,11 @@ impl Emitter {
                 format!("node {:?} needs a chain: this backend compiles programs with no network", node.name),
                 node.line,
             )),
+            Stmt::Try { line, .. } => Err(refuse(
+                "UOL-CODEGEN-033",
+                "try runs in the interpreter only: the compiled targets do not catch refusals yet".to_string(),
+                *line,
+            )),
             Stmt::Secure(_, line) => Err(refuse(
                 "UOL-CODEGEN-004",
                 "a secure zone holds key material, which this backend never sees".to_string(),

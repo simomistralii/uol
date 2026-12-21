@@ -188,11 +188,28 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                     ctx.report.agents.push(name.clone());
                 }
                 Stmt::While { body, .. } | Stmt::For { body, .. } | Stmt::Secure(body, _) => walk(body, ctx),
+                Stmt::Try { body, handler, .. } => {
+                    walk(body, ctx);
+                    walk(handler, ctx);
+                }
                 _ => {}
             }
         }
     }
     walk(&prog.body, ctx);
+}
+
+/// Whether a block holds a secure block, at any depth.
+fn contains_secure(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Secure(..) => true,
+        Stmt::If { then_body, else_body, .. } => contains_secure(then_body) || contains_secure(else_body),
+        Stmt::While { body, .. } | Stmt::For { body, .. } | Stmt::Fn { body, .. } | Stmt::Agent { body, .. } => {
+            contains_secure(body)
+        }
+        Stmt::Try { body, handler, .. } => contains_secure(body) || contains_secure(handler),
+        _ => false,
+    })
 }
 
 /// The egress rule, applied to every string literal in the program.
@@ -499,6 +516,32 @@ impl Ctx {
                     )
                     .with_hint(hint));
                 }
+            }
+            Stmt::Try { body, var, handler, line } => {
+                // a caught refusal's message is ordinary data the program can
+                // print or send; around or inside a secure block it could carry
+                // what that block holds, so the two do not mix
+                if self.secure_depth > 0 || contains_secure(body) || contains_secure(handler) {
+                    return Err(Diagnostic::new(
+                        "UOL-TRY-001",
+                        "try and secure do not mix: a caught refusal is data, and a secure block's refusals stay inside it"
+                            .to_string(),
+                        *line,
+                        1,
+                    )
+                    .with_hint("put the try around the reads, before or after the secure block"));
+                }
+                self.scopes.push(HashSet::new());
+                for s in body {
+                    self.stmt(s)?;
+                }
+                self.scopes.pop();
+                self.scopes.push(HashSet::new());
+                self.declare(var, *line)?;
+                for s in handler {
+                    self.stmt(s)?;
+                }
+                self.scopes.pop();
             }
             Stmt::Secure(body, _) => {
                 self.secure_depth += 1;

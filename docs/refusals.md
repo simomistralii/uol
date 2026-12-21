@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-211 codes in 37 groups.
+213 codes in 38 groups.
 
 ## ABI
 
@@ -133,6 +133,7 @@ raises, both fail the build.
 | `UOL-CODEGEN-030` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-031` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-032` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_wasm.rs` |
+| `UOL-CODEGEN-033` | try runs in the interpreter only: the compiled targets do not catch refusals yet | `crates/uol-core/src/codegen_c.rs` |
 
 ## ENTROPY
 
@@ -400,6 +401,12 @@ raises, both fail the build.
 | `UOL-SPV-004` | transaction %s is not among the leaves the proof marks | `sidecar/uol_spv.py` |
 | `UOL-SPV-005` | the node's hash for block %d is not its header's hash | `sidecar/uol_spv.py` |
 | `UOL-SPV-006` | inclusion proves Bitcoin transactions, and {} is not Bitcoin | `crates/uol-core/src/interp.rs` |
+
+## TRY
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-TRY-001` | try and secure do not mix: a caught refusal is data, and a secure block's refusals stay inside it | `crates/uol-core/src/sema.rs` |
 
 ## TYPE
 

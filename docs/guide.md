@@ -155,7 +155,12 @@ nothing continues a half-finished agent.
 
 Variables with optional type annotations, `if`/`then`/`else`, `while`, `for ...
 in`, functions with `return`, lists, maps, string concatenation, comparison and
-boolean operators, `assert`, and `secure { ... }` blocks.
+boolean operators, `assert`, `secure { ... }` blocks, and `try ... catch err ...
+end` (`essayer ... attraper`, `حاول ... التقط`), which binds a refusal to `err`
+as a map of `code`, `message` and `line` so the run goes on
+(`examples/errors.uol`). A broken rule is never caught: security, mode, secret,
+key, capability, entropy, loop invariant and proof refusals go through, and
+`try` and `secure` do not mix.
 
 Builtins: `mnemonic`, `derive`, `sign`, `broadcast`, `balance`, `watch`, `quorum`,
 `audit`, `address`, `len`, `str`, `int`, `range`, `keys`, `type`, and for

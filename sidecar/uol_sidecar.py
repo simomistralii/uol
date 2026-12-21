@@ -344,10 +344,11 @@ def handle(request):
         return {"jsonrpc": "2.0", "id": rid, "result": fn(params)}
     except Exception as exc:  # noqa: BLE001 - the error text is the program's diagnostic
         # A refusal is a diagnostic with a code, not a Python traceback: the
-        # caller prints the code and the message. Set UOL_SIDECAR_DEBUG=1 to get
-        # the traceback as well when the failure is in the sidecar itself.
-        print("sidecar: %s failed: %s" % (method, exc), file=sys.stderr)
+        # caller prints the code and the message, or catches it with try, so
+        # the sidecar does not print it a second time. Set UOL_SIDECAR_DEBUG=1
+        # to see it here, with the traceback, when the failure is the sidecar's.
         if os.environ.get("UOL_SIDECAR_DEBUG"):
+            print("sidecar: %s failed: %s" % (method, exc), file=sys.stderr)
             traceback.print_exc(file=sys.stderr)
         return {"jsonrpc": "2.0", "id": rid,
                 "error": {"code": -32000, "message": "%s: %s" % (type(exc).__name__, exc)}}

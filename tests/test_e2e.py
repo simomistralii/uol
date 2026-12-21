@@ -1009,6 +1009,17 @@ class ProvenChains(unittest.TestCase):
         self.assertIn("UOL-ABI-004: the contract reverted: Error('not implemented')", proc.stderr)
         self.assertIn("en français (UOL-ABI-004)", proc.stderr)
 
+    def test_a_caught_refusal_lets_the_run_go_on(self):
+        proc = run_uol("run", os.path.join(EXAMPLES, "errors.uol"), "--read-only")
+        self.assertEqual(proc.stdout.strip().splitlines(), [
+            "erc20:symbol = UOL",
+            "erc20:totalSupply refused: UOL-ABI-004 the contract reverted: Error('not implemented')",
+            "skipped x (UOL-RUN-010)",
+            "total 40",
+        ])
+        # a refusal the program handled is not printed as if it had not been
+        self.assertNotIn("UOL-ABI-004", proc.stderr)
+
     def test_lookalike_flags_a_poisoned_address(self):
         out = run_uol("run", os.path.join(EXAMPLES, "lookalike.uol")).stdout.strip().splitlines()
         self.assertEqual(out[0], "0x70997970C51812dc3A010C7d01b50e0d17dc79C8 known")

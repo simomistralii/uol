@@ -11,6 +11,10 @@
 
 ### Fixed
 
+- **A runtime refusal says its line.** One raised without a position took
+  line 1; it now takes the line of the statement that raised it.
+- **The sidecar no longer prints a refusal on its own**, which printed it twice,
+  and printed refusals a program had caught (`UOL_SIDECAR_DEBUG=1` shows it).
 - **`--locale` explains the sidecar's own refusal**, not the `UOL-RPC-007`
   that wraps it: a MuSig2, Shamir or ABI refusal is explained by its own code.
 - **Found by the parser fuzz.** A PSBT summary showed a negative fee and
@@ -44,6 +48,12 @@
 
 ### Added
 
+- **`try ... catch err ... end`** (`essayer ... attraper`, `حاول ... التقط`): a
+  refusal is bound to `err` as a map of `code`, `message` and `line`, and the
+  run goes on. Security, mode, secret, key, capability, entropy, loop and proof
+  refusals are never caught, and `try` and `secure` do not mix (`UOL-TRY-001`).
+  The compiled targets refuse it for now (`UOL-CODEGEN-033`,
+  `examples/errors.uol`, `docs/deviations.md` section 62).
 - **ABI files for contracts.** `read_contract`, `events` and `calldata` also
   take `<abi>:<name>`: a standard ABI registry-lab ships (`erc20:balanceOf`,
   `erc721:Transfer`) or a JSON ABI file, plain or a Foundry or Hardhat artifact
