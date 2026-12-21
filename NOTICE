@@ -10,6 +10,8 @@ Parts of this repository carry their own licence and are not covered by it:
   specification keeps the standard library under MIT.
 - tests/vectors/bip327: the BIP-327 test vectors, BSD-3-Clause, by Jonas Nick,
   Tim Ruffing and Elliott Jin (see tests/vectors/bip327/README.md).
+- tests/vectors/ml-dsa: ML-DSA-65 vectors taken from NIST's ACVP-Server, a work
+  of the United States government.
 
 Versions of UOL up to and including 0.2.0 were released under the MIT licence,
 and those releases stay under it.

@@ -50,7 +50,7 @@ pour l'historique.
 | [`docs/SPEC.md`](../SPEC.md) | la spécification et ses addenda |
 | [`docs/deviations.md`](../deviations.md) | chaque écart, et pourquoi |
 | [`docs/PROVENANCE.md`](../PROVENANCE.md) | qui décide de l'identité, qui transporte, ce qui a été prouvé |
-| [`docs/refusals.md`](../refusals.md) | les 195 codes de refus, générés depuis le code |
+| [`docs/refusals.md`](../refusals.md) | les 197 codes de refus, générés depuis le code |
 | [`docs/fr/refusals.md`](refusals.md) | les familles de refus, expliquées en français |
 | [`docs/orchestra.md`](../orchestra.md) | la pile de démonstration en une commande |
 | [`docs/ar/index.md`](../ar/index.md) | la même page en arabe |

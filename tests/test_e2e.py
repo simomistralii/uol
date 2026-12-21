@@ -304,7 +304,19 @@ class Packages(unittest.TestCase):
         trust = "/tmp/uol-pkg-trust.txt"
         with open(trust, "w") as fh:
             fh.write("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a\n")
-        self.assertIn("verified: demo", run_uol("pkg", "verify", work, "--trust", trust).stdout)
+        verified = run_uol("pkg", "verify", work, "--trust", trust).stdout
+        self.assertIn("verified: demo", verified)
+        self.assertIn("names no ML-DSA key", verified)
+        # --strict-pqc: the old trust line is not enough, the one sign printed is
+        strict = run_uol("pkg", "verify", work, "--trust", trust, "--strict-pqc", expect_ok=False)
+        self.assertEqual(strict.returncode, 1)
+        self.assertIn("UOL-PKG-012", strict.stderr)
+        trust_line = signed.stdout.strip().splitlines()[-1]
+        strict_trust = "/tmp/uol-pkg-trust-pq.txt"
+        with open(strict_trust, "w") as fh:
+            fh.write(trust_line + "\n")
+        self.assertIn("ML-DSA-65 signature verified",
+                      run_uol("pkg", "verify", work, "--trust", strict_trust, "--strict-pqc").stdout)
         self.assertIn("installed into", run_uol("pkg", "install", work, "--trust", trust, "--store", store).stdout)
         with open(os.path.join(work, "main.uol"), "a") as fh:
             fh.write("print(2)\n")

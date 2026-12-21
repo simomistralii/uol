@@ -27,7 +27,8 @@ uol - Universal One Language (Phase 1)
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol version
 
-Flags that exist as refusals, not features: --strict-pqc, --fuzz.
+Flags that exist as refusals, not features: --fuzz.
+--strict-pqc (uol pkg verify|install) refuses a package without a trusted ML-DSA-65 signature.
 --locale en|fr|ar adds, under a refusal, what it means in French or Arabic.
 --require-proof refuses a program without a current certificate.
 --airgap is real: it refuses every node call.
@@ -210,7 +211,7 @@ fn diagnostic_json(d: &uol_core::diag::Diagnostic) -> String {
 
 fn refuse_unimplemented_flags(args: &[String]) -> Result<(), String> {
     for (flag, why) in [
-        ("--strict-pqc", "post-quantum checks are not implemented"),
+        ("--strict-pqc", "it applies to `uol pkg verify` and `uol pkg install`, which then refuse a package without a trusted ML-DSA signature; transactions use the curves their chains define"),
         ("--fuzz", "the fuzzer is not implemented"),
         ("--require-proof", "PCC certificates are not implemented yet (Phase 3)"),
     ] {
@@ -250,11 +251,12 @@ fn cmd_lsp() -> Result<(), String> {
 /// verified against a public key the caller already trusts. `install` verifies
 /// first and copies afterwards, and there is no flag that skips it.
 fn cmd_pkg(args: &[String]) -> Result<(), String> {
-    refuse_unimplemented_flags(args)?;
+    let strict_pqc = args.iter().any(|a| a == "--strict-pqc");
+    refuse_unimplemented_flags(&args.iter().filter(|a| *a != "--strict-pqc").cloned().collect::<Vec<_>>())?;
     let action = positional(args).ok_or_else(|| {
         "usage: uol pkg sign <dir> --key-file <seed> --name N --version V --entry F [--registry local]
-       uol pkg verify <dir> --trust <keys.txt>
-       uol pkg install <dir> --trust <keys.txt> --store <dir>".to_string()
+       uol pkg verify <dir> --trust <keys.txt> [--strict-pqc]
+       uol pkg install <dir> --trust <keys.txt> --store <dir> [--strict-pqc]".to_string()
     })?;
     let dir = args
         .iter()
@@ -289,13 +291,15 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
                 out["public_key"].as_str().unwrap_or("?")
             );
             println!("manifest sha256: {}", out["manifest_sha256"].as_str().unwrap_or("?"));
+            println!("signed with Ed25519 and ML-DSA-65 (FIPS 204); trust line for users:");
+            println!("{}", out["trust_line"].as_str().unwrap_or("?"));
             Ok(())
         }
         "verify" | "install" => {
             let trust = flag_value(args, "--trust")
                 .ok_or("uol pkg verify needs --trust <file of trusted public keys>")?;
             let out = backend
-                .call("pkg.verify", json!({"dir": dir, "trust": trust}))
+                .call("pkg.verify", json!({"dir": dir, "trust": trust, "strict_pqc": strict_pqc}))
                 .map_err(|d| d.to_string())?;
             println!(
                 "verified: {} {} ({} file(s)), signed by {}",
@@ -303,6 +307,14 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
                 out["version"].as_str().unwrap_or("?"),
                 out["files"].as_u64().unwrap_or(0),
                 out["public_key"].as_str().unwrap_or("?")
+            );
+            println!(
+                "post-quantum: {}",
+                match out["post_quantum"].as_str().unwrap_or("none") {
+                    "verified" => "ML-DSA-65 signature verified against the trusted key",
+                    "unanchored" => "ML-DSA-65 signature valid, but the trust file names no ML-DSA key for this signer",
+                    _ => "none (Ed25519 only)",
+                }
             );
             if action == "install" {
                 let store = flag_value(args, "--store").ok_or("uol pkg install needs --store <dir>")?;

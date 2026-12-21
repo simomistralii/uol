@@ -1,8 +1,17 @@
-"""Signed UOL packages: a manifest, per-file hashes, and an Ed25519 signature.
+"""Signed UOL packages: a manifest, per-file hashes, and a hybrid signature.
 
 What a package is: a directory with a `uolpkg.json` manifest (name, version,
 entry, the sha256 of every file, and the registry reference it is pinned to) and
-a `uolpkg.sig` holding the Ed25519 signature over the manifest's canonical bytes.
+a `uolpkg.sig` holding two signatures over the manifest's canonical bytes: Ed25519,
+and ML-DSA-65 (FIPS 204), which a quantum computer is not known to break. Both
+keys come from one 32-byte seed; the ML-DSA key is derived from it with a tag of
+its own, in uol-signer.
+
+The trust file names the keys a caller trusts, one signer a line:
+`<ed25519 public key> ml-dsa-65:<sha256 of the ML-DSA public key>`. A package
+verifies when both signatures check out and both keys are the trusted ones.
+`strict_pqc` (the CLI's --strict-pqc) refuses a package whose ML-DSA key the trust
+file does not name, and a package signed with Ed25519 alone.
 
 What verification means here: the manifest's signature must check out against a
 public key the caller already trusts (a trust file, not a key carried inside the
@@ -21,6 +30,7 @@ import json
 import os
 
 import uol_crypto
+import uol_signer
 
 MANIFEST = "uolpkg.json"
 SIGNATURE = "uolpkg.sig"
@@ -28,6 +38,9 @@ SIGNATURE = "uolpkg.sig"
 FORMAT_FILES = {MANIFEST, SIGNATURE}
 # the only registry this build knows: a local directory
 REGISTRIES = {"local"}
+HYBRID = "ed25519+ml-dsa-65"
+# the ML-DSA context string: a signature made for a package is not one for anything else
+PQ_CONTEXT = b"uolpkg/1"
 
 
 class PkgError(Exception):
@@ -83,36 +96,55 @@ def sign(root: str, seed_hex: str, name: str, version: str, entry: str, registry
         raise PkgError("UOL-PKG-009", "the signing seed must be 32 bytes of hex")
     manifest = build_manifest(root, name, version, entry, registry)
     body = canonical(manifest)
+    if not uol_signer.available():
+        raise PkgError("UOL-PKG-011", "a package is signed with ML-DSA too, which needs uol-signer (cargo build)")
     signature = uol_crypto.ed25519_sign(seed, body)
     public_key = uol_crypto.ed25519_pubkey(seed)
+    pq = uol_signer.call("mldsa_sign", seed=seed.hex(), message=body.hex(), context=PQ_CONTEXT.hex())
+    pq_public_key = bytes.fromhex(pq["public_key"])
     with open(os.path.join(root, MANIFEST), "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, sort_keys=True)
         fh.write("\n")
     with open(os.path.join(root, SIGNATURE), "w", encoding="utf-8") as fh:
-        json.dump({"scheme": "ed25519", "public_key": public_key.hex(), "signature": signature.hex()}, fh, indent=2)
+        json.dump({"scheme": HYBRID, "public_key": public_key.hex(), "signature": signature.hex(),
+                   "pq_public_key": pq["public_key"], "pq_signature": pq["signature"]}, fh, indent=2)
         fh.write("\n")
+    fingerprint = pq_fingerprint(pq_public_key)
     return {
         "signed": True,
         "name": manifest["name"],
         "version": manifest["version"],
         "files": len(manifest["files"]),
         "public_key": public_key.hex(),
+        "scheme": HYBRID,
+        "pq_fingerprint": fingerprint,
+        "trust_line": "%s ml-dsa-65:%s" % (public_key.hex(), fingerprint),
         "manifest_sha256": hashlib.sha256(body).hexdigest(),
     }
 
 
-def read_trust(path: str) -> set:
-    keys = set()
+def pq_fingerprint(pq_public_key: bytes) -> str:
+    return hashlib.sha256(pq_public_key).hexdigest()
+
+
+def read_trust(path: str) -> dict:
+    """{ed25519 public key: sha256 of its ML-DSA key, or None when the line names none}."""
+    keys = {}
     with open(path, "r", encoding="utf-8") as fh:
         for line in fh:
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
-            keys.add(line.split()[0].lower())
+            parts = line.split()
+            pq = None
+            for extra in parts[1:]:
+                if extra.lower().startswith("ml-dsa-65:"):
+                    pq = extra.split(":", 1)[1].lower()
+            keys[parts[0].lower()] = pq
     return keys
 
 
-def verify(root: str, trust_path: str | None = None) -> dict:
+def verify(root: str, trust_path: str | None = None, strict_pqc: bool = False) -> dict:
     manifest_path = os.path.join(root, MANIFEST)
     signature_path = os.path.join(root, SIGNATURE)
     if not os.path.exists(manifest_path) or not os.path.exists(signature_path):
@@ -121,8 +153,11 @@ def verify(root: str, trust_path: str | None = None) -> dict:
         manifest = json.load(fh)
     with open(signature_path, "r", encoding="utf-8") as fh:
         sig = json.load(fh)
-    if sig.get("scheme") != "ed25519":
-        raise PkgError("UOL-PKG-003", "unsupported signature scheme %r" % sig.get("scheme"))
+    scheme = sig.get("scheme")
+    if scheme not in ("ed25519", HYBRID):
+        raise PkgError("UOL-PKG-003", "unsupported signature scheme %r" % scheme)
+    if scheme == "ed25519" and strict_pqc:
+        raise PkgError("UOL-PKG-012", "--strict-pqc: the package is signed with Ed25519 alone, and no ML-DSA signature")
     if trust_path is None:
         raise PkgError(
             "UOL-PKG-004",
@@ -139,6 +174,27 @@ def verify(root: str, trust_path: str | None = None) -> dict:
         good = False
     if not good:
         raise PkgError("UOL-PKG-003", "the manifest signature does not verify")
+    post_quantum = "none"
+    if scheme == HYBRID:
+        pq_public_key = str(sig.get("pq_public_key", "")).lower()
+        anchored = trusted.get(public_key)
+        try:
+            pq_key = bytes.fromhex(pq_public_key)
+        except ValueError:
+            raise PkgError("UOL-PKG-003", "the ML-DSA public key is not hex") from None
+        if anchored is not None and pq_fingerprint(pq_key) != anchored:
+            raise PkgError("UOL-PKG-004", "the ML-DSA key of this package is not the one %s trusts for %s"
+                           % (trust_path, public_key[:16]))
+        if anchored is None and strict_pqc:
+            raise PkgError("UOL-PKG-012", "--strict-pqc: %s names no ML-DSA key for %s; add the line %s ml-dsa-65:%s"
+                           % (trust_path, public_key[:16], public_key, pq_fingerprint(pq_key)))
+        if not uol_signer.available():
+            raise PkgError("UOL-PKG-011", "checking the ML-DSA signature needs uol-signer (cargo build)")
+        out = uol_signer.call("mldsa_verify", public_key=pq_public_key, message=body.hex(),
+                              context=PQ_CONTEXT.hex(), signature=str(sig.get("pq_signature", "")))
+        if not out.get("valid"):
+            raise PkgError("UOL-PKG-003", "the ML-DSA signature over the manifest does not verify")
+        post_quantum = "verified" if anchored is not None else "unanchored"
     # the signature covers the manifest; the manifest covers every file
     listed = manifest.get("files") or {}
     present = set(_payload_files(root))
@@ -159,5 +215,7 @@ def verify(root: str, trust_path: str | None = None) -> dict:
         "entry": manifest.get("entry"),
         "files": len(listed),
         "public_key": public_key,
+        "scheme": scheme,
+        "post_quantum": post_quantum,
         "manifest_sha256": hashlib.sha256(body).hexdigest(),
     }

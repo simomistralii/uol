@@ -249,7 +249,8 @@ versions and a SHA-256 for every tracked source file, all sorted. CI generates
 it twice and diffs it, so a nondeterministic SBOM fails the build.
 
 **The flags from the specification:** `--airgap` is real and refuses every node
-call (`UOL-AIRGAP-001`). `--strict-pqc`, `--fuzz`, `--locale` and
+call (`UOL-AIRGAP-001`). `--strict-pqc` (since section 58, real on
+`uol pkg verify` and `install`, refused elsewhere), `--fuzz`, `--locale` and
 `--require-proof` are **documented refusals**: passing one exits with a message
 saying it is not a feature of this build. A flag that silently does nothing
 would be worse than one that says no. `--lang` is implemented as a report of the
@@ -1785,4 +1786,41 @@ another needs the BIP-373 PSBT fields, and a signer that stops between rounds
 needs its secret nonce kept safely, which is not built. Deterministic signing
 (optional in BIP-327), FROST (RFC 9591) and anything for EVM chains (a contract
 multisig or threshold ECDSA) are not built either.
+
+## 58. Post-quantum signatures for packages: ML-DSA-65 beside Ed25519
+
+**What the specification asks.** Post-quantum cryptography (requirement 10) and
+a `--strict-pqc` flag; version 1.1 narrows it to what can be signed
+post-quantum today, off chain, since no chain UOL talks to accepts a
+post-quantum signature on a transaction.
+
+**What this build does.** A package is signed twice over its canonical
+manifest: Ed25519, as before, and ML-DSA-65 (FIPS 204, NIST security category
+3) with the context string `uolpkg/1`. Both keys come from the package's 32-byte
+seed; the ML-DSA seed is a tagged hash of it (`UOL/pkg/ML-DSA-65`), so one secret
+is kept and neither key gives away the other. The ML-DSA code is RustCrypto's
+`ml-dsa` 0.1 in `uol-signer`, deterministic signing; the build checks it against
+NIST's ACVP vectors for ML-DSA-65 (key generation, signing, verification; kept
+in `tests/vectors/ml-dsa`, with the keys of key generation as hashes).
+
+The trust file gains an optional second field per signer,
+`ml-dsa-65:<sha256 of the ML-DSA public key>`, and `uol pkg sign` prints the
+line to give users. Verification checks both signatures. A package whose
+ML-DSA key the trust file names must carry that key; one whose signer has no
+such field is reported as `unanchored`, since a key carried inside the package
+proves nothing by itself. `--strict-pqc` on `uol pkg verify` and `install`
+refuses an unanchored package and one signed with Ed25519 alone
+(`UOL-PKG-012`); elsewhere the flag is still a documented refusal. Signing a
+package needs `uol-signer` (`UOL-PKG-011`).
+
+**Why hybrid, and why ML-DSA.** A package outlives the keys and the algorithms
+of its day; an attacker who records a package today and can break Ed25519
+later must also forge ML-DSA. Hybrid keeps Ed25519's long record while ML-DSA's
+is short. ML-DSA is the general-purpose FIPS signature; SLH-DSA (FIPS 205) has
+more conservative assumptions but signatures of 7 to 50 KB.
+
+**What it is not.** Transactions are not signed post-quantum: the chains define
+their curves. The audit log and the SBOM are not signed post-quantum yet, and no
+key encapsulation (ML-KEM) is used anywhere. `ml-dsa` 0.1 is not audited, and
+its constant-time behaviour has not been measured here.
 
