@@ -2888,3 +2888,39 @@ calls, no streaming, and no model is bundled; the program's author runs one.
 The answer is a model's, which may be wrong, and the result says it is
 untrusted. A program cannot pass an answer from a read program to a sign
 program except through the person running them.
+
+## 81. Freed memory is wiped, and no other process reads the live memory
+
+**What the specification asks.** Secrets wiped from memory after use
+(requirement 13), and no secret that outlives its use.
+
+**What this build does.** `Zeroizing` already wiped the buffers that
+`uol-signer` names. It could not reach the copies that ordinary code makes on
+the way: a phrase held in a program variable is cloned each time it is read,
+written into a JSON request, and copied when a `String` grows, and each copy
+went back to the allocator with the phrase still in it.
+
+The `uol` command and the `uol-signer` binary now install one allocator for the
+whole process, `ZeroOnFree` (`crates/uol-signer/src/memory.rs`): every block is
+overwritten with zeros, by writes the compiler may not remove, before it is
+freed, and a block that moves when it grows is wiped where it was. So no freed
+copy of a phrase, a seed or a key stays readable in the heap.
+
+The live copies are kept from the rest of the machine on Linux. As its first
+step each process sets its core-file limit to zero, so a crash writes no core
+file, and marks itself not dumpable, so another process of the same user, a
+debugger included, can neither attach to it nor read `/proc/<pid>/mem`. This
+never fails a run: where the system refuses, the process runs as before.
+
+The proofs: an allocator that inspects each block it gets back finds every one
+zeroed, including the old place of a block moved by `realloc`, and the same
+check without the wipe finds the secret still there; from outside, the running
+`uol` and `uol-signer` show a core-file limit of 0, and their own parent cannot
+open their memory while it can open a plain child's (checked as a non-root
+user, since root may read any process).
+
+**What it is not.** Wiping happens when a block is freed: a phrase stays in
+memory for as long as the program holds it, and the Python sidecar, which no
+longer sees a phrase (section 76), is not hardened in this way. Memory is not
+locked, so a live block can still be written to swap. Wiping every block costs a
+little time on each free. macOS and Windows get the wipe but not the hardening.

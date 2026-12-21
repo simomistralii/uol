@@ -11,5 +11,6 @@ path = "src/main.rs"
 
 [dependencies]
 uol-core = { path = "../uol-core" }
+uol-signer = { path = "../uol-signer" }
 serde_json = "1"
 sha2 = "0.10"

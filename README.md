@@ -20,7 +20,8 @@ interpreter; every address decoded in full before it is signed or read; real raw
 transactions on regtest, anvil and a Solana validator; PCC certificates for the
 arithmetic fragment; agents in a sandbox; and the `fmt`/`dbg`/`pkg`/`lsp`
 tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
-`ed25519-dalek`) for every secret.
+`ed25519-dalek`) for every secret. Every block the `uol` process frees is wiped
+first, and on Linux it writes no core file and no other process can read it.
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
 at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
 mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,

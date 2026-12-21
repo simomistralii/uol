@@ -45,7 +45,14 @@ Flags that exist as refusals, not features: --fuzz.
 --airgap is real: it refuses every node call.
 Exit codes: 0 ok, 1 program error, 2 usage error.";
 
+// every freed block is wiped before it goes back to the allocator, so a
+// recovery phrase or a seed held by the program leaves no copy in the heap
+#[global_allocator]
+static ALLOC: uol_signer::memory::ZeroOnFree = uol_signer::memory::ZeroOnFree::system();
+
 fn main() -> ExitCode {
+    // no core file and no other process reading this one's memory (Linux)
+    uol_signer::memory::harden();
     let raw: Vec<String> = std::env::args().skip(1).collect();
     // --locale en|fr|ar can stand anywhere: it changes how a refusal is
     // explained, never what the program does, so it is taken out here

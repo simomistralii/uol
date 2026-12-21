@@ -15,6 +15,7 @@ pub mod slip39;
 
 pub mod backup;
 pub mod bip39;
+pub mod memory;
 
 use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey};
