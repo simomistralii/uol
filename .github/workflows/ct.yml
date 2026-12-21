@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build (release: a debug build times the debug build)
+      - name: Build in release mode, since a debug build times the debug build
         run: cargo build --release -p uol-signer --bin uol-ct
       - name: Measure
         run: ./target/release/uol-ct --measurements 200000 --check | tee ct-report.jsonl
