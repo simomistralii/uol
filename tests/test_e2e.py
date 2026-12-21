@@ -1273,6 +1273,10 @@ class ProvenChains(unittest.TestCase):
             proc = run_uol("check", os.path.join(EXAMPLES, name), expect_ok=False)
             self.assertEqual(proc.returncode, 0, "%s: %s" % (name, proc.stderr))
 
+    def test_zk_example_verifies_its_proof_and_only_for_its_input(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "zk.uol")).stdout.strip().splitlines()
+        self.assertEqual(out, ["the proof for 21 holds: true", "the same proof for 22 holds: false"])
+
     def test_model_example_asks_the_mock_model(self):
         out = run_uol("run", os.path.join(EXAMPLES, "model.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out, ["line one in finality explain", "untrusted: true"])
