@@ -392,3 +392,30 @@ fn errors_never_echo_the_mnemonic() {
     assert!(out.get("error").is_some());
     assert!(!text.contains("abandon"));
 }
+
+#[test]
+fn a_frost_share_file_is_kept_here_and_its_nonces_leave_sealed() {
+    let dir = std::env::temp_dir().join(format!("uol-share-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("share-1.json");
+    let share = "05".repeat(32);
+    std::fs::write(&path, format!(r#"{{"format": "uol-frost-share/1", "identifier": 1, "signing_share": "{}"}}"#, share)).unwrap();
+    let out = req(serde_json::json!({"op": "frost_share_load", "path": path.to_str().unwrap()}));
+    let public = out["public"].as_str().unwrap();
+    assert!(!public.contains(&share) && !public.contains("signing_share"));
+    let h = out["handle"].as_str().unwrap().to_string();
+    let by_hex = req(serde_json::json!({"op": "frost_commit", "share": share, "hiding_rand": "11".repeat(32),
+                                        "binding_rand": "22".repeat(32), "context": "FROST-secp256k1-SHA256-TR-v1"}));
+    let by_handle = req(serde_json::json!({"op": "frost_commit", "share_handle": h, "hiding_rand": "11".repeat(32),
+                                           "binding_rand": "22".repeat(32), "context": "FROST-secp256k1-SHA256-TR-v1"}));
+    assert_eq!(by_hex, by_handle);
+    assert!(by_hex.get("hiding").is_none() && by_hex.get("sealed").is_some());
+    assert_eq!(req(serde_json::json!({"op": "frost_share_close", "share_handle": h}))["closed"], true);
+    let gone = handle(&serde_json::json!({"op": "frost_commit", "share_handle": h, "hiding_rand": "11".repeat(32),
+                                          "binding_rand": "22".repeat(32), "context": "x"}));
+    assert!(gone.get("error").is_some());
+    // the public file has no share, and no handle
+    std::fs::write(&path, r#"{"format": "uol-frost-group/1"}"#).unwrap();
+    assert!(req(serde_json::json!({"op": "frost_share_load", "path": path.to_str().unwrap()}))["handle"].is_null());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

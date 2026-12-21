@@ -229,7 +229,8 @@ Read this before believing anything above.
   `uol frost deal` makes the key on one machine; `uol frost dkg` makes it with
   no dealer, but every participant must take part in all three steps and
   compare the fingerprint, and a wrong share stops it rather than excluding its
-  sender. Signing runs in `uol-signer` and is measured by `uol-ct`; the key
+  sender. Signing runs in `uol-signer` and is measured by `uol-ct`, which also
+  reads the share file and keeps the share and the nonces (section 87); the key
   setup still evaluates polynomials in Python, once per key. The PSBT carries the rounds in UOL's own proprietary fields, as
   no BIP defines FROST fields yet (`docs/deviations.md` sections 65 and 66).
 - **PSBT is version 0, for P2WPKH and Taproot key-path inputs.**
@@ -295,8 +296,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 691 Python tests: the demo in three languages, the chain table, the
-- 691 Python tests: the demo in three languages, the chain table, the
+- 693 Python tests: the demo in three languages, the chain table, the
+- 693 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

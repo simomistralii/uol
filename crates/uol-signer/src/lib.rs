@@ -405,12 +405,23 @@ pub fn musig_sign(
 /// same bytes as the files kept between the rounds before this moved here, so a
 /// nonce kept by an earlier build still opens.
 pub fn nonce_seal(sk: &[u8; 32], pubnonce: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
+    seal(sk, b"uol/musig/secnonce", pubnonce, data)
+}
+
+/// Seal or open FROST's two secret nonces (hiding || binding) under the signing
+/// share, bound to their two commitments (D || E): the construction the nonce
+/// files between the rounds always used, so they still open.
+pub fn frost_nonce_seal(share: &[u8; 32], commitment: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
+    seal(share, b"uol/frost/nonces", commitment, data)
+}
+
+fn seal(key: &[u8; 32], label: &[u8], bound: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut out = Zeroizing::new(Vec::with_capacity(data.len()));
     let mut counter = 0u32;
     while out.len() < data.len() {
-        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&sk[..]).expect("HMAC takes a key of any length");
-        mac.update(b"uol/musig/secnonce");
-        mac.update(pubnonce);
+        let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&key[..]).expect("HMAC takes a key of any length");
+        mac.update(label);
+        mac.update(bound);
         mac.update(&counter.to_be_bytes());
         let block = Zeroizing::new(mac.finalize().into_bytes());
         for byte in block.iter() {
@@ -430,7 +441,7 @@ pub fn nonce_seal(sk: &[u8; 32], pubnonce: &[u8], data: &[u8]) -> Zeroizing<Vec<
 /// is refused here, whatever the caller kept.
 static SPENT_NONCES: Mutex<std::collections::BTreeSet<[u8; 32]>> = Mutex::new(std::collections::BTreeSet::new());
 
-fn spend_nonce(pubnonce: &[u8; 66]) -> Result<(), String> {
+fn spend_nonce(pubnonce: &[u8]) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let id: [u8; 32] = Sha256::digest(pubnonce).into();
     let mut spent = SPENT_NONCES.lock().unwrap_or_else(|e| e.into_inner());
@@ -687,6 +698,94 @@ pub fn close_seed(handle: &str) -> Result<bool, String> {
     Ok(seeds().remove(&seed_id(handle)?).is_some())
 }
 
+/// FROST signing shares read from their files by this process, by handle. A
+/// share is read here from the file and never sent back.
+static SHARES: Mutex<BTreeMap<u64, Zeroizing<[u8; 32]>>> = Mutex::new(BTreeMap::new());
+
+fn shares() -> std::sync::MutexGuard<'static, BTreeMap<u64, Zeroizing<[u8; 32]>>> {
+    SHARES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The largest FROST share file read.
+pub const MAX_SHARE_FILE: u64 = 1 << 20;
+
+/// Read a FROST share file: keep its signing share under a handle, and answer
+/// the file without it, with the share's public key so the caller can check it
+/// against the group's commitment. A file with no signing share (the group's
+/// public file) answers no handle.
+pub fn load_share(path: &str) -> Result<serde_json::Value, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| format!("cannot read {}: {}", path, e))?;
+    let mut raw = Zeroizing::new(Vec::new());
+    file.take(MAX_SHARE_FILE + 1).read_to_end(&mut raw).map_err(|e| format!("cannot read {}: {}", path, e))?;
+    if raw.len() as u64 > MAX_SHARE_FILE {
+        return Err(format!("a FROST file is at most {} bytes", MAX_SHARE_FILE));
+    }
+    let mut data: serde_json::Value =
+        serde_json::from_slice(&raw).map_err(|_| "not a UOL FROST file (not JSON)".to_string())?;
+    let obj = data.as_object_mut().ok_or("not a UOL FROST file")?;
+    let share = match obj.remove("signing_share") {
+        None => None,
+        Some(serde_json::Value::String(mut text)) => {
+            let parsed = unhex(&text);
+            zeroize::Zeroize::zeroize(&mut text);
+            let bytes = parsed.map_err(|_| "the signing share is not hex".to_string())?;
+            if bytes.len() != 32 {
+                return Err("the signing share is 32 bytes".into());
+            }
+            let mut k = Zeroizing::new([0u8; 32]);
+            k.copy_from_slice(&bytes);
+            Some(k)
+        }
+        Some(_) => return Err("the signing share is not hex".into()),
+    };
+    let public = serde_json::Value::Object(obj.clone()).to_string();
+    let Some(k) = share else {
+        return Ok(serde_json::json!({ "public": public, "handle": null }));
+    };
+    let s = Option::<Scalar>::from(Scalar::from_repr((*k).into()))
+        .filter(|d| !bool::from(d.is_zero()))
+        .ok_or("the signing share is out of range")?;
+    let point = point_bytes(&(k256::ProjectivePoint::GENERATOR * s));
+    let mut map = shares();
+    if map.len() >= MAX_OPEN_SEEDS {
+        return Err(format!("{} shares are already open; close one first", MAX_OPEN_SEEDS));
+    }
+    let id = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
+    map.insert(id, k);
+    Ok(serde_json::json!({ "public": public, "handle": format!("f{:016x}.{}", process_tag(), id),
+                           "verifying_share": hex(&point) }))
+}
+
+fn share_id(handle: &str) -> Result<u64, String> {
+    let bad = || "not a share handle of this signer process".to_string();
+    let (tag, n) = handle.strip_prefix('f').and_then(|r| r.split_once('.')).ok_or_else(bad)?;
+    if u64::from_str_radix(tag, 16).ok() != Some(process_tag()) {
+        return Err("this share is not open in the signer (closed, or the signer restarted)".to_string());
+    }
+    n.parse::<u64>().map_err(|_| bad())
+}
+
+/// Forget a share; its bytes are wiped as it is dropped.
+pub fn close_share(handle: &str) -> Result<bool, String> {
+    Ok(shares().remove(&share_id(handle)?).is_some())
+}
+
+/// The signing share a request names: `share_handle`, or `share` in hex.
+fn share_of(req: &serde_json::Value) -> Result<Zeroizing<[u8; 32]>, String> {
+    match req.get("share_handle").and_then(|v| v.as_str()) {
+        Some(h) => {
+            let id = share_id(h)?;
+            let map = shares();
+            let k = map
+                .get(&id)
+                .ok_or_else(|| "this share is not open in the signer (closed, or the signer restarted)".to_string())?;
+            Ok(Zeroizing::new(**k))
+        }
+        None => key32(field(req, "share")?),
+    }
+}
+
 /// The key at `path` under an open seed.
 pub fn derive_open(handle: &str, path: &str, curve: Curve) -> Result<Derived, String> {
     let id = seed_id(handle)?;
@@ -876,8 +975,10 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 }
                 Ok(json!({ "psig": hex(&psig), "pubnonce": hex(&pubn), "public_key": hex(&pk) }))
             }
+            "frost_share_load" => load_share(field(req, "path")?),
+            "frost_share_close" => Ok(json!({ "closed": close_share(field(req, "share_handle")?)? })),
             "frost_commit" => {
-                let k = key32(field(req, "share")?)?;
+                let k = share_of(req)?;
                 let hr = unhex(field(req, "hiding_rand")?)?;
                 let br = unhex(field(req, "binding_rand")?)?;
                 if hr.len() != 32 || br.len() != 32 {
@@ -888,14 +989,56 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let mut b = [0u8; 32];
                 b.copy_from_slice(&br);
                 let (d, e, dc, ec) = frost_commit(&k, &h, &b, field(req, "context")?)?;
-                let (d, e) = (Zeroizing::new(d), Zeroizing::new(e));
-                Ok(json!({ "hiding": hex(&d[..]), "binding": hex(&e[..]),
+                // the two nonces leave only sealed under the share, bound to their
+                // commitments; frost_sign opens them, once
+                let mut both = Zeroizing::new([0u8; 64]);
+                both[..32].copy_from_slice(&d);
+                both[32..].copy_from_slice(&e);
+                let (_d, _e) = (Zeroizing::new(d), Zeroizing::new(e));
+                let mut commitment = [0u8; 66];
+                commitment[..33].copy_from_slice(&dc);
+                commitment[33..].copy_from_slice(&ec);
+                let sealed = frost_nonce_seal(&k, &commitment, &both[..]);
+                Ok(json!({ "sealed": hex(&sealed[..]),
                            "hiding_commitment": hex(&dc), "binding_commitment": hex(&ec) }))
             }
             "frost_sign" => {
-                let k = key32(field(req, "share")?)?;
-                let d = key32(field(req, "hiding")?)?;
-                let e = key32(field(req, "binding")?)?;
+                let k = share_of(req)?;
+                // sealed nonces (what frost_commit gave) open here, only to the
+                // commitments they were made with, and sign once; clear ones are
+                // still taken, for the RFC's own vectors
+                let sealed_with = match req.get("sealed").and_then(|v| v.as_str()) {
+                    Some(v) => {
+                        let commitment = unhex(field(req, "commitment")?)?;
+                        if commitment.len() != 66 {
+                            return Err("the commitment is two points, 66 bytes".into());
+                        }
+                        let both = frost_nonce_seal(&k, &commitment, &unhex(v)?);
+                        if both.len() != 64 {
+                            return Err("sealed nonces are 64 bytes".into());
+                        }
+                        Some((both, commitment))
+                    }
+                    None => None,
+                };
+                let (d, e) = match &sealed_with {
+                    Some((both, commitment)) => {
+                        let mut d = Zeroizing::new([0u8; 32]);
+                        let mut e = Zeroizing::new([0u8; 32]);
+                        d.copy_from_slice(&both[..32]);
+                        e.copy_from_slice(&both[32..]);
+                        for (n, at) in [(&d, 0usize), (&e, 33usize)] {
+                            let x = Option::<Scalar>::from(Scalar::from_repr((**n).into()))
+                                .filter(|x| !bool::from(x.is_zero()))
+                                .ok_or("the sealed nonces do not open to their commitments")?;
+                            if point_bytes(&(k256::ProjectivePoint::GENERATOR * x))[..] != commitment[at..at + 33] {
+                                return Err("the sealed nonces do not open to their commitments".into());
+                            }
+                        }
+                        (d, e)
+                    }
+                    None => (key32(field(req, "hiding")?)?, key32(field(req, "binding")?)?),
+                };
                 let rho = public_scalar(&unhex(field(req, "rho")?)?, "rho")?;
                 let lambda = public_scalar(&unhex(field(req, "lambda")?)?, "lambda")?;
                 let c = public_scalar(&unhex(field(req, "challenge")?)?, "challenge")?;
@@ -903,6 +1046,9 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let neg_share = req.get("negate_share").and_then(|v| v.as_bool()).unwrap_or(false);
                 let neg_nonces = req.get("negate_nonces").and_then(|v| v.as_bool()).unwrap_or(false);
                 let z = frost_sign(&k, &d, &e, rho, lambda, c, neg_share, offset, neg_nonces)?;
+                if let Some((_both, commitment)) = &sealed_with {
+                    spend_nonce(&commitment[..])?;
+                }
                 Ok(json!({ "share": hex(&z) }))
             }
             "mldsa_public_key" => {

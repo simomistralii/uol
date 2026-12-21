@@ -126,9 +126,12 @@ def _nonce_path(commit: bytes) -> str:
     return os.path.join(uol_musig_psbt.state_dir("frost"), hashlib.sha256(commit).hexdigest()[:40] + ".json")
 
 
-def _keep(pkg, commit: bytes, nonces: tuple, msg: bytes) -> None:
-    secret = uol_frost.ser_scalar(nonces[0]) + uol_frost.ser_scalar(nonces[1])
-    sealed = bytes(a ^ b for a, b in zip(secret, _stream(pkg.share, commit, 64)))
+def _keep(pkg, commit: bytes, nonces, msg: bytes) -> None:
+    if isinstance(nonces, uol_frost.SealedNonces):
+        sealed = nonces.sealed  # sealed by uol-signer already, the same bytes
+    else:
+        secret = uol_frost.ser_scalar(nonces[0]) + uol_frost.ser_scalar(nonces[1])
+        sealed = bytes(a ^ b for a, b in zip(secret, _stream(pkg.share, commit, 64)))
     record = json.dumps({"group": uol_frost.ser_element(pkg.group_key).hex(), "id": pkg.identifier,
                          "msg": msg.hex(), "sealed": sealed.hex()}).encode()
     fd = os.open(_nonce_path(commit), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -153,6 +156,8 @@ def _take(pkg, commit: bytes, msg: bytes) -> tuple:
         raise _err("UOL-FROST-007", "the transaction changed between the two rounds; the nonces are erased "
                                     "unused. Start again from round 1 with the new PSBT")
     sealed = bytes.fromhex(record["sealed"])
+    if isinstance(pkg.share, uol_frost.ShareHandle):
+        return uol_frost.SealedNonces(sealed, commit)  # opened in uol-signer, to sign
     plain = bytes(a ^ b for a, b in zip(sealed, _stream(pkg.share, commit, 64)))
     return int.from_bytes(plain[:32], "big"), int.from_bytes(plain[32:], "big")
 
@@ -194,9 +199,17 @@ def _open(share_path: str, chain: str) -> tuple:
 
 def nonce_round(share_path: str, chain: str, psbt_text: str, opts: dict | None = None) -> dict:
     """Round 1: add this signer's nonce commitments to every input of the group."""
-    opts = opts or {}
-    network = chain.partition("-")[2]
     _data, pkg = _open(share_path, chain)
+    share = pkg.share
+    try:
+        return _nonce_round(pkg, chain, psbt_text, opts or {})
+    finally:
+        if isinstance(share, uol_frost.ShareHandle):
+            share.close()  # the signer wipes the share
+
+
+def _nonce_round(pkg, chain: str, psbt_text: str, opts: dict) -> dict:
+    network = chain.partition("-")[2]
     psbt = uol_psbt.decode(psbt_text)
     spent, digests = _digests(psbt)
     shown = uol_musig_psbt._show(psbt, spent, network, opts)
@@ -234,9 +247,17 @@ def _signing_set(psbt: dict, spent: list, pkg) -> list:
 
 def sign_round(share_path: str, chain: str, psbt_text: str, opts: dict | None = None) -> dict:
     """Round 2: add this signer's signature share; the last one finalises."""
-    opts = opts or {}
-    network = chain.partition("-")[2]
     _data, pkg = _open(share_path, chain)
+    share = pkg.share
+    try:
+        return _sign_round(pkg, chain, psbt_text, opts or {})
+    finally:
+        if isinstance(share, uol_frost.ShareHandle):
+            share.close()  # the signer wipes the share
+
+
+def _sign_round(pkg, chain: str, psbt_text: str, opts: dict) -> dict:
+    network = chain.partition("-")[2]
     psbt = uol_psbt.decode(psbt_text)
     spent, digests = _digests(psbt)
     shown = uol_musig_psbt._show(psbt, spent, network, opts)
