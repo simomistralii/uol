@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-257 codes in 45 groups.
+258 codes in 45 groups.
 
 ## ABI
 
@@ -208,10 +208,11 @@ raises, both fail the build.
 | `UOL-KEY-002` | a KeyHandle can never be exported into software: that is the point of the type | `crates/uol-core/src/interp.rs` |
 | `UOL-KEY-010` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-011` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
-| `UOL-KEY-012` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
+| `UOL-KEY-012` | uol-signer refused: {} | `crates/uol-core/src/sidecar.rs` |
 | `UOL-KEY-013` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-014` | _(message assembled at run time)_ | `sidecar/uol_signer.py` |
 | `UOL-KEY-015` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
+| `UOL-KEY-016` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
 
 ## LEX
 
@@ -366,7 +367,7 @@ raises, both fail the build.
 | `UOL-RPC-004` | sidecar read failed: {} | `crates/uol-core/src/sidecar.rs` |
 | `UOL-RPC-005` | the sidecar exited without answering | `crates/uol-core/src/sidecar.rs` |
 | `UOL-RPC-006` | sidecar sent a non-JSON line: {} | `crates/uol-core/src/sidecar.rs` |
-| `UOL-RPC-007` | {} refused: {} | `crates/uol-core/src/sidecar.rs` |
+| `UOL-RPC-007` | {} refused: ValueError: invalid BIP-39 mnemonic (checksum or wordlist failure) | `crates/uol-core/src/sidecar.rs` |
 | `UOL-RPC-011` | _(message assembled at run time)_ | `sidecar/uol_rpc.py` |
 | `UOL-RPC-012` | rpc-mesh is not available in this build | `sidecar/uol_mesh.py` |
 | `UOL-RPC-013` | no endpoint configured for %s | `sidecar/uol_mesh.py` |

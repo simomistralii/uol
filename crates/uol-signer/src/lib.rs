@@ -13,6 +13,8 @@
 pub mod ct;
 pub mod slip39;
 
+pub mod bip39;
+
 use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey};
 use k256::elliptic_curve::PrimeField;
@@ -714,6 +716,16 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 Ok(json!({ "handle": open_seed(seed)? }))
             }
             "close" => Ok(json!({ "closed": close_seed(field(req, "handle")?)? })),
+            "generate" => {
+                // a new BIP-39 phrase from the source the program declared
+                let words = req.get("words").and_then(|w| w.as_u64()).unwrap_or(12) as usize;
+                let source = req.get("source").cloned().unwrap_or(json!({}));
+                let kind = source.get("kind").and_then(|k| k.as_str()).unwrap_or("");
+                let arg = source.get("arg").and_then(|a| a.as_str());
+                let test_only = source.get("test_only").and_then(|t| t.as_bool()).unwrap_or(false);
+                let phrase = bip39::generate(words, kind, arg, test_only)?;
+                Ok(json!({ "mnemonic": &*phrase }))
+            }
             "keyed_mac" => {
                 // HMAC-SHA256 keyed by a private key, for sealing a secret the
                 // caller already holds (a MuSig2 secret nonce kept on disk). The

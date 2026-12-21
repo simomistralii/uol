@@ -8,9 +8,13 @@ branches on the bits of the key. So when uol-signer is present, every secret
 operation goes to it, and the Python code only encodes what is public
 (addresses, transactions).
 
-It is found through UOL_SIGNER (the uol CLI sets it to the binary built next
-to itself), or in this repository's target/ directory. UOL_SIGNER=python
-forces the reference path, which the tests use to compare the two.
+It is found through UOL_SIGNER, or in this repository's target/ directory.
+UOL_SIGNER=uol means the signer is the uol process that started this sidecar:
+each request goes back to it on stdout, as {"signer": request}, and its answer
+is the next line on stdin. That is how `uol run` works, so that a phrase the
+program holds stays in uol and this process only ever sees a seed handle.
+UOL_SIGNER=python forces the reference path, which the tests use to compare
+the two.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import threading
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,15 +49,28 @@ def _locate():
     return None
 
 
+class _InUol:
+    """The signer is the uol process at the other end of stdin and stdout."""
+
+    def exchange(self, line: str) -> str:
+        sys.stdout.write(json.dumps({"signer": json.loads(line)}) + "\n")
+        sys.stdout.flush()
+        return sys.stdin.readline()
+
+
 def _process():
     global _proc, _path, _failed, _generation
     if _failed:
         return None
-    if _proc is not None and _proc.poll() is None:
+    if isinstance(_proc, _InUol) or (_proc is not None and _proc.poll() is None):
         return _proc
     _path = _locate()
     if _path is None:
         return None
+    if _path == "uol":
+        _generation = 1   # it lives as long as this sidecar
+        _proc = _InUol()
+        return _proc
     try:
         _to_close.clear()  # a new process holds none of the old seeds
         _generation += 1
@@ -77,6 +95,14 @@ def name() -> str:
     return NATIVE if available() else REFERENCE
 
 
+def _send(proc, line: str) -> str:
+    if isinstance(proc, _InUol):
+        return proc.exchange(line)
+    proc.stdin.write(line + "\n")
+    proc.stdin.flush()
+    return proc.stdout.readline()
+
+
 def call(op: str, **fields) -> dict:
     """One request to uol-signer. The answer never carries an input back."""
     with _lock:
@@ -85,17 +111,13 @@ def call(op: str, **fields) -> dict:
             raise RuntimeError("uol-signer is not available")
         while _to_close:
             # seeds whose last Key went away: wiped in the signer before anything else
-            proc.stdin.write(json.dumps({"op": "close", "handle": _to_close.pop()}) + "\n")
-            proc.stdin.flush()
-            proc.stdout.readline()
+            _send(proc, json.dumps({"op": "close", "handle": _to_close.pop()}))
         req = dict(fields)
         if req.pop("_generation", _generation) != _generation:
             raise RuntimeError("UOL-KEY-013: uol-signer restarted since this key was opened, so its seed is "
                                "gone; derive the account again")
         req["op"] = op
-        proc.stdin.write(json.dumps(req) + "\n")
-        proc.stdin.flush()
-        line = proc.stdout.readline()
+        line = _send(proc, json.dumps(req))
     if not line:
         raise RuntimeError("UOL-KEY-011: uol-signer stopped answering")
     answer = json.loads(line)
@@ -114,15 +136,17 @@ class _Seed:
     goes away, the signer is told to wipe it (at the next request, since a
     finaliser must not wait on the signer's lock)."""
 
-    __slots__ = ("handle", "generation", "__weakref__")
+    __slots__ = ("handle", "generation", "owned", "__weakref__")
 
-    def __init__(self, handle: str, generation: int):
+    def __init__(self, handle: str, generation: int, owned: bool = True):
         self.handle = handle
         self.generation = generation
+        # a seed uol opened for a phrase the program holds is uol's to close
+        self.owned = owned
 
     def __del__(self):
         try:
-            if self.generation == _generation:
+            if self.owned and self.generation == _generation:
                 _to_close.append(self.handle)
         except Exception:  # noqa: BLE001 - at interpreter exit the module may be half gone
             pass
@@ -168,6 +192,20 @@ class Key:
 
     def __reduce__(self):
         raise TypeError("UOL-KEY-014: a private key is not serialisable")
+
+
+def sealed(mnemonic) -> bool:
+    """A phrase uol kept: the sidecar was given the handle of its seed, {"seed": "s…"}."""
+    return isinstance(mnemonic, dict) and isinstance(mnemonic.get("seed"), str)
+
+
+def seed_of(mnemonic) -> _Seed:
+    """The seed uol opened for a phrase it kept. Only uol's own signer holds it."""
+    with _lock:
+        proc = _process()
+    if not isinstance(proc, _InUol):
+        raise RuntimeError("UOL-KEY-016: a seed handle from uol needs the signer in uol (UOL_SIGNER=uol)")
+    return _Seed(mnemonic["seed"], _generation, owned=False)
 
 
 def open_seed(mnemonic_nfkd: str, passphrase_nfkd: str) -> _Seed:
