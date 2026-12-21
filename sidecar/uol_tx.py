@@ -233,6 +233,15 @@ def prepare_eip1559(chain: str, from_addr: str, tx: dict, urls: list | None, to:
         except Exception as exc:  # noqa: BLE001 - a revert is the answer
             raise ValueError("UOL-SIM-003: the call reverts in simulation (%s); nothing was signed" % exc) from None
 
+    # what the call would move, from a trace on the node: transfers, approvals
+    # (an approval granted through another contract is checked like one in
+    # the calldata), native value between contracts
+    effects = None
+    if data and to and not sweep:
+        import uol_effects
+        call = {"from": from_addr, "to": to, "value": hex(value), "data": "0x" + data.hex()}
+        effects = uol_effects.simulate(chain or "eth-devnet", urls, call, tx)
+
     left_at_most = 0
     if sweep:
         code = uol_rpc.call_with_fallback(chain or "eth-devnet", urls, "eth_getCode", [to, "latest"])["result"]
@@ -253,6 +262,8 @@ def prepare_eip1559(chain: str, from_addr: str, tx: dict, urls: list | None, to:
     extra = {"sweep": True, "left_behind_at_most": str(left_at_most)} if sweep else {}
     if grant is not None:
         extra["approval"] = grant
+    if effects is not None:
+        extra["effects"] = effects
     return {"fields": fields, "from": from_addr, "extra": extra}
 
 

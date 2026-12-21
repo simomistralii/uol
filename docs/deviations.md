@@ -2724,3 +2724,46 @@ BIP-32 and SLIP-0010 vectors. A non-English or non-ASCII phrase is refused on
 this path. The program's own memory still holds the phrase as a string until
 the run ends; it is not wiped on each use. The Python bindings and the HTTP
 sidecar still accept a phrase, as before.
+
+## 77. What a transaction will move, read from a trace before it is signed
+
+**What the specification asks.** Scam detection native to the language,
+without an external API (requirement 22), and a simulation before anything is
+sent. The simulation so far said only whether a call reverts; a call that
+succeeds can still empty the account, through a contract the program did not
+read, and section 75's check on approvals reads only the calldata.
+
+**What this build does.** Before an EVM transaction that carries calldata is
+signed, the node runs it once more with `debug_traceCall` and the call tracer,
+logs included, against the latest state. The token events in every call frame
+that did not revert are read locally: each ERC-20, ERC-721 and ERC-1155
+transfer, with `yours: "out"` when it leaves the signing account and `"in"`
+when it arrives there, each approval the account would grant, and the native
+value passed between contracts. The signed transaction carries them under
+`effects`, with how many transfers leave the account, so a program can
+compare them with what it meant to do before it broadcasts; the online half of
+an air-gapped request carries them too.
+
+An approval the account would grant through another contract (a batch
+executor, a router) is not in the calldata, but it is in the trace, and it is
+held to the same rules as one in the calldata: unlimited, for a whole
+collection, or to an address with no code is refused unless the transaction
+says so (`UOL-APPROVE-001` to `-003`). A call that reverts in the trace is
+refused (`UOL-SIM-003`), and a trace of more than 2,000 calls is refused rather
+than half read (`UOL-SIM-004`).
+
+The proofs: transfers of each standard, in and out, native value between
+contracts, frames that reverted left out with everything under them, an
+approval granted through another contract refused by each rule and allowed by
+its permission, another owner's approval and a revocation not counted, a node
+without the debug API, and a trace too large; on anvil, a token transfer's
+trace read from the node, with the amount and the recipient leaving the
+account, then mined.
+
+**What it is not.** Most public endpoints do not offer `debug_traceCall`;
+there the transaction is signed as before and `effects` says it was not
+simulated, with the node's answer. The trace is of the latest state: what runs
+when the transaction is mined may differ. A token that emits no standard
+event, or lies in its events, is not seen as it is, and no price is given.
+Nothing is refused because tokens leave the account: that is often the point,
+and only the program knows what it meant.

@@ -65,6 +65,13 @@
 
 ### Added
 
+- **What an EVM transaction will move, before it is signed.** A transaction
+  with calldata is traced on the node (`debug_traceCall`, call tracer with
+  logs); the signed result carries `effects`: every token transfer, marked
+  `out` when it leaves the account, every approval, and native value between
+  contracts. An approval granted through another contract is held to the same
+  rules as one in the calldata. A trace of more than 2,000 calls is refused
+  (`UOL-SIM-004`, `docs/deviations.md` section 77). Proven on anvil.
 - **`approvals(node, address[, options])`** (`autorisations`, `أذونات`): who
   may move an address's tokens. The node's own logs give every ERC-20 and
   ERC-721 `Approval` and every `ApprovalForAll` the address emitted; those still
