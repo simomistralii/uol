@@ -422,6 +422,8 @@ METHODS = {
                                                            params["psbt"]),
     "shamir.split": lambda params: uol_slip39.split(params["phrase"], params["threshold"], params["count"],
                                                     params.get("passphrase") or ""),
+    "shamir.guardians": lambda params: uol_slip39.guardians(params["phrase"], params["plan"],
+                                                            params.get("passphrase") or ""),
     "shamir.combine": lambda params: uol_slip39.combine(params["shares"], params.get("passphrase") or ""),
     "frost.deal": _m_frost_deal,
     "frost.dkg.begin": lambda params: uol_frost_dkg.begin(params["chain"], params["threshold"], params["count"],

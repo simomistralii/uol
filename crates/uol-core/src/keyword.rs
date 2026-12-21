@@ -71,6 +71,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("CALLDATA", &["calldata", "données_appel", "donnees_appel", "بيانات_الاستدعاء"]),
     ("MUSIG_KEY", &["musig_key", "clé_musig", "cle_musig", "مفتاح_مشترك"]),
     ("SHAMIR_SPLIT", &["shamir_split", "partager_phrase", "قسّم_العبارة", "قسم_العبارة"]),
+    ("GUARDIANS", &["guardians", "gardiens", "أوصياء"]),
     ("SHAMIR_COMBINE", &["shamir_combine", "réunir_parts", "reunir_parts", "اجمع_الأجزاء"]),
     ("SIGN_REQUEST", &["sign_request", "demande_signature", "طلب_توقيع"]),
     ("ATTACH_SIGNATURE", &["attach_signature", "joindre_signature", "أرفق_التوقيع"]),

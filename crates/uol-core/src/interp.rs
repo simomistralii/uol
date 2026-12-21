@@ -1535,6 +1535,27 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Value::from_json(&self.backend.call("shamir.split", params)?))
             }
+            "GUARDIANS" => {
+                // guardians(phrase, plan[, passphrase]): social recovery, the
+                // phrase split among groups of guardians (SLIP-39 groups)
+                let phrase = self.str_arg(&args[0], "guardians' phrase")?;
+                let plan = match self.eval(&args[1])? {
+                    v @ Value::Map(_) => v.to_json(),
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-SHARE-004",
+                            format!("guardians' plan is a map ({{\"need\": k, \"groups\": [...]}}), got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let mut params = json!({"phrase": phrase, "plan": plan});
+                if args.len() == 3 {
+                    params["passphrase"] = json!(self.str_arg(&args[2], "guardians' passphrase")?);
+                }
+                Ok(Value::from_json(&self.backend.call("shamir.guardians", params)?))
+            }
             "SHAMIR_COMBINE" => {
                 let shares = match self.eval(&args[0])? {
                     Value::List(items) => items

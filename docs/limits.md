@@ -155,8 +155,12 @@ Read this before believing anything above.
   statement with both keys and sweeps the old address, on EVM, Bitcoin-family
   (proven on regtest) and Solana chains. On EVM what the fee cap does not use
   stays on the old address; a Taproot proof uses UOL's own BIP-340 form, since
-  BIP-137 has none; tokens and other assets on the old address are not moved;
-  guardians for social recovery are not built (`docs/deviations.md` section 70).
+  BIP-137 has none; tokens and other assets on the old address are not moved
+  (`docs/deviations.md` section 70).
+- **Social recovery splits a phrase among groups of guardians, offline.**
+  `guardians` makes SLIP-39 groups; nothing reminds a guardian, checks that a
+  share is still held, or rotates a group: a new plan means new shares for
+  everyone (`docs/deviations.md` section 73).
 - **Post-quantum signatures sign packages and UOL's own records, not
   transactions.** `uol pkg sign` and `uol attest sign` (for the audit log and the
   SBOM) add an ML-DSA-65 (FIPS 204) signature beside Ed25519, and `--strict-pqc`
@@ -215,7 +219,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 108 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 109 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -229,8 +233,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 581 Python tests: the demo in three languages, the chain table, the
-- 581 Python tests: the demo in three languages, the chain table, the
+- 586 Python tests: the demo in three languages, the chain table, the
+- 586 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

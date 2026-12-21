@@ -41,6 +41,7 @@ impl Backend for Fake {
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
+            "shamir.guardians" => json!({"need": params["plan"]["need"], "groups": [{"name": "family", "threshold": 2, "count": 3, "shares": ["a", "b", "c"]}]}),
             "shamir.combine" => json!({"phrase": "abandon about", "words": 12}),
             "musig.key" => json!({"address": "bcrt1pwdh5urwev2tduazw4ndjt39akdmmj2l6uvxax5r7rxklxcgcutys3v5xre", "signers": 2, "keys": params["pubkeys"]}),
             "abi.read" => json!({"value": {"next": "42", "by": "0x0000000000000000000000000000000000000000"}, "function": "bump(uint256)"}),
@@ -2021,4 +2022,27 @@ fn a_transaction_is_requested_online_signed_offline_and_attached() {
         assert_eq!(p(en), p(fr));
         assert_eq!(p(en), p(ar));
     }
+}
+
+#[test]
+fn guardians_are_key_material_in_a_secure_block_of_a_sign_program() {
+    let body = "@secret let p = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n";
+    let plan = "{\"need\": 1, \"groups\": [{\"name\": \"family\", \"threshold\": 2, \"count\": 3}]}";
+    let src = format!("mode sign\nsecure {{\n{}@secret let g = guardians(p, {})\nprint(len(g[\"groups\"][0][\"shares\"]))\n}}", body, plan);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["3"]);
+    let (_, params) = backend.calls.iter().find(|(m, _)| m == "shamir.guardians").expect("called");
+    assert_eq!(params["plan"]["need"], json!(1));
+    // the shares are key material: bound without @secret, outside secure, in read
+    expect_refusal(&format!("mode sign\nsecure {{\n{}let g = guardians(p, {})\n}}", body, plan), "UOL-SECRET-003");
+    expect_refusal(&format!("mode sign\n{}print(guardians(p, {}))", body, plan), "UOL-SEC-003");
+    expect_refusal(&format!("mode read\nsecure {{\n{}print(guardians(p, {}))\n}}", body, plan), "UOL-MODE-003");
+    let en = parse_ok("mode sign\nsecure {\nprint(guardians(\"a\", {}))\n}").to_json();
+    let fr = parse_ok("mode sign\nsecure {\nprint(gardiens(\"a\", {}))\n}").to_json();
+    let ar = parse_ok("mode sign\nsecure {\nprint(أوصياء(\"a\", {}))\n}").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
 }

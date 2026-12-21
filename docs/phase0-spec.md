@@ -154,6 +154,7 @@ Builtin names are localized by the same mechanism:
 | MUSIG_KEY | musig_key | clé_musig | مفتاح_مشترك |
 | SHAMIR_SPLIT | shamir_split | partager_phrase | قسّم_العبارة |
 | SHAMIR_COMBINE | shamir_combine | réunir_parts | اجمع_الأجزاء |
+| GUARDIANS | guardians | gardiens | أوصياء |
 | SIGN_REQUEST | sign_request | demande_signature | طلب_توقيع |
 | ATTACH_SIGNATURE | attach_signature | joindre_signature | أرفق_التوقيع |
 | STREAM | stream | flux | تدفق |

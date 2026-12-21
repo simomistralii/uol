@@ -1,0 +1,24 @@
+// guardians.uol - social recovery: a phrase shared among groups of guardians.
+//
+// guardians(phrase, plan) splits the phrase's entropy into SLIP-39 groups. Here
+// any 2 of 3 groups give the phrase back: your own share, 2 of 3 family
+// members, or 2 of 3 friends. One family member and one friend together learn
+// nothing about it. shamir_combine reads the shares back, whatever group they
+// come from, and refuses fewer than the plan needs. The phrase is the public
+// test phrase; a real one comes from mnemonic().
+mode sign
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  @secret let plan = guardians(phrase, {"need": 2, "groups": [
+    {"name": "me", "threshold": 1, "count": 1},
+    {"name": "family", "threshold": 2, "count": 3},
+    {"name": "friends", "threshold": 2, "count": 3}]})
+  for g in plan["groups"] do
+    print(g["name"] + ": " + str(g["count"]) + " share(s), " + str(g["threshold"]) + " needed")
+  end
+  @secret let family = plan["groups"][1]["shares"]
+  @secret let friends = plan["groups"][2]["shares"]
+  @secret let back = shamir_combine([family[0], friends[2], family[2], friends[1]])
+  print("family and friends give the phrase back: " + str(back["phrase"] == phrase))
+}
