@@ -560,7 +560,7 @@ class InRust(unittest.TestCase):
         for i in (1, 2):
             nonces[i], commitments[i] = f.commit(S, made["shares"][i])
             self.assertIsInstance(nonces[i], f.SealedNonces)
-            self.assertEqual(len(nonces[i].sealed), 64 + 16)
+            self.assertEqual(len(nonces[i].sealed), 12 + 64 + 16)
         copy = f.SealedNonces(nonces[1].sealed, nonces[1].commitment)
         bent = bytearray(nonces[2].sealed)
         bent[7] ^= 1
@@ -583,7 +583,7 @@ class InRust(unittest.TestCase):
                 hr, br = os.urandom(32), os.urandom(32)
                 sealed, points = f.commit(S, share, hr, br)
                 self.assertIsInstance(sealed, f.SealedNonces)
-                self.assertEqual(len(sealed.sealed), 64 + 16)
+                self.assertEqual(len(sealed.sealed), 12 + 64 + 16)
                 self.assertEqual(points, f._ref_commit(S, share, hr, br)[1])
                 for negate in (False, True):
                     pkg = f.KeyPackage(2, share, f._mul(5), {}, 2, negate, f._random_scalar())

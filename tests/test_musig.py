@@ -105,7 +105,7 @@ class NonceVectors(unittest.TestCase, Backends):
                         # cannot be opened here): its public nonce, which the secret
                         # nonce alone determines, is the vector's
                         self.assertEqual(mode, "native")
-                        self.assertEqual(len(sec.sealed), 97 + 16)
+                        self.assertEqual(len(sec.sealed), 12 + 97 + 16)
                         self.assertEqual(pub, h(case["expected_pubnonce"]))
                         continue
                     self.assertEqual(bytes(sec), h(case["expected_secnonce"]))
@@ -194,7 +194,7 @@ class SignVectors(unittest.TestCase, Backends):
         nonces = [m.nonce_gen(k, pk, None, msg) for k, pk in zip(keys, pks)]
         sealed, pub = nonces[0]
         self.assertIsInstance(sealed, m.SealedNonce)
-        self.assertEqual(len(sealed.sealed), 97 + 16)
+        self.assertEqual(len(sealed.sealed), 12 + 97 + 16)
         # the stream of earlier builds no longer opens it
         self.assertNotEqual(unseal(keys[0], pub, sealed.sealed[:97])[64:], pks[0])
         session = m.Session(m.nonce_agg([p for _s, p in nonces]), pks, [], [], msg)

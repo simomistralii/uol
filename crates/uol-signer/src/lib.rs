@@ -409,30 +409,37 @@ pub fn nonce_seal(sk: &[u8; 32], pubnonce: &[u8], data: &[u8]) -> Zeroizing<Vec<
 
 /// Seal a secret nonce with ChaCha20-Poly1305 (RFC 8439): the key is HMAC-SHA256
 /// of the private key (or signing share) over `label || "/aead"`, the 12-byte nonce
-/// is the start of SHA-256(`label || bound`) (one per public nonce or commitment,
-/// so never reused under a key), and `label || bound` is also the associated data.
-/// The answer is the ciphertext and its 16-byte tag; a changed byte, another key
-/// or another public nonce fails to open.
+/// is fresh from the operating system, and `label || bound` (the public nonce or
+/// the commitments) is the associated data. The answer is the nonce, the
+/// ciphertext and its 16-byte tag; a changed byte, another key or another public
+/// nonce fails to open.
 pub fn aead_seal(key: &[u8; 32], label: &[u8], bound: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
     use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-    let (k, n, aad) = aead_parts(key, label, bound);
-    chacha20poly1305::ChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(&k[..]))
+    let (k, aad) = aead_parts(key, label, bound);
+    let mut n = [0u8; 12];
+    getrandom::getrandom(&mut n).map_err(|e| format!("no randomness for the seal: {}", e))?;
+    let sealed = chacha20poly1305::ChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(&k[..]))
         .encrypt(chacha20poly1305::Nonce::from_slice(&n), Payload { msg: data, aad: &aad })
-        .map_err(|_| "the nonce could not be sealed".to_string())
+        .map_err(|_| "the nonce could not be sealed".to_string())?;
+    let mut out = n.to_vec();
+    out.extend_from_slice(&sealed);
+    Ok(out)
 }
 
 /// Open what `aead_seal` made, or refuse.
 pub fn aead_open(key: &[u8; 32], label: &[u8], bound: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
     use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-    let (k, n, aad) = aead_parts(key, label, bound);
+    if sealed.len() < 12 + 16 {
+        return Err("a sealed nonce is too short".into());
+    }
+    let (k, aad) = aead_parts(key, label, bound);
     chacha20poly1305::ChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(&k[..]))
-        .decrypt(chacha20poly1305::Nonce::from_slice(&n), Payload { msg: sealed, aad: &aad })
+        .decrypt(chacha20poly1305::Nonce::from_slice(&sealed[..12]), Payload { msg: &sealed[12..], aad: &aad })
         .map(Zeroizing::new)
         .map_err(|_| "the sealed nonce does not open: it was changed, or is for another key or public nonce".to_string())
 }
 
-fn aead_parts(key: &[u8; 32], label: &[u8], bound: &[u8]) -> (Zeroizing<[u8; 32]>, [u8; 12], Vec<u8>) {
-    use sha2::{Digest, Sha256};
+fn aead_parts(key: &[u8; 32], label: &[u8], bound: &[u8]) -> (Zeroizing<[u8; 32]>, Vec<u8>) {
     let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&key[..]).expect("HMAC takes a key of any length");
     mac.update(label);
     mac.update(b"/aead");
@@ -440,21 +447,19 @@ fn aead_parts(key: &[u8; 32], label: &[u8], bound: &[u8]) -> (Zeroizing<[u8; 32]
     k.copy_from_slice(&mac.finalize().into_bytes());
     let mut aad = label.to_vec();
     aad.extend_from_slice(bound);
-    let mut n = [0u8; 12];
-    n.copy_from_slice(&Sha256::digest(&aad)[..12]);
-    (k, n, aad)
+    (k, aad)
 }
 
-/// Open a sealed nonce of either form: the AEAD this signer makes (`plain + 16`
-/// bytes), or the HMAC stream of earlier builds (`plain` bytes), still read so a
-/// nonce kept between the rounds by an earlier build opens.
+/// Open a sealed nonce of either form: the AEAD this signer makes (`plain + 28`
+/// bytes: nonce, ciphertext, tag), or the HMAC stream of earlier builds (`plain`
+/// bytes), still read so a nonce kept between the rounds by an earlier build opens.
 fn open_sealed(key: &[u8; 32], label: &[u8], bound: &[u8], sealed: &[u8], plain: usize) -> Result<Zeroizing<Vec<u8>>, String> {
-    if sealed.len() == plain + 16 {
+    if sealed.len() == plain + 28 {
         aead_open(key, label, bound, sealed)
     } else if sealed.len() == plain {
         Ok(seal(key, label, bound, sealed))
     } else {
-        Err(format!("a sealed nonce is {} bytes", plain + 16))
+        Err(format!("a sealed nonce is {} bytes", plain + 28))
     }
 }
 

@@ -361,7 +361,7 @@ fn a_musig_nonce_leaves_sealed_and_signs_once() {
     let kb = u(&k);
     let mut key = [0u8; 32];
     key.copy_from_slice(&kb);
-    assert_eq!(u(&sealed).len(), 97 + 16, "sealed with ChaCha20-Poly1305: the nonce and its tag");
+    assert_eq!(u(&sealed).len(), 12 + 97 + 16, "sealed with ChaCha20-Poly1305: a fresh nonce, the secret nonce, the tag");
     let clear = uol_signer::aead_open(&key, b"uol/musig/secnonce", &u(&pubnonce), &u(&sealed)).unwrap();
     let (sec, pubn) = uol_signer::musig_nonce_gen(&key, &u(&pk), None, None, None, &[0x42u8; 32]).unwrap();
     assert_eq!(&clear[..], &sec[..]);
@@ -409,7 +409,10 @@ fn a_frost_share_file_is_kept_here_and_its_nonces_leave_sealed() {
                                         "binding_rand": "22".repeat(32), "context": "FROST-secp256k1-SHA256-TR-v1"}));
     let by_handle = req(serde_json::json!({"op": "frost_commit", "share_handle": h, "hiding_rand": "11".repeat(32),
                                            "binding_rand": "22".repeat(32), "context": "FROST-secp256k1-SHA256-TR-v1"}));
-    assert_eq!(by_hex, by_handle);
+    // the commitments are the same; each seal has a fresh nonce of its own
+    assert_eq!(by_hex["hiding_commitment"], by_handle["hiding_commitment"]);
+    assert_eq!(by_hex["binding_commitment"], by_handle["binding_commitment"]);
+    assert_ne!(by_hex["sealed"], by_handle["sealed"]);
     assert!(by_hex.get("hiding").is_none() && by_hex.get("sealed").is_some());
     assert_eq!(req(serde_json::json!({"op": "frost_share_close", "share_handle": h}))["closed"], true);
     let gone = handle(&serde_json::json!({"op": "frost_commit", "share_handle": h, "hiding_rand": "11".repeat(32),
@@ -443,5 +446,5 @@ fn a_nonce_sealed_by_an_earlier_build_still_opens_once() {
     // a length that is neither form is refused
     let odd = handle(&serde_json::json!({"op": "musig_sign", "private_key": k, "sealed": hex(&legacy[..50]),
                                          "pubnonce": hex(&pubn), "b": one, "e": one, "a": one, "g": one}));
-    assert!(odd["error"].as_str().unwrap().contains("113 bytes"));
+    assert!(odd["error"].as_str().unwrap().contains("125 bytes"));
 }

@@ -3286,11 +3286,10 @@ said yes to the crate (21 December 2026), `uol-signer` seals with RustCrypto's
 
 - the key is HMAC-SHA256 of the private key (or the signing share) over the
   label (`uol/musig/secnonce`, `uol/frost/nonces`) and `/aead`;
-- the 12-byte nonce is the start of SHA-256 of the label and the public nonce
-  (or the two commitments), so it is never reused under one key, and the same
-  bytes are the associated data;
-- a sealed MuSig2 nonce is 113 bytes, FROST's 80: the plaintext and a 16-byte
-  tag. One changed byte, another key or another public nonce fails to open,
+- the 12-byte nonce is fresh from the operating system, and the label with the
+  public nonce (or the two commitments) is the associated data;
+- a sealed MuSig2 nonce is 125 bytes, FROST's 92: the nonce, the plaintext and a
+  16-byte tag. One changed byte, another key or another public nonce fails to open,
   before any arithmetic, and the check of section 86 still follows.
 
 A nonce sealed by an earlier build (97 or 64 bytes, in a state directory between
@@ -3298,7 +3297,7 @@ the rounds) still opens, once, through the old stream. Any other length is
 refused.
 
 The proofs: in Rust, a sealed MuSig2 nonce that opens by hand to BIP-327's
-NonceGen output and is 113 bytes, refused without its public nonce, with another
+NonceGen output and is 125 bytes, refused without its public nonce, with another
 one or one bit changed, and signing once; a nonce sealed the earlier way that
 still signs once, and a truncated one refused; in Python, the NonceGen vectors'
 public nonces through `uol-signer`, FROST's commitments equal to the
