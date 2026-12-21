@@ -94,6 +94,14 @@ class SealedPhrase(unittest.TestCase):
         self.assert_unseen(phrase, seen)
         self.assertIn("crypto.generated", seen, "the audit log still records that a phrase was made")
 
+    def test_the_entropy_example_runs(self):
+        proc = subprocess.run([BIN, "run", os.path.join(ROOT, "examples", "entropy.uol")], capture_output=True,
+                              text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        phrase = uol_crypto.generate_mnemonic(12, {"kind": "deterministic", "arg": "uol-example-seed", "test_only": True})
+        self.assertEqual(proc.stdout.splitlines(), ["mnemonic generated, %d characters" % len(phrase),
+                                                    uol_crypto.derive_account(phrase, "eth-devnet")["address"]])
+
     def test_shamir_shares_are_made_and_read_in_uol(self):
         body = ('mode sign\nsecure {\n  @secret let phrase = "%s"\n'
                 '  @secret let backup = shamir_split(phrase, 2, 3)\n'

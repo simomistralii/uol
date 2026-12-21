@@ -53,8 +53,12 @@ class _InUol:
     """The signer is the uol process at the other end of stdin and stdout."""
 
     def exchange(self, line: str) -> str:
-        sys.stdout.write(json.dumps({"signer": json.loads(line)}) + "\n")
+        # a request for the signer, written straight to the pipe uol reads
+        # (not through sys.stdout, which is for the sidecar's own answers)
         sys.stdout.flush()
+        data = ('{"signer": %s}\n' % line).encode("utf-8")
+        while data:
+            data = data[os.write(sys.stdout.fileno(), data):]
         return sys.stdin.readline()
 
 
