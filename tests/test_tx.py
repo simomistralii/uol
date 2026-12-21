@@ -660,7 +660,11 @@ class Regtest(unittest.TestCase):
         before = uol_chainstate.tip("btc-regtest", self.urls)
         h = before["height"]
         self.cli_call("invalidateblock", before["hashes"][str(h - 10)])
-        self.cli_call("-rpcwallet=test", "generatetoaddress", "12", self.miner)
+        # to a new address, so no new block can be byte for byte one of the
+        # blocks just invalidated (same parent, payee and second), which
+        # bitcoind refuses as a block it already knows to be invalid
+        fresh = self.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "12", fresh)
         deep = uol_chainstate.reorg("btc-regtest", self.urls, before)
         self.assertEqual((deep["reorged"], deep["depth"], deep["beyond_window"]), (True, 11, False), deep)
         health = uol_chainstate.health("btc-regtest", self.urls + ["http://127.0.0.1:18499"])
