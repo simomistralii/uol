@@ -237,3 +237,43 @@ fn ml_dsa_package_keys_are_their_own() {
     assert!(!mldsa_verify(&pk, b"manifest!", b"uolpkg", &sig));
     assert!(!mldsa_verify(&pk[..100], b"manifest", b"uolpkg", &sig));
 }
+
+#[test]
+fn slip39_reference_vectors() {
+    // trezor/python-shamir-mnemonic's vectors.json (tests/vectors/slip39), passphrase TREZOR
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectors/slip39/vectors.json");
+    let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let (mut valid, mut invalid) = (0, 0);
+    for case in data.as_array().unwrap() {
+        let name = case[0].as_str().unwrap();
+        let mnemonics: Vec<&str> = case[1].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
+        let expected = case[2].as_str().unwrap();
+        let got = uol_signer::slip39::combine(&mnemonics, b"TREZOR");
+        if expected.is_empty() {
+            assert!(got.is_err(), "{} should be refused", name);
+            invalid += 1;
+        } else {
+            assert_eq!(hex(&got.unwrap_or_else(|e| panic!("{}: {}", name, e))), expected, "{}", name);
+            valid += 1;
+        }
+    }
+    assert_eq!((valid, invalid), (15, 30));
+}
+
+#[test]
+fn slip39_split_then_combine_any_two_of_three() {
+    let secret = [0x5au8; 16];
+    let mut n = 0u8;
+    let mut random = |len: usize| -> Result<uol_signer::slip39::Secret, String> {
+        n = n.wrapping_add(1);
+        Ok(zeroize::Zeroizing::new((0..len).map(|i| (i as u8) ^ n).collect()))
+    };
+    let groups = uol_signer::slip39::split(1, &[(2, 3)], &secret, b"", 0, true, &mut random).unwrap();
+    let shares: Vec<&str> = groups[0].iter().map(|s| s.as_str()).collect();
+    assert_eq!(shares.len(), 3);
+    for pair in [[0, 1], [0, 2], [1, 2]] {
+        let got = uol_signer::slip39::combine(&[shares[pair[0]], shares[pair[1]]], b"").unwrap();
+        assert_eq!(&got[..], &secret[..]);
+    }
+    assert!(uol_signer::slip39::combine(&[shares[0]], b"").is_err());
+}

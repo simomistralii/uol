@@ -1,0 +1,15 @@
+// shamir.uol - a phrase backed up in 3 shares, any 2 of which give it back.
+//
+// The shares are SLIP-39 mnemonics: each has its own checksum, and fewer than
+// the threshold say nothing about the phrase. Give them to different places or
+// people. shamir_combine gives the same BIP-39 phrase back, so the same keys.
+// The phrase here is the public test phrase; a real one comes from mnemonic().
+mode sign
+
+secure {
+  @secret let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  @secret let backup = shamir_split(phrase, 2, 3)
+  print("shares: " + len(backup["shares"]) + ", any " + backup["threshold"] + " recover the phrase")
+  @secret let back = shamir_combine([backup["shares"][2], backup["shares"][0]])
+  print("shares 3 and 1 give the same phrase: " + (back["phrase"] == phrase))
+}

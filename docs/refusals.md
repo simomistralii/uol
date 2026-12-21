@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-197 codes in 34 groups.
+200 codes in 35 groups.
 
 ## ADDR
 
@@ -352,6 +352,14 @@ raises, both fail the build.
 | `UOL-SECRET-001` | a conditional branch | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-002` | an array index | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-003` | {:?} receives key material and must be annotated @secret | `crates/uol-core/src/sema.rs` |
+
+## SHARE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SHARE-001` | the phrase to split is not a valid BIP-39 phrase (word, count or checksum) | `sidecar/uol_slip39.py` |
+| `UOL-SHARE-002` | a threshold of 1 with several shares would make each share the whole secret; | `sidecar/uol_slip39.py` |
+| `UOL-SHARE-003` | Shamir shares are made and read by uol-signer, which is not built (cargo build) | `sidecar/uol_slip39.py` |
 
 ## SIM
 

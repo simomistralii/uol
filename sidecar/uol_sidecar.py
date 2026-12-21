@@ -30,6 +30,7 @@ import uol_chainstate
 import uol_mesh
 import uol_mpt
 import uol_musig
+import uol_slip39
 import uol_psbt
 import uol_crypto
 import uol_rpc
@@ -288,6 +289,9 @@ METHODS = {
     "node.inclusion": _m_node_inclusion,
     "node.account_proof": _m_node_account_proof,
     "psbt.sign": _m_psbt_sign,
+    "shamir.split": lambda params: uol_slip39.split(params["phrase"], params["threshold"], params["count"],
+                                                    params.get("passphrase") or ""),
+    "shamir.combine": lambda params: uol_slip39.combine(params["shares"], params.get("passphrase") or ""),
     "musig.key": lambda params: uol_musig.shared_key(uol_crypto.normalize_chain(params["chain"]), params["pubkeys"]),
     "node.send_raw": _m_node_send_raw,
     "audit.curve": _m_audit_curve,

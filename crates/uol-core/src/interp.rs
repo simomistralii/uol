@@ -880,6 +880,18 @@ impl<'a> Interp<'a> {
         .with_hint("declare one: node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth\""))
     }
 
+    fn int_arg(&mut self, e: &Expr, what: &str) -> Result<i64> {
+        match self.eval(e)? {
+            Value::Int(i) => Ok(i),
+            other => Err(Diagnostic::new(
+                "UOL-RUN-006",
+                format!("{} must be an integer, got a {}", what, other.type_name()),
+                1,
+                1,
+            )),
+        }
+    }
+
     fn str_arg(&mut self, e: &Expr, what: &str) -> Result<String> {
         let v = self.eval(e)?;
         match v {
@@ -1230,6 +1242,47 @@ impl<'a> Interp<'a> {
                 }
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
+            }
+            "SHAMIR_SPLIT" => {
+                // shamir_split(phrase, threshold, count[, passphrase]): SLIP-39
+                // shares of a BIP-39 phrase, made by uol-signer
+                let phrase = self.str_arg(&args[0], "shamir_split's phrase")?;
+                let threshold = self.int_arg(&args[1], "shamir_split's threshold")?;
+                let count = self.int_arg(&args[2], "shamir_split's count")?;
+                let mut params = json!({"phrase": phrase, "threshold": threshold, "count": count});
+                if args.len() == 4 {
+                    params["passphrase"] = json!(self.str_arg(&args[3], "shamir_split's passphrase")?);
+                }
+                Ok(Value::from_json(&self.backend.call("shamir.split", params)?))
+            }
+            "SHAMIR_COMBINE" => {
+                let shares = match self.eval(&args[0])? {
+                    Value::List(items) => items
+                        .into_iter()
+                        .map(|v| match v {
+                            Value::Str(s) => Ok(s),
+                            other => Err(Diagnostic::new(
+                                "UOL-RUN-006",
+                                format!("shamir_combine's shares must be strings, got a {}", other.type_name()),
+                                1,
+                                1,
+                            )),
+                        })
+                        .collect::<Result<Vec<_>>>()?,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-006",
+                            format!("shamir_combine takes a list of shares, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let mut params = json!({"shares": shares});
+                if args.len() == 2 {
+                    params["passphrase"] = json!(self.str_arg(&args[1], "shamir_combine's passphrase")?);
+                }
+                Ok(Value::from_json(&self.backend.call("shamir.combine", params)?))
             }
             "MUSIG_KEY" => {
                 // musig_key(chain, [public keys]): the Taproot address that the

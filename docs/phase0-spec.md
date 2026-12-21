@@ -146,6 +146,8 @@ Builtin names are localized by the same mechanism:
 | INCLUSION | inclusion | inclusion | إثبات_إدراج |
 | ACCOUNT_PROOF | account_proof | preuve_compte | إثبات_حساب |
 | MUSIG_KEY | musig_key | clé_musig | مفتاح_مشترك |
+| SHAMIR_SPLIT | shamir_split | partager_phrase | قسّم_العبارة |
+| SHAMIR_COMBINE | shamir_combine | réunir_parts | اجمع_الأجزاء |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

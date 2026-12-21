@@ -10,6 +10,8 @@
 //! (hardened only). Signatures are ECDSA over a 32-byte digest with RFC 6979
 //! nonces, low-s, with the recovery id, and Ed25519 (RFC 8032).
 
+pub mod slip39;
+
 use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey};
 use k256::elliptic_curve::PrimeField;
@@ -608,6 +610,57 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let ctx = unhex(req.get("context").and_then(|v| v.as_str()).unwrap_or(""))?;
                 let sig = unhex(field(req, "signature")?)?;
                 Ok(json!({ "valid": mldsa_verify(&pk, &msg, &ctx, &sig) }))
+            }
+            "slip39_split" => {
+                // SLIP-39 shares of a secret; "random" supplies every random byte
+                let secret = unhex(field(req, "secret")?)?;
+                let random_pool = unhex(field(req, "random")?)?;
+                let passphrase = req.get("passphrase").and_then(|v| v.as_str()).unwrap_or("").as_bytes().to_vec();
+                let group_threshold = req.get("group_threshold").and_then(|v| v.as_u64()).unwrap_or(1) as u8;
+                let groups: Vec<(u8, u8)> = req
+                    .get("groups")
+                    .and_then(|v| v.as_array())
+                    .ok_or("missing groups")?
+                    .iter()
+                    .map(|g| {
+                        let t = g.get(0).and_then(|v| v.as_u64()).ok_or("a group is [threshold, count]")?;
+                        let n = g.get(1).and_then(|v| v.as_u64()).ok_or("a group is [threshold, count]")?;
+                        if t > 16 || n > 16 {
+                            return Err("a group has at most 16 members".to_string());
+                        }
+                        Ok((t as u8, n as u8))
+                    })
+                    .collect::<Result<_, String>>()?;
+                if groups.is_empty() || groups.len() > 16 {
+                    return Err("between 1 and 16 groups".into());
+                }
+                let e = req.get("iteration_exponent").and_then(|v| v.as_u64()).unwrap_or(1) as u8;
+                let extendable = req.get("extendable").and_then(|v| v.as_bool()).unwrap_or(true);
+                let mut at = 0usize;
+                let mut random = |n: usize| -> Result<slip39::Secret, String> {
+                    if at + n > random_pool.len() {
+                        return Err("not enough random bytes given".into());
+                    }
+                    let out = Zeroizing::new(random_pool[at..at + n].to_vec());
+                    at += n;
+                    Ok(out)
+                };
+                let shares = slip39::split(group_threshold, &groups, &secret, &passphrase, e, extendable, &mut random)?;
+                let out: Vec<Vec<String>> = shares.iter().map(|g| g.iter().map(|m| m.to_string()).collect()).collect();
+                Ok(json!({ "groups": out }))
+            }
+            "slip39_combine" => {
+                let list: Vec<String> = req
+                    .get("mnemonics")
+                    .and_then(|v| v.as_array())
+                    .ok_or("missing mnemonics")?
+                    .iter()
+                    .map(|m| m.as_str().map(|s| s.to_string()).ok_or("a mnemonic is a string".to_string()))
+                    .collect::<Result<_, _>>()?;
+                let refs: Vec<&str> = list.iter().map(|s| s.as_str()).collect();
+                let passphrase = req.get("passphrase").and_then(|v| v.as_str()).unwrap_or("").as_bytes().to_vec();
+                let secret = slip39::combine(&refs, &passphrase)?;
+                Ok(json!({ "secret": hex(&secret) }))
             }
             other => Err(format!("unknown op {:?}", other)),
         }
