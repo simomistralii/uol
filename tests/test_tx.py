@@ -276,8 +276,6 @@ def find_bitcoind():
     return candidate if os.path.exists(candidate) else shutil.which("bitcoind")
 
 
-@unittest.skipUnless(find_bitcoind() and shutil.which("bitcoin-cli") or os.path.exists("/tmp/bitcoin-27.1/bin/bitcoin-cli"),
-                     "bitcoind (Bitcoin Core) not installed")
 class CliError(subprocess.CalledProcessError):
     """A bitcoin-cli failure that shows bitcoin-cli's own error text."""
 
@@ -285,6 +283,8 @@ class CliError(subprocess.CalledProcessError):
         return "%s: %s" % (super().__str__(), (self.stderr or "").strip())
 
 
+@unittest.skipUnless(find_bitcoind() and shutil.which("bitcoin-cli") or os.path.exists("/tmp/bitcoin-27.1/bin/bitcoin-cli"),
+                     "bitcoind (Bitcoin Core) not installed")
 class Regtest(unittest.TestCase):
     """A transaction that bitcoind accepts and mines is the only proof that counts."""
 
