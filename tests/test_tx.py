@@ -519,6 +519,48 @@ class Regtest(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+    def test_frost_key_with_no_dealer_spends_two_of_three_on_bitcoind(self):
+        # the distributed key generation: three participants, no machine ever
+        # holds the key; participants 2 and 3 then spend from its address
+        import shutil
+        import tempfile
+        import uol_frost_dkg
+        import uol_frost_psbt
+        import uol_psbt
+        work = tempfile.mkdtemp()
+        try:
+            dirs = {i: os.path.join(work, "p%d" % i) for i in (1, 2, 3)}
+            r1 = {i: uol_frost_dkg.begin("btc-regtest", 2, 3, i, d)["round1"] for i, d in dirs.items()}
+            for i, d in dirs.items():
+                uol_frost_dkg.round2(d, [r1[j] for j in dirs if j != i])
+            out = {i: uol_frost_dkg.finish(d, [os.path.join(dirs[j], "round2-%d-to-%d.json" % (j, i))
+                                               for j in dirs if j != i]) for i, d in dirs.items()}
+            with open(out[1]["group"]) as fh:
+                group = json.load(fh)
+            desc = json.loads(self.cli_call("getdescriptorinfo", "tr(%s)" % group["internal_key"]))["descriptor"]
+            self.assertEqual(json.loads(self.cli_call("deriveaddresses", desc)), [group["address"]])
+            self.cli_call("-rpcwallet=test", "sendtoaddress", group["address"], "0.15")
+            self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+            made = uol_psbt.create("btc-regtest", group["address"],
+                                   {"to": self.miner, "amount": 30000, "fee": 1500, "frost": group["group_key"]},
+                                   self.urls)
+            text = made["psbt"]
+            for round_ in ("nonce", "sign"):
+                for i in (2, 3):
+                    os.environ["UOL_STATE_DIR"] = os.path.join(work, "state-%d" % i)
+                    try:
+                        fn = uol_frost_psbt.nonce_round if round_ == "nonce" else uol_frost_psbt.sign_round
+                        result = fn(out[i]["share"], "btc-regtest", text)
+                    finally:
+                        os.environ.pop("UOL_STATE_DIR", None)
+                    text = result["psbt"]
+            self.assertTrue(result["complete"])
+            txid = self.cli_call("sendrawtransaction", result["raw_tx"])
+            self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+            self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class

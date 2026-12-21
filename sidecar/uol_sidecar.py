@@ -32,6 +32,7 @@ import uol_chainstate
 import uol_mesh
 import uol_mpt
 import uol_frost
+import uol_frost_dkg
 import uol_frost_psbt
 import uol_musig
 import uol_slip39
@@ -336,6 +337,10 @@ METHODS = {
                                                     params.get("passphrase") or ""),
     "shamir.combine": lambda params: uol_slip39.combine(params["shares"], params.get("passphrase") or ""),
     "frost.deal": _m_frost_deal,
+    "frost.dkg.begin": lambda params: uol_frost_dkg.begin(params["chain"], params["threshold"], params["count"],
+                                                         params["identifier"], params["dir"]),
+    "frost.dkg.round2": lambda params: uol_frost_dkg.round2(params["dir"], params.get("files") or []),
+    "frost.dkg.finish": lambda params: uol_frost_dkg.finish(params["dir"], params.get("files") or []),
     "frost.check": lambda params: uol_frost.check(params["path"]),
     "frost.round": _m_frost_round,
     "musig.key": lambda params: uol_musig.shared_key(uol_crypto.normalize_chain(params["chain"]), params["pubkeys"]),

@@ -29,6 +29,9 @@ uol - Universal One Language (Phase 1)
   uol attest verify <file> --trust <keys.txt> [--strict-pqc]   check <file>.sig against trusted keys
   uol frost deal --chain btc-regtest --threshold K --count N --dir DIR   a new K-of-N Taproot key, one share file each
   uol frost check <share.json|group.json>   check a share against the group's commitment
+  uol frost dkg begin --chain btc-regtest --threshold K --count N --id I --dir DIR   a key with no dealer: step 1
+  uol frost dkg round2 --dir DIR <round1 files of the others>   step 2: shares, encrypted to each participant
+  uol frost dkg finish --dir DIR <round2 files addressed to you>   step 3: this participant's share file
   uol frost nonce <share.json> <tx.psbt> [--out PATH]   round 1: add this signer's nonce commitments
   uol frost sign <share.json> <tx.psbt> [--out PATH]    round 2: add this signer's share; the last one finalises
   uol version
@@ -954,6 +957,7 @@ fn cmd_attest(args: &[String]) -> Result<(), String> {
 fn cmd_frost(args: &[String]) -> Result<(), String> {
     let usage = "usage: uol frost deal --chain btc-regtest --threshold K --count N --dir DIR\n       \
                  uol frost check <share.json|group.json>\n       \
+                 uol frost dkg begin|round2|finish --dir DIR ...\n       \
                  uol frost nonce <share.json> <tx.psbt> [--out PATH]\n       \
                  uol frost sign <share.json> <tx.psbt> [--out PATH]";
     let sub = args.first().cloned().ok_or_else(|| usage.to_string())?;
@@ -961,7 +965,7 @@ fn cmd_frost(args: &[String]) -> Result<(), String> {
     let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
     let number = |name: &str| -> Result<u64, String> {
         flag_value(args, name)
-            .ok_or_else(|| format!("uol frost deal needs {} <number>", name))?
+            .ok_or_else(|| format!("uol frost needs {} <number>", name))?
             .parse::<u64>()
             .map_err(|_| format!("{} is a whole number", name))
     };
@@ -981,6 +985,56 @@ fn cmd_frost(args: &[String]) -> Result<(), String> {
                 println!("share (secret, give it to one signer, then delete it here): {}", f.as_str().unwrap_or("?"));
             }
             Ok(())
+        }
+        "dkg" => {
+            let step = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
+            let dir = flag_value(args, "--dir").ok_or("uol frost dkg needs --dir <this participant's directory>")?;
+            // the files are every argument after the step that is not a flag or a flag's value
+            let mut files = Vec::new();
+            let mut i = 2;
+            while i < args.len() {
+                if args[i].starts_with("--") {
+                    i += if args[i].contains('=') { 1 } else { 2 };
+                    continue;
+                }
+                files.push(args[i].clone());
+                i += 1;
+            }
+            match step.as_str() {
+                "begin" => {
+                    let chain = flag_value(args, "--chain").ok_or("uol frost dkg begin needs --chain")?;
+                    let params = json!({"chain": chain, "threshold": number("--threshold")?, "count": number("--count")?,
+                                        "identifier": number("--id")?, "dir": dir});
+                    let out = backend.call("frost.dkg.begin", params).map_err(|d| d.to_string())?;
+                    println!("participant {} of a {}-of-{} key on {}: step 1 done", out["identifier"], out["threshold"],
+                             out["count"], out["chain"].as_str().unwrap_or("?"));
+                    println!("send this public file to every other participant: {}", out["round1"].as_str().unwrap_or("?"));
+                    println!("keep {} private: it holds this participant's secret until the key is made", dir);
+                    Ok(())
+                }
+                "round2" => {
+                    let out = backend.call("frost.dkg.round2", json!({"dir": dir, "files": files})).map_err(|d| d.to_string())?;
+                    println!("participant {}: every proof of knowledge verifies; step 2 done", out["identifier"]);
+                    println!("fingerprint of the round-1 files: {}", out["fingerprint"].as_str().unwrap_or("?"));
+                    println!("compare it with every other participant by a channel you trust before you use the key");
+                    for f in out["round2"].as_array().into_iter().flatten() {
+                        println!("send to its recipient only (encrypted to them): {}", f.as_str().unwrap_or("?"));
+                    }
+                    Ok(())
+                }
+                "finish" => {
+                    let out = backend.call("frost.dkg.finish", json!({"dir": dir, "files": files})).map_err(|d| d.to_string())?;
+                    println!("participant {}: every share checked against its sender's commitment", out["identifier"]);
+                    println!("a {}-of-{} FROST key on {}: {}", out["threshold"], out["count"],
+                             out["chain"].as_str().unwrap_or("?"), out["address"].as_str().unwrap_or("?"));
+                    println!("group key (for psbt's \"frost\"): {}", out["group_key"].as_str().unwrap_or("?"));
+                    println!("fingerprint: {} (the same on every machine, or do not use this key)",
+                             out["fingerprint"].as_str().unwrap_or("?"));
+                    println!("share (secret, this participant's only): {}", out["share"].as_str().unwrap_or("?"));
+                    Ok(())
+                }
+                _ => Err(usage.to_string()),
+            }
         }
         "check" => {
             let path = args.get(1).cloned().ok_or_else(|| usage.to_string())?;

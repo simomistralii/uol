@@ -29,12 +29,12 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 104 Rust tests, 8 ABI
-tests and 499 Python tests; `python tools/counts.py --check` compares that
+tests and 511 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 224 of them, each with a code
+Refusals are the design, not the gaps. There are 228 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -103,8 +103,8 @@ needs corrected.
 Mainnet. A registry for `uol pkg`. A debugger with breakpoints. Scheduling,
 persistence or concurrency for agents. Code generation for Kotlin, Swift, Rust or
 OCI. ZK circuits are recognised as a type name and refused, not implemented
-(MuSig2, FROST and Shamir backups are built; FROST's key comes from a trusted
-dealer, with no distributed key generation yet). Post-quantum signatures sign
+(MuSig2, FROST, with a dealer or a distributed key generation, and Shamir
+backups are built). Post-quantum signatures sign
 packages, audit logs and SBOMs only (ML-DSA-65 beside Ed25519); no chain UOL
 talks to accepts one for a transaction.
 

@@ -48,6 +48,12 @@
 
 ### Added
 
+- **FROST with no dealer.** `uol frost dkg begin`, `round2` and `finish` make a
+  k-of-n key on the participants' own machines, so no one ever holds it: each
+  proof of knowledge and each share is checked and its sender named when it is
+  wrong, the shares travel encrypted to their recipient, and every machine
+  prints a fingerprint to compare (`UOL-FROST-008` to `011`,
+  `docs/deviations.md` section 66). Proven on regtest.
 - **FROST, k of n (RFC 9591).** `uol frost deal` makes a k-of-n Taproot key
   with a share file for each signer and a public commitment that `uol frost
   check` holds each share to; `psbt(node, address, {..., "frost": group_key})`,

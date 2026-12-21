@@ -2175,10 +2175,66 @@ deriving the same address from the internal key with `tr()`, then accepting
 and mining a 2-of-3 spend made by signers 1 and 3.
 
 **What it is not.** The dealer is trusted: for the moment `uol frost deal` runs,
-one machine holds the whole key. A distributed key generation, where no one
-ever does, is not built. The arithmetic on secret shares and nonces is Python
+one machine holds the whole key. Section 66 makes a key with no dealer. The
+arithmetic on secret shares and nonces is Python
 integers, not constant time, and is not in `uol-signer` yet, so `uol-ct` does
 not measure it. A share file is a secret like a key file: whoever holds k of
 them holds the coins. Script paths, refreshing or repairing shares, and
 threshold ECDSA for EVM chains are not built. The proprietary PSBT fields are
 UOL's own until a BIP defines FROST fields.
+
+## 66. FROST with no dealer: a distributed key generation
+
+**What the specification asks.** Threshold signatures with no trusted party
+(requirement 11, and the security model's "no hidden trusted setup").
+
+**What this build does.** `sidecar/uol_frost_dkg.py` replaces the dealer of
+section 65 with the Pedersen key generation and proofs of knowledge of the
+FROST paper (Komlo and Goldberg, figure 1), as the Zcash Foundation's
+`frost-core` builds it, checked against that crate's published vectors
+(`tests/vectors/frost/dkg-secp256k1.json`). Each participant runs three steps
+on their own machine:
+
+1. `uol frost dkg begin --chain btc-regtest --threshold K --count N --id I --dir
+   DIR` makes a random polynomial, keeps it in `DIR/secret.json` (0600), and
+   writes a public `round1-I.json`: the commitment, a proof of knowledge of its
+   secret (so no one can choose a commitment that cancels someone else's), and a
+   key for receiving shares.
+2. `uol frost dkg round2 --dir DIR <the others' round-1 files>` checks every
+   proof (a bad one is named, `UOL-FROST-009`), writes one `round2-I-to-J.json`
+   per other participant with their share of this polynomial, encrypted to
+   them, and erases the polynomial, keeping only this participant's own value.
+3. `uol frost dkg finish --dir DIR <the round-2 files addressed to I>` checks
+   that each file authenticates (`UOL-FROST-010`), decrypts it, checks the share
+   against its sender's commitment (a wrong one is named, `UOL-FROST-009`),
+   adds them up, writes the same `share-I.json` and `group.json` that `deal`
+   writes, and erases `secret.json`.
+
+The group key is the sum of everyone's secret, which no machine ever computes.
+Signing then works exactly as in section 65.
+
+**What the participants must do.** A key generation is only as good as the
+channel that carries round 1: everyone must get the same round-1 files, from
+the right people. `round2` and `finish` print a fingerprint of the whole set,
+and the participants compare it by a channel they trust before they use the
+key. Two different sets give two fingerprints, and a share made from another
+set does not authenticate. The round-2 files are encrypted to their recipient
+(ECDH on secp256k1, HKDF-SHA256 over the shared point, the fingerprint and both
+identifiers, then HMAC-SHA256 in counter mode, encrypt then MAC), so they can
+travel by any channel, but they say who sent them only through that encryption.
+
+The proofs: the published vectors; a 3-of-5 generation in which every machine
+builds the same address and fingerprint, no file holds a polynomial or the key,
+and any three shares give the group key; the shares spending through a PSBT; a
+forged commitment and a wrong share named by participant; a changed ciphertext
+refused before it is read; a round-1 set that differs between machines caught
+by the fingerprint and the authentication; the steps refused out of order, with
+a participant missing, or with a file addressed to someone else; the CLI on
+three directories; and on regtest, a key made this way spent by participants 2
+and 3 and mined by bitcoind.
+
+**What it is not.** It needs every participant online for all three steps: one
+who drops out means starting again. There is no complaint round, so a
+participant who sends a wrong share stops the generation rather than being
+excluded from it. The arithmetic is Python integers, not constant time. Shares
+cannot be refreshed or repaired yet.
