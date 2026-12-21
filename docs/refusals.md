@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-259 codes in 45 groups.
+260 codes in 46 groups.
 
 ## ABI
 
@@ -114,6 +114,12 @@ raises, both fail the build.
 | `UOL-CHAIN-004` | rpc-mesh has no chain identity for %s on %s; add it to the registry rather than guessing | `sidecar/uol_mesh.py` |
 | `UOL-CHAIN-005` | chain %r names no network; a chain is a family plus a network (for example %s-regtest) | `sidecar/uol_mesh.py` |
 | `UOL-CHAIN-006` | _(message assembled at run time)_ | `sidecar/uol_crypto.py` |
+
+## CHECKUP
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-CHECKUP-001` | %s: the checkup reads EVM accounts (code, approvals, tokens) | `sidecar/uol_checkup.py` |
 
 ## CODEGEN
 

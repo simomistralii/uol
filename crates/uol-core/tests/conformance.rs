@@ -48,6 +48,7 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "node.checkup" => json!({"address": params["address"], "counts": {"high": 1, "medium": 0, "low": 0}, "clean": false, "findings": [{"severity": "high", "kind": "approval", "what": "0x22 may move 5 of USDC"}]}),
             "node.approvals" => json!({"address": params["address"], "approvals": [{"contract": "0x11", "standard": "erc20", "spender": "0x22", "amount": "5", "unlimited": true, "spender_kind": "account"}]}),
             "node.tokens" => json!({"address": params["address"], "tokens": [{"contract": "0x11", "standard": "erc20", "balance": "400", "symbol": "USDC", "unsolicited": false}]}),
             "airgap.request" => json!({"request": "ur:eth-sign-request/x", "from": params["from"], "nonce": 5, "signed_locally": false}),
@@ -2106,6 +2107,33 @@ fn approvals_is_a_read_never_in_audit_and_checks_the_address_first() {
     let en = parse_ok(&format!("mode read\n{}print(approvals(eth, \"{}\"))", node, who)).to_json();
     let fr = parse_ok(&format!("mode read\n{}print(autorisations(eth, \"{}\"))", node, who)).to_json();
     let ar = parse_ok(&format!("mode read\n{}print(أذونات(eth, \"{}\"))", node, who)).to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn checkup_is_a_read_never_in_audit_and_checks_the_address_first() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let who = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    let src = format!(
+        "mode read\n{}for f in checkup(eth, \"{}\")[\"findings\"] do\nprint(f[\"severity\"] + \": \" + f[\"what\"])\nend",
+        node, who
+    );
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["high: 0x22 may move 5 of USDC"]);
+    let (program, _) = analyze(&format!("mode read\n{}print(checkup(eth, \"0x7099\"))", node)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ADDR-001");
+    assert!(backend.calls.is_empty());
+    expect_refusal(&format!("mode audit\n{}print(checkup(eth, \"{}\"))", node, who), "UOL-MODE-003");
+    let en = parse_ok(&format!("mode read\n{}print(checkup(eth, \"{}\"))", node, who)).to_json();
+    let fr = parse_ok(&format!("mode read\n{}print(bilan(eth, \"{}\"))", node, who)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}print(فحص_أمني(eth, \"{}\"))", node, who)).to_json();
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }

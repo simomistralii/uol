@@ -1,0 +1,20 @@
+// checkup.uol - a security checkup of one address, from your own node.
+//
+// checkup() reads the account's own code (an EIP-7702 delegation can hand its
+// funds to someone else's code), the approvals still in force (unlimited ones,
+// ones for a whole collection, ones to an address with no code or to a contract
+// that can destroy itself or be replaced), and the tokens sent to it unasked,
+// above all those named like a token it really holds. No external list is
+// asked. Each finding says how serious it is, what was found and why it
+// matters; an approval also carries the transaction that revokes it.
+// Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let report = checkup(eth, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8")
+print(str(report["counts"]["high"]) + " high, " + str(report["counts"]["medium"]) + " medium, " + str(report["counts"]["low"]) + " low")
+for f in report["findings"] do
+  print(f["severity"] + ": " + f["what"])
+  print("  " + f["why"])
+end

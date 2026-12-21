@@ -160,6 +160,7 @@ Builtin names are localized by the same mechanism:
 | STREAM | stream | flux | تدفق |
 | TOKENS | tokens | jetons | رموز |
 | APPROVALS | approvals | autorisations | أذونات |
+| CHECKUP | checkup | bilan | فحص_أمني |
 | ROTATE | rotate | changer_clé | بدّل_المفتاح |
 | VERIFY_ROTATION | verify_rotation | vérifier_rotation | تحقق_من_التبديل |
 | AUDIT | audit | auditer | دقّق |

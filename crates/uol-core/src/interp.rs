@@ -1030,6 +1030,7 @@ impl<'a> Interp<'a> {
                     | "ATTACH_SIGNATURE"
                     | "TOKENS"
                     | "APPROVALS"
+                    | "CHECKUP"
             )
         {
             return Err(Diagnostic::new(
@@ -1372,11 +1373,15 @@ impl<'a> Interp<'a> {
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
             }
-            "TOKENS" | "APPROVALS" => {
+            "TOKENS" | "APPROVALS" | "CHECKUP" => {
                 // tokens(node, address[, options]): the tokens an address holds,
                 // found from the node's own logs (EVM) or token accounts (Solana);
                 // approvals(...): who may move them, still in force
-                let what = if name == "TOKENS" { "tokens" } else { "approvals" };
+                let what = match name {
+                    "TOKENS" => "tokens",
+                    "APPROVALS" => "approvals",
+                    _ => "checkup",
+                };
                 let (_node, chain, network, urls) = self.node_full(&args[0], &format!("{}' node", what))?;
                 let addr = self.str_arg(&args[1], &format!("{}' address", what))?;
                 check_address(&chain, &addr, false)?;

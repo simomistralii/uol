@@ -68,7 +68,8 @@ impl Mode {
             | (Mode::Audit, "STREAM")
             | (Mode::Audit, "SIGN_REQUEST")
             | (Mode::Audit, "TOKENS")
-            | (Mode::Audit, "APPROVALS") => {
+            | (Mode::Audit, "APPROVALS")
+            | (Mode::Audit, "CHECKUP") => {
                 Some("audit programs have no network access")
             }
             (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
@@ -920,6 +921,7 @@ impl Ctx {
             "SIGN_REQUEST" => (3, 3),
             "TOKENS" => (2, 3),
             "APPROVALS" => (2, 3),
+            "CHECKUP" => (2, 3),
             "ATTACH_SIGNATURE" => (2, 2),
             "VERIFY_ROTATION" => (1, 1),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
@@ -1020,7 +1022,7 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        let node_first = matches!(name, "TOKENS" | "APPROVALS" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS" | "WAIT_TX");
+        let node_first = matches!(name, "TOKENS" | "APPROVALS" | "CHECKUP" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS" | "WAIT_TX");
         if node_first || name == "WATCH" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {

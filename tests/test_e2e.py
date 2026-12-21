@@ -1258,6 +1258,12 @@ class ProvenChains(unittest.TestCase):
         self.assertEqual(out[2], "UOL: 0x000000000000000000000000000000000000bEEF (account), up to 250000000000000000000")
         self.assertTrue(out[3].startswith("revoke by sending 0x095ea7b3") and out[3].endswith("7070"))
 
+    def test_checkup_example_finds_the_mock_nodes_risks(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "checkup.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out[0], "1 high, 1 medium, 0 low")
+        self.assertTrue(out[1].startswith("high: 0x000000000000000000000000000000000000bEEF may move"))
+        self.assertTrue(out[3].startswith("medium: 0x000000000000000000000000000000000000c0DE may move an unlimited"))
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)
