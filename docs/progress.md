@@ -9,11 +9,11 @@ tested in this repository. A type name the compiler recognises and refuses with
 `phase0-spec.md` counts zero. Where a requirement is partly built, the figure is
 the share of its listed items that exist. Figures are rounded to 5 %.
 
-Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, and contract calls and events decoded with a local ABI.
+Measured on 21 December 2026, at v0.2.0 plus address validation, simulation and fee bounds before sending, `watch` by address, `quorum` in the language, `--locale` explanations, every secret operation in Rust (`uol-signer`), PSBT for the air-gapped workflow, Taproot (BIP-86), `tip`/`reorg`/`health`, look-alike address detection, contract code inspection, the finality of specification v1.1, SPV for Bitcoin, EIP-1186 proofs, refusals explained code by code in French and Arabic, parser fuzzing, MuSig2 (BIP-327), post-quantum package signatures (ML-DSA-65), Shamir backup of a phrase (SLIP-39), post-quantum attestations on the audit log and the SBOM, and contract calls and events decoded with a local ABI, from a signature or an ABI file.
 
 ## The answer
 
-About **48 %**: 48 % as the plain average of the 27 requirements, 50 % over
+About **49 %**: 49 % as the plain average of the 27 requirements, 50 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
@@ -52,7 +52,7 @@ hardening).
 | 14 | entropy | 85 % |
 | 15 | hardware wallets, HSM | 15 % |
 | 16 | light clients | 55 % |
-| 17 | contracts without an explorer | 50 % |
+| 17 | contracts without an explorer | 60 % |
 | 18 | capabilities | 50 % |
 | 19 | air-gapped workflow | 50 % |
 | 20 | audit log | 95 % |

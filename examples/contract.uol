@@ -1,7 +1,9 @@
 // contract.uol - a token read on your own node, with no explorer.
 //
 // An ABI cannot be recovered from bytecode, so the program says what it expects,
-// as the signature it would find in the contract's source. read_contract encodes
+// as the signature it would find in the contract's source, or names it in an ABI:
+// "erc20:decimals" is the ERC-20 ABI registry-lab ships, and "out/Token.json:f"
+// would be a JSON ABI file (a Foundry or Hardhat artifact). read_contract encodes
 // the call, asks the node (eth_call) and decodes the answer here; events asks for
 // the logs (eth_getLogs) and decodes them here; calldata gives the data of a
 // transaction for sign. No explorer is asked for an ABI, a name or a decoded log.
@@ -13,14 +15,13 @@ let token = "0x0000000000000000000000000000000000007070"
 let holder = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
 
 let symbol = read_contract(eth, token, "symbol() view returns (string)")["value"]
-let decimals = read_contract(eth, token, "decimals() view returns (uint8)")["value"]
+let decimals = read_contract(eth, token, "erc20:decimals")["value"]
 let held = read_contract(eth, token, "balanceOf(address owner) view returns (uint256)", [holder])["value"]
 print(symbol + " held by " + holder + ": " + held + " (" + decimals + " decimals)")
 
 let t = tip(eth)["height"]
-let transfer = "event Transfer(address indexed from, address indexed to, uint256 value)"
-for e in events(eth, token, transfer, t - 100, t)["events"] do
-  print("block " + e["block"] + ": " + e["args"]["from"] + " -> " + e["args"]["to"] + " " + e["args"]["value"])
+for e in events(eth, token, "erc20:Transfer", t - 100, t)["events"] do
+  print("block " + e["block"] + ": " + e["args"]["_from"] + " -> " + e["args"]["_to"] + " " + e["args"]["_value"])
 end
 
 print("transfer data " + calldata("transfer(address to, uint256 amount)", [holder, "1000000000000000000"]))

@@ -119,10 +119,11 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
-- **A contract's ABI is the signature the program gives.** `read_contract`,
-  `events` and `calldata` take a function or event as its Solidity signature and
-  encode and decode it locally; a JSON ABI file is not read yet, and nothing
-  checks that the signature is what the contract was compiled from (a wrong
+- **A contract's ABI is the one the program gives.** `read_contract`, `events`
+  and `calldata` take a function or event as its Solidity signature, or by name
+  in a standard ABI from registry-lab (`erc20:balanceOf`) or a JSON ABI file, and
+  encode and decode it locally; nothing checks that the ABI is what the contract
+  was compiled from (a wrong
   signature reads as a revert or as data refused, never as a guessed value).
   `events` scans at most 10,000 blocks and 1,000 logs per call, and an indexed
   string, bytes, array or struct comes back as its hash, as the log stores it
@@ -189,8 +190,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 457 Python tests: the demo in three languages, the chain table, the
-- 457 Python tests: the demo in three languages, the chain table, the
+- 461 Python tests: the demo in three languages, the chain table, the
+- 461 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

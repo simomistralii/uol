@@ -192,6 +192,65 @@ class Logs(unittest.TestCase):
         self.assertEqual(args, {"name": {"hash": "0x" + h.hex()}})
 
 
+class AbiFiles(unittest.TestCase):
+    """`<abi>:<name>`: a standard ABI registry-lab ships, or a JSON file."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.dir, True)
+
+    def write(self, name, doc):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as fh:
+            fh.write(doc if isinstance(doc, str) else json.dumps(doc))
+        return path
+
+    def test_the_standard_abis(self):
+        sig = uol_abi.parse_signature("erc20:balanceOf", "function")
+        self.assertEqual((sig.canonical(), [t.canonical() for t, _, _ in sig.outputs]), ("balanceOf(address)", ["uint256"]))
+        self.assertEqual(uol_abi.calldata("erc20:transfer", [TOKEN, 5]),
+                         uol_abi.calldata("transfer(address,uint256)", [TOKEN, 5]))
+        event = uol_abi.parse_signature("erc20:Transfer", "event")
+        self.assertEqual(event.topic(), Logs.SIG.topic())
+        self.assertEqual([ix for _, _, ix in event.inputs], [True, True, False])
+
+    def test_an_overloaded_name_takes_its_types(self):
+        self.assertEqual(code(uol_abi.parse_signature, "erc721:safeTransferFrom", "function"), "UOL-ABI-001")
+        sig = uol_abi.parse_signature("erc721:safeTransferFrom(address,address,uint256)", "function")
+        self.assertEqual(sig.canonical(), "safeTransferFrom(address,address,uint256)")
+        self.assertEqual(code(uol_abi.parse_signature, "erc721:safeTransferFrom(uint8)", "function"), "UOL-ABI-007")
+
+    def test_a_foundry_artifact_or_a_plain_list(self):
+        entries = [
+            {"type": "function", "name": "get", "stateMutability": "view",
+             "inputs": [{"name": "who", "type": "address"}],
+             "outputs": [{"name": "pos", "type": "tuple", "internalType": "struct P",
+                          "components": [{"name": "x", "type": "int256"}, {"name": "tags", "type": "string[]"}]}]},
+            {"type": "event", "name": "Moved", "anonymous": False,
+             "inputs": [{"name": "who", "type": "address", "indexed": True}, {"name": "", "type": "int256"}]},
+            {"type": "constructor", "inputs": []},
+        ]
+        for path in (self.write("Thing.json", {"abi": entries, "bytecode": {"object": "0x"}}),
+                     self.write("list.json", entries)):
+            sig = uol_abi.parse_signature(path + ":get", "function")
+            self.assertEqual(sig.canonical(), "get(address)")
+            data = (word(32) + word(-3) + word(64) + word(1) + word(32) + word(2) + b"hi" + bytes(30)).hex()
+            self.assertEqual(uol_abi.decode_result(path + ":get", data), {"x": "-3", "tags": ["hi"]})
+            self.assertEqual(uol_abi.parse_signature(path + ":Moved", "event").canonical(), "Moved(address,int256)")
+
+    def test_what_is_refused(self):
+        self.assertEqual(code(uol_abi.parse_signature, "token:balanceOf"), "UOL-ABI-007")
+        self.assertEqual(code(uol_abi.parse_signature, os.path.join(self.dir, "missing.json") + ":f"), "UOL-ABI-007")
+        self.assertEqual(code(uol_abi.parse_signature, self.write("bad.json", "{not json") + ":f"), "UOL-ABI-007")
+        self.assertEqual(code(uol_abi.parse_signature, self.write("obj.json", {"bytecode": "0x"}) + ":f"), "UOL-ABI-007")
+        self.assertEqual(code(uol_abi.parse_signature, "erc20:Transfer", "function"), "UOL-ABI-007")
+        odd = self.write("odd.json", [{"type": "function", "name": "f", "inputs": [{"name": "a", "type": "widget"}]}])
+        self.assertEqual(code(uol_abi.parse_signature, odd + ":f"), "UOL-ABI-001")
+        with mock.patch.object(uol_abi, "MAX_ABI_FILE", 10):
+            self.assertEqual(code(uol_abi.parse_signature, self.write("big.json", [{}] * 10) + ":f"), "UOL-ABI-007")
+
+
 class AgainstANode(unittest.TestCase):
     """read() and events() with the node replaced: what is asked, and what is believed."""
 

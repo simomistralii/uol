@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-210 codes in 37 groups.
+211 codes in 37 groups.
 
 ## ABI
 
@@ -19,6 +19,7 @@ raises, both fail the build.
 | `UOL-ABI-004` | the contract reverted: %s | `sidecar/uol_abi.py` |
 | `UOL-ABI-005` | {} reads EVM contracts, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
 | `UOL-ABI-006` | %d logs in this range, at most %d per call: narrow the range | `sidecar/uol_abi.py` |
+| `UOL-ABI-007` | _(message assembled at run time)_ | `sidecar/uol_abi.py` |
 
 ## ADDR
 

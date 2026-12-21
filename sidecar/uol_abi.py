@@ -7,6 +7,12 @@ Solidity form it would find in the contract's source or its verified ABI:
     balanceOf(address owner) view returns (uint256)
     event Transfer(address indexed from, address indexed to, uint256 value)
 
+or names it in an ABI file, `<abi>:<name>`: one of the standard ABIs
+registry-lab ships, checked against their ERCs (`erc20:balanceOf`,
+`erc721:Transfer`), or a JSON ABI file on this machine
+(`out/Token.json:transfer`, the `abi` of a Foundry or Hardhat artifact or a
+plain ABI list). An overloaded name takes its types: `Token.json:f(uint256)`.
+
 Everything else happens here, on the user's machine: the selector and the
 calldata are computed locally, `eth_call` and `eth_getLogs` go to the user's
 own node, and what comes back is decoded locally. No explorer is asked for an
@@ -24,6 +30,8 @@ the language's integers, and a float would round money.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 
 import uol_address
@@ -39,6 +47,8 @@ MAX_FIXED_LENGTH = 1024
 MAX_BLOCK_RANGE = 10_000
 #: most logs one events() call returns
 MAX_LOGS = 1_000
+#: largest JSON ABI file read
+MAX_ABI_FILE = 8 * 1024 * 1024
 
 MODIFIERS = {"view", "pure", "payable", "nonpayable", "external", "public", "internal", "anonymous", "virtual",
              "override", "memory", "calldata", "storage"}
@@ -248,10 +258,102 @@ class Signature:
         return uol_crypto.keccak256(self.canonical().encode())
 
 
+#: `<abi>:<name>` or `<abi>:<name>(types)`; a Solidity signature has no colon
+_REFERENCE = re.compile(r"\s*([^\s():]+):([A-Za-z_$][A-Za-z0-9_$]*)\s*(\(.*\))?\s*", re.S)
+_IDENT = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+
+
+def _abi_err(message: str) -> AbiError:
+    return AbiError("UOL-ABI-007", message)
+
+
+def load_abi(source: str) -> list:
+    """The entries of an ABI: a standard one registry-lab ships, or a JSON file."""
+    import uol_mesh
+
+    try:
+        registry = uol_mesh.registry()
+        known = registry.abi_names()
+    except Exception:  # noqa: BLE001 - without registry-lab, files still work
+        registry, known = None, []
+    key = source.strip().lower().replace("-", "")
+    if registry is not None and key in known:
+        return registry.abi(key)
+    if not source.lower().endswith(".json"):
+        raise _abi_err("%r is neither a standard ABI (%s) nor a .json file" % (source, ", ".join(known) or "none"))
+    try:
+        size = os.path.getsize(source)
+        if size > MAX_ABI_FILE:
+            raise _abi_err("%s is %d bytes; an ABI file is at most %d" % (source, size, MAX_ABI_FILE))
+        with open(source, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except AbiError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise _abi_err("%s cannot be read as JSON: %s" % (source, exc)) from None
+    if isinstance(doc, dict):
+        doc = doc.get("abi")
+    if not isinstance(doc, list) or not all(isinstance(e, dict) for e in doc):
+        raise _abi_err("%s holds no ABI: a list of entries, or an object with an \"abi\" list" % source)
+    return doc
+
+
+def _json_param(entry, depth: int, event: bool) -> str:
+    if not isinstance(entry, dict) or not isinstance(entry.get("type"), str):
+        raise _abi_err("an ABI parameter has no type: %r" % (entry,))
+    if depth > MAX_DEPTH:
+        raise _sig("types nested deeper than %d" % MAX_DEPTH)
+    t = entry["type"]
+    if t.startswith("tuple"):
+        comps = entry.get("components")
+        if not isinstance(comps, list):
+            raise _abi_err("a tuple in the ABI has no components")
+        t = "(%s)%s" % (",".join(_json_param(c, depth + 1, False) for c in comps), t[len("tuple"):])
+    name = entry.get("name")
+    words = [t]
+    if event and entry.get("indexed") is True:
+        words.append("indexed")
+    if isinstance(name, str) and _IDENT.fullmatch(name) and name not in MODIFIERS and name != "indexed":
+        words.append(name)
+    return " ".join(words)
+
+
+def _from_entry(entry: dict, kind: str) -> str:
+    params = ", ".join(_json_param(p, 0, kind == "event") for p in entry.get("inputs") or [])
+    if kind == "event":
+        return "event %s(%s)%s" % (entry["name"], params, " anonymous" if entry.get("anonymous") else "")
+    outputs = ", ".join(_json_param(p, 0, False) for p in entry.get("outputs") or [])
+    return "%s(%s)%s" % (entry["name"], params, " returns (%s)" % outputs if outputs else "")
+
+
+def _from_abi(source: str, name: str, types: str | None, kind: str | None) -> "Signature":
+    entries = load_abi(source)
+    kinds = [kind] if kind else ["function", "event"]
+    found = [e for e in entries if e.get("type") in kinds and e.get("name") == name]
+    if not found:
+        names = sorted({str(e.get("name")) for e in entries if e.get("type") in kinds and e.get("name")})
+        raise _abi_err("%s has no %s %r; it has: %s" % (source, " or ".join(kinds), name, ", ".join(names) or "none"))
+    sigs = [parse_signature(_from_entry(e, e["type"]), e["type"]) for e in found]
+    if types is not None:
+        wanted = "%s%s" % (name, "(%s)" % ",".join(t.canonical() for t, _, _ in parse_params(types[1:-1],
+                                                                                              allow_indexed=False)))
+        sigs = [s for s in sigs if s.canonical() == wanted]
+        if not sigs:
+            raise _abi_err("%s has no %s" % (source, wanted))
+    if len(sigs) > 1:
+        raise _sig("%s is overloaded in %s; name its types: %s" % (
+            name, source, ", ".join("%s:%s" % (source, s.canonical()) for s in sigs)))
+    return sigs[0]
+
+
 def parse_signature(text: str, kind: str | None = None) -> Signature:
-    """`[function|event] name(params) [modifiers] [returns (params)]`."""
+    """`[function|event] name(params) [modifiers] [returns (params)]`, or
+    `<abi>:<name>[(types)]` for an entry of an ABI file."""
     if not isinstance(text, str) or not text.strip():
         raise _sig("a signature is a string such as \"balanceOf(address) returns (uint256)\"")
+    ref = _REFERENCE.fullmatch(text)
+    if ref:
+        return _from_abi(ref.group(1), ref.group(2), ref.group(3), kind)
     text = " ".join(text.strip().rstrip(";").split())
     declared = None
     for word in ("function", "event"):
