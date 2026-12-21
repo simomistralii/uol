@@ -42,6 +42,11 @@
 
 ### Added
 
+- **Post-quantum package signatures.** `uol pkg sign` signs with ML-DSA-65
+  (FIPS 204) beside Ed25519, from the same seed; the trust file can name both
+  keys, and `uol pkg verify --strict-pqc` (and `install`) refuses a package
+  without a trusted ML-DSA signature (`UOL-PKG-011`, `UOL-PKG-012`). Checked
+  against NIST's ACVP vectors (`docs/deviations.md` section 58).
 - **MuSig2 (BIP-327).** `musig_key(chain, [public keys])` (`clé_musig`,
   `مفتاح_مشترك`) gives the Taproot address that several signers hold together;
   `sign([phrase_a, phrase_b], chain, tx)` spends it with one Schnorr signature.

@@ -192,3 +192,48 @@ fn musig_sign_refuses_a_nonce_for_another_key() {
     let one = k256::Scalar::ONE;
     assert!(musig_sign(&sk, &sec[..], one, one, one, one, false).is_err());
 }
+
+#[test]
+#[allow(deprecated)]
+fn ml_dsa_65_nist_acvp_vectors() {
+    // NIST ACVP's own vectors for FIPS 204, ML-DSA-65 (tests/vectors/ml-dsa)
+    use sha2::{Digest, Sha256};
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectors/ml-dsa/ml-dsa-65.json");
+    let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let h = |k: &serde_json::Value| unhex(k.as_str().unwrap()).unwrap().to_vec();
+    for case in data["keygen"].as_array().unwrap() {
+        let xi = secret(case["seed"].as_str().unwrap());
+        let pk = mldsa_public_key(&xi);
+        assert_eq!(hex(&Sha256::digest(&pk)), case["pk_sha256"].as_str().unwrap().to_lowercase());
+        let sk = ml_dsa::ExpandedSigningKey::<ml_dsa::MlDsa65>::from_seed(&ml_dsa::B32::from(xi)).to_expanded();
+        assert_eq!(hex(&Sha256::digest(&sk)), case["sk_sha256"].as_str().unwrap().to_lowercase());
+    }
+    for case in data["siggen"].as_array().unwrap() {
+        let sk_bytes = h(&case["sk"]);
+        let enc = ml_dsa::ExpandedSigningKeyBytes::<ml_dsa::MlDsa65>::try_from(&sk_bytes[..]).unwrap();
+        let sk = ml_dsa::ExpandedSigningKey::<ml_dsa::MlDsa65>::from_expanded(&enc);
+        let sig = sk.sign_deterministic(&h(&case["message"]), &h(&case["context"])).unwrap();
+        assert_eq!(hex(&sig.encode()), case["signature"].as_str().unwrap().to_lowercase());
+    }
+    let mut checked = 0;
+    for case in data["sigver"].as_array().unwrap() {
+        let ok = mldsa_verify(&h(&case["pk"]), &h(&case["message"]), &h(&case["context"]), &h(&case["signature"]));
+        assert_eq!(ok, case["valid"].as_bool().unwrap(), "{:?}", case["reason"]);
+        checked += 1;
+    }
+    assert!(checked >= 5);
+}
+
+#[test]
+fn ml_dsa_package_keys_are_their_own() {
+    let seed = [7u8; 32];
+    let xi = mldsa_seed(&seed);
+    assert_ne!(&xi[..], &seed[..]);
+    let sig = mldsa_sign(&xi, b"manifest", b"uolpkg").unwrap();
+    let pk = mldsa_public_key(&xi);
+    assert_eq!((pk.len(), sig.len()), (1952, 3309));
+    assert!(mldsa_verify(&pk, b"manifest", b"uolpkg", &sig));
+    assert!(!mldsa_verify(&pk, b"manifest", b"other", &sig));
+    assert!(!mldsa_verify(&pk, b"manifest!", b"uolpkg", &sig));
+    assert!(!mldsa_verify(&pk[..100], b"manifest", b"uolpkg", &sig));
+}

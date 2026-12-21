@@ -125,6 +125,13 @@ Read this before believing anything above.
   measured under 1 %), and a Solana address has no checksum. Use `known` for the
   addresses you pay. The parser fuzz is a Python mutation fuzzer, not a
   coverage-guided one (`docs/deviations.md` section 55).
+- **Post-quantum signatures sign packages, not transactions.** `uol pkg sign`
+  adds an ML-DSA-65 (FIPS 204) signature beside Ed25519, and `--strict-pqc`
+  refuses a package without a trusted one. No chain UOL talks to accepts a
+  post-quantum signature on a transaction, so transactions keep their curves;
+  the audit log and the SBOM are not signed post-quantum yet. The ML-DSA code is
+  RustCrypto `ml-dsa` 0.1, checked against NIST's ACVP vectors, not audited
+  (`docs/deviations.md` section 58).
 - **MuSig2 runs both rounds in one process.** `musig_key(chain, keys)` gives the
   shared Taproot address from public keys alone, anywhere; `sign([a, b], chain,
   tx)` spends it when every signer's key is in the same program. The exchange of
@@ -165,8 +172,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 403 Python tests: the demo in three languages, the chain table, the
-- 403 Python tests: the demo in three languages, the chain table, the
+- 408 Python tests: the demo in three languages, the chain table, the
+- 408 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

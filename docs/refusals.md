@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-195 codes in 34 groups.
+197 codes in 34 groups.
 
 ## ADDR
 
@@ -244,7 +244,7 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-PKG-001` | the package is not signed: %s and %s are both required | `sidecar/uol_pkg.py` |
 | `UOL-PKG-002` | %s hashes to %s, the manifest says %s | `sidecar/uol_pkg.py` |
-| `UOL-PKG-003` | the manifest signature does not verify | `sidecar/uol_pkg.py` |
+| `UOL-PKG-003` | the ML-DSA signature over the manifest does not verify | `sidecar/uol_pkg.py` |
 | `UOL-PKG-004` | no trust anchor: pass the file listing the public keys you trust (a key inside the package proves nothing) | `sidecar/uol_pkg.py` |
 | `UOL-PKG-005` | unknown registry %r; this build knows: %s | `sidecar/uol_pkg.py` |
 | `UOL-PKG-006` | version %r floats; a package pins an exact version | `sidecar/uol_pkg.py` |
@@ -252,6 +252,8 @@ raises, both fail the build.
 | `UOL-PKG-008` | the package has no files | `sidecar/uol_pkg.py` |
 | `UOL-PKG-009` | the signing seed must be 32 bytes of hex | `sidecar/uol_pkg.py` |
 | `UOL-PKG-010` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
+| `UOL-PKG-011` | a package is signed with ML-DSA too, which needs uol-signer (cargo build) | `sidecar/uol_pkg.py` |
+| `UOL-PKG-012` | --strict-pqc: the package is signed with Ed25519 alone, and no ML-DSA signature | `sidecar/uol_pkg.py` |
 
 ## PROOF
 

@@ -390,6 +390,46 @@ pub fn musig_sign(
     Ok((psig, pubnonce, pk))
 }
 
+// ---------------------------------------------------------------- ML-DSA (FIPS 204)
+
+/// The ML-DSA-65 seed of a package signing key: derived from the package's 32-byte
+/// seed with a tag of its own, so the Ed25519 key and the ML-DSA key come from one
+/// secret and neither reveals the other.
+pub fn mldsa_seed(package_seed: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+    Zeroizing::new(tagged_hash("UOL/pkg/ML-DSA-65", &[package_seed]))
+}
+
+fn mldsa_key(xi: &[u8; 32]) -> ml_dsa::SigningKey<ml_dsa::MlDsa65> {
+    let seed = ml_dsa::B32::from(*xi);
+    ml_dsa::SigningKey::<ml_dsa::MlDsa65>::from_seed(&seed)
+}
+
+/// The encoded ML-DSA-65 public key (1952 bytes) of a FIPS 204 seed.
+pub fn mldsa_public_key(xi: &[u8; 32]) -> Vec<u8> {
+    use ml_dsa::Keypair;
+    mldsa_key(xi).verifying_key().encode().to_vec()
+}
+
+/// An ML-DSA-65 signature (3309 bytes), the deterministic variant of FIPS 204's
+/// ML-DSA.Sign, with a context string of at most 255 bytes.
+pub fn mldsa_sign(xi: &[u8; 32], msg: &[u8], ctx: &[u8]) -> Result<Vec<u8>, String> {
+    let key = mldsa_key(xi);
+    let sig = key
+        .expanded_key()
+        .sign_deterministic(msg, ctx)
+        .map_err(|_| "ML-DSA signing failed (a context is at most 255 bytes)".to_string())?;
+    Ok(sig.encode().to_vec())
+}
+
+/// FIPS 204 ML-DSA.Verify for ML-DSA-65: false for a key or signature of the wrong
+/// size or encoding, as for one that does not verify.
+pub fn mldsa_verify(pk: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
+    let Ok(pk) = ml_dsa::EncodedVerifyingKey::<ml_dsa::MlDsa65>::try_from(pk) else { return false };
+    let Ok(sig) = ml_dsa::EncodedSignature::<ml_dsa::MlDsa65>::try_from(sig) else { return false };
+    let Some(sig) = ml_dsa::Signature::<ml_dsa::MlDsa65>::decode(&sig) else { return false };
+    ml_dsa::VerifyingKey::<ml_dsa::MlDsa65>::decode(&pk).verify_with_context(msg, ctx, &sig)
+}
+
 pub fn hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut out = String::with_capacity(bytes.len() * 2);
@@ -448,6 +488,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 "version": env!("CARGO_PKG_VERSION"),
                 "secp256k1": "k256 0.13",
                 "ed25519": "ed25519-dalek 2.1",
+                "ml-dsa": "ml-dsa 0.1 (FIPS 204, ML-DSA-65)",
             })),
             "derive" => {
                 let seed = unhex(field(req, "seed")?)?;
@@ -544,6 +585,29 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let negate = req.get("negate_nonce").and_then(|v| v.as_bool()).unwrap_or(false);
                 let (psig, pubn, pk) = musig_sign(&k, &secnonce, b, e, a, g, negate)?;
                 Ok(json!({ "psig": hex(&psig), "pubnonce": hex(&pubn), "public_key": hex(&pk) }))
+            }
+            "mldsa_public_key" => {
+                // the ML-DSA-65 key of a package seed (see mldsa_seed)
+                let k = key32(field(req, "seed")?)?;
+                Ok(json!({ "public_key": hex(&mldsa_public_key(&mldsa_seed(&k))), "scheme": "ml-dsa-65" }))
+            }
+            "mldsa_sign" => {
+                let k = key32(field(req, "seed")?)?;
+                let msg = unhex(field(req, "message")?)?;
+                let ctx = unhex(req.get("context").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let xi = mldsa_seed(&k);
+                Ok(json!({
+                    "public_key": hex(&mldsa_public_key(&xi)),
+                    "signature": hex(&mldsa_sign(&xi, &msg, &ctx)?),
+                    "scheme": "ml-dsa-65",
+                }))
+            }
+            "mldsa_verify" => {
+                let pk = unhex(field(req, "public_key")?)?;
+                let msg = unhex(field(req, "message")?)?;
+                let ctx = unhex(req.get("context").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let sig = unhex(field(req, "signature")?)?;
+                Ok(json!({ "valid": mldsa_verify(&pk, &msg, &ctx, &sig) }))
             }
             other => Err(format!("unknown op {:?}", other)),
         }

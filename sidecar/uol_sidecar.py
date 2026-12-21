@@ -297,7 +297,7 @@ METHODS = {
     "pkg.sign": lambda params: uol_pkg.sign(
         params["dir"], params["seed"], params["name"], params["version"], params["entry"],
         params.get("registry", "local")),
-    "pkg.verify": lambda params: uol_pkg.verify(params["dir"], params.get("trust")),
+    "pkg.verify": lambda params: uol_pkg.verify(params["dir"], params.get("trust"), bool(params.get("strict_pqc"))),
     "pcc.certify": lambda params: uol_pcc.certify(params["program"], params["source"], params["name"]),
     "pcc.verify": lambda params: uol_pcc.verify(params["source"], params["proof"]),
     "audit.summary": lambda params: LOG.summary(),
