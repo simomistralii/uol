@@ -2806,3 +2806,42 @@ asks, not an agent that watches on its own. It sees the window of blocks the
 approvals and tokens read (section 74). The severities are a judgement, stated
 in each finding's `why`; a medium finding is often harmless. No address is
 called malicious: the checkup says what could move the funds, and who.
+
+## 79. Air-gapped Solana signing: Keystone's QR format
+
+**What the specification asks.** An air-gapped workflow for every chain family
+(requirement 19). Bitcoin has the PSBT (section 34) and EVM chains ERC-4527
+(section 72); Solana had nothing, so a key for it had to sign on a machine with
+a network.
+
+**What this build does.** `sign_request`, `sign` with `{"request": ...}` and
+`attach_signature` now take Solana too, in the format Keystone wallets read
+(their `bc-ur-registry-sol`): a `sol-sign-request` (tag 1101) is a map of the
+request id (a UUID, tag 37), the message to sign, the derivation path (a
+crypto-keypath, tag 304, `m/44'/501'/0'/0'` by default), the payer's 32 bytes,
+the origin and the sign type (1, a transaction); a `sol-signature` (tag 1102)
+is the request id and the 64 signature bytes. Online and with no key,
+`sign_request` reads a recent blockhash from the user's validator, refuses
+mainnet by genesis hash, and compiles the transfer as an online signature
+would. Offline and with no node, `sign` decodes the message and signs it only
+if it is exactly one System Program transfer from this key's address to
+another, then returns the `sol-signature` and the signed transaction. Online,
+`attach_signature` checks the Ed25519 signature against the payer and the
+request id, and returns the transaction for `broadcast`, which simulates it
+and sends it as before.
+
+The proofs: a round trip whose message equals the one an online signature
+compiles; the layout of a request, key by key, with its tags; another key,
+another request's signature and a zeroed signature refused; a message sign
+type, another payer, a cut message, another header and another instruction
+refused; mainnet, a zero amount and a sweep refused before anything is
+signed; on solana-test-validator, a request signed with the network replaced
+by a failure, joined, confirmed, and the recipient credited, and
+`examples/airgap.sol.uol` and `examples/send.sol.uol` run end to end.
+
+**What it is not.** Only a SOL transfer is signed offline: no token transfer,
+program call, versioned message or message signing (`sign type 2`). A
+blockhash expires about a minute after it is read, so the round has to be
+quick; durable nonces, which would lift that limit, are not used. The format
+was implemented from Keystone's published source and has not been tried with a
+Keystone device; a sweep (`"amount": "all"`) is signed online only.

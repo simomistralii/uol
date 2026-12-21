@@ -492,7 +492,7 @@ raises, both fail the build.
 | `UOL-UR-001` | attach_signature takes the request's text (ur:eth-sign-request/...) or the map sign_request returned | `crates/uol-core/src/interp.rs` |
 | `UOL-UR-002` | this UR is one part of several (an animated QR code); UOL reads single-part | `sidecar/uol_ur.py` |
 | `UOL-UR-003` | a CBOR float or simple value UR types do not use | `sidecar/uol_ur.py` |
-| `UOL-UR-004` | the transaction is for mainnet (chain id %d): UOL is testnet and regtest only | `sidecar/uol_airgap.py` |
+| `UOL-UR-004` | UOL signs a single SOL transfer offline, with one signer, and this message is | `sidecar/uol_airgap_sol.py` |
 | `UOL-UR-005` | the request names no address, so the signature cannot be checked against one | `sidecar/uol_airgap.py` |
 
 ## WAIT

@@ -9,7 +9,7 @@ what a scheduled machine proves and what is not started - read
 [`docs/status.md`](docs/status.md). It is one page.
 
 This is **v0.2.0**. Measured against the original specification, which has seven
-phases (0 to 6) and 27 requirements, about **55 %** is implemented and
+phases (0 to 6) and 27 requirements, about **56 %** is implemented and
 tested: the language core, the three modes, the security refusals, and signed
 writes on three chain families, on test networks only. [`docs/progress.md`](docs/progress.md)
 gives the figure phase by phase and requirement by requirement, and counts
