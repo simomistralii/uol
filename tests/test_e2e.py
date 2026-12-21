@@ -1252,6 +1252,12 @@ class ProvenChains(unittest.TestCase):
         self.assertEqual(out, ["UOL erc20 balance 1234500000000000000000 (18 decimals)",
                                "received 1, sent 1, unsolicited false"])
 
+    def test_approvals_example_lists_what_is_still_in_force(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "approvals.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out[0], "UOL: 0x000000000000000000000000000000000000c0DE (contract), unlimited")
+        self.assertEqual(out[2], "UOL: 0x000000000000000000000000000000000000bEEF (account), up to 250000000000000000000")
+        self.assertTrue(out[3].startswith("revoke by sending 0x095ea7b3") and out[3].endswith("7070"))
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

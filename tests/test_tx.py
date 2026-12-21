@@ -101,7 +101,9 @@ def bump_contract_code() -> str:
 
 def token_contract_code() -> str:
     """A small ERC-20-shaped contract: balanceOf answers 1000, decimals 6, symbol
-    "UOLT", and transfer(to, amount) logs Transfer(caller, to, amount)."""
+    "UOLT", transfer(to, amount) logs Transfer(caller, to, amount), and
+    approve(spender, amount) stores the allowance that allowance(owner, spender)
+    reads back, and logs Approval(caller, spender, amount)."""
     import uol_tokens
     code, labels, fixups = bytearray(), {}, []
 
@@ -117,7 +119,7 @@ def token_contract_code() -> str:
     PUSH32 = lambda b: b"\x7f" + b  # noqa: E731
     op(PUSH1(0), b"\x35", PUSH1(0xE0), b"\x1c")                     # selector = calldata[0:4]
     for sel, label in (("70a08231", "balance"), ("313ce567", "decimals"), ("95d89b41", "symbol"),
-                       ("a9059cbb", "transfer")):
+                       ("a9059cbb", "transfer"), ("095ea7b3", "approve"), ("dd62ed3e", "allowance")):
         op(b"\x80", PUSH4(sel), b"\x14", label, b"\x57")               # DUP1 PUSH4 EQ PUSH2 JUMPI
     op(PUSH1(0), b"\x80", b"\xfd")                                    # REVERT(0, 0)
     labels["balance"] = len(code)
@@ -132,6 +134,18 @@ def token_contract_code() -> str:
        PUSH1(4), b"\x35", b"\x33", PUSH32(bytes.fromhex(uol_tokens.TRANSFER[2:])),
        PUSH1(32), PUSH1(0), b"\xa3",                                     # LOG3(mem[0:32], Transfer, caller, to)
        PUSH1(1), PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
+    import uol_approvals
+    labels["approve"] = len(code)
+    op(b"\x5b", PUSH1(0x24), b"\x35", b"\x80",                          # amount, amount
+       b"\x33", PUSH1(0), b"\x52", PUSH1(4), b"\x35", PUSH1(32), b"\x52",  # mem = caller . spender
+       PUSH1(64), PUSH1(0), b"\x20", b"\x55",                            # SSTORE(keccak(mem[0:64]), amount)
+       PUSH1(0), b"\x52", PUSH1(4), b"\x35", b"\x33",                   # mem[0] = amount
+       PUSH32(bytes.fromhex(uol_approvals.APPROVAL[2:])),
+       PUSH1(32), PUSH1(0), b"\xa3",                                     # LOG3(mem[0:32], Approval, caller, spender)
+       PUSH1(1), PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
+    labels["allowance"] = len(code)
+    op(b"\x5b", PUSH1(4), b"\x35", PUSH1(0), b"\x52", PUSH1(0x24), b"\x35", PUSH1(32), b"\x52",
+       PUSH1(64), PUSH1(0), b"\x20", b"\x54", PUSH1(0), b"\x52", PUSH1(32), PUSH1(0), b"\xf3")
     for at, label in fixups:
         code[at:at + 2] = labels[label].to_bytes(2, "big")
     return code.hex()
@@ -340,6 +354,50 @@ class Devnet(unittest.TestCase):
         sender = uol_tokens.tokens("eth-devnet", self.urls, signed["from"], {"from": start})
         row = next(r for r in sender["tokens"] if r["contract"].lower() == token.lower())
         self.assertEqual((row["sent"], row["unsolicited"]), (1, False))
+
+    def test_approvals_are_checked_before_signing_listed_and_revoked_on_anvil(self):
+        import uol_abi
+        import uol_approvals
+        import uol_rpc
+        token = "0x0000000000000000000000000000000000007171"
+        router = "0x0000000000000000000000000000000000007070"  # a contract: the token test's, or set here
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [token, "0x" + token_contract_code()])
+        uol_rpc.rpc_call(self.urls[0], "anvil_setCode", [router, "0x" + token_contract_code()])
+        start = int(uol_rpc.rpc_call(self.urls[0], "eth_blockNumber", []), 16)
+        most = 2 ** 256 - 1
+
+        def approve(spender, amount, **flags):
+            tx = {"to": token, "value": 0, "data": uol_abi.calldata("approve(address,uint256)", [spender, amount])}
+            tx.update(flags)
+            return uol_tx.build("eth-devnet", MNEMONIC, tx, self.urls)
+
+        def code(fn, *args, **kwargs):
+            with self.assertRaises(ValueError) as caught:
+                fn(*args, **kwargs)
+            return str(caught.exception).split(":")[0]
+
+        self.assertEqual(code(approve, router, most), "UOL-APPROVE-001")
+        self.assertEqual(code(approve, TO, most, unlimited_approval=True), "UOL-APPROVE-003")
+        self.assertEqual(code(approve, TO, 500), "UOL-APPROVE-003")
+        # built one after the other: each reads the nonce the one before it used
+        for spender, amount, flags in ((router, most, {"unlimited_approval": True}),
+                                       (TO, 500, {"spender_is_account": True})):
+            signed = approve(spender, amount, **flags)
+            self.assertEqual(signed["approval"]["kind"], "approve")
+            self.assertEqual(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337)["status"], 1)
+        owner = signed["from"]
+        got = uol_approvals.approvals("eth-devnet", self.urls, owner, {"from": start})
+        rows = {r["spender"].lower(): r for r in got["approvals"] if r["contract"].lower() == token.lower()}
+        self.assertEqual((rows[router]["amount"], rows[router]["unlimited"], rows[router]["spender_kind"],
+                          rows[router]["symbol"]), (str(most), True, "contract", "UOLT"))
+        self.assertEqual((rows[TO.lower()]["amount"], rows[TO.lower()]["spender_kind"]), ("500", "account"))
+        # the revocation each row carries is signed with no permission, and the approval is gone
+        revoke = dict(rows[TO.lower()]["revoke"])
+        signed = uol_tx.build("eth-devnet", MNEMONIC, revoke, self.urls)
+        self.assertEqual(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337)["status"], 1)
+        got = uol_approvals.approvals("eth-devnet", self.urls, owner, {"from": start})
+        self.assertEqual([r["spender"].lower() for r in got["approvals"] if r["contract"].lower() == token.lower()],
+                         [router])
 
     def test_eip1186_balance_and_storage_are_proven(self):
         import uol_mpt

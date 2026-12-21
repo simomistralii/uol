@@ -1029,6 +1029,7 @@ impl<'a> Interp<'a> {
                     | "SIGN_REQUEST"
                     | "ATTACH_SIGNATURE"
                     | "TOKENS"
+                    | "APPROVALS"
             )
         {
             return Err(Diagnostic::new(
@@ -1371,11 +1372,13 @@ impl<'a> Interp<'a> {
                 let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 Ok(Value::from_json(&self.backend.call("node.inclusion", params)?))
             }
-            "TOKENS" => {
+            "TOKENS" | "APPROVALS" => {
                 // tokens(node, address[, options]): the tokens an address holds,
-                // found from the node's own logs (EVM) or token accounts (Solana)
-                let (_node, chain, network, urls) = self.node_full(&args[0], "tokens' node")?;
-                let addr = self.str_arg(&args[1], "tokens' address")?;
+                // found from the node's own logs (EVM) or token accounts (Solana);
+                // approvals(...): who may move them, still in force
+                let what = if name == "TOKENS" { "tokens" } else { "approvals" };
+                let (_node, chain, network, urls) = self.node_full(&args[0], &format!("{}' node", what))?;
+                let addr = self.str_arg(&args[1], &format!("{}' address", what))?;
                 check_address(&chain, &addr, false)?;
                 let opts = match args.get(2) {
                     Some(e) => match self.eval(e)? {
@@ -1383,7 +1386,7 @@ impl<'a> Interp<'a> {
                         other => {
                             return Err(Diagnostic::new(
                                 "UOL-RUN-006",
-                                format!("tokens' options must be a map, got a {}", other.type_name()),
+                                format!("{}' options must be a map, got a {}", what, other.type_name()),
                                 1,
                                 1,
                             ))
@@ -1392,7 +1395,7 @@ impl<'a> Interp<'a> {
                     None => json!({}),
                 };
                 let params = json!({"chain": chain, "network": network, "urls": urls, "address": addr, "options": opts});
-                Ok(Value::from_json(&self.backend.call("node.tokens", params)?))
+                Ok(Value::from_json(&self.backend.call(&format!("node.{}", what), params)?))
             }
             "SIGN_REQUEST" => {
                 // sign_request(node, from, tx): online, with no key, the

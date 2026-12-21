@@ -52,13 +52,14 @@ def _call(chain, urls, method, params, network, timeout=10.0):
     return uol_rpc.call_with_fallback(chain, urls, method, params, timeout, network)["result"]
 
 
-def _logs(chain, urls, network, topics, start, end) -> list:
+def logs(chain, urls, network, topics, start, end, too_many="UOL-TOKEN-002", unreadable="UOL-TOKEN-003") -> list:
+    """The logs matching `topics` over start..end, each checked to be in that range."""
     logs = _call(chain, urls, "eth_getLogs", [{"fromBlock": hex(start), "toBlock": hex(end), "topics": topics}],
                  network)
     if not isinstance(logs, list):
-        raise _err("UOL-TOKEN-003", "the node's answer to eth_getLogs is not a list")
+        raise _err(unreadable, "the node's answer to eth_getLogs is not a list")
     if len(logs) > MAX_LOGS:
-        raise _err("UOL-TOKEN-002", "%d transfers in this range, at most %d: narrow it with \"from\" and \"to\""
+        raise _err(too_many, "%d logs in this range, at most %d: narrow it with \"from\" and \"to\""
                    % (len(logs), MAX_LOGS))
     out = []
     for log in logs:
@@ -69,9 +70,9 @@ def _logs(chain, urls, network, topics, start, end) -> list:
             topics = [str(t).lower() for t in log["topics"]]
             contract = uol_crypto.eip55(str(log["address"]).lower()[2:])
         except (KeyError, TypeError, ValueError):
-            raise _err("UOL-TOKEN-003", "a log has no block number, topics or address") from None
+            raise _err(unreadable, "a log has no block number, topics or address") from None
         if not start <= block <= end:
-            raise _err("UOL-TOKEN-003", "the node returned a log from block %d, outside %d..%d" % (block, start, end))
+            raise _err(unreadable, "the node returned a log from block %d, outside %d..%d" % (block, start, end))
         out.append({"block": block, "topics": topics, "contract": contract, "data": str(log.get("data") or "0x")})
     return out
 
@@ -100,23 +101,30 @@ def _text(chain, urls, contract, name, network):
     return v
 
 
-def evm(chain: str, urls: list, address: str, opts: dict, network: str | None = None) -> dict:
-    owner = uol_address.validate(chain, address, strict=False)["address"]
-    uol_rpc.check_network(chain, network, urls)
+def window(chain, urls, opts, network, code="UOL-TOKEN-002") -> tuple:
+    """The blocks to read: "from" and "to", or the last DEFAULT_RANGE, at most MAX_RANGE."""
     tip = int(_call(chain, urls, "eth_blockNumber", [], network), 16)
+
     def block(name, default):
         v = opts.get(name, default)
         if isinstance(v, bool) or not isinstance(v, int) or v < 0:
-            raise _err("UOL-TOKEN-002", "\"from\" and \"to\" are block numbers, from no later than to")
+            raise _err(code, "\"from\" and \"to\" are block numbers, from no later than to")
         return v
     end = block("to", tip)
     start = block("from", max(0, end - DEFAULT_RANGE + 1))
     if start > end:
-        raise _err("UOL-TOKEN-002", "\"from\" and \"to\" are block numbers, from no later than to")
+        raise _err(code, "\"from\" and \"to\" are block numbers, from no later than to")
     end = min(end, tip)
     if end - start + 1 > MAX_RANGE:
-        raise _err("UOL-TOKEN-002", "%d blocks asked, at most %d per call: narrow \"from\" and \"to\""
+        raise _err(code, "%d blocks asked, at most %d per call: narrow \"from\" and \"to\""
                    % (end - start + 1, MAX_RANGE))
+    return start, end
+
+
+def evm(chain: str, urls: list, address: str, opts: dict, network: str | None = None) -> dict:
+    owner = uol_address.validate(chain, address, strict=False)["address"]
+    uol_rpc.check_network(chain, network, urls)
+    start, end = window(chain, urls, opts, network)
     me = "0x" + owner.lower()[2:].rjust(64, "0")
     known = []
     for c in opts.get("contracts") or []:
@@ -132,13 +140,13 @@ def evm(chain: str, urls: list, address: str, opts: dict, network: str | None = 
             row["ids"].append(token_id)
 
     for direction, topics in (("received", [TRANSFER, None, me]), ("sent", [TRANSFER, me])):
-        for log in _logs(chain, urls, network, topics, start, end):
+        for log in logs(chain, urls, network, topics, start, end):
             if len(log["topics"]) == 4:
                 note(log["contract"], "erc721", direction, log["block"], str(int(log["topics"][3], 16)))
             elif len(log["topics"]) == 3:
                 note(log["contract"], "erc20", direction, log["block"])
     for direction, topics in (("received", [[SINGLE, BATCH], None, None, me]), ("sent", [[SINGLE, BATCH], None, me])):
-        for log in _logs(chain, urls, network, topics, start, end):
+        for log in logs(chain, urls, network, topics, start, end):
             ids = []
             if log["topics"][0] == SINGLE:
                 data = log["data"][2:]

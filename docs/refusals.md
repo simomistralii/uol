@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-251 codes in 44 groups.
+257 codes in 45 groups.
 
 ## ABI
 
@@ -51,6 +51,17 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-AIRGAP-001` | _(message assembled at run time)_ | `sidecar/uol_sidecar.py` |
+
+## APPROVE
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-APPROVE-001` | this transaction lets %s move an unlimited amount of this token, now and later; approve | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-002` | this transaction lets %s move every token of this collection, now and later; if that is | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-003` | the spender %s is %s, not a contract: an approval to a plain address is how most token | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-004` | %d approvals in this range, at most %d: narrow it | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-005` | the node's answer to getTokenAccountsByOwner has no list of accounts | `sidecar/uol_approvals.py` |
+| `UOL-APPROVE-006` | %s has no token approvals (EVM and Solana do) | `sidecar/uol_approvals.py` |
 
 ## ARITY
 
@@ -450,7 +461,7 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-TOKEN-001` | %s has no token standard UOL reads (EVM and Solana do) | `sidecar/uol_tokens.py` |
-| `UOL-TOKEN-002` | %d transfers in this range, at most %d: narrow it with \ | `sidecar/uol_tokens.py` |
+| `UOL-TOKEN-002` | %d token contracts in this range, at most %d: narrow it | `sidecar/uol_tokens.py` |
 | `UOL-TOKEN-003` | the node's answer to getTokenAccountsByOwner has no list of accounts | `sidecar/uol_tokens.py` |
 
 ## TRY
