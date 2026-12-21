@@ -18,7 +18,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "crates/uol-abi/src", "sidecar")
+SOURCES = ("crates/uol-core/src", "crates/uol-cli/src", "crates/uol-abi/src", "crates/uol-signer/src", "sidecar")
 TARGET = os.path.join(ROOT, "docs", "refusals.md")
 #: the README quotes the count, and a hand-typed number drifts; this keeps it true
 README = os.path.join(ROOT, "README.md")

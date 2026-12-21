@@ -1643,6 +1643,32 @@ impl<'a> Interp<'a> {
                 let params = json!({"vk": vk.to_json(), "proof": proof.to_json(), "public": public.to_json()});
                 Ok(Value::from_json(&self.backend.call("zk.verify_groth16", params)?))
             }
+            "PQ_KEY" => {
+                // pq_key(phrase[, passphrase]): a vault's post-quantum public key
+                // (ML-KEM-768 + secp256k1), derived from its phrase in uol-signer
+                let phrase = self.str_arg(&args[0], "pq_key's phrase")?;
+                let mut params = json!({"phrase": phrase});
+                if args.len() == 2 {
+                    params["passphrase"] = json!(self.str_arg(&args[1], "pq_key's passphrase")?);
+                }
+                Ok(Value::from_json(&self.backend.call("pqbox.key", params)?))
+            }
+            "PQ_SEAL" => {
+                // pq_seal(public, text): text (a phrase, a share) sealed to a vault's key
+                let public = self.str_arg(&args[0], "pq_seal's vault key")?;
+                let text = self.str_arg(&args[1], "pq_seal's text")?;
+                Ok(Value::from_json(&self.backend.call("pqbox.seal", json!({"public": public, "text": text}))?))
+            }
+            "PQ_OPEN" => {
+                // pq_open(phrase, box[, passphrase]): the text, opened with the vault's phrase
+                let phrase = self.str_arg(&args[0], "pq_open's phrase")?;
+                let sealed = self.str_arg(&args[1], "pq_open's box")?;
+                let mut params = json!({"phrase": phrase, "box": sealed});
+                if args.len() == 3 {
+                    params["passphrase"] = json!(self.str_arg(&args[2], "pq_open's passphrase")?);
+                }
+                Ok(Value::from_json(&self.backend.call("pqbox.open", params)?))
+            }
             "SHAMIR_SPLIT" => {
                 // shamir_split(phrase, threshold, count[, passphrase]): SLIP-39
                 // shares of a BIP-39 phrase, made by uol-signer

@@ -183,6 +183,8 @@ pub const LOCALES: &[&str] = &["en", "fr", "ar"];
 
 /// (group, French, Arabic)
 const GROUPS: &[(&str, &str, &str)] = &[
+    ("PQ", "Coffre post-quantique refusé : la phrase du coffre n'est pas une phrase BIP-39 valide, la clé du coffre est mal formée, le texte est vide ou dépasse 4096 octets, ou la boîte ne s'ouvre pas avec cette phrase (autre coffre, ou boîte modifiée).",
+     "خزنة ما بعد الكم مرفوضة: عبارة الخزنة ليست عبارة BIP-39 صحيحة، أو مفتاح الخزنة غير سليم، أو النص فارغ أو يتجاوز 4096 بايت، أو الصندوق لا يُفتح بهذه العبارة (خزنة أخرى، أو صندوق معدَّل)."),
     ("ZK", "Preuve à divulgation nulle refusée : une preuve Groth16 sur BN254, au format de snarkjs (clé de vérification, preuve, entrées publiques en chaînes décimales), avec des points sur leur courbe et des entrées sous l'ordre du groupe.",
      "إثبات المعرفة الصفرية مرفوض: إثبات Groth16 على BN254 بصيغة snarkjs (مفتاح التحقق والإثبات والمدخلات العامة كسلاسل عشرية)، بنقاط على منحناها ومدخلات أصغر من رتبة الزمرة."),
     ("ADDR", "Adresse refusée : son checksum, son réseau ou son type ne correspond pas à la chaîne. Vérifiez l'adresse avant de signer.",

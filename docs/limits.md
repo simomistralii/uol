@@ -218,9 +218,15 @@ Read this before believing anything above.
   refuses one without a trusted ML-DSA key. No chain UOL talks to accepts a
   post-quantum signature on a transaction, so transactions keep their curves.
   An attestation covers the file as it was when signed: a log that grows after
-  it must be signed again. No key encapsulation (ML-KEM) is used yet. The ML-DSA
-  code is RustCrypto `ml-dsa` 0.1, checked against NIST's ACVP vectors, not
-  audited (`docs/deviations.md` sections 58 and 60).
+  it must be signed again. The ML-DSA code is RustCrypto `ml-dsa` 0.1, checked
+  against NIST's ACVP vectors, not audited (`docs/deviations.md` sections 58 and 60).
+- **Post-quantum boxes seal a backup, not a transaction.** `pq_key(phrase)`
+  gives a vault key that joins ML-KEM-768 (FIPS 203) with secp256k1;
+  `pq_seal(key, text)` seals up to 4096 bytes to it and `pq_open(phrase, box)`
+  opens them, in `uol-signer`. The vault is its phrase: there is no other way to
+  open a box, no rotation of a vault key, and nothing that tracks which boxes
+  exist. The ML-KEM code is RustCrypto `ml-kem` 0.3, checked against NIST's ACVP
+  vectors, not audited (`docs/deviations.md` section 91).
 - **MuSig2 is n-of-n, on Bitcoin Taproot key paths.** `musig_key(chain, keys)`
   gives the shared address; `sign([a, b], chain, tx)` spends it in one program,
   and a PSBT with BIP-373 fields carries the two rounds between machines. Each
@@ -308,8 +314,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 733 Python tests: the demo in three languages, the chain table, the
-- 733 Python tests: the demo in three languages, the chain table, the
+- 735 Python tests: the demo in three languages, the chain table, the
+- 735 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

@@ -3307,3 +3307,48 @@ in parallel) unchanged, with the real-node spends of sections 64 to 67.
 **What it is not.** The Python reference, used when `uol-signer` is not built,
 still seals with the stream of earlier builds, since the standard library has no
 AEAD. The memory of used nonces still lasts as long as the signer process.
+
+## 91. Post-quantum backups: a box sealed to a hybrid ML-KEM-768 vault key
+
+**What the specification asks.** Post-quantum cryptography where it protects
+something today (requirement 10), and backups of a phrase that outlive the
+machine that made them (requirement 14).
+
+**What this build does.** A backup kept for years is the one thing an attacker
+can store now and open later, once a quantum computer breaks elliptic curves.
+Now the owner having said yes to the crate (21 December 2026), `uol-signer`
+seals text to a vault with RustCrypto's `ml-kem` (FIPS 203), in three builtins:
+
+- `pq_key(phrase[, passphrase])` derives the vault from a BIP-39 phrase: an
+  ML-KEM-768 key from HMAC-SHA512 of the seed over `uol/pqbox/ml-kem-768`, and a
+  secp256k1 key from HMAC-SHA256 of the seed over `uol/pqbox/secp256k1` and a
+  counter. It gives the public key (`uol-pqkey1:` then hex, 1217 bytes) and an
+  8-byte fingerprint. The key can be shared; only the phrase opens a box.
+- `pq_seal(key, text)` encapsulates to the ML-KEM half, makes an ephemeral
+  secp256k1 key for the other half, and derives the box key as HMAC-SHA256 of
+  both shared secrets over the key's hash, the ML-KEM ciphertext and the
+  ephemeral key, as the IETF's X-Wing and the TLS hybrids combine theirs. The
+  text (1 to 4096 bytes) is sealed with ChaCha20-Poly1305 under a fresh nonce.
+  It needs no secret and runs in any mode that may hold key material.
+- `pq_open(phrase, box[, passphrase])` gives the text and the fingerprint back.
+  Another vault, one changed byte or a truncated box is refused with
+  `UOL-PQ-004`, before any text is returned.
+
+The box holds while either half holds: a quantum computer that breaks
+secp256k1 still faces ML-KEM, and a flaw found in ML-KEM still faces
+secp256k1. The phrase and the text never reach the Python sidecar: the three
+calls are answered in-process by `uol-signer`, as the Shamir calls are. A read
+or audit program may not call them (`UOL-MODE-003`), a sign program only inside
+`secure { }` (`UOL-SEC-003`), and what `pq_open` returns must be `@secret`.
+
+The proofs: in Rust, NIST's ACVP vectors for ML-KEM-768 (key generation from
+seeds, encapsulation, decapsulation including modified ciphertexts, and the
+encapsulation-key check), a box that opens with its vault and is refused with
+another phrase, another passphrase, a changed byte or a cut one; end to end,
+`examples/pqbackup.uol` sealing and opening a sentence, and the mode, secure-block
+and wrong-vault refusals.
+
+**What it is not.** No chain accepts ML-KEM, so this protects backups, not
+transactions. A vault has no rotation: a new phrase means sealing every box
+again, and nothing lists which boxes exist. `ml-kem` 0.3 is checked against
+NIST's vectors, not audited, and is not measured by `uol-ct` yet.

@@ -1061,6 +1061,30 @@ class ProvenChains(unittest.TestCase):
         out = run_uol("run", os.path.join(EXAMPLES, "shamir.uol"), "--airgap").stdout.strip().splitlines()
         self.assertEqual(out, ["shares: 3, any 2 recover the phrase", "shares 3 and 1 give the same phrase: true"])
 
+    def test_a_post_quantum_box_opens_with_its_vault(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "pqbackup.uol"), "--airgap").stdout.strip().splitlines()
+        self.assertEqual(out, ["vault 40e7b044e7a0b87b", "opened by the same vault: true", "text comes back: true"])
+
+    def test_a_post_quantum_box_refuses_another_vault_and_read_programs(self):
+        about = " ".join(["abandon"] * 11 + ["about"])
+        other = " ".join(["zoo"] * 11 + ["wrong"])
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "p.uol")
+            with open(path, "w") as f:
+                f.write('mode sign\nsecure {\n  let k = pq_key("%s")\n  let s = pq_seal(k["public"], "hi")\n'
+                        '  @secret let o = pq_open("%s", s["box"])\n}\n' % (about, other))
+            proc = run_uol("run", path, "--airgap", expect_ok=False)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("UOL-PQ-004", proc.stderr + proc.stdout)
+            with open(path, "w") as f:
+                f.write('mode read\nlet k = pq_key("%s")\n' % about)
+            proc = run_uol("check", path, expect_ok=False)
+            self.assertIn("UOL-MODE-003", proc.stderr + proc.stdout)
+            with open(path, "w") as f:
+                f.write('mode sign\nlet k = pq_key("%s")\n' % about)
+            proc = run_uol("check", path, expect_ok=False)
+            self.assertIn("UOL-SEC-003", proc.stderr + proc.stdout)
+
     def test_musig_shared_address_is_the_same_in_any_order(self):
         out = run_uol("run", os.path.join(EXAMPLES, "musig.uol"), "--read-only").stdout.strip().splitlines()
         self.assertEqual(out[0], "signers  2")

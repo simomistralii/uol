@@ -448,3 +448,97 @@ fn a_nonce_sealed_by_an_earlier_build_still_opens_once() {
                                          "pubnonce": hex(&pubn), "b": one, "e": one, "a": one, "g": one}));
     assert!(odd["error"].as_str().unwrap().contains("125 bytes"));
 }
+
+#[test]
+#[allow(deprecated)]
+fn ml_kem_768_nist_acvp_vectors() {
+    // NIST ACVP's own vectors for FIPS 203, ML-KEM-768 (tests/vectors/ml-kem)
+    use ml_kem::{Decapsulate, ExpandedKeyEncoding, KeyExport};
+    use sha2::{Digest, Sha256};
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectors/ml-kem/ml-kem-768.json");
+    let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let h = |k: &serde_json::Value| unhex(k.as_str().unwrap()).unwrap().to_vec();
+    type Ek = ml_kem::ml_kem_768::EncapsulationKey;
+    type Dk = ml_kem::ml_kem_768::DecapsulationKey;
+    for case in data["keygen"].as_array().unwrap() {
+        let mut seed = ml_kem::Seed::default();
+        seed[..32].copy_from_slice(&h(&case["d"]));
+        seed[32..].copy_from_slice(&h(&case["z"]));
+        let dk = Dk::from_seed(seed);
+        assert_eq!(hex(&Sha256::digest(dk.encapsulation_key().to_bytes())), case["ek_sha256"].as_str().unwrap().to_lowercase());
+        assert_eq!(hex(&Sha256::digest(dk.to_expanded_bytes())), case["dk_sha256"].as_str().unwrap().to_lowercase());
+    }
+    for case in data["encap"].as_array().unwrap() {
+        let mut ek_bytes = ml_kem::array::Array::default();
+        ek_bytes.copy_from_slice(&h(&case["ek"]));
+        let ek = Ek::new(&ek_bytes).unwrap();
+        let mut m = ml_kem::B32::default();
+        m.copy_from_slice(&h(&case["m"]));
+        let (c, k) = ek.encapsulate_deterministic(&m);
+        assert_eq!(hex(&c[..]), case["c"].as_str().unwrap().to_lowercase());
+        assert_eq!(hex(&k[..]), case["k"].as_str().unwrap().to_lowercase());
+    }
+    for case in data["decap"].as_array().unwrap() {
+        let mut dk_bytes = ml_kem::array::Array::default();
+        dk_bytes.copy_from_slice(&h(&case["dk"]));
+        let dk = Dk::from_expanded_bytes(&dk_bytes).unwrap();
+        let mut c = ml_kem::ml_kem_768::Ciphertext::default();
+        c.copy_from_slice(&h(&case["c"]));
+        // a modified ciphertext gives the implicit-rejection key, which the vector names
+        assert_eq!(hex(&dk.decapsulate(&c)[..]), case["k"].as_str().unwrap().to_lowercase(), "{:?}", case["reason"]);
+    }
+    let mut checked = 0;
+    for case in data["ek_check"].as_array().unwrap() {
+        let mut ek_bytes = ml_kem::array::Array::default();
+        ek_bytes.copy_from_slice(&h(&case["ek"]));
+        assert_eq!(Ek::new(&ek_bytes).is_ok(), case["passed"].as_bool().unwrap(), "{:?}", case["reason"]);
+        checked += 1;
+    }
+    assert!(checked >= 5);
+}
+
+#[test]
+fn a_post_quantum_box_opens_with_its_vault_only() {
+    use uol_signer::pqbox;
+    let vault = ABANDON;
+    let other = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+    let not_a_phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon";
+    let key = pqbox::key(vault, "").unwrap();
+    let public = key["public"].as_str().unwrap().to_string();
+    assert!(public.starts_with("uol-pqkey1:"));
+    assert_eq!(unhex(&public[11..]).unwrap().len(), 1184 + 33);
+    // the same phrase gives the same key; a passphrase gives another
+    assert_eq!(pqbox::key(vault, "").unwrap()["public"], key["public"]);
+    assert_ne!(pqbox::key(vault, "TREZOR").unwrap()["public"], key["public"]);
+    let secret = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    let sealed = pqbox::seal(&public, secret).unwrap();
+    let b = sealed["box"].as_str().unwrap().to_string();
+    assert!(!b.contains("legal") && b.starts_with("uol-pqbox1:"));
+    // two seals of one text differ
+    assert_ne!(pqbox::seal(&public, secret).unwrap()["box"], sealed["box"]);
+    assert_eq!(pqbox::open(vault, "", &b).unwrap()["text"], secret);
+    assert!(pqbox::open(not_a_phrase, "", &b).unwrap_err().starts_with("UOL-PQ-001"));
+    assert!(pqbox::open(other, "", &b).unwrap_err().contains("another vault"));
+    assert!(pqbox::open(vault, "TREZOR", &b).unwrap_err().contains("another vault"));
+    // every byte is covered: a change anywhere fails to open
+    let raw = unhex(&b[11..]).unwrap().to_vec();
+    for at in [0usize, 1, 500, 1088, 1089, 1122, 1130, raw.len() - 1] {
+        let mut bent = raw.clone();
+        bent[at] ^= 1;
+        assert!(pqbox::open(vault, "", &format!("uol-pqbox1:{}", hex(&bent))).is_err(), "byte {}", at);
+    }
+    assert!(pqbox::seal(&public, "").unwrap_err().starts_with("UOL-PQ-003"));
+    assert!(pqbox::seal(&public, &"x".repeat(4097)).unwrap_err().starts_with("UOL-PQ-003"));
+    assert!(pqbox::seal(&public[..100], secret).unwrap_err().starts_with("UOL-PQ-002"));
+    assert!(pqbox::seal("uol-pqkey1:zz", secret).unwrap_err().starts_with("UOL-PQ-002"));
+    let mut bad_ek = unhex(&public[11..]).unwrap().to_vec();
+    bad_ek[0] = 0xff;
+    bad_ek[1] = 0xff;
+    assert!(pqbox::seal(&format!("uol-pqkey1:{}", hex(&bad_ek)), secret).unwrap_err().contains("ML-KEM"));
+    assert!(pqbox::open(vault, "", "uol-pqbox1:00").unwrap_err().starts_with("UOL-PQ-004"));
+    // a box cut short anywhere is refused, never read past its end
+    for len in [1usize, 1089, 1122, 1134, raw.len() - 1] {
+        let cut = format!("uol-pqbox1:{}", hex(&raw[..len]));
+        assert!(pqbox::open(vault, "", &cut).unwrap_err().starts_with("UOL-PQ-004"), "length {}", len);
+    }
+}
