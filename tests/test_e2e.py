@@ -1061,6 +1061,41 @@ class ProvenChains(unittest.TestCase):
             os.unlink(f.name)
         self.assertEqual(out, ["complete true fee 1000", "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk 20000"], out)
 
+    def test_musig2_rounds_on_two_machines_each_with_its_own_key(self):
+        # BIP-373: one PSBT goes from machine to machine; each holds one key and
+        # keeps its own secret nonce (a state directory per machine), offline
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_musig_psbt as helper
+        text, _ = helper.make_psbt()
+        machines = {"a": (helper.A, tempfile.mkdtemp()), "b": (helper.B, tempfile.mkdtemp())}
+
+        def turn(who, psbt, round_):
+            phrase, state = machines[who]
+            program = ('mode sign\nsecure {\n  @secret let phrase = "%s"\n'
+                       '  let out = sign(phrase, "btc-regtest", {"psbt": "%s", "musig": "%s"})\n'
+                       '  print(out["complete"])\n  print(out["psbt"])\n}\n' % (phrase, psbt, round_))
+            with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as f:
+                f.write(program)
+            try:
+                proc = subprocess.run([BIN, "run", f.name, "--airgap"], capture_output=True, text=True, cwd=ROOT,
+                                      timeout=120, env=dict(os.environ, UOL_STATE_DIR=state))
+            finally:
+                os.unlink(f.name)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout.strip().splitlines()
+
+        try:
+            psbt = turn("a", text, "nonce")[1]
+            psbt = turn("b", psbt, "nonce")[1]
+            psbt = turn("b", psbt, "sign")[1]
+            complete, final = turn("a", psbt, "sign")
+            self.assertEqual(complete, "true")
+            for _phrase, state in machines.values():
+                self.assertEqual(os.listdir(os.path.join(state, "musig")), [])
+        finally:
+            for _phrase, state in machines.values():
+                shutil.rmtree(state, ignore_errors=True)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

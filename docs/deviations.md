@@ -1780,10 +1780,8 @@ runs in every mode. `sign([phrase_a, phrase_b], chain, tx)` builds a spend of
 that address and runs both rounds with the keys present; bitcoind accepts and
 mines it. A list of keys signs transaction maps only (`UOL-MUSIG-003`).
 
-**What it is not.** The rounds across separate machines are not in the language
-yet: the module exposes them, but carrying a public nonce from one machine to
-another needs the BIP-373 PSBT fields, and a signer that stops between rounds
-needs its secret nonce kept safely, which is not built. Deterministic signing
+**What it is not.** The rounds across separate machines came later, in a PSBT
+(section 64). Deterministic signing
 (optional in BIP-327), FROST (RFC 9591) and anything for EVM chains (a contract
 multisig or threshold ECDSA) are not built either.
 
@@ -2053,4 +2051,56 @@ ctgrind-style tools do; that is still missing. SLIP-39's GF(256) arithmetic is
 known not to be constant time (section 59) and is not a target, and the private
 key still passes through the Python process before it reaches `uol-signer`
 (section 45).
+
+## 64. MuSig2 across machines: the two rounds in a PSBT (BIP-373)
+
+**What the specification asks.** Threshold and multisig signing (requirement
+11), where the signers do not share a machine.
+
+**What this build does.** A MuSig2 spend goes from machine to machine in one
+PSBT, with the fields BIP-373 defines:
+
+1. Online, with no key: `psbt(node, shared, {"to": ..., "amount": ...,
+   "musig": [keys]})` builds the PSBT and records the participants
+   (`PSBT_IN_MUSIG2_PARTICIPANT_PUBKEYS`) and the Taproot internal key. The
+   sending address must be the MuSig2 address of those keys (`UOL-MUSIG-004`).
+2. Round 1, on each signer's machine: `sign(key, chain, {"psbt": p, "musig":
+   "nonce"})` adds that signer's public nonce (`PSBT_IN_MUSIG2_PUB_NONCE`),
+   made for the exact sighash of each input. One nonce per signer per PSBT
+   (`UOL-MUSIG-005`).
+3. Round 2, once every nonce is in: `sign(key, chain, {"psbt": p, "musig":
+   "sign"})` adds that signer's partial signature
+   (`PSBT_IN_MUSIG2_PARTIAL_SIG`). The signer who adds the last one verifies
+   every partial signature, aggregates them, checks the Schnorr signature against
+   the output key and the fee against its bounds, and finalises the PSBT into a
+   raw transaction.
+
+Both rounds ask no node, so they run under `--airgap`, and both show the
+outputs and the fee, and check them, before anything is added.
+
+**The secret nonce.** Two partial signatures made with one secret nonce give the
+private key away, so the nonce is what this design protects. Between the rounds
+it is kept on the signer's machine, in `$UOL_STATE_DIR/musig` (default
+`~/.local/state/uol/musig`), in a file only its owner can read, sealed under a
+key derived from the signer's private key and the public nonce, so the file
+alone gives nothing away. It is bound to the message it was made for. In round
+2 the file is overwritten and deleted before the partial signature is computed,
+so a crash halfway through leaves nothing to sign with twice: such a signer
+starts again from round 1 (`UOL-MUSIG-006`). A PSBT whose transaction changed
+between the rounds is refused, and its nonce erased unused (`UOL-MUSIG-007`).
+
+The proofs: two and three signers in every order; a sealed, 0600 nonce file
+that is gone once used; refusals for a missing nonce, a second nonce, a nonce
+used twice, a transaction changed between the rounds, a forged partial
+signature (named by signer) and participants that are not the sending address;
+two `uol run --airgap` programs with separate state directories, as two
+machines; and on regtest, a PSBT built by `psbt.create`, read by bitcoind, both
+rounds on two state directories, and the transaction accepted and mined.
+
+**What it is not.** The PSBT goes from signer to signer: there is no combiner
+that merges copies signed in parallel. The secret nonce sits on disk between
+the rounds, sealed and private but not in a hardware module, so the state
+directory is a secret like a key file. Script-path spends (the tapleaf hash
+form of the fields), FROST for k-of-n and threshold ECDSA for EVM chains are not
+built.
 

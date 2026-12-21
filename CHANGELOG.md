@@ -48,6 +48,12 @@
 
 ### Added
 
+- **MuSig2 across machines (BIP-373).** `psbt(node, shared, {..., "musig":
+  [keys]})` records the participants; `sign(key, chain, {"psbt": p, "musig":
+  "nonce"})` and then `{"musig": "sign"}` run each signer's two rounds on their
+  own machine, and the last signer finalises. The secret nonce is kept sealed
+  and private between the rounds and erased before it signs
+  (`UOL-MUSIG-004` to `007`, `docs/deviations.md` section 64). Proven on regtest.
 - **Constant time, measured.** `uol-ct`, a dudect-style timing test of ECDSA,
   BIP-340, Ed25519, BIP-32 and ML-DSA signing, with a leaky and a constant-time
   control; no leak seen in the constant-time targets at 100,000 measurements,

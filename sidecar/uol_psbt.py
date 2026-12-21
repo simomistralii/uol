@@ -386,6 +386,12 @@ def create(chain: str, from_address: str, tx: dict, urls: list) -> dict:
             # Taproot inputs sign SIGHASH_DEFAULT, which a PSBT says by saying nothing
             entries.append((bytes([IN_SIGHASH_TYPE]), SIGHASH_ALL.to_bytes(4, "little")))
         psbt["inputs"].append(entries)
+    if tx.get("musig") is not None:
+        # several signers on several machines: the PSBT names them (BIP-373)
+        import uol_musig_psbt
+        if not taproot or not isinstance(tx["musig"], list):
+            raise _err("UOL-PSBT-006", "\"musig\" lists the participants' public keys of a MuSig2 Taproot address")
+        uol_musig_psbt.add_participants(psbt, tx["musig"], from_script)
     return {
         "psbt": encode(psbt),
         "from": from_address,
@@ -430,6 +436,13 @@ def sign(mnemonic: str, chain: str, psbt_text: str, opts: dict | None = None) ->
         raise _err("UOL-PSBT-006", "PSBTs are signed for Bitcoin; %s is not supported yet" % family)
     if network == "mainnet":
         raise ValueError("refusing to sign a Bitcoin mainnet transaction: UOL is testnet and regtest only")
+    if opts.get("musig") is not None:
+        # one signer's part of a MuSig2 spend, on that signer's machine (BIP-373)
+        import uol_musig_psbt
+        rounds = {"nonce": uol_musig_psbt.nonce_round, "sign": uol_musig_psbt.sign_round}
+        if opts["musig"] not in rounds:
+            raise _err("UOL-PSBT-006", "\"musig\" is \"nonce\" (round 1) or \"sign\" (round 2)")
+        return rounds[opts["musig"]](mnemonic, chain, psbt_text, opts)
     psbt = decode(psbt_text)
     tx = psbt["tx"]
     acct = uol_crypto.derive_account(mnemonic, chain, opts.get("path"))

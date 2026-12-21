@@ -441,6 +441,41 @@ class Regtest(unittest.TestCase):
         alone = uol_crypto.derive_account(MNEMONIC, "btc-regtest", None)["address"]
         self.assertNotEqual(alone, shared["address"])
 
+    def test_musig2_across_machines_in_a_psbt_is_accepted_by_bitcoind(self):
+        # BIP-373: a PSBT built online with no key, then two rounds on two
+        # "machines" (two state directories), and the result mined by bitcoind
+        import tempfile
+        import uol_crypto
+        import uol_musig
+        import uol_psbt
+        other = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        keys = [uol_crypto.derive_account(m, "btc-regtest", None)["public_key"] for m in (MNEMONIC, other)]
+        shared = uol_musig.shared_key("btc-regtest", keys)
+        self.cli_call("-rpcwallet=test", "sendtoaddress", shared["address"], "0.2")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        made = uol_psbt.create("btc-regtest", shared["address"],
+                               {"to": self.miner, "amount": 40000, "fee": 1500, "musig": keys}, self.urls)
+        # bitcoind reads the PSBT; a version that knows BIP-373 names the field,
+        # an older one keeps it under "unknown" with its key type, 0x1a
+        decoded = json.dumps(json.loads(self.cli_call("decodepsbt", made["psbt"])))
+        self.assertTrue("musig2_participant_pubkeys" in decoded or '"1a' in decoded, decoded[:500])
+        states = [tempfile.mkdtemp(), tempfile.mkdtemp()]
+        text = made["psbt"]
+        for round_ in ("nonce", "sign"):
+            for phrase, state in ((MNEMONIC, states[0]), (other, states[1])):
+                os.environ["UOL_STATE_DIR"] = state
+                try:
+                    out = uol_psbt.sign(phrase, "btc-regtest", text, {"musig": round_})
+                finally:
+                    os.environ.pop("UOL_STATE_DIR", None)
+                text = out["psbt"]
+        self.assertTrue(out["complete"])
+        accepted = json.loads(self.cli_call("testmempoolaccept", json.dumps([out["raw_tx"]])))
+        self.assertTrue(accepted[0]["allowed"], accepted)
+        txid = self.cli_call("sendrawtransaction", out["raw_tx"])
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
+
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class
