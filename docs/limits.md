@@ -151,13 +151,13 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
-- **The phrase stays in uol on the derive and sign paths, not everywhere.**
-  `uol run` keeps a BIP-39 phrase in its own process, with the signer, and the
-  Python sidecar receives a seed handle; new phrases are made in uol too. The
-  SLIP-39 backup builtins (`shamir_split`, `guardians`, `shamir_combine`) still
-  hand the phrase and the shares to Python, the cross-check against
-  hd-wallet-lab does not run for a phrase kept in uol, and `UOL_SIGNER=python`
-  keeps the old path on purpose (`docs/deviations.md` section 76).
+- **The phrase stays in uol, but in the program's memory until the run ends.**
+  `uol run` keeps a BIP-39 phrase in its own process, with the signer: the
+  Python sidecar receives a seed handle, and new phrases and Shamir backups are
+  made in uol. The phrase is a string in the program until the run ends, the
+  cross-check against hd-wallet-lab does not run for it, and
+  `UOL_SIGNER=python` keeps the old path on purpose (`docs/deviations.md`
+  section 76).
 - **Approvals are found in a window of blocks too, and the check before
   signing reads calldata only.** `approvals` lists what is still in force among
   the approvals emitted in up to 10,000 blocks. The check refuses an unlimited

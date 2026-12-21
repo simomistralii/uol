@@ -2699,18 +2699,25 @@ derivation for `deterministic`) and encodes it with the word list. The bytes
 are those of the sidecar's reference, checked on the same seed; the sidecar is
 told only that a phrase of so many words was made, for the audit log.
 
+Shamir backups are made and read in uol as well: `shamir_split`, `guardians`
+and `shamir_combine` never reach the sidecar. The signer splits the phrase's
+entropy into SLIP-39 shares with randomness from the operating system, reads
+the smallest recovery back before handing the shares out, and turns combined
+shares back into the phrase, with the rules and messages the sidecar applied
+(`UOL-SHARE-001`, `-002`, `-004`).
+
 The proofs: a program derives and signs while a wrapper keeps every line the
 sidecar reads, and no two consecutive words of the phrase are in them, while
 the handle is, and the address and signature equal the reference path's
 (`UOL_SIGNER=python`), which does see the phrase; a phrase made with
 `mnemonic(12)` gives the address the reference gives for the same seed, and
 never reaches the sidecar; a phrase with a bad checksum is refused before any
-request; the BIP-39 vectors for the word list and checksum in Rust. Every
-existing test and real-node proof now runs through this path.
+request; a split, a guardian plan and a recovery leave no phrase and no
+backup request in the sidecar's input, and every rule of the backups is
+refused with its code; the BIP-39 vectors for the word list and checksum in
+Rust. Every existing test and real-node proof now runs through this path.
 
-**What it is not.** The SLIP-39 builtins (`shamir_split`, `guardians`,
-`shamir_combine`) still give the phrase and the shares to the sidecar, which
-checks each split by reading it back. A phrase kept in uol is not compared
+**What it is not.** A phrase kept in uol is not compared
 with hd-wallet-lab's derivation, which needs the phrase; that cross-check
 still runs on the reference path, and the signer's derivation is held to the
 BIP-32 and SLIP-0010 vectors. A non-English or non-ASCII phrase is refused on
