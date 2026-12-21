@@ -68,6 +68,16 @@ class Round(unittest.TestCase):
                                                         5000, bytes(range(32))))
         self.assertEqual((m[4], m[5], m[6]), (uol_crypto.b58decode(self.payer), "uol", 1))
 
+    def test_the_request_as_an_animated_qr_code(self):
+        req = self.request(max_fragment=30)
+        self.assertGreater(len(req["parts"]), 2)
+        self.assertTrue(all(p.startswith("ur:sol-sign-request/") for p in req["parts"]))
+        # in any order; frames missing are tested on fixed vectors in test_fountain,
+        # since the request's random id decides which fragments each frame mixes
+        signed = uol_airgap.sign(PHRASE, "sol-devnet", req["parts"][::-1])
+        done = uol_airgap.attach(req["parts"][::-1], signed["signature"])
+        self.assertEqual(done["raw_tx"], signed["raw_tx"])
+
     def test_the_request_layout_is_keystones(self):
         _t, m = uol_ur.decode(self.request(xfp="12345678")["request"], ag.REQUEST)
         self.assertEqual(sorted(m), [1, 2, 3, 4, 5, 6])

@@ -143,6 +143,26 @@ class Steps(unittest.TestCase):
         self.assertEqual((joined["raw_tx"], joined["hash"]), (signed["raw_tx"], signed["hash"]))
         self.assertTrue(joined["signature_checked"])
 
+    def test_the_request_as_an_animated_qr_code(self):
+        req = self.request({"to": TO, "value": 10 ** 15, "max_fragment": 40})
+        parts = req["parts"]
+        self.assertGreater(len(parts), 2)
+        self.assertTrue(all(p.startswith("ur:eth-sign-request/") and p.count("/") == 2 for p in parts))
+        self.assertEqual(ur.decode(parts), ur.decode(req["request"]), "the parts carry the request itself")
+        # the signer reads the frames it caught, in any order (frames missing are
+        # tested on fixed vectors in test_fountain: the request's random id decides
+        # which fragments each frame mixes)
+        caught = parts[::-1]
+        signed = self.sign(caught)
+        self.assertEqual(signed["raw_tx"], self.sign(req["request"])["raw_tx"])
+        joined = ag.attach(caught, [signed["signature"]])
+        self.assertEqual(joined["raw_tx"], signed["raw_tx"])
+        # by default one fragment of 200 bytes carries a transfer: one UR, alone
+        plain = self.request()
+        self.assertEqual(plain["parts"], [plain["request"]])
+        self.assertEqual(code(self.request, {"to": TO, "value": 1, "max_fragment": 5}), "UOL-UR-004")
+        self.assertEqual(code(self.sign, parts[:1]), "UOL-UR-006")
+
     def test_the_request_is_erc_4527(self):
         req = self.request({"to": TO, "value": 7, "path": "m/44'/60'/0'/0/1", "xfp": "73c5da0a"},
                            frm=uol_crypto.derive_account(J, "eth-devnet", "m/44'/60'/0'/0/1")["address"])

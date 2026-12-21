@@ -150,7 +150,9 @@ def request(chain: str, from_addr: str, tx: dict, urls: list) -> dict:
             4: payer, 5: ORIGIN, 6: SIGN_TRANSACTION}
     text = uol_ur.encode(REQUEST, body)
     out = _show(_decode_request(text))
-    out.update({"request": text, "network": cluster, "signed_locally": False,
+    import uol_airgap
+    out.update({"request": text, "parts": uol_airgap.parts_of(REQUEST, body, tx), "network": cluster,
+                "signed_locally": False,
                 "last_valid_block_height": latest["value"].get("lastValidBlockHeight")})
     return out
 

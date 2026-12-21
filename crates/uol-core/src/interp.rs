@@ -1132,12 +1132,13 @@ impl<'a> Interp<'a> {
                         // an eth-sign-request (ERC-4527) is signed offline: the
                         // key signs what the request says, after it is checked,
                         // and no node is asked anything (this runs under --airgap)
-                        let request = match payload.get("request") {
-                            Some(Value::Str(r)) => r.clone(),
-                            _ => {
+                        // one UR, or the list of the parts of an animated QR code
+                        let request = match payload.get("request").and_then(ur_text) {
+                            Some(r) => r,
+                            None => {
                                 return Err(Diagnostic::new(
                                     "UOL-UR-001",
-                                    "the request field given to sign must be the eth-sign-request's text (ur:...)".to_string(),
+                                    "the request field given to sign must be the request's text (ur:...), or the list of its parts".to_string(),
                                     1,
                                     1,
                                 ))
@@ -1463,29 +1464,31 @@ impl<'a> Interp<'a> {
             "ATTACH_SIGNATURE" => {
                 // attach_signature(request, signature): the signed transaction,
                 // once the signature recovers to the request's own address
-                let request = match self.eval(&args[0])? {
-                    Value::Str(s) => s,
-                    m @ Value::Map(_) => match m.get("request") {
-                        Some(Value::Str(s)) => s.clone(),
-                        _ => {
-                            return Err(Diagnostic::new(
-                                "UOL-UR-001",
-                                "attach_signature takes the request's text (ur:eth-sign-request/...) or the map sign_request returned".to_string(),
-                                1,
-                                1,
-                            ))
-                        }
-                    },
-                    other => {
-                        return Err(Diagnostic::new(
-                            "UOL-UR-001",
-                            format!("attach_signature's request must be text, got a {}", other.type_name()),
-                            1,
-                            1,
-                        ))
-                    }
+                let req_value = self.eval(&args[0])?;
+                let request = match &req_value {
+                    m @ Value::Map(_) => m.get("request").and_then(ur_text),
+                    other => ur_text(other),
                 };
-                let signature = self.str_arg(&args[1], "attach_signature's signature")?;
+                let Some(request) = request else {
+                    return Err(Diagnostic::new(
+                        "UOL-UR-001",
+                        format!(
+                            "attach_signature takes the request's text (ur:...), the list of its parts, or the map sign_request returned; got a {}",
+                            req_value.type_name()
+                        ),
+                        1,
+                        1,
+                    ));
+                };
+                let sig_value = self.eval(&args[1])?;
+                let Some(signature) = ur_text(&sig_value) else {
+                    return Err(Diagnostic::new(
+                        "UOL-UR-001",
+                        format!("attach_signature's signature must be text (ur:...) or the list of its parts, got a {}", sig_value.type_name()),
+                        1,
+                        1,
+                    ));
+                };
                 Ok(Value::from_json(&self.backend.call("airgap.attach", json!({"request": request, "signature": signature}))?))
             }
             "STREAM" => {
@@ -2223,4 +2226,19 @@ fn check_address(chain: &str, addr: &str, strict: bool) -> Result<()> {
     address::validate(chain, addr, strict)
         .map(|_| ())
         .map_err(|r| Diagnostic::new(r.code, r.message, 1, 1))
+}
+
+/// A UR as the sidecar reads it: one text, or the non-empty list of the parts
+/// of an animated QR code. Anything else is None.
+fn ur_text(v: &Value) -> Option<serde_json::Value> {
+    use serde_json::Value as J;
+    match v {
+        Value::Str(s) => Some(J::String(s.clone())),
+        Value::List(items) if !items.is_empty() => items
+            .iter()
+            .map(|i| i.as_str().map(|s| J::String(s.to_string())))
+            .collect::<Option<Vec<_>>>()
+            .map(J::Array),
+        _ => None,
+    }
 }

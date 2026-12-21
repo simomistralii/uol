@@ -236,13 +236,16 @@ Read this before believing anything above.
   `sign(key, chain, {"psbt": ...})` signs it offline with no node. PSBT v2,
   Taproot script paths and an in-language broadcast of a PSBT signed on another
   machine are not built (`docs/deviations.md` sections 46 and 47).
-- **Air-gapped EVM signing reads and writes single-part QR texts.**
+- **Air-gapped signing reads and writes QR texts, animated ones included.**
   `sign_request`, `sign` with `{"request": ...}` and `attach_signature` speak
   ERC-4527 (`eth-sign-request`, `eth-signature`) for EIP-1559 transfers and
-  calls with no access list. Animated multi-part QR codes, messages, typed data
-  and legacy transactions are not read; Solana has its own QR format, below
-  (section 79). No hardware wallet has been tested against either
-  (`docs/deviations.md` section 72).
+  calls with no access list, and Keystone's `sol-sign-request` for a SOL
+  transfer (section 79). A request also comes as the frames of an animated QR
+  code (`parts`, BCR-2020-005's fountain code, checked against the reference's
+  own vectors), and a list of frames is read in any order with some missing
+  (section 82). Messages, typed data and legacy transactions are not read; UOL
+  does not draw or scan the QR codes themselves, and no hardware wallet has been
+  tested against it (`docs/deviations.md` section 72).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The seed and the private keys stay
@@ -280,8 +283,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 648 Python tests: the demo in three languages, the chain table, the
-- 648 Python tests: the demo in three languages, the chain table, the
+- 665 Python tests: the demo in three languages, the chain table, the
+- 665 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

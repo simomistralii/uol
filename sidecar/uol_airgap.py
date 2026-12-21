@@ -130,7 +130,19 @@ def _show(req: dict) -> dict:
 
 
 def _is_sol(text) -> bool:
-    return isinstance(text, str) and text.lower().startswith("ur:sol-sign-request/")
+    # one UR, or the parts of an animated QR code: their type is in each part
+    if isinstance(text, (list, tuple)):
+        return bool(text) and all(_is_sol(t) for t in text)
+    return isinstance(text, str) and text.strip().lower().startswith("ur:sol-sign-request/")
+
+
+def parts_of(ur_type: str, body, tx: dict) -> list:
+    """The request as an animated QR code: a list of parts, or one UR alone
+    when it fits in one fragment (`max_fragment` bytes, 200 by default)."""
+    size = tx.get("max_fragment")
+    if size is not None and (isinstance(size, bool) or not isinstance(size, int) or not 10 <= size <= 2000):
+        raise _err("UOL-UR-004", "\"max_fragment\" is a number of bytes from 10 to 2000")
+    return uol_ur.encode_parts(ur_type, body, size)
 
 
 def request(chain: str, from_addr: str, tx: dict, urls: list) -> dict:
@@ -163,7 +175,8 @@ def request(chain: str, from_addr: str, tx: dict, urls: list) -> dict:
     text = uol_ur.encode(REQUEST, body)
     out = _show(_decode_request(text))
     out.update(prep["extra"])
-    out.update({"request": text, "unsigned": "0x" + unsigned.hex(), "signed_locally": False})
+    out.update({"request": text, "parts": parts_of(REQUEST, body, tx), "unsigned": "0x" + unsigned.hex(),
+                "signed_locally": False})
     return out
 
 

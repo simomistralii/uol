@@ -2924,3 +2924,45 @@ memory for as long as the program holds it, and the Python sidecar, which no
 longer sees a phrase (section 76), is not hardened in this way. Memory is not
 locked, so a live block can still be written to swap. Wiping every block costs a
 little time on each free. macOS and Windows get the wipe but not the hardening.
+
+## 82. Animated QR codes: multi-part URs, with the fountain code of BCR-2020-005
+
+**What the specification asks.** An air-gapped workflow (requirement 19): the
+machine that holds the key never touches a network, and what crosses the gap
+travels as QR codes.
+
+**What this build does.** Until now UOL read and wrote single-part URs only,
+and refused a part of an animated QR code (`UOL-UR-002`). A request larger than
+one QR code comfortably holds, or one read by a camera that misses frames,
+needs the multi-part form that hardware wallets use: `ur:type/seqNum-seqLen/...`.
+
+`sidecar/uol_fountain.py` implements BCR-2020-005's fountain code as
+Blockchain Commons' reference (`bc-ur`) does: the message is cut into equal
+fragments; the first parts carry one fragment each, and every later part XORs
+several, chosen by xoshiro256** seeded with SHA-256 of the part's number and
+the message's CRC-32, a degree drawn by the alias method from weights 1/n, and
+a shuffle. Each step is checked against the reference's own test vectors
+(`tests/vectors/ur/fountain.json`): the generator, the sampler, the shuffle,
+the fragment length, 200 degrees, the fragments of 30 parts, and 20 parts as
+numbers and as UR text, byte for byte.
+
+`sign_request` now returns `parts` beside `request`: the request as frames of
+`max_fragment` bytes (200 by default, 10 to 2000), every fragment once and then
+as many mixed frames again, or the single UR alone when it fits in one.
+`sign(phrase, chain, {"request": ...})` and `attach_signature` take either one
+UR or the list of frames a camera caught, in any order, repeated or with some
+missing. The decoder peels what it can and finishes with Gaussian elimination
+over GF(2), so it rebuilds the message as soon as the frames determine it.
+Frames of two messages are refused (`UOL-UR-007`), too few frames say how many
+fragments are known (`UOL-UR-006`), and the rebuilt message must match the
+CRC-32 its frames announce. Bounds are checked first: at most 1024 fragments,
+64 KiB and 4096 frames.
+
+The proofs: the reference vectors; decoding in any order, from random subsets,
+upper case and with repeats; every refusal; the EVM and Solana requests signed
+and attached from their frames; and `examples/airgap.evm.uol`, now passing the
+frames, mined on anvil.
+
+**What it is not.** UOL produces and reads the text of each frame: drawing the
+QR codes and reading them with a camera is the host's. No hardware wallet has
+been tested against these frames, only the reference's vectors.
