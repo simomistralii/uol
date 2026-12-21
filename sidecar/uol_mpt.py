@@ -178,6 +178,12 @@ def _check_node(node) -> None:
 def verify_path(root: bytes, key: bytes, proof: list):
     """Walk `proof` from `root` along keccak(key). Returns the value at the leaf,
     or None when the proof shows the key is absent."""
+    if root == EMPTY_TRIE:
+        # the empty trie holds nothing: its proof is nothing, or its one node,
+        # the empty string, whose hash is the root (an account with no storage)
+        if proof in ([], [b"\x80"]):
+            return None
+        raise _err("UOL-PROOF-102", "the trie is empty, and the proof goes on")
     path = _nibbles(keccak(key))
     want = root
     i = 0

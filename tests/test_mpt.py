@@ -177,6 +177,17 @@ class Trie(unittest.TestCase):
         self.assertIn("UOL-PROOF-104", str(ctx.exception))
 
 
+class EmptyStorage(unittest.TestCase):
+    def test_a_slot_of_an_account_with_no_storage_is_proven_zero(self):
+        # nodes answer with no proof, or with the empty trie's one node (0x80)
+        for proof in ([], ["0x80"]):
+            self.assertEqual(m.check_storage(m.EMPTY_TRIE, {"key": "0x0", "value": "0x0", "proof": proof}), 0)
+        with self.assertRaises(ValueError):
+            m.check_storage(m.EMPTY_TRIE, {"key": "0x0", "value": "0x5", "proof": []})
+        with self.assertRaises(ValueError):
+            m.check_storage(m.EMPTY_TRIE, {"key": "0x0", "value": "0x0", "proof": ["0x80", "0x80"]})
+
+
 class Header(unittest.TestCase):
     def test_ethereum_mainnet_block_1_hashes_to_its_hash(self):
         block = {

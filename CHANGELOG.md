@@ -27,6 +27,10 @@
 
 ### Fixed
 
+- **A storage slot of an account with no storage is proven zero.** The
+  EIP-1186 check refused the empty trie's proof (no node, or its one node, the
+  empty string), so `account_proof` failed for any slot of an ordinary
+  account; `examples/account_proof.uol` now runs on anvil in the tests.
 - **`examples/send.sol.uol` signs on `sol-local`.** It named the chain `sol`,
   which names no network and has been refused since chains carry one, and a
   devnet node, which a local validator is not; it now runs on the validator in
