@@ -115,6 +115,8 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol attest verify <file> --trust <keys>` | check that file and its `.sig` against keys you trust; `--strict-pqc` demands the ML-DSA key |
 | `uol frost deal --chain btc-regtest --threshold K --count N --dir DIR` | a new K-of-N Taproot key (FROST): one secret share file per signer and a public `group.json` with the address |
 | `uol frost dkg begin`, then `round2`, then `finish` | the same key with no dealer: each participant runs the three steps on their own machine and compares the printed fingerprint |
+| `uol psbt combine <a.psbt> <b.psbt> ... --out PATH` | merge copies of one PSBT signed in parallel; a MuSig2 spend is finished once every partial signature is in |
+| `uol frost finalize <group.json> <tx.psbt>` | finish a FROST spend whose shares were combined |
 | `uol frost check <share.json>` | check a share against the group's commitment before trusting it |
 | `uol frost nonce <share.json> <tx.psbt>` then `uol frost sign <share.json> <tx.psbt>` | one signer's two rounds on a PSBT built with `"frost": group_key`; the last signer finalises it |
 | `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |

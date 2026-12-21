@@ -48,6 +48,12 @@
 
 ### Added
 
+- **Signing in parallel.** `uol psbt combine` merges copies of one PSBT that
+  signers filled at the same time (BIP-174's combiner), refusing any field two
+  copies disagree on, and finishes a MuSig2 spend once every partial signature
+  is in; `uol frost finalize` finishes a FROST one with the group's public file
+  (`UOL-PSBT-010`, `UOL-PSBT-011`, `docs/deviations.md` section 67). Checked
+  against bitcoind's `combinepsbt` on regtest.
 - **FROST signs in Rust.** The nonces, their commitments and each signature
   share are computed by `uol-signer` with `k256`, and `uol-ct` measures both
   steps (`frost-commit`, `frost-sign-share`): no timing leak seen. Every

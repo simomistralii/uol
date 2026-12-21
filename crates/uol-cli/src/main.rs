@@ -29,6 +29,8 @@ uol - Universal One Language (Phase 1)
   uol attest verify <file> --trust <keys.txt> [--strict-pqc]   check <file>.sig against trusted keys
   uol frost deal --chain btc-regtest --threshold K --count N --dir DIR   a new K-of-N Taproot key, one share file each
   uol frost check <share.json|group.json>   check a share against the group's commitment
+  uol frost finalize <group.json> <tx.psbt> [--out PATH]   finish a PSBT whose shares were combined
+  uol psbt combine <a.psbt> <b.psbt> ... --out PATH   merge copies signed in parallel (BIP-174 combiner)
   uol frost dkg begin --chain btc-regtest --threshold K --count N --id I --dir DIR   a key with no dealer: step 1
   uol frost dkg round2 --dir DIR <round1 files of the others>   step 2: shares, encrypted to each participant
   uol frost dkg finish --dir DIR <round2 files addressed to you>   step 3: this participant's share file
@@ -72,6 +74,7 @@ fn main() -> ExitCode {
         "audit" => cmd_audit(rest),
         "attest" => cmd_attest(rest),
         "frost" => cmd_frost(rest),
+        "psbt" => cmd_psbt(rest),
         "sbom" => cmd_sbom(rest),
         "build" => cmd_build(rest),
         "fmt" => cmd_fmt(rest),
@@ -958,6 +961,7 @@ fn cmd_frost(args: &[String]) -> Result<(), String> {
     let usage = "usage: uol frost deal --chain btc-regtest --threshold K --count N --dir DIR\n       \
                  uol frost check <share.json|group.json>\n       \
                  uol frost dkg begin|round2|finish --dir DIR ...\n       \
+                 uol frost finalize <group.json> <tx.psbt> [--out PATH]\n       \
                  uol frost nonce <share.json> <tx.psbt> [--out PATH]\n       \
                  uol frost sign <share.json> <tx.psbt> [--out PATH]";
     let sub = args.first().cloned().ok_or_else(|| usage.to_string())?;
@@ -1036,6 +1040,22 @@ fn cmd_frost(args: &[String]) -> Result<(), String> {
                 _ => Err(usage.to_string()),
             }
         }
+        "finalize" => {
+            let group = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
+            let file = args.get(2).cloned().ok_or_else(|| usage.to_string())?;
+            let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {}", file, e))?;
+            let data: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&group).map_err(|e| format!("{}: {}", group, e))?)
+                .map_err(|_| format!("{} is not a UOL FROST group file", group))?;
+            let chain = data["chain"].as_str().ok_or_else(|| format!("{} names no chain", group))?.to_string();
+            let out = backend
+                .call("frost.finalize", json!({"group": group, "chain": chain, "psbt": text.trim()}))
+                .map_err(|d| d.to_string())?;
+            let dest = flag_value(args, "--out").unwrap_or(file);
+            std::fs::write(&dest, format!("{}\n", out["psbt"].as_str().unwrap_or(""))).map_err(|e| format!("{}: {}", dest, e))?;
+            println!("complete: every share checked, the BIP-340 signature verifies; psbt written to {}", dest);
+            println!("raw transaction: {}", out["raw_tx"].as_str().unwrap_or("?"));
+            Ok(())
+        }
         "check" => {
             let path = args.get(1).cloned().ok_or_else(|| usage.to_string())?;
             let out = backend.call("frost.check", json!({"path": path})).map_err(|d| d.to_string())?;
@@ -1084,6 +1104,46 @@ fn cmd_frost(args: &[String]) -> Result<(), String> {
         }
         _ => Err(usage.to_string()),
     }
+}
+
+/// The positional arguments after the first `skip`, leaving out flags and their values.
+fn positionals_after(args: &[String], skip: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = skip;
+    while i < args.len() {
+        if args[i].starts_with("--") {
+            i += if args[i].contains('=') { 1 } else { 2 };
+            continue;
+        }
+        out.push(args[i].clone());
+        i += 1;
+    }
+    out
+}
+
+/// `uol psbt combine`: the copies of one PSBT that signers filled in parallel,
+/// merged into one (BIP-174's combiner). No key and no node.
+fn cmd_psbt(args: &[String]) -> Result<(), String> {
+    let usage = "usage: uol psbt combine <a.psbt> <b.psbt> ... --out PATH";
+    if args.first().map(String::as_str) != Some("combine") {
+        return Err(usage.to_string());
+    }
+    let dest = flag_value(args, "--out").ok_or("uol psbt combine needs --out <path for the combined PSBT>")?;
+    let files = positionals_after(args, 1);
+    let mut texts = Vec::new();
+    for f in &files {
+        texts.push(std::fs::read_to_string(f).map_err(|e| format!("{}: {}", f, e))?.trim().to_string());
+    }
+    let sidecar = sidecar_path(args)?;
+    let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
+    let out = backend.call("psbt.combine", json!({"psbts": texts})).map_err(|d| d.to_string())?;
+    std::fs::write(&dest, format!("{}\n", out["psbt"].as_str().unwrap_or(""))).map_err(|e| format!("{}: {}", dest, e))?;
+    println!("combined {} copies of one PSBT ({} inputs) into {}", out["copies"], out["inputs"], dest);
+    if out["complete"] == true {
+        println!("complete: every MuSig2 partial signature checked, the signature verifies");
+        println!("raw transaction: {}", out["raw_tx"].as_str().unwrap_or("?"));
+    }
+    Ok(())
 }
 
 fn cmd_doctor(args: &[String]) -> Result<(), String> {

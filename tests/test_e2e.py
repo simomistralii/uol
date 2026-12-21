@@ -1166,6 +1166,45 @@ class ProvenChains(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+    def test_frost_rounds_in_parallel_with_psbt_combine_and_frost_finalize(self):
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_frost as helper
+        work = tempfile.mkdtemp()
+        try:
+            keys = os.path.join(work, "keys")
+            run_uol("frost", "deal", "--chain", "btc-regtest", "--threshold", "2", "--count", "3", "--dir", keys)
+            with open(os.path.join(keys, "group.json")) as fh:
+                group = json.load(fh)
+            base = os.path.join(work, "tx.psbt")
+            with open(base, "w") as fh:
+                fh.write(helper.make_psbt(group, inputs=1) + "\n")
+
+            def turn(i, round_, src, dst):
+                proc = subprocess.run([BIN, "frost", round_, os.path.join(keys, "share-%d.json" % i), src, "--out", dst],
+                                      capture_output=True, text=True, cwd=ROOT, timeout=120,
+                                      env=dict(os.environ, UOL_STATE_DIR=os.path.join(work, "state-%d" % i)))
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            copies = []
+            for i in (2, 3):
+                copies.append(os.path.join(work, "n%d.psbt" % i))
+                turn(i, "nonce", base, copies[-1])
+            both = os.path.join(work, "both.psbt")
+            self.assertIn("combined 2 copies", run_uol("psbt", "combine", *copies, "--out", both).stdout)
+            signed = []
+            for i in (2, 3):
+                signed.append(os.path.join(work, "s%d.psbt" % i))
+                turn(i, "sign", both, signed[-1])
+            done = os.path.join(work, "done.psbt")
+            run_uol("psbt", "combine", *signed, "--out", done)
+            out = run_uol("frost", "finalize", os.path.join(keys, "group.json"), done).stdout
+            self.assertIn("complete: every share checked", out)
+            self.assertIn("raw transaction: 02000000", out)
+            bad = run_uol("psbt", "combine", base, "--out", os.path.join(work, "x.psbt"), expect_ok=False)
+            self.assertIn("UOL-PSBT-010", bad.stderr)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)

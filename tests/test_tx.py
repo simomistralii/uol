@@ -561,6 +561,42 @@ class Regtest(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+    def test_musig2_rounds_in_parallel_combined_are_accepted_by_bitcoind(self):
+        # BIP-174's combiner: each signer fills their own copy of the PSBT, the
+        # copies are merged, and the combiner finalises the MuSig2 spend
+        import tempfile
+        import uol_crypto
+        import uol_musig
+        import uol_psbt
+        other = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        keys = [uol_crypto.derive_account(m, "btc-regtest", None)["public_key"] for m in (MNEMONIC, other)]
+        shared = uol_musig.shared_key("btc-regtest", keys)
+        self.cli_call("-rpcwallet=test", "sendtoaddress", shared["address"], "0.12")
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        made = uol_psbt.create("btc-regtest", shared["address"],
+                               {"to": self.miner, "amount": 20000, "fee": 1500, "musig": keys}, self.urls)
+        states = {MNEMONIC: tempfile.mkdtemp(), other: tempfile.mkdtemp()}
+        text = made["psbt"]
+        for round_ in ("nonce", "sign"):
+            copies = []
+            for phrase, state in states.items():
+                os.environ["UOL_STATE_DIR"] = state
+                try:
+                    copies.append(uol_psbt.sign(phrase, "btc-regtest", text, {"musig": round_})["psbt"])
+                finally:
+                    os.environ.pop("UOL_STATE_DIR", None)
+            # bitcoind's own combiner reads the copies the same way
+            theirs = json.loads(self.cli_call("combinepsbt", json.dumps(copies)))
+            ours = uol_psbt.combine(copies)
+            if not ours["complete"]:
+                self.assertEqual([sorted(m) for m in uol_psbt.decode(theirs)["inputs"]],
+                                 [sorted(m) for m in uol_psbt.decode(ours["psbt"])["inputs"]])
+            text = ours["psbt"]
+        self.assertTrue(ours["complete"])
+        txid = self.cli_call("sendrawtransaction", ours["raw_tx"])
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "1", self.miner)
+        self.assertEqual(json.loads(self.cli_call("getrawtransaction", txid, "true"))["confirmations"], 1)
+
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class

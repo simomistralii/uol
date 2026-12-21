@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-228 codes in 39 groups.
+230 codes in 39 groups.
 
 ## ABI
 
@@ -323,6 +323,8 @@ raises, both fail the build.
 | `UOL-PSBT-007` | input %d asks for sighash type %d; MuSig2 inputs sign SIGHASH_DEFAULT | `sidecar/uol_musig_psbt.py` |
 | `UOL-PSBT-008` | the psbt field given to sign must be the PSBT's base64 text | `crates/uol-core/src/interp.rs` |
 | `UOL-PSBT-009` | %s %d claims %d sats, more than all the bitcoin there will ever be | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-010` | copy %d is a PSBT of another transaction; only copies of one PSBT combine | `sidecar/uol_psbt.py` |
+| `UOL-PSBT-011` | two copies give different values for the same field (%s, key type | `sidecar/uol_psbt.py` |
 
 ## REORG
 

@@ -321,3 +321,33 @@ def _finalise(psbt: dict, digests: list, spent: list, pkg, opts: dict) -> dict:
     uol_btc.check_fee(fee, sum(o["value"] for o in tx["outputs"] if o["script"] not in own)
                       or sum(o["value"] for o in tx["outputs"]), vsize, opts)
     return {"raw_tx": raw.hex(), "hash": uol_btc._dsha(stripped)[::-1].hex(), "vsize": vsize}
+
+
+def finalize(group_path: str, chain: str, psbt_text: str, opts: dict | None = None) -> dict:
+    """Finish a PSBT whose shares were added in parallel and then combined.
+
+    Needs only the group's public file: every share is checked against its
+    signer's public key, the signature against the output key, the fee against
+    its bounds, before the raw transaction is extracted."""
+    opts = opts or {}
+    network = chain.partition("-")[2]
+    data, pkg = uol_frost.load(group_path, need_share=False)
+    if data["chain"] != chain:
+        raise _err("UOL-FROST-002", "this group is for %s, and the PSBT was given for %s" % (data["chain"], chain))
+    psbt = uol_psbt.decode(psbt_text)
+    spent, digests = _digests(psbt)
+    shown = uol_musig_psbt._show(psbt, spent, network, opts)
+    signers = _signing_set(psbt, spent, pkg)
+    if len(signers) < pkg.threshold:
+        raise _err("UOL-FROST-005", "the PSBT has the commitments of %d signers; this key needs %d"
+                   % (len(signers), pkg.threshold))
+    waiting = _waiting(psbt, spent, pkg)
+    if waiting:
+        raise _err("UOL-FROST-005", "still waiting for the shares of: %s" % ", ".join(map(str, waiting)))
+    out = {"round": "finalize", "signers": signers, "waiting_for": [], "network": network}
+    out.update(shown)
+    final = _finalise(psbt, digests, spent, pkg, opts)
+    out["complete"] = bool(final)
+    out.update(final)
+    out["psbt"] = uol_psbt.encode(psbt)
+    return out

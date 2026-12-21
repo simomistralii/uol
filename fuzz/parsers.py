@@ -245,6 +245,12 @@ def _frost_dkg_round1(data: bytes):
     uol_frost_dkg._parse_round1(parsed)
 
 
+def _psbt_combine(data: bytes):
+    # a valid PSBT combined with a mutated copy of itself: merged or refused
+    import base64 as b64
+    uol_psbt.combine([b64.b64encode(FROST_PSBT).decode(), b64.b64encode(data).decode()])
+
+
 def _mnemonic(data: bytes):
     if not uol_crypto.validate_mnemonic(data.decode("utf-8", errors="replace")):
         raise ValueError("not a valid mnemonic")
@@ -265,6 +271,7 @@ TARGETS = {
     "frost-share": (_frost_share, "frost-share"),
     "frost-psbt": (_frost_psbt, "frost-psbt"),
     "frost-dkg-round1": (_frost_dkg_round1, "frost-dkg-round1"),
+    "psbt-combine": (_psbt_combine, "frost-psbt"),
 }
 
 
