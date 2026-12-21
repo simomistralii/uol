@@ -970,6 +970,7 @@ impl Ctx {
             "CHECKUP" => (2, 3),
             "ATTACH_SIGNATURE" => (2, 2),
             "VERIFY_ROTATION" => (1, 1),
+            "ZK_VERIFY" => (3, 3),
             "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
             "KEY_HANDLE" => (1, 2),
             "SOFTWARE_EXPORT" => (1, 1),

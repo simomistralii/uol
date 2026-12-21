@@ -492,6 +492,37 @@ class Devnet(unittest.TestCase):
         with self.assertRaises(Exception):
             uol_tx.send_raw(self.urls, tampered, 31337)
 
+    def test_groth16_pairings_are_the_evm_precompiles_answers(self):
+        # the pairing UOL computes locally gives the same answer as Ethereum's
+        # ecPairing precompile (EIP-197, address 0x08) for the same four pairs
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        import test_zk
+        import uol_bn254
+        import uol_rpc
+        vk, t = test_zk.setup(2)
+        public = ["5", "77"]
+        proof = test_zk.prove(t, public)
+
+        def precompile(data_hex):
+            out = uol_rpc.rpc_call(self.urls[0], "eth_call",
+                                   [{"to": "0x0000000000000000000000000000000000000008", "data": "0x" + data_hex},
+                                    "latest"])
+            return int(out, 16)
+        good = uol_bn254.groth16_verify(vk, proof, public)
+        bad = uol_bn254.groth16_verify(vk, proof, ["6", "77"])
+        self.assertEqual((good["valid"], bad["valid"]), (True, False))
+        self.assertEqual(precompile(good["pairing_input"]), 1)
+        self.assertEqual(precompile(bad["pairing_input"]), 0)
+        # and the curve's own addition and multiplication (0x06, 0x07) agree
+        g = uol_bn254
+        p = g.multiply(g.G1, 123456789)
+        added = uol_rpc.rpc_call(self.urls[0], "eth_call", [{"to": "0x0000000000000000000000000000000000000006",
+                                 "data": "0x" + (g.encode_g1(p) + g.encode_g1(g.G1)).hex()}, "latest"])
+        self.assertEqual(added[2:], g.encode_g1(g.add(p, g.G1)).hex())
+        scaled = uol_rpc.rpc_call(self.urls[0], "eth_call", [{"to": "0x0000000000000000000000000000000000000007",
+                                  "data": "0x" + (g.encode_g1(p) + (987654321).to_bytes(32, "big")).hex()}, "latest"])
+        self.assertEqual(scaled[2:], g.encode_g1(g.multiply(p, 987654321)).hex())
+
 
 if __name__ == "__main__":
     unittest.main()

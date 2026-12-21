@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-276 codes in 49 groups.
+280 codes in 50 groups.
 
 ## ABI
 
@@ -532,3 +532,12 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-WAIT-001` | wait's confirmations is a whole number from 1 to %d | `sidecar/uol_wait.py` |
 | `UOL-WAIT-002` | the node answered about %s in a form UOL cannot read | `sidecar/uol_wait.py` |
+
+## ZK
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-ZK-001` | zk_verify takes a verification key (a map), a proof (a map) and the public inputs (a list), got a {}, a {} and a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-ZK-002` | a G1 coordinate is not below the field modulus | `sidecar/uol_bn254.py` |
+| `UOL-ZK-003` | %s is for %s; only Groth16 is verified | `sidecar/uol_bn254.py` |
+| `UOL-ZK-004` | the key takes %d public inputs; %d were given | `sidecar/uol_bn254.py` |

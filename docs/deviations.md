@@ -3229,3 +3229,43 @@ version floors, nor signet's block signature, which is in the coinbase. At most
 10,000 headers are read from an endpoint, so an old checkpoint asks for a newer
 one. Choosing the checkpoint is the program's trust decision; UOL ships none.
 The headers are read one call at a time, so a long range is slow.
+
+## 89. Zero knowledge, first step: Groth16 proofs verified locally
+
+**What the specification asks.** Zero-knowledge proofs (requirement 12): a
+`ZKProof` type and circuits such as a proof of reserves, so that a program can
+check a claim without the data behind it.
+
+**What this build does.** The first part any of that needs: checking a proof.
+`zk_verify(vk, proof, public)` (`vérifier_zk`, `تحقق_من_الإثبات_الصفري`) takes
+a Groth16 verification key, a proof and the public inputs in the format snarkjs
+writes (`verification_key.json`, `proof.json`, `public.json`; inputs as decimal
+strings, since they are larger than an Int, or hex) and answers
+`{"valid": true|false, ...}`. It runs in every mode, offline, and holds no
+secret.
+
+`sidecar/uol_bn254.py` writes BN254 out in full: G1 over Fq, G2 over Fq2 on the
+twist, the optimal ate pairing into Fq12 and its final exponentiation, then the
+Groth16 equation e(-A, B) e(alpha, beta) e(vk_x, gamma) e(C, delta) = 1 with
+vk_x = IC[0] + sum(input_i IC[i+1]). Before any pairing, every point is checked
+to be on its curve, G2 points to be in the prime-order subgroup and every input
+to be below the group order, the checks of EIP-196, EIP-197 and snarkjs's
+verifier contract. The answer carries the precompile's input bytes for the four
+pairs, so the same check can be made on chain.
+
+The proofs: the curve's own laws (generators of order N, a bilinear and not
+degenerate pairing); go-ethereum's precompile test vectors for addition,
+multiplication and pairing, checked while it was written (not copied here); on
+anvil, Ethereum's own ecAdd, ecMul and ecPairing precompiles giving the same
+answers as UOL for the same inputs, a valid proof and a changed one; proofs
+made with a known trapdoor that verify for their inputs only, under their key
+only, and not when A and C swap or C comes from another proof; every refusal
+(`UOL-ZK-001` shape, `-002` a point off its curve or subgroup, `-003` another
+protocol or curve, `-004` inputs); and `zk_verify` from `.uol` programs in
+English and French, in read, sign and audit mode.
+
+**What it is not.** No circuit DSL, no prover and no witness: a proof comes
+from outside (snarkjs, rapidsnark). Only Groth16 on BN254; PLONK, FFLONK,
+STARKs and BLS12-381 are not built. The pairing is pure Python, about a second
+per check, and not constant time, which does not matter for public data.
+The compiled targets do not have `zk_verify`.
