@@ -1128,6 +1128,13 @@ impl<'a> Interp<'a> {
                 // can then send it.
                 let payload = self.eval(&args[2])?;
                 match payload {
+                    Value::Map(_) if payload.get("typed_data").is_some() => {
+                        // EIP-712 typed data: read, checked against the chain
+                        // and the approval rules, then signed (uol_typed)
+                        let typed = payload.get("typed_data").map(|t| t.to_json()).unwrap_or(json!(null));
+                        let params = json!({"mnemonic": mnemonic, "chain": chain, "typed_data": typed, "opts": payload.to_json()});
+                        Ok(Value::from_json(&self.backend.call("crypto.sign_typed", params)?))
+                    }
                     Value::Map(_) if payload.get("request").is_some() => {
                         // an eth-sign-request (ERC-4527) is signed offline: the
                         // key signs what the request says, after it is checked,

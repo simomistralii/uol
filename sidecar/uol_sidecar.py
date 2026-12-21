@@ -106,6 +106,16 @@ def _m_crypto_sign(params):
     return out
 
 
+def _m_crypto_sign_typed(params):
+    """EIP-712 typed data, read and checked before it is signed (uol_typed)."""
+    import uol_typed
+    out = uol_typed.sign(params["mnemonic"], params["chain"], params["typed_data"], params.get("opts") or {})
+    LOG.append("sign", {"chain": params["chain"], "scheme": "eip712", "address": out["address"],
+                        "primary_type": out["primary_type"], "digest": out["digest"],
+                        "approval": out["approval"]})
+    return out
+
+
 def _airgap():
     if os.environ.get("UOL_AIRGAP"):
         raise RuntimeError("UOL-AIRGAP-001: this run is airgapped, so no node call is allowed")
@@ -455,6 +465,7 @@ METHODS = {
     "crypto.generated": _m_crypto_generated,
     "crypto.validate": _m_crypto_validate,
     "crypto.sign": _m_crypto_sign,
+    "crypto.sign_typed": _m_crypto_sign_typed,
     "wallet.derive": _m_wallet_derive,
     "wallet.derive_many": _m_wallet_derive_many,
     "node.call": _m_node_call,
