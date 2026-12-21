@@ -48,6 +48,11 @@
 
 ### Added
 
+- **The private key stays in `uol-signer`.** The BIP-39 seed is computed and
+  kept in Rust behind a handle; an account holds that handle and a path, never
+  the key's bytes, and every signature, MuSig2 round and nonce seal names the
+  handle. A closed seed is wiped; a key from a restarted signer is refused
+  (`UOL-KEY-013` to `UOL-KEY-015`, `docs/deviations.md` section 69).
 - **`wait_tx(node, hash[, confirmations[, seconds]])`** (`attendre_tx`,
   `انتظر_المعاملة`) waits on the user's own node until a transaction is that
   deep, failed, or the time is up (at most an hour), on EVM, Bitcoin-family and

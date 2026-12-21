@@ -116,7 +116,7 @@ def sign_evm_eip1559(mnemonic: str, chain: str, tx: dict, urls: list | None = No
     to = check_destination(c, tx)
     acct = uol_crypto.derive_account(mnemonic, c)
     from_addr = acct["address"]
-    priv = bytes.fromhex(acct["private_key"])
+    priv = acct.pop("key")
 
     urls = urls or []
     if not urls:

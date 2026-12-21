@@ -213,12 +213,12 @@ def nonce_gen(sk, pk: bytes, aggpk=None, msg=None, extra_in=None, rand_: bytes |
     for the test vectors, and a nonce made twice from the same inputs and rand_ is
     the same nonce."""
     rand_ = os.urandom(32) if rand_ is None else rand_
-    if sk is not None and uol_signer.available():
-        out = uol_signer.call("musig_nonce_gen", private_key=sk.hex(), public_key=pk.hex(),
+    if sk is not None and uol_crypto._native(sk):
+        out = uol_signer.call("musig_nonce_gen", public_key=pk.hex(), **uol_crypto._kf(sk, "secp256k1"),
                               aggpk=None if aggpk is None else aggpk.hex(), msg=None if msg is None else msg.hex(),
                               extra_in=None if extra_in is None else extra_in.hex(), rand=rand_.hex())
         return bytearray(bytes.fromhex(out["secnonce"])), bytes.fromhex(out["pubnonce"])
-    return _ref_nonce_gen(sk, pk, aggpk, msg, extra_in, rand_)
+    return _ref_nonce_gen(None if sk is None else uol_signer.raw(sk), pk, aggpk, msg, extra_in, rand_)
 
 
 def nonce_agg(pubnonces: list) -> bytes:
@@ -294,18 +294,18 @@ def sign(secnonce: bytearray, sk: bytes, session: Session) -> bytes:
             raise _err("a secret nonce is 97 bytes")
         if bytes(secnonce[:64]) == bytes(64):
             raise _err("this secret nonce was already used, and a nonce signs once")
-        if uol_signer.available():
+        if uol_crypto._native(sk):
             pk = bytes(secnonce[64:97])
             a = session.coeff(pk)
             g = 1 if _has_even_y(session.ctx.Q) else N - 1
-            out = uol_signer.call("musig_sign", private_key=sk.hex(), secnonce=bytes(secnonce).hex(),
+            out = uol_signer.call("musig_sign", **uol_crypto._kf(sk, "secp256k1"), secnonce=bytes(secnonce).hex(),
                                   b=_bytes(session.b).hex(), e=_bytes(session.e).hex(), a=_bytes(a).hex(),
                                   g=_bytes(g * session.ctx.gacc % N).hex(),
                                   negate_nonce=not _has_even_y(session.R))
             psig, pubnonce, pk = (bytes.fromhex(out["psig"]), bytes.fromhex(out["pubnonce"]),
                                   bytes.fromhex(out["public_key"]))
         else:
-            psig, pubnonce, pk = _ref_sign(secnonce, sk, session)
+            psig, pubnonce, pk = _ref_sign(secnonce, uol_signer.raw(sk), session)
     finally:
         secnonce[:64] = bytes(64)
     if not partial_sig_verify_internal(psig, pubnonce, pk, session):

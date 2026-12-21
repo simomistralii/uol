@@ -277,3 +277,85 @@ fn slip39_split_then_combine_any_two_of_three() {
     }
     assert!(uol_signer::slip39::combine(&[shares[0]], b"").is_err());
 }
+
+const ABANDON: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+
+#[test]
+fn bip39_seed_first_trezor_vector() {
+    let seed = bip39_seed(ABANDON, "TREZOR");
+    assert_eq!(
+        hex(&seed[..]),
+        "c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04"
+    );
+}
+
+fn req(v: serde_json::Value) -> serde_json::Value {
+    let out = handle(&v);
+    assert!(out.get("error").is_none(), "{}", out);
+    out
+}
+
+#[test]
+fn a_seed_handle_derives_and_signs_without_giving_the_key_back() {
+    let h = req(serde_json::json!({"op": "open", "mnemonic": ABANDON, "passphrase": ""}))["handle"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let seed = bip39_seed(ABANDON, "");
+    let path = "m/84'/0'/0'/0/0";
+    let by_seed = req(serde_json::json!({"op": "derive", "seed": hex(&seed[..]), "path": path, "curve": "secp256k1"}));
+    let by_handle = req(serde_json::json!({"op": "derive", "handle": h, "path": path, "curve": "secp256k1"}));
+    assert!(by_handle.get("private_key").is_none(), "a handle's derivation never returns the key");
+    assert_eq!(by_seed["public_key"], by_handle["public_key"]);
+    assert_eq!(by_seed["public_key_uncompressed"], by_handle["public_key_uncompressed"]);
+
+    // every signing operation gives the same bytes from the handle as from the key
+    let k = by_seed["private_key"].as_str().unwrap();
+    let digest = "11".repeat(32);
+    let a = req(serde_json::json!({"op": "sign_ecdsa", "private_key": k, "digest": digest}));
+    let b = req(serde_json::json!({"op": "sign_ecdsa", "handle": h, "path": path, "digest": digest}));
+    assert_eq!(a, b);
+    let aux = "22".repeat(32);
+    let a = req(serde_json::json!({"op": "sign_schnorr", "private_key": k, "digest": digest, "aux": aux, "tweak": "taproot"}));
+    let b = req(serde_json::json!({"op": "sign_schnorr", "handle": h, "path": path, "digest": digest, "aux": aux, "tweak": "taproot"}));
+    assert_eq!(a, b);
+    let a = req(serde_json::json!({"op": "taproot_key", "private_key": k}));
+    let b = req(serde_json::json!({"op": "taproot_key", "handle": h, "path": path}));
+    assert_eq!(a, b);
+    let data = hex(b"uol/musig/secnonce test");
+    let a = req(serde_json::json!({"op": "keyed_mac", "private_key": k, "data": data}));
+    let b = req(serde_json::json!({"op": "keyed_mac", "handle": h, "path": path, "data": data}));
+    assert_eq!(a, b);
+
+    let ed = "m/44'/501'/0'/0'";
+    let by_seed = req(serde_json::json!({"op": "derive", "seed": hex(&seed[..]), "path": ed, "curve": "ed25519"}));
+    let k = by_seed["private_key"].as_str().unwrap();
+    let a = req(serde_json::json!({"op": "sign_ed25519", "private_key": k, "message": "abcd"}));
+    let b = req(serde_json::json!({"op": "sign_ed25519", "handle": h, "path": ed, "curve": "ed25519", "message": "abcd"}));
+    assert_eq!(a, b);
+
+    // a handle named for one curve is refused on the other
+    let wrong = handle(&serde_json::json!({"op": "sign_ecdsa", "handle": h, "path": path, "curve": "ed25519", "digest": digest}));
+    assert!(wrong.get("error").is_some());
+
+    // closed, it is gone; closing again is harmless
+    assert_eq!(req(serde_json::json!({"op": "close", "handle": h}))["closed"], true);
+    assert_eq!(req(serde_json::json!({"op": "close", "handle": h}))["closed"], false);
+    let gone = handle(&serde_json::json!({"op": "derive", "handle": h, "path": path, "curve": "secp256k1"}));
+    assert!(gone["error"].as_str().unwrap().contains("not open"));
+}
+
+#[test]
+fn the_keyed_mac_covers_labelled_data_only() {
+    let k = "01".repeat(32);
+    let out = handle(&serde_json::json!({"op": "keyed_mac", "private_key": k, "data": hex(b"anything else")}));
+    assert!(out.get("error").is_some());
+}
+
+#[test]
+fn errors_never_echo_the_mnemonic() {
+    let out = handle(&serde_json::json!({"op": "open", "mnemonic": ABANDON}));
+    let text = out.to_string();
+    assert!(out.get("error").is_some());
+    assert!(!text.contains("abandon"));
+}

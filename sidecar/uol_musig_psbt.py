@@ -28,7 +28,6 @@ the rounds is refused, and its nonce is erased unused.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import os
 
@@ -108,10 +107,11 @@ def _per_signer(entries: list, ktype: int, agg: bytes) -> dict:
 
 # ------------------------------------------------------------------ the sealed secret nonce
 
-def _stream(sk: bytes, pubnonce: bytes, n: int) -> bytes:
+def _stream(sk, pubnonce: bytes, n: int) -> bytes:
+    # HMAC-SHA256 under the private key, computed in uol-signer when it holds the key
     out, counter = b"", 0
     while len(out) < n:
-        out += hmac.new(sk, b"uol/musig/secnonce" + pubnonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+        out += uol_crypto.keyed_mac(sk, b"uol/musig/secnonce" + pubnonce + counter.to_bytes(4, "big"))
         counter += 1
     return out[:n]
 
@@ -201,7 +201,7 @@ def nonce_round(mnemonic: str, chain: str, psbt_text: str, opts: dict) -> dict:
     network = chain.partition("-")[2]
     psbt = uol_psbt.decode(psbt_text)
     acct = uol_crypto.derive_account(mnemonic, chain, opts.get("path"))
-    sk, pk = bytes.fromhex(acct["private_key"]), bytes.fromhex(acct["public_key"])
+    sk, pk = acct.pop("key"), bytes.fromhex(acct["public_key"])
     spent, digests = _digests(psbt)
     shown = _show(psbt, spent, network, opts)
     added = 0
@@ -237,7 +237,7 @@ def sign_round(mnemonic: str, chain: str, psbt_text: str, opts: dict) -> dict:
     network = chain.partition("-")[2]
     psbt = uol_psbt.decode(psbt_text)
     acct = uol_crypto.derive_account(mnemonic, chain, opts.get("path"))
-    sk, pk = bytes.fromhex(acct["private_key"]), bytes.fromhex(acct["public_key"])
+    sk, pk = acct.pop("key"), bytes.fromhex(acct["public_key"])
     spent, digests = _digests(psbt)
     shown = _show(psbt, spent, network, opts)
     waiting = _waiting(psbt, IN_MUSIG2_PUB_NONCE)
