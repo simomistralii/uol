@@ -151,6 +151,13 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
+- **The phrase stays in uol, but in the program's memory until the run ends.**
+  `uol run` keeps a BIP-39 phrase in its own process, with the signer: the
+  Python sidecar receives a seed handle, and new phrases and Shamir backups are
+  made in uol. The phrase is a string in the program until the run ends, the
+  cross-check against hd-wallet-lab does not run for it, and
+  `UOL_SIGNER=python` keeps the old path on purpose (`docs/deviations.md`
+  section 76).
 - **Approvals are found in a window of blocks too, and the check before
   signing reads calldata only.** `approvals` lists what is still in force among
   the approvals emitted in up to 10,000 blocks. The check refuses an unlimited
@@ -248,8 +255,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 610 Python tests: the demo in three languages, the chain table, the
-- 610 Python tests: the demo in three languages, the chain table, the
+- 616 Python tests: the demo in three languages, the chain table, the
+- 616 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

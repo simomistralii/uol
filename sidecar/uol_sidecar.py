@@ -60,6 +60,13 @@ def _m_crypto_mnemonic(params):
     return {"mnemonic": m, "words": len(m.split()), "language": "english"}
 
 
+def _m_crypto_generated(params):
+    """uol made a new phrase itself (it never comes here); the audit log says so."""
+    LOG.append("key_access", {"what": "mnemonic.generate", "words": int(params.get("words", 12)),
+                              "source": (params.get("source") or {}).get("kind")})
+    return {}
+
+
 def _m_crypto_validate(params):
     m = params.get("mnemonic", "")
     ok = uol_crypto.validate_mnemonic(m)
@@ -419,6 +426,7 @@ METHODS = {
     "wallet.verify_rotation": _m_wallet_verify_rotation,
     "health": _m_health,
     "crypto.mnemonic": _m_crypto_mnemonic,
+    "crypto.generated": _m_crypto_generated,
     "crypto.validate": _m_crypto_validate,
     "crypto.sign": _m_crypto_sign,
     "wallet.derive": _m_wallet_derive,
@@ -497,7 +505,12 @@ def handle(request):
 
 
 def serve_stdio():
-    for line in sys.stdin:
+    # readline, not iteration: the signer's answers arrive on the same stdin
+    # while a request is being handled (uol_signer, UOL_SIGNER=uol)
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
         line = line.strip()
         if not line:
             continue

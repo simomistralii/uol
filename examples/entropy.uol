@@ -11,6 +11,6 @@ mode sign
 secure {
   @secret let phrase = mnemonic(12)
   print("mnemonic generated, " + len(phrase) + " characters")
-  let acct = derive(phrase, "eth")
+  let acct = derive(phrase, "eth-devnet")
   print(acct["address"])
 }

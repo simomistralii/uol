@@ -2352,8 +2352,8 @@ refused; an error never echoes the mnemonic. The real-node proofs sign through
 handles. Without `uol-signer` built, the Python reference still answers, with
 the bytes in a `Key`, and says so in each account's `signer` field.
 
-**What it is not.** The mnemonic still passes through the Python process: it
-is the program's input, and Python normalises it. The secret nonce of a MuSig2
+**What it is not.** The mnemonic still passed through the Python process: it
+was the program's input, and Python normalised it. Section 76 keeps it in uol. The secret nonce of a MuSig2
 signer is still returned to Python between the two rounds (it is sealed on
 disk under the key's HMAC), and a FROST share is still read from its file by
 Python. A key handle for a hardware device (`key_handle`) is a separate thing
@@ -2669,3 +2669,58 @@ and ERC-721 share the `approve` selector, so the check cannot tell an ERC-721
 token ID of 2^255 or more from an unlimited amount, and asks for the
 permission. A contract that does not emit the standard events, or lies in
 them, is not listed as it is.
+
+## 76. The phrase stays in uol: the signer runs in the same process
+
+**What the specification asks.** Secrets handled in constant time and wiped
+after use (requirements 13 and 23), and a sidecar that never holds a key.
+Section 69 kept seeds and private keys inside `uol-signer` behind a handle,
+but the BIP-39 phrase itself still went from the program, through the Python
+sidecar, to the signer: Python read it, normalised it and passed it on.
+
+**What this build does.** `uol-signer` is now also a library that the `uol`
+process links. When `uol run` starts the sidecar, it tells it that the signer
+is uol itself (`UOL_SIGNER=uol`): the sidecar sends each signer request back on
+its own stdout as `{"signer": ...}` and reads the answer on stdin before it
+answers the request it is working on. Before a request leaves uol, every
+phrase in it (`mnemonic`, a list of them for MuSig2, `old` and `new` for a
+rotation) is checked against the BIP-39 word list and checksum, turned into a
+seed in uol, and replaced by `{"seed": "s…"}`, the handle of that seed. One seed
+is opened per phrase for the whole run, and every seed is wiped when the run
+ends. The sidecar derives, signs and builds transactions from the handle
+exactly as before; it cannot ask for the seed or the phrase, because no signer
+operation returns either. A phrase with a wrong checksum is refused in uol,
+with the sidecar's own message, before anything is sent.
+
+New phrases are made in uol too: `mnemonic(n)` asks the signer, which draws the
+entropy from the declared source (the operating system's generator for
+`entropy hardware`, a hash of the file for `seed_file`, the test-only
+derivation for `deterministic`) and encodes it with the word list. The bytes
+are those of the sidecar's reference, checked on the same seed; the sidecar is
+told only that a phrase of so many words was made, for the audit log.
+
+Shamir backups are made and read in uol as well: `shamir_split`, `guardians`
+and `shamir_combine` never reach the sidecar. The signer splits the phrase's
+entropy into SLIP-39 shares with randomness from the operating system, reads
+the smallest recovery back before handing the shares out, and turns combined
+shares back into the phrase, with the rules and messages the sidecar applied
+(`UOL-SHARE-001`, `-002`, `-004`).
+
+The proofs: a program derives and signs while a wrapper keeps every line the
+sidecar reads, and no two consecutive words of the phrase are in them, while
+the handle is, and the address and signature equal the reference path's
+(`UOL_SIGNER=python`), which does see the phrase; a phrase made with
+`mnemonic(12)` gives the address the reference gives for the same seed, and
+never reaches the sidecar; a phrase with a bad checksum is refused before any
+request; a split, a guardian plan and a recovery leave no phrase and no
+backup request in the sidecar's input, and every rule of the backups is
+refused with its code; the BIP-39 vectors for the word list and checksum in
+Rust. Every existing test and real-node proof now runs through this path.
+
+**What it is not.** A phrase kept in uol is not compared
+with hd-wallet-lab's derivation, which needs the phrase; that cross-check
+still runs on the reference path, and the signer's derivation is held to the
+BIP-32 and SLIP-0010 vectors. A non-English or non-ASCII phrase is refused on
+this path. The program's own memory still holds the phrase as a string until
+the run ends; it is not wiped on each use. The Python bindings and the HTTP
+sidecar still accept a phrase, as before.

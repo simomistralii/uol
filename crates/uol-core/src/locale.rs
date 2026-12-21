@@ -74,6 +74,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "هذا المفتاح الخاص يبقى داخل uol-signer: لا بايتات له في Python ولا يُسلسَل."),
     ("UOL-KEY-015", "Une clé d'une courbe ne signe pas sur une autre (secp256k1 et ed25519 sont séparées).",
      "مفتاح منحنى لا يوقّع على منحنى آخر (secp256k1 وed25519 منفصلان)."),
+    ("UOL-KEY-016", "Cette graine a été ouverte par uol, sans phrase de passe BIP-39 : seul le signataire dans uol la détient.",
+     "هذه البذرة فتحها uol، بلا عبارة مرور BIP-39: لا يملكها إلا الموقّع داخل uol."),
     ("UOL-PSBT-001", "PSBT illisible : ce n'est pas du base64, pas une PSBT, ou une PSBT version 2 que cette version ne lit pas encore.",
      "PSBT غير مقروءة: ليست base64، أو ليست PSBT، أو PSBT من النسخة 2 لا تقرؤها هذه النسخة بعد."),
     ("UOL-PSBT-002", "PSBT mal formée : une clé répétée, ou une transaction déjà signée à l'intérieur.",

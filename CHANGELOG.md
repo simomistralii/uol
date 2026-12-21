@@ -4,6 +4,15 @@
 
 ### Changed
 
+- **The phrase stays in uol.** The signer (`uol-signer`) now runs inside the
+  `uol` process. A BIP-39 phrase the program holds is turned into a seed there,
+  and the Python sidecar receives only the handle of that seed; it asks uol for
+  each signer operation on the same pipe. New phrases (`mnemonic(...)`) are
+  made in uol from the declared entropy source, byte for byte as before, and so
+  are Shamir backups (`shamir_split`, `guardians`, `shamir_combine`). A
+  phrase with a wrong checksum is refused before anything is sent
+  (`docs/deviations.md` section 76). `UOL_SIGNER=python` keeps the reference
+  path, which sees the phrase.
 - **Licence: Apache-2.0 for the compiler and its tooling**, as the
   specification asks; the standard library's backends (the vendored labs) stay
   MIT. Releases up to and including 0.2.0 stay MIT (`NOTICE`,

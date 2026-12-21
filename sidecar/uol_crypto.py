@@ -518,7 +518,11 @@ def generate_mnemonic(words: int = 12, source: dict | None = None) -> str:
     return entropy_to_mnemonic(entropy_bytes(source, sizes[words]))
 
 
-def validate_mnemonic(mnemonic: str) -> bool:
+def validate_mnemonic(mnemonic) -> bool:
+    if uol_signer.sealed(mnemonic):
+        return True  # uol checked the words and the checksum before it opened the seed
+    if not isinstance(mnemonic, str):
+        return False
     parts = unicodedata.normalize("NFKD", mnemonic).strip().split()
     if len(parts) not in (12, 15, 18, 21, 24):
         return False
@@ -721,9 +725,14 @@ def chain_spec(chain: str) -> dict:
     return spec
 
 
-def _open_seed(mnemonic: str, passphrase: str):
+def _open_seed(mnemonic, passphrase: str):
     """The BIP-39 seed: kept in uol-signer when it is there (the answer is a
-    handle), computed here for the Python reference otherwise."""
+    handle), computed here for the Python reference otherwise. A phrase uol
+    kept arrives as the handle of its seed already."""
+    if uol_signer.sealed(mnemonic):
+        if passphrase:
+            raise ValueError("UOL-KEY-016: uol opened this seed with no BIP-39 passphrase")
+        return uol_signer.seed_of(mnemonic)
     if uol_signer.available():
         m = unicodedata.normalize("NFKD", mnemonic).strip()
         return uol_signer.open_seed(m, unicodedata.normalize("NFKD", passphrase))
@@ -789,6 +798,9 @@ def derive_account(mnemonic: str, chain: str, path: str | None = None, passphras
     c = normalize_chain(chain)
     spec = chain_spec(c)
     path = path or spec["path"]
+    if uol_signer.sealed(mnemonic):
+        # the phrase stayed in uol, so hd-wallet-lab, which needs it, does not run
+        return _derive_builtin(mnemonic, c, path, passphrase)
     lab = None
     try:
         import uol_labs
