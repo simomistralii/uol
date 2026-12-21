@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "sidecar"))
@@ -1089,7 +1090,9 @@ class Regtest(unittest.TestCase):
         self.cli_call("-rpcwallet=test", "generatetoaddress", "4", self.miner)
         # two endpoints of the one node (bitcoind serves its RPC on a wallet path
         # too), so the answer compares two chains
-        out = uol_spv.inclusion("btc-regtest", self.urls + [self.urls[0] + "/wallet/test"], txid, checkpoint=cp)
+        second = self.urls[0] + "/wallet/test"
+        with mock.patch.dict(os.environ, {"UOL_RPC_AUTH": json.dumps({self.urls[0]: "u:p", second: "u:p"})}):
+            out = uol_spv.inclusion("btc-regtest", self.urls + [second], txid, checkpoint=cp)
         self.assertEqual((out["rules"], out["confirmations"], out["agree"]), ("regtest", 4, True), out["endpoints"])
         self.assertEqual(len(out["endpoints"]), 2)
         self.assertEqual(out["tip"], self.cli_call("getbestblockhash"))
