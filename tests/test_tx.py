@@ -379,7 +379,10 @@ class Devnet(unittest.TestCase):
         self.assertEqual(code(approve, router, most), "UOL-APPROVE-001")
         self.assertEqual(code(approve, TO, most, unlimited_approval=True), "UOL-APPROVE-003")
         self.assertEqual(code(approve, TO, 500), "UOL-APPROVE-003")
-        for signed in (approve(router, most, unlimited_approval=True), approve(TO, 500, spender_is_account=True)):
+        # built one after the other: each reads the nonce the one before it used
+        for spender, amount, flags in ((router, most, {"unlimited_approval": True}),
+                                       (TO, 500, {"spender_is_account": True})):
+            signed = approve(spender, amount, **flags)
             self.assertEqual(signed["approval"]["kind"], "approve")
             self.assertEqual(uol_tx.send_raw(self.urls, signed["raw_tx"], 31337)["status"], 1)
         owner = signed["from"]
