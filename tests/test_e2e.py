@@ -193,6 +193,30 @@ class AuditAndFlags(unittest.TestCase):
         verify = run_uol("audit", "verify", path)
         self.assertIn("chain intact", verify.stdout)
 
+    def test_audit_log_and_sbom_carry_a_post_quantum_attestation(self):
+        log = "/tmp/uol-e2e-attest-audit.jsonl"
+        sbom = "/tmp/uol-e2e-attest-sbom.json"
+        seed = "/tmp/uol-e2e-attest-seed.txt"
+        for path in (log, log + ".sig", sbom, sbom + ".sig"):
+            if os.path.exists(path):
+                os.unlink(path)
+        with open(seed, "w") as fh:
+            fh.write("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60\n")
+        run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--nodes", NODES, "--audit-log", log)
+        run_uol("sbom", "--out", sbom)
+        trust = "/tmp/uol-e2e-attest-trust.txt"
+        for path in (log, sbom):
+            made = run_uol("attest", "sign", path, "--key-file", seed).stdout
+            with open(trust, "w") as fh:
+                fh.write(made.strip().splitlines()[-1] + "\n")
+            checked = run_uol("attest", "verify", path, "--trust", trust, "--strict-pqc").stdout
+            self.assertIn("ML-DSA-65 signature verified", checked)
+        with open(log, "a") as fh:
+            fh.write("\n")
+        refused = run_uol("attest", "verify", log, "--trust", trust, expect_ok=False)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("UOL-ATTEST-002", refused.stderr)
+
     def test_airgap_refuses_every_node_call(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "wallet.en.uol"), "--nodes", NODES, "--airgap", expect_ok=False)
         self.assertEqual(proc.returncode, 1)

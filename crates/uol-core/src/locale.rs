@@ -133,6 +133,8 @@ pub const LOCALES: &[&str] = &["en", "fr", "ar"];
 const GROUPS: &[(&str, &str, &str)] = &[
     ("ADDR", "Adresse refusée : son checksum, son réseau ou son type ne correspond pas à la chaîne. Vérifiez l'adresse avant de signer.",
      "عنوان مرفوض: المجموع الاختباري أو الشبكة أو النوع لا يطابق السلسلة. تحقّق من العنوان قبل التوقيع."),
+    ("ATTEST", "Attestation refusée : fichier modifié depuis la signature, signataire ou clé ML-DSA non fiables, signature invalide, ou --strict-pqc sans clé ML-DSA de confiance.",
+     "شهادة مرفوضة: ملف تغيّر بعد توقيعه، أو موقّع أو مفتاح ML-DSA غير موثوق، أو توقيع غير صالح، أو --strict-pqc دون مفتاح ML-DSA موثوق."),
     ("AGENT", "Agent refusé : budget dépassé, mode trop élevé, agent imbriqué ou appel incorrect.",
      "وكيل مرفوض: تجاوز الميزانية أو وضع أعلى من البرنامج أو وكيل متداخل أو استدعاء غير صحيح."),
     ("AIRGAP", "Mode air-gap : aucun appel réseau n'est permis dans cette exécution.",

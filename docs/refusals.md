@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-200 codes in 35 groups.
+204 codes in 36 groups.
 
 ## ADDR
 
@@ -45,6 +45,15 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-ARITY-001` | function {:?} takes {} argument(s), got {} | `crates/uol-core/src/sema.rs` |
+
+## ATTEST
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-ATTEST-001` | an attestation is signed with ML-DSA too, which needs uol-signer (cargo build) | `sidecar/uol_attest.py` |
+| `UOL-ATTEST-002` | %s changed since it was signed (or the signature is for another file) | `sidecar/uol_attest.py` |
+| `UOL-ATTEST-003` | no trust anchor: pass the file of trusted keys (a key in the signature proves nothing) | `sidecar/uol_attest.py` |
+| `UOL-ATTEST-004` | --strict-pqc: %s names no ML-DSA key for %s | `sidecar/uol_attest.py` |
 
 ## BIND
 
