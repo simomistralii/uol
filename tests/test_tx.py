@@ -626,6 +626,10 @@ class Regtest(unittest.TestCase):
         done = uol_wait.wait("btc-regtest", self.urls, txid, 6, 10)
         self.assertEqual((done["state"], done["confirmed"], done["confirmations"]), ("mined", True, 6), done)
         self.assertEqual(done["block"], json.loads(self.cli_call("getblockcount")) - 5)
+        # bury it below the reorg test's window: put back in the mempool by an
+        # 11-block reorg, it could spend a coinbase that is immature again, and
+        # bitcoind would then refuse to build blocks on top of it
+        self.cli_call("-rpcwallet=test", "generatetoaddress", "20", self.miner)
 
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
