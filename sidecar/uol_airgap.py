@@ -129,8 +129,16 @@ def _show(req: dict) -> dict:
     return out
 
 
+def _is_sol(text) -> bool:
+    return isinstance(text, str) and text.lower().startswith("ur:sol-sign-request/")
+
+
 def request(chain: str, from_addr: str, tx: dict, urls: list) -> dict:
-    """Online, with no key: an eth-sign-request for an EIP-1559 transaction."""
+    """Online, with no key: an eth-sign-request for an EIP-1559 transaction
+    (a sol-sign-request on Solana, uol_airgap_sol)."""
+    if uol_crypto.family_of(uol_crypto.normalize_chain(chain)) == "sol":
+        import uol_airgap_sol
+        return uol_airgap_sol.request(chain, from_addr, tx, urls)
     c = uol_tx._evm_chain(chain)
     sender = uol_address.validate(c, from_addr, strict=True)["address"]
     to = uol_tx.check_destination(c, tx)
@@ -161,6 +169,9 @@ def request(chain: str, from_addr: str, tx: dict, urls: list) -> dict:
 
 def sign(mnemonic: str, chain: str, text: str, opts: dict | None = None) -> dict:
     """Offline, with no node: sign what the request asks, after checking it."""
+    if _is_sol(text) or uol_crypto.family_of(uol_crypto.normalize_chain(chain)) == "sol":
+        import uol_airgap_sol
+        return uol_airgap_sol.sign(mnemonic, chain, text, opts)
     opts = opts or {}
     c = uol_tx._evm_chain(chain)
     req = _decode_request(text)
@@ -189,6 +200,9 @@ def sign(mnemonic: str, chain: str, text: str, opts: dict | None = None) -> dict
 
 def attach(request_text: str, signature_text: str) -> dict:
     """Online: the signed transaction, once the signature is checked against the request."""
+    if _is_sol(request_text):
+        import uol_airgap_sol
+        return uol_airgap_sol.attach(request_text, signature_text)
     req = _decode_request(request_text)
     _type, m = uol_ur.decode(signature_text, SIGNATURE)
     if not isinstance(m, dict) or not isinstance(m.get(2), bytes) or len(m[2]) != 65:

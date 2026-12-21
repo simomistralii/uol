@@ -405,8 +405,9 @@ def _m_node_send_raw(params):
     LOG.append("broadcast", {"chain": chain, "raw_sha256": __import__("hashlib").sha256(
         params["raw_tx"].encode()).hexdigest()})
     if uol_crypto.family_of(chain) == "sol":
+        # the node's own chain (sol-local for a local validator) names whom to ask
         return uol_sol.send_raw(
-            params["urls"], params["raw_tx"], params.get("expect_chain"), float(params.get("timeout", 20.0))
+            params["urls"], params["raw_tx"], params.get("expect_chain") or chain, float(params.get("timeout", 20.0))
         )
     if uol_crypto.family_of(chain) == "btc":
         return uol_btc.send_raw(

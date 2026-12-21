@@ -151,6 +151,11 @@ Read this before believing anything above.
   it holds, within a count and a time. Events are EVM logs only; a replaced
   block is marked but not followed back to the fork, and Solana blocks are read
   at the confirmed level (`docs/deviations.md` section 71).
+- **Solana is signed offline only for a SOL transfer.** `sign_request` and
+  `sign` with a request take a `sol-sign-request` for one System Program
+  transfer; the blockhash expires about a minute after it is read, and the
+  format has not been tried with a Keystone device (`docs/deviations.md`
+  section 79).
 - **The checkup is run when the program asks.** `checkup` gathers the scam
   detector's checks of one EVM address (its own code, approvals, unasked
   tokens) with a severity for each; nothing watches on its own, and its window
@@ -266,8 +271,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 628 Python tests: the demo in three languages, the chain table, the
-- 628 Python tests: the demo in three languages, the chain table, the
+- 635 Python tests: the demo in three languages, the chain table, the
+- 635 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

@@ -20,6 +20,10 @@
 
 ### Fixed
 
+- **`examples/send.sol.uol` signs on `sol-local`.** It named the chain `sol`,
+  which names no network and has been refused since chains carry one, and a
+  devnet node, which a local validator is not; it now runs on the validator in
+  the real-node tests.
 - **An EVM address that EIP-55 leaves as it is now counts as checksummed.**
   An address with no letter to raise (all digits, or letters whose hash keeps
   them lowercase) is its own checksum, and it was refused as a destination
@@ -65,6 +69,12 @@
 
 ### Added
 
+- **Air-gapped Solana signing** in Keystone's QR format: `sign_request`,
+  `sign` with `{"request": ...}` and `attach_signature` take a
+  `sol-sign-request` and a `sol-signature` for a SOL transfer, the request
+  read from the validator with no key, the signature made with no node
+  (`examples/airgap.sol.uol`, `docs/deviations.md` section 79). Proven on
+  solana-test-validator.
 - **`checkup(node, address[, options])`** (`bilan`, `فحص_أمني`): the scam
   detector's checks of one EVM address in one call, from the program's own
   node: an EIP-7702 delegation of the account itself, approvals still in force

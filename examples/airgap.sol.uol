@@ -1,0 +1,29 @@
+// airgap.sol.uol - a SOL transfer signed on a machine with no network.
+//
+// Three steps, normally on two machines, in the QR format Keystone wallets read:
+//   1. online, with no key: sign_request reads a recent blockhash from your
+//      validator and returns a sol-sign-request, the text of the QR code;
+//   2. offline, with no node: sign(phrase, chain, {"request": ...}) checks that
+//      the message is a single SOL transfer paid by this key, and returns a
+//      sol-signature, the QR code that goes back;
+//   3. online: attach_signature checks the signature against the payer, and
+//      returns the transaction to broadcast.
+// A Solana blockhash expires about a minute after it is read, so the round
+// has to be quick. Here the three run in one program against a local
+// validator (127.0.0.1:8899, declared as sol-local) with a funded payer; the
+// phrase is public.
+mode sign
+
+node sol = rpc("http://127.0.0.1:8899") chain "sol-local" network "local"
+
+let req = sign_request(sol, "oeYf6KAJkLYhBuR8CiGc6L4D4Xtfepr85fuDgA9kq96", {"to": "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", "amount": 2000000})
+print("request for " + req["value"] + " lamports, " + str(len(req["request"])) + " characters of QR text")
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let answer = sign(phrase, "sol-local", {"request": req["request"]})
+  let tx = attach_signature(req["request"], answer["signature"])
+  print("signature checked: " + str(tx["signature_checked"]))
+  let sent = broadcast(sol, tx)
+  print("confirmed " + str(sent["mined"]))
+}
