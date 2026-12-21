@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-230 codes in 39 groups.
+232 codes in 40 groups.
 
 ## ABI
 
@@ -436,3 +436,10 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-TYPE-001` | unknown type {:?} | `crates/uol-core/src/sema.rs` |
 | `UOL-TYPE-002` | type {:?} is declared in the specification but not implemented in this build | `crates/uol-core/src/sema.rs` |
+
+## WAIT
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-WAIT-001` | wait's confirmations is a whole number from 1 to %d | `sidecar/uol_wait.py` |
+| `UOL-WAIT-002` | the node answered about %s in a form UOL cannot read | `sidecar/uol_wait.py` |

@@ -63,6 +63,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("HEALTH", &["health", "santé", "sante", "صحة"]),
     ("LOOKALIKE", &["lookalike", "ressemblante", "مشابه"]),
     ("INSPECT", &["inspect", "inspecter", "افحص"]),
+    ("WAIT_TX", &["wait_tx", "attendre_tx", "انتظر_المعاملة"]),
     ("INCLUSION", &["inclusion", "إثبات_إدراج"]),
     ("ACCOUNT_PROOF", &["account_proof", "preuve_compte", "إثبات_حساب"]),
     ("READ_CONTRACT", &["read_contract", "lire_contrat", "اقرأ_العقد"]),

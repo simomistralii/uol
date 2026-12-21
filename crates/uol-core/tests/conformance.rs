@@ -47,6 +47,7 @@ impl Backend for Fake {
             "abi.events" => json!({"events": [{"event": "Bumped", "args": {"by": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "value": "41"}, "block": 7}], "from": params["from"], "to": params["to"]}),
             "abi.calldata" => json!({"data": "0xb20eb4c40000000000000000000000000000000000000000000000000000000000000029"}),
             "node.inspect" => json!({"kind": "contract", "flags": ["selfdestruct"], "functions": []}),
+            "node.wait" => json!({"confirmed": true, "state": "mined", "confirmations": 3, "block": 12, "waited": 0.0, "polls": 1, "timed_out": false}),
             "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
             "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
@@ -1838,4 +1839,23 @@ fn try_is_the_same_program_in_three_languages_and_formats_back() {
     // the compiled targets refuse it rather than drop it
     let (program, _) = analyze(&with_mode("try\n  print(1)\ncatch e\n  print(2)\nend")).unwrap();
     assert_eq!(uol_core::codegen_js::compile(&program, "read").expect_err("refused").code, "UOL-CODEGEN-033");
+}
+
+#[test]
+fn wait_tx_is_a_read_never_in_audit_and_the_same_in_three_languages() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let hash = format!("0x{}", "aa".repeat(32));
+    let src = format!("mode read\n{}let w = wait_tx(eth, \"{}\", 3, 30)\nprint(w[\"confirmed\"])\nprint(w[\"confirmations\"])", node, hash);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["true", "3"]);
+    expect_refusal(&format!("mode audit\n{}print(wait_tx(eth, \"{}\"))", node, hash), "UOL-MODE-003");
+    let en = parse_ok(&format!("mode read\n{}print(wait_tx(eth, \"{}\", 2))", node, hash)).to_json();
+    let fr = parse_ok(&format!("mode read\n{}print(attendre_tx(eth, \"{}\", 2))", node, hash)).to_json();
+    let ar = parse_ok(&format!("mode read\n{}print(انتظر_المعاملة(eth, \"{}\", 2))", node, hash)).to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
 }

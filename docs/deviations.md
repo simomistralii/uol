@@ -1995,7 +1995,7 @@ program can print it, put it in a map, pass it to a node. Inside or around a
 functions and agents defined there included (`UOL-TRY-001`).
 
 **What it is not.** Asynchrony and streaming, the other two parts of the
-requirement, are not built. The compiled targets do not catch: JavaScript,
+requirement, are not built here; section 68 adds a bounded wait. The compiled targets do not catch: JavaScript,
 WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and
 `certify` refuses it as outside the certified fragment. There is no `finally`,
 no typed catch by group, and no way to raise a refusal of one's own; a program
@@ -2278,3 +2278,37 @@ spend accepted and mined.
 **What it is not.** The combiner does not reconcile conflicts. Round 1 still
 closes at the first FROST share, so copies of round 2 must all start from the
 same combined round 1.
+
+## 68. Waiting for a transaction: `wait_tx`, with a bound
+
+**What the specification asks.** Requirement 24: asynchrony, streaming and
+error handling. Section 62 built the errors.
+
+**What this build does.** `wait_tx(node, hash[, confirmations[, seconds]])`
+(`attendre_tx`, `انتظر_المعاملة`) waits for a transaction on the user's own
+node: it asks again and again, after 1, 2, 4 and 8 seconds and then every 15,
+until the transaction has `confirmations` blocks on top of it (its own block
+counts; 1 by default), it failed, or `seconds` have passed (60 by default). It
+never waits longer than asked, never more than an hour, and a timeout is an
+answer, not a refusal: the map says `confirmed`, `state` (`unknown`,
+`pending`, `mined` or `failed`), `confirmations`, `block`, `waited`, `polls`
+and `timed_out`, and the program decides what to do. A failed transaction (an
+EVM receipt with status 0, a Solana error) ends the wait at once.
+
+Each family is asked what it can answer: EVM nodes the receipt and the height,
+Bitcoin, Litecoin and Dogecoin nodes `getrawtransaction`, Solana
+`getSignatureStatuses`. A hash of the wrong form for its chain is refused
+before any node is asked (`UOL-WAIT-001`), and an answer UOL cannot read is
+refused (`UOL-WAIT-002`). It is a read: it runs under `--read-only` and in
+modes read and sign, and is refused in audit.
+
+The proofs: every family's answers and the waiting loop with a fake clock
+(the pauses, the bound, a failure ending the wait, zero seconds as one look);
+the three spellings giving one AST; `examples/wait.uol` on the mock node; on
+anvil, one and then three confirmations; on regtest, a transaction seen in the
+mempool, then at six confirmations at the right height.
+
+**What it is not.** The program waits: there is no `async` or `await` that lets
+it do other work meanwhile, and no stream of new blocks or events to iterate.
+A Bitcoin node without `-txindex` cannot find a mined transaction that is not
+in its wallet, and reports it as `unknown`.

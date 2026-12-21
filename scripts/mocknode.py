@@ -97,6 +97,17 @@ class Handler(BaseHTTPRequestHandler):
                 if tag == "finalized":
                     return {"number": hex(19_000_000 + self.chain_id - 64), "hash": "0x" + "11" * 32}
                 return {"number": hex(19_000_000 + self.chain_id), "baseFeePerGas": hex(10 ** 9), "hash": "0x" + "22" * 32}
+            if method == "eth_getTransactionReceipt":
+                # a hash ending aa is mined 10 blocks deep, bb failed, anything else
+                # has no receipt yet
+                h = params[0].lower()
+                if h.endswith("aa") or h.endswith("bb"):
+                    return {"transactionHash": h, "blockNumber": hex(19_000_000 + self.chain_id - 9),
+                            "status": "0x1" if h.endswith("aa") else "0x0"}
+                return None
+            if method == "eth_getTransactionByHash":
+                # a hash ending cc is in the mempool; others are unknown
+                return {"hash": params[0], "blockNumber": None} if params[0].lower().endswith("cc") else None
             if method == "eth_call":
                 call = params[0] if params and isinstance(params[0], dict) else {}
                 if str(call.get("to", "")).lower().endswith("7070"):

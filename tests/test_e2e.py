@@ -1205,6 +1205,11 @@ class ProvenChains(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
+    def test_wait_tx_example_on_the_mock_node(self):
+        out = run_uol("run", os.path.join(EXAMPLES, "wait.uol"), "--read-only").stdout.strip().splitlines()
+        self.assertEqual(out, ["mined: true, 10 confirmations", "failed: failed",
+                               "unknown after 1 look: confirmed false"])
+
     def test_a_chain_without_a_registry_identity_is_refused_by_code(self):
         proc = run_uol("run", os.path.join(EXAMPLES, "refused", "unverifiable-chain.uol"), expect_ok=False)
         self.assertEqual(proc.returncode, 1)
