@@ -251,7 +251,9 @@ class InTheLanguage(unittest.TestCase):
             self.skipTest("build first: cargo build")
         src = ('mode read\n'
                'node btc = rpc("http://127.0.0.1:1") chain "btc-regtest" network "regtest"\n'
-               'let p = inclusion(btc, "%s", {"anything": 1})\n' % ("00" * 32))
+               'let good = {"checkpoint": {"height": 5, "hash": "%s"}}\n'
+               'try\n  let q = inclusion(btc, "%s", good)\ncatch e\n  print("good: " + e["code"])\nend\n'
+               'let p = inclusion(btc, "%s", {"anything": 1})\n' % ("ab" * 32, "00" * 32, "00" * 32))
         with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False) as fh:
             fh.write(src)
         try:
@@ -261,6 +263,9 @@ class InTheLanguage(unittest.TestCase):
             os.unlink(fh.name)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("UOL-SPV-007", proc.stderr + proc.stdout)
+        # a checkpoint held in a variable gets past the check, to the node (which is not there)
+        self.assertIn("good: ", proc.stdout)
+        self.assertNotIn("good: UOL-SPV-007", proc.stdout)
         self.assertEqual(checked.returncode, 0, checked.stderr)
 
 

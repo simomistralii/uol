@@ -1389,7 +1389,7 @@ impl<'a> Interp<'a> {
                 let mut params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 if let Some(opts) = args.get(2) {
                     // inclusion(node, txid, {"checkpoint": {"height": ..., "hash": ...}})
-                    let opts = opts.to_json();
+                    let opts = self.eval(opts)?.to_json();
                     let cp = opts.get("checkpoint").cloned();
                     let only = opts.as_object().map(|o| o.keys().all(|k| k == "checkpoint")).unwrap_or(false);
                     match cp {
