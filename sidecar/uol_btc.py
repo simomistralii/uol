@@ -76,13 +76,13 @@ def output_script(address: str, network: str = "regtest", family: str = "btc") -
     return uol_address.output_script("%s-%s" % (family, network), address)
 
 
-def _sighash_bip143(inputs, index, script_code, amount, outputs, locktime) -> bytes:
+def _sighash_bip143(inputs, index, script_code, amount, outputs, locktime, version: int = 2) -> bytes:
     hash_prevouts = _dsha(b"".join(i["txid_le"] + i["vout"].to_bytes(4, "little") for i in inputs))
     hash_sequence = _dsha(b"".join(i["sequence"].to_bytes(4, "little") for i in inputs))
     hash_outputs = _dsha(b"".join(o["value"].to_bytes(8, "little") + _varint(len(o["script"])) + o["script"] for o in outputs))
     this = inputs[index]
     preimage = (
-        (2).to_bytes(4, "little")
+        version.to_bytes(4, "little")
         + hash_prevouts
         + hash_sequence
         + this["txid_le"]

@@ -15,8 +15,9 @@ a prefix that no transaction starts with:
   `ecrecover`, `ethers.verifyMessage` and every EVM wallet check;
 - Bitcoin, Litecoin, Dogecoin: BIP-137, double SHA-256 of the chain's magic +
   the length + the bytes, base64 with the header byte of the address's kind
-  (P2PKH, P2SH-P2WPKH, P2WPKH), which `verifymessage` checks; a Taproot address
-  has no BIP-137 form and is refused (BIP-322 is not built);
+  (P2PKH, P2SH-P2WPKH, P2WPKH), which `verifymessage` checks, and for a
+  P2WPKH address the same proof in BIP-322's simple form too; a Taproot
+  address has no BIP-137 form and is signed with BIP-322's simple variant;
 - Solana: the off-chain message format v0 of the Solana SDK, "\\xffsolana
   offchain" + version 0 + format + length + the text, which no transaction
   message can start with; the bytes must be text (UTF-8), as the format asks.
@@ -29,6 +30,8 @@ from __future__ import annotations
 
 import base64
 
+import uol_address
+import uol_bip322
 import uol_crypto
 import uol_rotate
 
@@ -85,11 +88,18 @@ def sign(mnemonic, chain: str, payload_hex: str, path: str | None = None) -> dic
                         "signed_bytes": framed.hex()})
             return out
         if family in uol_rotate.MAGIC and acct.get("type") == "p2tr":
-            raise _err("UOL-MSG-003", "a Taproot address has no BIP-137 message signature, and BIP-322 is not "
-                                      "built: derive a P2WPKH account (m/84') to sign a message")
+            if family != "btc":
+                raise _err("UOL-MSG-003", "a Taproot address on %s has no message signature here" % c)
+            # BIP-137 has no Taproot form: BIP-322's simple variant proves it
+            script = uol_address.output_script(c, acct["address"])
+            out.update({"scheme": "bip322-simple", "signature": uol_bip322.sign_p2tr(acct["key"], script, msg)})
+            return out
         if family not in uol_rotate.MAGIC and family not in uol_rotate.EVM:
             raise _err("UOL-MSG-003", "message signing is not built for %s" % c)
         signed = uol_rotate._sign(acct, c, msg)
+        if family == "btc" and acct.get("public_key") and uol_rotate._btc_kind(c, acct["address"]) == "p2wpkh":
+            # the same proof in BIP-322's form, for verifiers that read only that
+            out["bip322"] = uol_bip322.sign_p2wpkh(acct["key"], bytes.fromhex(acct["public_key"]), msg)
     finally:
         acct.pop("key", None)
     out.update(signed)
@@ -108,6 +118,11 @@ def verify(chain: str, address: str, payload_hex: str, signature: str, scheme: s
             sig = bytes.fromhex(signature)
             return len(sig) == 64 and uol_crypto.ed25519_verify(uol_crypto.b58decode(address), solana_offchain(msg),
                                                                 sig)
+        except ValueError:
+            return False
+    if scheme == "bip322-simple":
+        try:
+            return uol_bip322.verify(uol_address.output_script(c, address), msg, signature)
         except ValueError:
             return False
     return uol_rotate._check(c, address, {"eip191-personal-sign": "eip191"}.get(scheme, scheme), signature, msg)

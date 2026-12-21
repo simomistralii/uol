@@ -106,7 +106,8 @@ class Messages(unittest.TestCase):
         self.assertEqual(code(m.sign, J, "eth-devnet", "xyz"), "UOL-MSG-001")
         self.assertEqual(code(m.sign, J, "eth-devnet", "abc"), "UOL-MSG-001")
         self.assertEqual(code(m.sign, J, "eth-devnet", "00" * (m.MAX_MESSAGE + 1)), "UOL-MSG-001")
-        self.assertEqual(code(m.sign, J, "btc-regtest", self.MSG, "m/86'/1'/0'/0/0"), "UOL-MSG-003")
+        # Taproot outside Bitcoin has no message proof here
+        self.assertEqual(code(m.sign, J, "ltc-regtest", self.MSG, "m/86'/1'/0'/0/0"), "UOL-MSG-003")
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-272 codes in 49 groups.
+273 codes in 49 groups.
 
 ## ABI
 
@@ -260,7 +260,8 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-MSG-001` | a message to sign is given as hex (an even number of 0-9a-f) | `sidecar/uol_message.py` |
 | `UOL-MSG-002` | a Solana message is text (UTF-8): the off-chain format signs nothing else, so | `sidecar/uol_message.py` |
-| `UOL-MSG-003` | a Taproot address has no BIP-137 message signature, and BIP-322 is not | `sidecar/uol_message.py` |
+| `UOL-MSG-003` | a Taproot address on %s has no message signature here | `sidecar/uol_message.py` |
+| `UOL-MSG-004` | a witness of more than 64 items | `sidecar/uol_bip322.py` |
 
 ## MUSIG
 

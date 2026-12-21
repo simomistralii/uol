@@ -3005,9 +3005,8 @@ anvil's `eth_sign` returning the same bytes as UOL; bitcoind's
 `verifymessage` accepting UOL's BIP-137 signature and `signmessagewithprivkey`
 making the same bytes.
 
-**What it is not.** A Taproot address has no message signature here: BIP-322
-is not built, and the refusal says to use a P2WPKH account (`UOL-MSG-003`).
-EIP-712 typed data is not signed at all. A Solana message must be text, as the
+**What it is not.** A Taproot address had no message signature in this
+section's build; section 85 adds BIP-322 for it. EIP-712 typed data is not signed at all. A Solana message must be text, as the
 off-chain format asks (`UOL-MSG-002`). This changes the bytes `sign` returns for
 a text payload: a program that relied on the old raw signatures gets a
 different, checkable one.
@@ -3053,3 +3052,45 @@ signature for the Mail example and for a permit.
 hidden in a type UOL does not recognise and without a spender field is not
 caught. Permit2's batch forms are refused or allowed as a whole; their amounts
 are not summed. No contract is asked whether the spender is an account.
+
+## 85. BIP-322: a Taproot address signs a message too
+
+**What the specification asks.** Signing on every chain UOL supports, with
+Taproot among the Bitcoin specifics (requirement 4), and proofs that anyone
+can check from public data.
+
+**What this build does.** BIP-137, the format section 83 signs on Bitcoin, has
+no form for a Taproot address. BIP-322 replaces it: the message is proven by
+signing a transaction that spends a virtual output locked to the address's own
+script, in a pair of transactions that can never be valid on chain.
+`sidecar/uol_bip322.py` builds that pair (`to_spend`, version 0, whose input
+commits to the tagged hash `BIP0322-signed-message` of the message; `to_sign`,
+spending it to `OP_RETURN`) and signs its input as the address would:
+
+- a Taproot (BIP-86) account signs the key path, BIP-340 over the BIP-341 hash
+  with `SIGHASH_DEFAULT`, with the tweak done in `uol-signer`;
+- a P2WPKH account signs ECDSA over the BIP-143 hash, low-s and RFC 6979, so
+  the same key and message always give the same bytes.
+
+`sign(phrase, "btc-...", "<hex>", "m/86'/...")` now returns
+`"scheme": "bip322-simple"` and the witness, base64 with the BIP's `smp`
+prefix, instead of refusing. A P2WPKH account still signs BIP-137, which
+`verifymessage` reads, and adds the same proof in BIP-322's form as
+`"bip322"`. `verify` checks both. A malformed proof is refused when it is
+read (`UOL-MSG-004`) and never verifies.
+
+The proofs: every vector the BIP publishes (`bip-0322/basic-test-vectors.json`,
+copied unchanged into `tests/vectors/bip322/`): the message hashes, the txids
+of both virtual transactions, the published P2WPKH and P2TR signatures, which
+verify, and the error cases, which do not; UOL's P2WPKH signature for the
+BIP's key is the BIP's own signature, byte for byte. A Taproot signature
+cannot be compared that way, since BIP-340 mixes in fresh randomness, so it is
+checked to verify and to fail on another message or another address.
+
+**What it is not.** Only the simple variant, for single-key P2WPKH and Taproot
+key-path addresses. BIP-322's full and proof-of-funds variants, script paths,
+multisig, P2SH-wrapped and legacy addresses (BIP-137 still covers those) are
+not built. Bitcoin Core has no BIP-322 verifier, so no node checks these
+signatures; the BIP's vectors are the outside proof. Litecoin's Taproot and
+Dogecoin have no BIP-322 here (`UOL-MSG-003`). A key rotation's proof for a
+Taproot address keeps its own scheme (section 70).
