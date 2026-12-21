@@ -1078,18 +1078,3 @@ def schnorr_sign_taproot(priv, digest: bytes, aux: bytes | None = None) -> bytes
                               **_kf(priv, "secp256k1"))
         return bytes.fromhex(out["signature"])
     return _ref_schnorr_sign(_ref_taproot(uol_signer.raw(priv))[2], digest, aux)
-
-
-def sign_payload(mnemonic: str, chain: str, payload_hex: str, path: str | None = None) -> dict:
-    acct = derive_account(mnemonic, chain, path)
-    priv = acct.pop("key")
-    payload = bytes.fromhex(payload_hex)
-    if family_of(normalize_chain(chain)) == "sol":
-        sig = ed25519_sign(priv, payload)
-        scheme = "ed25519"
-    else:
-        digest = sha256(payload) if len(payload) != 32 else payload
-        sig = ecdsa_sign_secp256k1(priv, digest)
-        scheme = "ecdsa-secp256k1-rfc6979"
-    return {"signature": sig.hex(), "scheme": scheme, "address": acct["address"], "path": acct["path"],
-            "signer": uol_signer.name()}

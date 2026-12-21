@@ -96,12 +96,13 @@ def _m_wallet_derive_many(params):
 
 
 def _m_crypto_sign(params):
-    out = uol_crypto.sign_payload(
-        params["mnemonic"], params["chain"], params["payload_hex"], params.get("path")
-    )
+    """A message, signed the way the chain's wallets sign one (uol_message):
+    never as a bare digest, which could be a transaction's."""
+    import uol_message
+    out = uol_message.sign(params["mnemonic"], params["chain"], params["payload_hex"], params.get("path"))
     LOG.append("sign", {"chain": params["chain"], "scheme": out["scheme"], "address": out["address"],
                         "payload_sha256": __import__("hashlib").sha256(
-                            bytes.fromhex(params["payload_hex"])).hexdigest()})
+                            bytes.fromhex(out["message_hex"])).hexdigest()})
     return out
 
 

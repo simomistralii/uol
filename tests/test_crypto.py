@@ -226,10 +226,11 @@ class Signing(unittest.TestCase):
         )
 
     def test_sign_payload_shape(self):
-        out = c.sign_payload(HARDHAT, "eth-devnet", "deadbeef")
-        self.assertEqual(out["scheme"], "ecdsa-secp256k1-rfc6979")
+        import uol_message
+        out = uol_message.sign(HARDHAT, "eth-devnet", "deadbeef")
+        self.assertEqual(out["scheme"], "eip191-personal-sign")
         self.assertEqual(out["address"], "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
-        self.assertEqual(len(out["signature"]), 128)
+        self.assertEqual(len(out["signature"]), 132)
 
 
 class Audit(unittest.TestCase):

@@ -1,9 +1,9 @@
-// sign.en.uol - local signing, and the honest refusal that follows it.
+// sign.en.uol - signing a message, and the honest refusal that follows it.
 //
-// The signature is produced inside the secure block by the sidecar and never
-// leaves this machine. broadcast() then refuses to transmit: Phase 1 does not
-// assemble raw transactions, and a stub that pretended to send one would be
-// worse than no broadcast at all.
+// A text payload is a message: it is signed the way the chain's wallets sign
+// one (EIP-191 personal_sign here), never as a bare digest that could be a
+// transaction's. The signature never leaves this machine, and broadcast()
+// refuses to send it, since a message is not a transaction.
 
 mode sign
 

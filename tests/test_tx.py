@@ -197,6 +197,15 @@ class Devnet(unittest.TestCase):
         unknown = uol_wait.wait("eth-devnet", self.urls, "0x" + "00" * 32, 1, 0)
         self.assertEqual((unknown["state"], unknown["confirmed"]), ("unknown", False))
 
+    def test_a_message_is_signed_as_anvils_eth_sign_signs_it(self):
+        # anvil's eth_sign is EIP-191 personal_sign with RFC 6979: the same bytes
+        import uol_message
+        import uol_rpc
+        for msg in ("I agree to meet at noon".encode().hex(), "00" * 32):
+            out = uol_message.sign(MNEMONIC, "eth-devnet", msg)
+            self.assertEqual(uol_rpc.rpc_call(self.urls[0], "eth_sign", [out["address"], "0x" + msg]),
+                             out["signature"])
+
     def test_key_rotation_matches_anvils_own_signatures_and_sweeps_the_balance(self):
         # anvil holds the same ten accounts; its eth_sign is EIP-191 with RFC 6979,
         # so both keys' signatures over the statement must be its bytes exactly
@@ -644,6 +653,30 @@ class Regtest(unittest.TestCase):
         wif = b"\xef" + priv + b"\x01"
         wif = uol_crypto.b58encode(wif + uol_crypto._dsha(wif)[:4])
         self.assertEqual(self.cli_call("signmessagewithprivkey", wif, proof["statement"]), legacy)
+
+    def test_a_message_signature_is_what_bitcoind_signs_and_checks(self):
+        # a P2WPKH account's BIP-137 signature, with the legacy header, is the
+        # legacy address's: bitcoind's verifymessage checks it, and
+        # signmessagewithprivkey makes the same bytes
+        import base64
+        import uol_crypto
+        import uol_message
+        path = "m/84'/1'/0'/0/3"
+        text = "I agree to meet at noon"
+        out = uol_message.sign(MNEMONIC, "btc-regtest", text.encode().hex(), path)
+        self.assertEqual(out["scheme"], "bip137")
+        sig = base64.b64decode(out["signature"])
+        self.assertTrue(39 <= sig[0] <= 42, "a P2WPKH header")
+        legacy = base64.b64encode(bytes([sig[0] - 8]) + sig[1:]).decode()
+        priv, _ = uol_crypto.bip32_derive(uol_crypto.mnemonic_to_seed(MNEMONIC), path)
+        pub = uol_crypto._ref_pubkey_compressed(priv)
+        payload = b"\x6f" + uol_crypto.hash160(pub)
+        p2pkh = uol_crypto.b58encode(payload + uol_crypto._dsha(payload)[:4])
+        self.assertEqual(self.cli_call("verifymessage", p2pkh, legacy, text), "true")
+        self.assertEqual(self.cli_call("verifymessage", p2pkh, legacy, text + "!"), "false")
+        wif = b"\xef" + priv + b"\x01"
+        wif = uol_crypto.b58encode(wif + uol_crypto._dsha(wif)[:4])
+        self.assertEqual(self.cli_call("signmessagewithprivkey", wif, text), legacy)
 
     def test_a_block_stream_follows_bitcoind_and_marks_a_replaced_block(self):
         import tempfile
