@@ -101,9 +101,13 @@ class NonceVectors(unittest.TestCase, Backends):
                     sec, pub = m.nonce_gen(opt("sk"), h(case["pk"]), opt("aggpk"), opt("msg"), opt("extra_in"),
                                            h(case["rand_"]))
                     if isinstance(sec, m.SealedNonce):
-                        # made by uol-signer, it leaves sealed under the key; opened here by hand
+                        # made by uol-signer, it leaves sealed (ChaCha20-Poly1305, so it
+                        # cannot be opened here): its public nonce, which the secret
+                        # nonce alone determines, is the vector's
                         self.assertEqual(mode, "native")
-                        sec = unseal(opt("sk"), pub, sec.sealed)
+                        self.assertEqual(len(sec.sealed), 12 + 97 + 16)
+                        self.assertEqual(pub, h(case["expected_pubnonce"]))
+                        continue
                     self.assertEqual(bytes(sec), h(case["expected_secnonce"]))
                     self.assertEqual(pub, h(case["expected_pubnonce"]))
 
@@ -190,7 +194,9 @@ class SignVectors(unittest.TestCase, Backends):
         nonces = [m.nonce_gen(k, pk, None, msg) for k, pk in zip(keys, pks)]
         sealed, pub = nonces[0]
         self.assertIsInstance(sealed, m.SealedNonce)
-        self.assertNotIn(unseal(keys[0], pub, sealed.sealed)[:32].hex(), repr(sealed))
+        self.assertEqual(len(sealed.sealed), 12 + 97 + 16)
+        # the stream of earlier builds no longer opens it
+        self.assertNotEqual(unseal(keys[0], pub, sealed.sealed[:97])[64:], pks[0])
         session = m.Session(m.nonce_agg([p for _s, p in nonces]), pks, [], [], msg)
         m.sign(sealed, keys[0], session)
         with self.assertRaises(ValueError):

@@ -400,17 +400,72 @@ pub fn musig_sign(
     Ok((psig, pubnonce, pk))
 }
 
-/// Seal or open a MuSig2 secret nonce: XOR with HMAC-SHA256 under the private key
-/// over "uol/musig/secnonce" || public nonce || a 4-byte big-endian counter. The
-/// same bytes as the files kept between the rounds before this moved here, so a
-/// nonce kept by an earlier build still opens.
+/// The sealing of earlier builds, kept so their nonce files still open: XOR with
+/// HMAC-SHA256 under the private key over "uol/musig/secnonce" || public nonce ||
+/// a 4-byte big-endian counter. New nonces are sealed with `aead_seal`.
 pub fn nonce_seal(sk: &[u8; 32], pubnonce: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
     seal(sk, b"uol/musig/secnonce", pubnonce, data)
 }
 
-/// Seal or open FROST's two secret nonces (hiding || binding) under the signing
-/// share, bound to their two commitments (D || E): the construction the nonce
-/// files between the rounds always used, so they still open.
+/// Seal a secret nonce with ChaCha20-Poly1305 (RFC 8439): the key is HMAC-SHA256
+/// of the private key (or signing share) over `label || "/aead"`, the 12-byte nonce
+/// is fresh from the operating system, and `label || bound` (the public nonce or
+/// the commitments) is the associated data. The answer is the nonce, the
+/// ciphertext and its 16-byte tag; a changed byte, another key or another public
+/// nonce fails to open.
+pub fn aead_seal(key: &[u8; 32], label: &[u8], bound: &[u8], data: &[u8]) -> Result<Vec<u8>, String> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    let (k, aad) = aead_parts(key, label, bound);
+    let mut n = [0u8; 12];
+    getrandom::getrandom(&mut n).map_err(|e| format!("no randomness for the seal: {}", e))?;
+    let sealed = chacha20poly1305::ChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(&k[..]))
+        .encrypt(chacha20poly1305::Nonce::from_slice(&n), Payload { msg: data, aad: &aad })
+        .map_err(|_| "the nonce could not be sealed".to_string())?;
+    let mut out = n.to_vec();
+    out.extend_from_slice(&sealed);
+    Ok(out)
+}
+
+/// Open what `aead_seal` made, or refuse.
+pub fn aead_open(key: &[u8; 32], label: &[u8], bound: &[u8], sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+    use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+    if sealed.len() < 12 + 16 {
+        return Err("a sealed nonce is too short".into());
+    }
+    let (k, aad) = aead_parts(key, label, bound);
+    chacha20poly1305::ChaCha20Poly1305::new(chacha20poly1305::Key::from_slice(&k[..]))
+        .decrypt(chacha20poly1305::Nonce::from_slice(&sealed[..12]), Payload { msg: &sealed[12..], aad: &aad })
+        .map(Zeroizing::new)
+        .map_err(|_| "the sealed nonce does not open: it was changed, or is for another key or public nonce".to_string())
+}
+
+fn aead_parts(key: &[u8; 32], label: &[u8], bound: &[u8]) -> (Zeroizing<[u8; 32]>, Vec<u8>) {
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(&key[..]).expect("HMAC takes a key of any length");
+    mac.update(label);
+    mac.update(b"/aead");
+    let mut k = Zeroizing::new([0u8; 32]);
+    k.copy_from_slice(&mac.finalize().into_bytes());
+    let mut aad = label.to_vec();
+    aad.extend_from_slice(bound);
+    (k, aad)
+}
+
+/// Open a sealed nonce of either form: the AEAD this signer makes (`plain + 28`
+/// bytes: nonce, ciphertext, tag), or the HMAC stream of earlier builds (`plain`
+/// bytes), still read so a nonce kept between the rounds by an earlier build opens.
+fn open_sealed(key: &[u8; 32], label: &[u8], bound: &[u8], sealed: &[u8], plain: usize) -> Result<Zeroizing<Vec<u8>>, String> {
+    if sealed.len() == plain + 28 {
+        aead_open(key, label, bound, sealed)
+    } else if sealed.len() == plain {
+        Ok(seal(key, label, bound, sealed))
+    } else {
+        Err(format!("a sealed nonce is {} bytes", plain + 28))
+    }
+}
+
+/// The sealing of earlier builds for FROST's two secret nonces (hiding || binding)
+/// under the signing share, bound to their commitments (D || E); kept so their
+/// nonce files still open. New nonces are sealed with `aead_seal`.
 pub fn frost_nonce_seal(share: &[u8; 32], commitment: &[u8], data: &[u8]) -> Zeroizing<Vec<u8>> {
     seal(share, b"uol/frost/nonces", commitment, data)
 }
@@ -830,6 +885,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 "secp256k1": "k256 0.13",
                 "ed25519": "ed25519-dalek 2.1",
                 "ml-dsa": "ml-dsa 0.1 (FIPS 204, ML-DSA-65)",
+                "aead": "chacha20poly1305 0.10 (RFC 8439), for the sealed nonces",
             })),
             "derive" => {
                 // from an open seed (`handle`), the answer is public keys only;
@@ -939,7 +995,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 )?;
                 // the secret nonce leaves only sealed under the key: the caller can
                 // keep it (on disk, between the rounds) and hand it back, never read it
-                let sealed = nonce_seal(&k, &pubn, &sec[..]);
+                let sealed = aead_seal(&k, b"uol/musig/secnonce", &pubn, &sec[..])?;
                 Ok(json!({ "sealed": hex(&sealed[..]), "pubnonce": hex(&pubn) }))
             }
             "musig_sign" => {
@@ -954,7 +1010,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let secnonce = match req.get("sealed").and_then(|v| v.as_str()) {
                     Some(v) => {
                         let pubn = expected.as_ref().ok_or("a sealed nonce comes with its public nonce")?;
-                        nonce_seal(&k, pubn, &unhex(v)?)
+                        open_sealed(&k, b"uol/musig/secnonce", pubn, &unhex(v)?, 97)?
                     }
                     None => unhex(field(req, "secnonce")?)?,
                 };
@@ -998,7 +1054,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 let mut commitment = [0u8; 66];
                 commitment[..33].copy_from_slice(&dc);
                 commitment[33..].copy_from_slice(&ec);
-                let sealed = frost_nonce_seal(&k, &commitment, &both[..]);
+                let sealed = aead_seal(&k, b"uol/frost/nonces", &commitment, &both[..])?;
                 Ok(json!({ "sealed": hex(&sealed[..]),
                            "hiding_commitment": hex(&dc), "binding_commitment": hex(&ec) }))
             }
@@ -1013,7 +1069,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                         if commitment.len() != 66 {
                             return Err("the commitment is two points, 66 bytes".into());
                         }
-                        let both = frost_nonce_seal(&k, &commitment, &unhex(v)?);
+                        let both = open_sealed(&k, b"uol/frost/nonces", &commitment, &unhex(v)?, 64)?;
                         if both.len() != 64 {
                             return Err("sealed nonces are 64 bytes".into());
                         }
