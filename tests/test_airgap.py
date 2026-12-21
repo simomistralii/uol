@@ -149,8 +149,10 @@ class Steps(unittest.TestCase):
         self.assertGreater(len(parts), 2)
         self.assertTrue(all(p.startswith("ur:eth-sign-request/") and p.count("/") == 2 for p in parts))
         self.assertEqual(ur.decode(parts), ur.decode(req["request"]), "the parts carry the request itself")
-        # the signer reads the frames it caught, in any order, a few missing
-        caught = parts[1:][::-1]
+        # the signer reads the frames it caught, in any order (frames missing are
+        # tested on fixed vectors in test_fountain: the request's random id decides
+        # which fragments each frame mixes)
+        caught = parts[::-1]
         signed = self.sign(caught)
         self.assertEqual(signed["raw_tx"], self.sign(req["request"])["raw_tx"])
         joined = ag.attach(caught, [signed["signature"]])

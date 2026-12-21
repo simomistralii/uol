@@ -72,7 +72,9 @@ class Round(unittest.TestCase):
         req = self.request(max_fragment=30)
         self.assertGreater(len(req["parts"]), 2)
         self.assertTrue(all(p.startswith("ur:sol-sign-request/") for p in req["parts"]))
-        signed = uol_airgap.sign(PHRASE, "sol-devnet", req["parts"][2:])
+        # in any order; frames missing are tested on fixed vectors in test_fountain,
+        # since the request's random id decides which fragments each frame mixes
+        signed = uol_airgap.sign(PHRASE, "sol-devnet", req["parts"][::-1])
         done = uol_airgap.attach(req["parts"][::-1], signed["signature"])
         self.assertEqual(done["raw_tx"], signed["raw_tx"])
 
