@@ -221,6 +221,7 @@ pub fn targets() -> Vec<&'static str> {
         "frost-sign-share",
         "ml-kem-768-decapsulate-key",
         "ml-kem-768-decapsulate-rejection",
+        "ml-kem-768-decapsulate-control",
         "chacha20poly1305-seal",
     ]
 }
@@ -340,7 +341,7 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 },
             )
         }
-        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" => {
+        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" | "ml-kem-768-decapsulate-control" => {
             // A post-quantum box is opened by decapsulating with the vault's
             // ML-KEM key. Two secrets are at stake, so there are two targets:
             // - `-key`: one ciphertext, made for a third key, so every key takes
@@ -369,7 +370,15 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
             };
             let fixed64 = [0x42u8; 64];
             let mut pairs: Vec<(Dk, Ct)> = Vec::with_capacity(512);
-            if target.ends_with("-key") {
+            if target.ends_with("-control") {
+                // the same distribution in both classes: random keys, each with
+                // a ciphertext it rejects. A leak here is the machine, not ML-KEM.
+                let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
+                let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
+                for _ in 0..512 {
+                    pairs.push((Dk::from_seed(seed_of(&random64(&mut pool_rng))), ct.clone()));
+                }
+            } else if target.ends_with("-key") {
                 let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
                 let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
                 for c in 0..2 {
