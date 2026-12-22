@@ -219,7 +219,8 @@ pub fn targets() -> Vec<&'static str> {
         "ml-dsa-65-sign",
         "frost-commit",
         "frost-sign-share",
-        "ml-kem-768-decapsulate",
+        "ml-kem-768-decapsulate-key",
+        "ml-kem-768-decapsulate-rejection",
         "chacha20poly1305-seal",
     ]
 }
@@ -339,28 +340,57 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 },
             )
         }
-        "ml-kem-768-decapsulate" => {
-            // a post-quantum box is opened by decapsulating with the vault's
-            // ML-KEM key, the secret. The ciphertext is one made for the fixed
-            // key: class 0 decapsulates it, class 1 (random keys) takes FIPS
-            // 203's implicit rejection, which must cost the same. Both classes
-            // draw from 256 keys in their own memory, so the cache treats them
-            // alike: one fixed key against 256 others measures the cache.
+        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" => {
+            // A post-quantum box is opened by decapsulating with the vault's
+            // ML-KEM key. Two secrets are at stake, so there are two targets:
+            // - `-key`: one ciphertext, made for a third key, so every key takes
+            //   FIPS 203's implicit rejection; class 0 is the fixed key, class 1
+            //   random keys. Only the key differs.
+            // - `-rejection`: the fixed key; class 0 decapsulates valid
+            //   ciphertexts, class 1 the same with one byte changed, which must
+            //   be rejected in the same time (a chosen-ciphertext attacker learns
+            //   nothing from it). Only whether the ciphertext is valid differs.
+            // Each class draws from 256 inputs in memory of their own, so the
+            // cache treats both alike: one warm input against 256 cold ones
+            // measures the cache, not the code.
             use ml_kem::Decapsulate;
             type Dk = ml_kem::ml_kem_768::DecapsulationKey;
+            type Ct = ml_kem::ml_kem_768::Ciphertext;
             let seed_of = |b: &[u8; 64]| {
                 let mut s = ml_kem::Seed::default();
                 s.copy_from_slice(b);
                 s
             };
-            let fixed64 = [0x42u8; 64];
-            let ct = Dk::from_seed(seed_of(&fixed64)).encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
-            let mut keys_rng = Rng::new(seed ^ 0x6b656d);
-            let mut keys: Vec<Dk> = (0..256).map(|_| Dk::from_seed(seed_of(&fixed64))).collect();
-            for _ in 0..256 {
+            let mut pool_rng = Rng::new(seed ^ 0x6b656d);
+            let random64 = |r: &mut Rng| {
                 let mut b = [0u8; 64];
-                keys_rng.fill(&mut b);
-                keys.push(Dk::from_seed(seed_of(&b)));
+                r.fill(&mut b);
+                b
+            };
+            let fixed64 = [0x42u8; 64];
+            let mut pairs: Vec<(Dk, Ct)> = Vec::with_capacity(512);
+            if target.ends_with("-key") {
+                let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
+                let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
+                for c in 0..2 {
+                    for _ in 0..256 {
+                        let key = if c == 0 { fixed64 } else { random64(&mut pool_rng) };
+                        pairs.push((Dk::from_seed(seed_of(&key)), ct.clone()));
+                    }
+                }
+            } else {
+                for c in 0..2 {
+                    for _ in 0..256 {
+                        let dk = Dk::from_seed(seed_of(&fixed64));
+                        let m = ml_kem::B32::from(pool_rng.bytes32());
+                        let mut ct = dk.encapsulation_key().encapsulate_deterministic(&m).0;
+                        if c == 1 {
+                            let at = (pool_rng.next() % ct.len() as u64) as usize;
+                            ct[at] ^= 1;
+                        }
+                        pairs.push((dk, ct));
+                    }
+                }
             }
             run(
                 target,
@@ -368,7 +398,8 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 seed,
                 |c, rng| c * 256 + (rng.next() % 256) as usize,
                 |i| {
-                    let _ = black_box(keys[*i].decapsulate(&ct));
+                    let (dk, ct) = &pairs[*i];
+                    let _ = black_box(dk.decapsulate(ct));
                 },
             )
         }
