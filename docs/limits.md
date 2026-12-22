@@ -348,9 +348,10 @@ Read this before believing anything above.
   with that parameter secret. What a builtin such as `derive` or `sign` returns
   is public. A name that once held a secret stays secret for the rest of the
   check. Such a value is also refused as anything sent to a node or a model,
-  as the transaction given to `sign`, and as an argument of `spawn`; `print`
-  still shows it on the user's own screen (`docs/deviations.md` sections 12,
-  106 and 107).
+  as the transaction given to `sign`, and as an argument of `spawn`. A
+  diagnostic, the `uol dbg` trace and an agent's report show `[secret]` in its
+  place; `print` still shows it on the user's own screen (`docs/deviations.md`
+  sections 12 and 106 to 108).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The seed and the private keys stay
@@ -396,8 +397,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 776 Python tests: the demo in three languages, the chain table, the
-- 776 Python tests: the demo in three languages, the chain table, the
+- 778 Python tests: the demo in three languages, the chain table, the
+- 778 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
