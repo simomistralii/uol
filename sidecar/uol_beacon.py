@@ -53,13 +53,31 @@ def _data(answer):
     return answer
 
 
-def light_client(urls: list, checkpoint: str, slots_per_period: int, timeout: float = 10.0) -> dict:
+def light_client(urls: list, checkpoint: str, slots_per_period: int, timeout: float = 10.0,
+                 start_period: int | None = None) -> dict:
     """The bootstrap for `checkpoint`, the updates from its period on, and the
-    latest finality update, from the first endpoint that has the bootstrap."""
+    latest finality update, from the first endpoint that has the bootstrap.
+    With `start_period` (a run carrying on from a saved state), no bootstrap
+    is asked for, and the updates start at that period."""
     if not isinstance(checkpoint, str) or not ROOT.match(checkpoint):
         raise _err("UOL-LC-008", "a checkpoint is a beacon block root: 0x and 64 hex digits")
     if int(slots_per_period) <= 0:
         raise _err("UOL-LC-008", "a period has at least one slot")
+    if start_period is not None:
+        last = None
+        for url in urls:
+            try:
+                answer = rest_get(url, "/eth/v1/beacon/light_client/updates?start_period=%d&count=%d"
+                                  % (int(start_period), MAX_PERIODS), timeout) or []
+                finality = _data(rest_get(url, "/eth/v1/beacon/light_client/finality_update", timeout))
+            except (OSError, RuntimeError, ValueError) as exc:
+                last = exc
+                continue
+            if not isinstance(answer, list):
+                raise _err("UOL-LC-001", "light client updates come as a list")
+            return {"bootstrap": None, "updates": [_data(u) for u in answer], "finality_update": finality,
+                    "source": url}
+        raise _err("UOL-LC-009", "no endpoint answered with light client updates: %s" % last)
     last = None
     for url in urls:
         try:

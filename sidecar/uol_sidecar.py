@@ -225,7 +225,7 @@ def _m_beacon_light_client(params):
         uol_rpc.check_url(url)
     LOG.append("rpc", {"method": "light_client", "chain": params["chain"], "checkpoint": params["checkpoint"]})
     return uol_beacon.light_client(params["urls"], params["checkpoint"], int(params["slots_per_period"]),
-                                   float(params.get("timeout", 10.0)))
+                                   float(params.get("timeout", 10.0)), params.get("start_period"))
 
 
 def _m_abi_read(params):

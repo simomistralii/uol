@@ -31,6 +31,7 @@ def load_case():
 class Beacon(http.server.BaseHTTPRequestHandler):
     case = None
     tamper = None
+    asked = []
 
     def log_message(self, *args):
         pass
@@ -44,6 +45,7 @@ class Beacon(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        Beacon.asked.append(self.path)
         case = Beacon.case
         updates = [s["update"] for s in case["steps"] if s["kind"] == "process_update"]
         if Beacon.tamper:
@@ -64,6 +66,7 @@ def program(port: int, root: str, case: dict) -> str:
         'print("finalized " + lc["finalized"]["slot"] + " " + lc["finalized"]["block_root"])',
         'print("optimistic " + lc["optimistic"]["slot"] + " " + lc["optimistic"]["block_root"])',
         'print("updates " + lc["updates"])',
+        'print("resumed " + lc["resumed"])',
         "",
     ])
 
@@ -84,12 +87,14 @@ class LightClient(unittest.TestCase):
     def tearDown(self):
         Beacon.tamper = None
 
-    def run_program(self, text):
+    def run_program(self, text, state=None):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "lc.uol")
             with open(path, "w") as f:
                 f.write(text)
-            return subprocess.run([BIN, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120)
+            # each run keeps its light client state where the test says, never in the home directory
+            env = dict(os.environ, UOL_STATE_DIR=state or os.path.join(d, "state"))
+            return subprocess.run([BIN, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
 
     def test_a_light_client_follows_the_sync_committee_from_a_trusted_root(self):
         case = Beacon.case
@@ -100,9 +105,40 @@ class LightClient(unittest.TestCase):
         self.assertEqual(out[0], "finalized %d %s" % (want["finalized_header"]["slot"], want["finalized_header"]["beacon_root"]))
         self.assertEqual(out[1], "optimistic %d %s" % (want["optimistic_header"]["slot"], want["optimistic_header"]["beacon_root"]))
         self.assertEqual(out[2], "updates 2")
+        self.assertEqual(out[3], "resumed false")
 
-    def refused(self, text, code):
-        proc = self.run_program(text)
+    def test_a_second_run_carries_on_from_the_state_the_first_verified(self):
+        case = Beacon.case
+        text = program(self.port, case["trusted_block_root"], case)
+        with tempfile.TemporaryDirectory() as state:
+            first = self.run_program(text, state)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            saved = [os.path.join(dp, f) for dp, _, fs in os.walk(state) for f in fs]
+            self.assertEqual(len(saved), 1, saved)
+            self.assertTrue(saved[0].endswith(".json") and os.sep + "lightclient" + os.sep in saved[0])
+            if os.name == "posix":
+                self.assertEqual(os.stat(saved[0]).st_mode & 0o777, 0o600)
+            Beacon.asked.clear()
+            second = self.run_program(text, state)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            out = second.stdout.strip().splitlines()
+            # the same verified headers, without asking for the bootstrap again
+            self.assertEqual(out[:2], first.stdout.strip().splitlines()[:2])
+            self.assertEqual(out[3], "resumed true")
+            self.assertFalse(any("/bootstrap/" in p for p in Beacon.asked), Beacon.asked)
+            # {"fresh": true} starts from the root again
+            Beacon.asked.clear()
+            fresh = self.run_program(text.replace('{"config": ', '{"fresh": true, "config": '), state)
+            self.assertEqual(fresh.returncode, 0, fresh.stderr)
+            self.assertEqual(fresh.stdout.strip().splitlines()[3], "resumed false")
+            self.assertTrue(any("/bootstrap/" in p for p in Beacon.asked), Beacon.asked)
+            # a saved state that is not a store is refused, not believed
+            with open(saved[0], "w") as f:
+                json.dump({"version": 1, "genesis_validators_root": "0x" + "00" * 32}, f)
+            self.refused(text, "UOL-LC-010", state)
+
+    def refused(self, text, code, state=None):
+        proc = self.run_program(text, state)
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
         self.assertIn(code, proc.stderr + proc.stdout)
 
