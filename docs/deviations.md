@@ -3450,6 +3450,35 @@ period without finality, no persistence of the store between runs, and no
 `eth_call` or transaction receipt checked against the verified header yet. It
 has not run against a mainnet beacon node.
 
+## 94. Post-quantum boxes and sealed nonces, measured for constant time
+
+**What the specification asks.** Every operation on a secret in constant time
+(requirement 13), measured and not assumed.
+
+**What this build does.** Sections 90 and 91 added two operations on secrets
+that `uol-ct` did not measure. It now has two more targets, run weekly with the
+others at 200,000 measurements:
+
+- `ml-kem-768-decapsulate`: the ML-KEM half of opening a post-quantum box. The
+  ciphertext is one made for the fixed key, so class 0 decapsulates it and
+  class 1, random keys, takes FIPS 203's implicit rejection, which must cost the
+  same. Locally, at 200,000 measurements: |t| 3.05 cropped, 1.02 raw, no leak
+  seen.
+- `chacha20poly1305-seal`: sealing a MuSig2 nonce under a fixed or a random
+  key. Locally: |t| 1.92, no leak seen.
+
+How the first target was built is part of the result. Expanding the key from
+the vault's seed inside the measured operation gave |t| 50, and one fixed key
+against a pool of random keys gave |t| 170 even on valid ciphertexts: the
+first is ML-KEM's key expansion, which samples its matrix by rejection from
+`rho`, part of the public key, so its time follows public data; the second is
+the cache, one key always warm against 256 that are not. With 256 copies of the
+fixed key beside 256 random keys, both classes reach memory alike, and the
+difference disappears. Key expansion is therefore not a target: its timing
+follows a public value, as FIPS 203 allows.
+
+**What it is not.** Measured on one machine, not proven, and blind to leaks
+smaller than the timer resolves, as for every `uol-ct` target.
 ## 95. An EVM transaction and its receipt, proven from the block's roots
 
 **What the specification asks.** Light clients and direct-to-node reads that
