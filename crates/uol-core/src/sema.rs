@@ -892,7 +892,10 @@ impl Ctx {
             Expr::List(items) => items.iter().any(|i| self.carries_secret(i)),
             Expr::Map(entries) => entries.iter().any(|(_, v)| self.carries_secret(v)),
             Expr::Call(Callee::Fn(_), args) => args.iter().any(|a| self.carries_secret(a)),
-            Expr::Call(Callee::Builtin(b), args) if matches!(*b, "STR" | "INT" | "LEN" | "KEYS") => {
+            // the builtins that return their argument, or an encoding of it
+            Expr::Call(Callee::Builtin(b), args)
+                if matches!(*b, "STR" | "INT" | "LEN" | "KEYS" | "RANGE" | "ADDRESS" | "CALLDATA" | "LOOKALIKE" | "PATCH") =>
+            {
                 args.iter().any(|a| self.carries_secret(a))
             }
             _ => false,

@@ -2443,6 +2443,9 @@ fn a_secret_is_never_sent_to_a_node_put_in_a_transaction_or_given_to_an_agent() 
         ("  let copy = s\n  let b = balance(eth, copy)", "UOL-SECRET-004"),
         ("  let tx = {\"to\": \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", \"value\": 1, \"data\": s}\n  let t = sign(s, \"eth-devnet\", tx)", "UOL-SECRET-004"),
         ("  let r = spawn a(s)", "UOL-AGENT-006"),
+        // an encoding of the secret, or the secret handed back, is the secret
+        ("  let b = balance(eth, address(s))", "UOL-SECRET-004"),
+        ("  let d = calldata(\"store(string)\", [s])\n  let t = sign(s, \"eth-devnet\", {\"to\": \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", \"value\": 0, \"data\": d})", "UOL-SECRET-004"),
     ] {
         match analyze(&wrap(body)) {
             Ok(_) => panic!("expected {} for:\n{}", code, body),

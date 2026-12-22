@@ -4022,7 +4022,10 @@ not it is annotated:
 - a `let`, an assignment or a `for` variable whose value is made from a secret
   becomes secret; "made from" covers the name itself, operators, indexing,
   fields, list and map literals, `str`, `int`, `len` and `keys`, and the call
-  of a user function given a secret;
+  of a user function given a secret (*22 December 2026:* and `range`,
+  `address`, `calldata`, `lookalike` and `patch`, which return their argument
+  or an encoding of it; `calldata(sig, [phrase])` in a transaction's `data`
+  passed the check of section 107 until then);
 - a call of a user function that passes a secret checks the function's body
   again with those parameters secret, so a branch or an index on them inside is
   refused at check time, with a hint naming the function; its result is secret;
