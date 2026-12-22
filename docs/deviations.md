@@ -3579,15 +3579,22 @@ The control, which has nothing to find, reaches the same values as the two
 real targets, and the signs change from run to run. The first three runs kept
 each class in its own half of memory, which the control shows to cost up to
 |t| 32 by itself; the classes now alternate in memory, and the control's
-largest value fell to 9.6. On the development machine the three stay below
-|t| 7 at 1,000,000 measurements.
+largest value fell to 9.6. The development machine is quieter but not quiet:
+two runs of 1,000,000 measurements, classes alternating, gave the control |t|
+4.64 and 8.32, the key 4.36 and 2.98, and rejection 2.23 and 1.87.
 
 So the weekly check judges the two ML-KEM targets against the control run just
-before them: a leak is a |t| above 10 and above twice the control's. The
-control itself is reported and never fails the job. Nothing here shows that
-ML-KEM decapsulation leaks; what it shows is the size of the noise a 10 µs
-operation meets on a shared runner, which a fixed threshold of 10 does not
-allow for.
+before them. A leak is a |t| above 10 and above twice the control's, and it
+fails the job; a test that checks itself confirms that the textbook leak of the
+early-exit compare is still caught beside a control at |t| 32. When the control
+itself is above 10, or the target is above 10 but not twice the control, the
+run is printed as "inconclusive", never as a pass, and the job log says so. The
+control's own line reads "noise floor".
+
+Nothing here shows that ML-KEM decapsulation leaks, and nothing shows that it
+does not: the runner is too noisy to tell a leak smaller than |t| 30 or so, and
+the development machine one smaller than about 8. So it is not called constant
+time; it is called "no leak seen above the noise", with the noise measured.
 
 **What it is not.** A measurement, not a proof. A leak smaller than the
 runner's noise for this operation (about |t| 10 at a million measurements)
