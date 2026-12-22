@@ -252,6 +252,22 @@ pub fn leaks(report: &Report, control: Option<&Report>) -> bool {
     report.verdict() == "leak" && control.map(|c| report.max_t.abs() > 2.0 * c.max_t.abs()).unwrap_or(true)
 }
 
+/// The verdict to print for a target, beside its control when it has one. A
+/// quiet control lets the usual verdict stand; a control above the threshold
+/// makes the run inconclusive for the target, whatever its own |t|, unless the
+/// target leaks even so; a control's own run is the noise floor, not a verdict.
+pub fn judged(report: &Report, control: Option<&Report>) -> &'static str {
+    if report.name.ends_with("-control") && report.name != "control-leaky-compare" && report.name != "control-ct-compare" {
+        return "noise floor";
+    }
+    match control {
+        Some(_) if leaks(report, control) => "leak",
+        Some(c) if c.max_t.abs() > LEAK => "inconclusive",
+        Some(_) if report.verdict() == "leak" => "inconclusive",
+        _ => report.verdict(),
+    }
+}
+
 /// Run one target with `n` measurements.
 pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
     let fixed = [0x42u8; 32];
@@ -486,6 +502,23 @@ mod tests {
         assert!(!leaks(&r(4.0), Some(&r(1.0))));
         assert_eq!(control_of("ml-kem-768-decapsulate-key"), Some("ml-kem-768-decapsulate-control"));
         assert!(!expected_constant_time("ml-kem-768-decapsulate-control"));
+        // a noisy control makes the run inconclusive, never a pass
+        let named = |n: &str, t: f64| Report { name: n.into(), measurements: 1, max_t: t, raw_t: 0.0, mean_ns: [0.0, 0.0] };
+        assert_eq!(judged(&named("k", 3.0), Some(&named("c", 12.0))), "inconclusive");
+        assert_eq!(judged(&named("k", 15.0), Some(&named("c", 9.0))), "inconclusive");
+        assert_eq!(judged(&named("k", 3.0), Some(&named("c", 2.0))), "no leak seen");
+        // a leak far above its noisy control is still a leak
+        assert_eq!(judged(&named("k", 500.0), Some(&named("c", 30.0))), "leak");
+        assert_eq!(judged(&named("ml-kem-768-decapsulate-control", 30.0), None), "noise floor");
+    }
+
+    #[test]
+    fn a_leak_is_still_caught_through_a_control() {
+        // the textbook leak, judged as if it had a noisy control beside it
+        let leaky = measure("control-leaky-compare", 4000, 1).unwrap();
+        let noisy = Report { name: "ml-kem-768-decapsulate-control".into(), measurements: 1, max_t: 32.0, raw_t: 0.0, mean_ns: [0.0, 0.0] };
+        assert!(leaks(&leaky, Some(&noisy)), "{:?}", leaky);
+        assert_eq!(judged(&leaky, Some(&noisy)), "leak");
     }
 
     #[test]

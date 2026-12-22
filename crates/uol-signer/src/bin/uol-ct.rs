@@ -45,8 +45,20 @@ fn main() {
             continue;
         }
         let report = uol_signer::ct::measure(target, n, seed).expect("known target");
-        println!("{}", report.to_json());
         let control = uol_signer::ct::control_of(target).and_then(|c| done.iter().find(|r| r.name == c));
+        let mut line = report.to_json();
+        line["verdict"] = serde_json::json!(uol_signer::ct::judged(&report, control));
+        if let Some(c) = control {
+            line["control_t"] = serde_json::json!((c.max_t * 100.0).round() / 100.0);
+        }
+        println!("{}", line);
+        if line["verdict"] == "inconclusive" {
+            eprintln!(
+                "uol-ct: {} is inconclusive in this run: its control reached |t| {:.1}, so a leak smaller than that noise would not be seen",
+                target,
+                control.map(|c| c.max_t.abs()).unwrap_or(0.0)
+            );
+        }
         if uol_signer::ct::expected_constant_time(target) && uol_signer::ct::leaks(&report, control) {
             failed.push(format!("{} leaks (t = {:.1})", target, report.max_t));
         }
