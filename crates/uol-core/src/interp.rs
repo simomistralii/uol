@@ -1261,6 +1261,7 @@ impl<'a> Interp<'a> {
                     | "TOKENS"
                     | "APPROVALS"
                     | "CHECKUP"
+                    | "EXPOSURE"
                     | "ASK"
             )
         {
@@ -2082,6 +2083,99 @@ impl<'a> Interp<'a> {
                 };
                 let out = self.backend.call("abi.calldata", json!({"signature": signature, "args": values}))?;
                 Ok(Value::from_json(&out["data"]))
+            }
+            "EXPOSURE" => {
+                // exposure(node, [addresses]): whose public key is already public.
+                // Taproot and Solana addresses carry the key; an EVM account shows
+                // it once it signs on chain; a hashed Bitcoin address shows it once
+                // it spends, which a node without an address index cannot tell.
+                let (_node, chain, network, urls) = self.node_full(&args[0], "exposure's node")?;
+                let list = match self.eval(&args[1])? {
+                    Value::List(items) => items,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-013",
+                            format!("exposure's second argument must be a list of addresses, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let mut checked = Vec::new();
+                for item in list {
+                    let addr = match item {
+                        Value::Str(s) => s,
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-RUN-013",
+                                format!("exposure's addresses must be strings, got a {}", other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    };
+                    let kind = address::validate(&chain, &addr, false)
+                        .map_err(|r| Diagnostic::new(r.code, r.message, 1, 1))?
+                        .map(|c| (c.family, c.kind))
+                        .ok_or_else(|| {
+                            Diagnostic::new("UOL-PQ-005", format!("exposure does not know the addresses of {}", chain), 1, 1)
+                        })?;
+                    checked.push((addr, kind));
+                }
+                let evm: Vec<String> = checked.iter().filter(|(_, k)| k.0 == "evm").map(|(a, _)| a.clone()).collect();
+                let accounts = if evm.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    self.backend.call(
+                        "node.exposure",
+                        json!({"chain": chain, "network": network, "urls": urls, "addresses": evm}),
+                    )?
+                };
+                let (mut exposed, mut hidden, mut unknown) = (0i64, 0i64, 0i64);
+                let mut rows = Vec::new();
+                for (addr, (family, kind)) in checked {
+                    let (status, why): (&str, String) = match (family, kind) {
+                        ("sol", _) => ("exposed", "a Solana address is its public key".to_string()),
+                        (_, "p2tr") => ("exposed", "a Taproot address carries its public key".to_string()),
+                        ("evm", _) => {
+                            let a = &accounts[addr.as_str()];
+                            let nonce = a["nonce"].as_i64().unwrap_or(0);
+                            match a["code"].as_str().unwrap_or("account") {
+                                "contract" => ("no_key", "a contract has no private key".to_string()),
+                                "delegated" => ("exposed", "it signed an EIP-7702 delegation, which shows its key".to_string()),
+                                _ if nonce > 0 => ("exposed", format!("it has sent {} transaction(s), each signed with its key", nonce)),
+                                _ => ("not_seen", "it has sent nothing; a signature given off the chain is not visible here".to_string()),
+                            }
+                        }
+                        (_, "p2pkh") | (_, "p2wpkh") => (
+                            "unknown",
+                            "its key shows once it spends, and a node without an address index cannot tell whether it has".to_string(),
+                        ),
+                        _ => (
+                            "unknown",
+                            "a script address shows its keys once it spends, which this node cannot tell".to_string(),
+                        ),
+                    };
+                    match status {
+                        "exposed" => exposed += 1,
+                        "not_seen" => hidden += 1,
+                        "unknown" => unknown += 1,
+                        _ => {}
+                    }
+                    rows.push(Value::Map(vec![
+                        ("address".to_string(), Value::Str(addr)),
+                        ("kind".to_string(), Value::Str(kind.to_string())),
+                        ("status".to_string(), Value::Str(status.to_string())),
+                        ("why".to_string(), Value::Str(why)),
+                    ]));
+                }
+                Ok(Value::Map(vec![
+                    ("chain".to_string(), Value::Str(chain)),
+                    ("addresses".to_string(), Value::List(rows)),
+                    ("exposed".to_string(), Value::Int(exposed)),
+                    ("not_seen".to_string(), Value::Int(hidden)),
+                    ("unknown".to_string(), Value::Int(unknown)),
+                ]))
             }
             "INSPECT" => {
                 // inspect(node, address): the code at an EVM address, read on the

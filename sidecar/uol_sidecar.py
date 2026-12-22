@@ -30,6 +30,7 @@ import uol_beacon
 import uol_bn254
 import uol_evmproof
 import uol_solproof
+import uol_exposure
 import uol_btc
 import uol_bytecode
 import uol_chainstate
@@ -209,6 +210,15 @@ def _m_node_inclusion_evm(params):
     LOG.append("rpc", {"method": "inclusion", "chain": params["chain"], "txid": params["txid"]})
     return uol_evmproof.inclusion(params["chain"], params["urls"], params["txid"], float(params.get("timeout", 10.0)),
                                   params.get("network"), params.get("anchor"))
+
+
+def _m_node_exposure(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "exposure", "chain": params["chain"], "urls": params["urls"]})
+    return uol_exposure.evm(params["chain"], params["urls"], params["addresses"], float(params.get("timeout", 5.0)),
+                            params.get("network"))
 
 
 def _m_node_inclusion_sol(params):
@@ -521,6 +531,7 @@ METHODS = {
     "beacon.light_client": _m_beacon_light_client,
     "node.inclusion_evm": _m_node_inclusion_evm,
     "node.inclusion_sol": _m_node_inclusion_sol,
+    "node.exposure": _m_node_exposure,
     "psbt.sign": _m_psbt_sign,
     "psbt.combine": lambda params: uol_psbt.combine(params["psbts"]),
     "frost.finalize": lambda params: uol_frost_psbt.finalize(params["group"], uol_crypto.normalize_chain(params["chain"]),

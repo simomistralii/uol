@@ -3791,3 +3791,54 @@ copies no address the user knows and holds no approval or code is not found.
 It does not decide what bytecode does beyond the patterns of section 50, and
 it is the agent the specification names run when the program runs it, not on
 its own.
+
+## 101. The third crypto agent: `pqc_migrator`, and whose public key is public
+
+**What the specification asks.** `agent pqc_migrator(wallet)`, a post-quantum
+migration plan (requirements 9 and 10). A quantum computer able to run Shor's
+algorithm would derive a private key from its public key; none exists, no one
+can say when one will, and a public key put on a chain stays there. So the
+plan starts from one question per address: is its public key already public?
+
+**What this build does.**
+
+- **`exposure(node, addresses)`** (`exposition`, `انكشاف`), a read refused in
+  `audit`, answers it per address with a status and the reason:
+  - `exposed`: a Solana address (it is the public key), a Taproot address (it
+    carries the output key), an EVM account with a nonce above zero (each
+    transaction it sent carries a signature its key is recovered from) or whose
+    code is an EIP-7702 delegation (it signed the authorization);
+  - `not_seen`: an EVM account that has sent nothing;
+  - `no_key`: an EVM contract;
+  - `unknown`: a hashed Bitcoin, Litecoin or Dogecoin address (P2PKH, P2WPKH,
+    P2SH, P2WSH), whose key shows once it spends, which a node without an
+    address index cannot tell.
+
+  Only EVM addresses are asked of the node (`eth_getTransactionCount`,
+  `eth_getCode`); the others are judged from the address. Each address is
+  validated for the node's chain first, and a chain whose addresses UOL does not
+  read is refused (`UOL-PQ-005`).
+- **`pqc_migrator(node, addresses)`** (`migrateur_pqc`, `مهاجر_ما_بعد_الكم`)
+  ships with UOL, written in UOL, and is added to a program as section 99
+  describes. It runs `exposure`, keeps each address's status in its memory,
+  lists the addresses that became exposed since its last run, and writes a plan:
+  move what exposed addresses hold to fresh addresses that have never signed;
+  treat `unknown` addresses as exposed if they have ever spent; never reuse an
+  address after it spends; keep only what is needed on Taproot and Solana
+  addresses, which show their key by design; seal backups to a post-quantum key
+  (`pq_key`, `pq_seal`) and sign packages and the audit log with ML-DSA
+  (`--strict-pqc`). It moves nothing: each step that spends is the user's.
+
+The proofs: the conformance test reads an exposed account, one never seen and a
+contract, a Taproot and a P2WPKH address without asking the node, and a Solana
+address; `examples/pqc_migrator.uol` on the mock node; and across processes,
+an address whose nonce goes from zero to one between runs is reported once as
+newly exposed, and nothing that writes is asked of the node.
+
+**What it is not.** A signature given off the chain (a permit, a login message,
+a message signed for a website) shows a key too, and is not visible to a node.
+A Bitcoin address that has spent is not found without an index. Moving to a
+fresh address hides a key only until that address spends again: it lowers the
+exposure, it is not post-quantum security, which no chain UOL reaches offers
+yet. No plan can say when a quantum computer will matter, and this one does
+not try.

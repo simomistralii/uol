@@ -41,6 +41,7 @@ impl Backend for Fake {
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
             "node.inclusion_evm" => json!({"included": true, "status": "success", "block": 16}),
+            "node.exposure" => json!({"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266": {"nonce": 2, "code": "account"}, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8": {"nonce": 0, "code": "account"}, "0x000000000000000000000000000000000000c0DE": {"nonce": 1, "code": "contract"}}),
             "node.inclusion_sol" => json!({"included": true, "status": "success", "slot": 42, "verified": ["signatures", "txid"]}),
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
             "shamir.guardians" => json!({"need": params["plan"]["need"], "groups": [{"name": "family", "threshold": 2, "count": 3, "shares": ["a", "b", "c"]}]}),
@@ -2221,8 +2222,11 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
     let en = format!("mode read\n{}let r = spawn reorg_guardian(btc, 3)\n", node);
     let fr = format!("mode read\n{}soit r = spawn gardien_reorg(btc, 3)\n", node);
     let ar = format!("mode read\n{}let r = spawn حارس_إعادة_التنظيم(btc, 3)\n", node);
-    for (en, fr, ar) in [("scam_detector", "détecteur_arnaque", "كاشف_الاحتيال")] {
-        let src = |name: &str| format!("mode read\n{}let r = spawn {}(btc, \"x\", [])\n", node, name);
+    for (en, fr, ar, args) in [
+        ("scam_detector", "détecteur_arnaque", "كاشف_الاحتيال", "btc, \"x\", []"),
+        ("pqc_migrator", "migrateur_pqc", "مهاجر_ما_بعد_الكم", "btc, []"),
+    ] {
+        let src = |name: &str| format!("mode read\n{}let r = spawn {}({})\n", node, name, args);
         let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();
         assert_eq!(a, analyze(&src(fr)).unwrap_or_else(|d| panic!("{}", d)).0.to_json());
         assert_eq!(a, analyze(&src(ar)).unwrap_or_else(|d| panic!("{}", d)).0.to_json());
@@ -2268,4 +2272,34 @@ fn an_agents_memory_is_its_own_and_holds_no_secret() {
         Err(d) => assert_eq!(d.code, "UOL-NODE-001"),
         Ok(_) => panic!("an untyped parameter is not a node"),
     }
+}
+
+#[test]
+fn exposure_says_whose_public_key_is_public_and_why() {
+    let eth = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let src = format!("mode read\n{}let e = exposure(eth, [\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\", \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", \"0x000000000000000000000000000000000000c0DE\"])\nfor a in e[\"addresses\"] do\n  print(a[\"status\"])\nend\nprint(e[\"exposed\"])", eth);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["exposed", "not_seen", "no_key", "1"]);
+    // Taproot and Solana carry their key; a hashed Bitcoin address cannot be
+    // judged by a node, and the node is not asked
+    let btc = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    let src = format!("mode read\n{}let e = exposure(btc, [\"bcrt1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqc8gma6\", \"bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080\"])\nfor a in e[\"addresses\"] do\n  print(a[\"status\"])\nend", btc);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["exposed", "unknown"]);
+    drop(interp);
+    assert!(backend.calls.iter().all(|(m, _)| m != "node.exposure"));
+    let sol = "node sol = rpc(\"http://127.0.0.1:8899\") chain \"sol-devnet\" network \"devnet\"\n";
+    let src = format!("mode read\n{}print(exposure(sol, [\"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk\"])[\"exposed\"])", sol);
+    assert_eq!(run(&src), vec!["1"]);
+    expect_refusal(&format!("mode audit\n{}print(exposure(eth, []))", eth), "UOL-MODE-003");
+    let fr = parse_ok(&format!("mode read\n{}print(exposition(eth, []))", eth)).to_json();
+    let en = parse_ok(&format!("mode read\n{}print(exposure(eth, []))", eth)).to_json();
+    assert_eq!(en, fr);
 }

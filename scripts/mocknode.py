@@ -132,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
                                                      (i < len(lg["topics"]) and lg["topics"][i] == w.lower())
                                                      for i, w in enumerate(want))]
                 return []
+            if method == "eth_getTransactionCount":
+                # the first anvil account has sent five transactions; every other
+                # address none, so it has never shown its public key
+                return hex(5) if params[0].lower() == "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" else "0x0"
             if method == "eth_getCode":
                 # an address ending in c0de holds a small contract with an owner
                 # transfer and a SELFDESTRUCT; one ending in 7702 has delegated

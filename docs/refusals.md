@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-307 codes in 52 groups.
+308 codes in 52 groups.
 
 ## ABI
 
@@ -362,6 +362,7 @@ raises, both fail the build.
 | `UOL-PQ-002` | the ML-KEM half of the vault key is not a valid key | `crates/uol-signer/src/pqbox.rs` |
 | `UOL-PQ-003` | the ephemeral key was out of range; try again | `crates/uol-signer/src/pqbox.rs` |
 | `UOL-PQ-004` | the box does not open with this phrase: it is for another vault, or it was changed | `crates/uol-signer/src/pqbox.rs` |
+| `UOL-PQ-005` | exposure does not know the addresses of {} | `crates/uol-core/src/interp.rs` |
 
 ## PROOF
 
