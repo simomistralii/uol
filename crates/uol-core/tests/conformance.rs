@@ -1136,11 +1136,47 @@ fn read_only_refuses_every_entry_point_before_it_reaches_the_backend() {
     refused_without_calling("mode read\nentropy hardware\n", "UOL-RPC-022");
     // an agent is a sandbox that could do any of the above
     refused_without_calling("mode audit\nagent a()\n  print(1)\nend\n", "UOL-RPC-023");
-    // and a write through the escape hatch is refused before the socket
+    // and a write through the escape hatch is refused before the socket (in a
+    // sign program: a read program refuses it at check time, UOL-MODE-004)
     refused_without_calling(
-        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_sendRawTransaction\", []))\n",
+        "mode sign\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(raw_rpc(eth, \"eth_sendRawTransaction\", []))\n",
         "UOL-RPC-021",
     );
+}
+
+#[test]
+fn a_read_program_never_writes_through_raw_rpc() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    // a literal method that writes is refused at check time, in every spelling
+    for method in ["eth_sendRawTransaction", "sendrawtransaction", "sendTransaction", "personal_sign", "anvil_setBalance", "walletpassphrase"] {
+        expect_refusal(&format!("mode read\n{}print(raw_rpc(eth, \"{}\", []))", node, method), "UOL-MODE-004");
+    }
+    // and so is one in an agent that runs in mode read inside a sign program
+    expect_refusal(
+        &format!("mode sign\n{}agent a(n: node) mode read budget 5\n  return raw_rpc(n, \"eth_sendRawTransaction\", [])\nend\nlet r = spawn a(eth)", node),
+        "UOL-MODE-004",
+    );
+    // a computed method is refused at run time, before the backend
+    let computed = format!("mode read\n{}let m = \"eth_send\" + \"RawTransaction\"\nprint(raw_rpc(eth, m, [\"0x00\"]))\n", node);
+    let (program, _) = analyze(&computed).unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    {
+        let mut interp = Interp::new(&mut backend, &[]);
+        match interp.run(&program) {
+            Ok(()) => panic!("expected UOL-MODE-004"),
+            Err(d) => assert_eq!(d.code, "UOL-MODE-004", "wrong refusal: {}", d),
+        }
+    }
+    assert!(backend.calls.is_empty(), "the backend was called: {:?}", backend.calls);
+    // the same computed write in a sign program reaches the node, and reads
+    // pass in a read program
+    let (program, _) = analyze(&computed.replacen("mode read", "mode sign", 1)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    Interp::new(&mut backend, &[]).run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(backend.calls.len(), 1);
+    for method in ["eth_blockNumber", "web3_clientVersion", "getmempoolinfo", "getSignatureStatuses", "eth_getLogs"] {
+        analyze(&format!("mode read\n{}print(raw_rpc(eth, \"{}\", []))", node, method)).unwrap_or_else(|d| panic!("{}: {}", method, d));
+    }
 }
 
 #[test]

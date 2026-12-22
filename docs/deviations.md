@@ -800,6 +800,9 @@ node's identity is checked against registry-lab, the egress rule refuses a
 hosted endpoint, mainnet is refused by the chain key, and `mode audit` refuses
 the builtin outright (`UOL-MODE-003`).
 
+*22 December 2026:* a read program does refuse a method that writes, section
+109.
+
 **Not built:** a per-method allowlist, a read-only variant, and any way to
 declare a raw call's expected shape. Those are the obvious next steps and none
 of them is claimed here.
@@ -4121,3 +4124,40 @@ bound with `@secret` are kept: a value the program computes from a secret and
 that no longer contains its text (its length, say) is not replaced, and is not
 the secret either. A secret shorter than eight characters is not replaced,
 because it would blank ordinary words in every message.
+
+## 109. A read program never writes through `raw_rpc`
+
+**What was wrong.** `mode read` promises that a program never broadcasts, and
+`broadcast` in a read program is refused (`UOL-MODE-003`). But `raw_rpc`, the
+escape hatch of section 29, took any method name, so
+`raw_rpc(eth, "eth_sendRawTransaction", [tx])` in a read program passed the
+check and reached the node. So did a node-held signature (`personal_sign`), a
+Bitcoin wallet call (`sendtoaddress`, `walletpassphrase`) and a devnet control
+(`anvil_setBalance`). An agent declared `mode read` inside a sign program could
+do the same.
+
+**What this build does.** In a read program, and in an agent that runs in mode
+read (its own mode, or the program's when it declares none), `raw_rpc` refuses
+a method that changes state, spends, signs or handles keys on the node, with
+`UOL-MODE-004`:
+
+- at check time when the method is a literal;
+- at run time, before the backend is called, when the program computes it
+  (`"eth_send" + "RawTransaction"`).
+
+The list is by prefix and case-insensitive: the EVM's `eth_send`, `eth_sign`,
+`eth_submit`, `personal_`, `admin_`, `miner_`, `debug_set`, `engine_`,
+`wallet_` and the development chains (`evm_`, `anvil_`, `hardhat_`); the Bitcoin
+family's sends, submissions, signatures, wallet and key calls, mining and chain
+control; and Solana's `sendTransaction` and `requestAirdrop`. A sign program is
+unchanged.
+
+The proofs: six write methods across the three families are refused at check
+time, a write in a read agent inside a sign program is refused, a computed write
+is refused at run time with the backend never called, the same computed write in
+a sign program reaches the node, and five read methods pass.
+
+**What it is not.** The list names what writes; a method it does not know is
+let through, as before. The allowlist that would close this for good is the
+per-node `allow` clause and `--read-only` of section 34, which stay opt-in until
+RFC 0001 is accepted.

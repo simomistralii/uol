@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-312 codes in 53 groups.
+313 codes in 53 groups.
 
 ## ABI
 
@@ -262,6 +262,7 @@ raises, both fail the build.
 | `UOL-MODE-001` | this program declares no execution mode | `crates/uol-core/src/sema.rs` |
 | `UOL-MODE-002` | unknown mode {:?}; a program is read, sign or audit | `crates/uol-core/src/sema.rs` |
 | `UOL-MODE-003` | {} is not available in a {} program: {} | `crates/uol-core/src/sema.rs` |
+| `UOL-MODE-004` | {:?} changes state or handles keys on the node, and a read program never does | `crates/uol-core/src/interp.rs` |
 
 ## MODEL
 

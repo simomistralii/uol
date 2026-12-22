@@ -1188,6 +1188,19 @@ impl Ctx {
                 return Err(Diagnostic::new(code, message, 1, 1).with_hint(&hint));
             }
         }
+        if name == "RAW_RPC" && self.mode == Mode::Read {
+            if let Some(Expr::Str(method)) = args.get(1) {
+                if crate::interp::is_write_method(method) {
+                    return Err(Diagnostic::new(
+                        "UOL-MODE-004",
+                        format!("{:?} changes state or handles keys on the node, and a read program never does", method),
+                        1,
+                        1,
+                    )
+                    .with_hint("declare mode sign for a program that writes, or use a method that only reads"));
+                }
+            }
+        }
         if let Some(reason) = self.mode.forbidden(name) {
             return Err(Diagnostic::new(
                 "UOL-MODE-003",
