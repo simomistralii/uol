@@ -129,6 +129,39 @@ class EgressPolicy(unittest.TestCase):
         self.assertIn("error", r)
         self.assertIn("credentials", r["error"]["message"])
 
+    def test_a_proxy_from_the_environment_is_never_used(self):
+        # The node is asked directly even when the environment names a proxy
+        # and no_proxy does not list the node: the proxy here is a closed port,
+        # so a call that went through it would fail.
+        import http.server
+        import threading
+
+        class Node(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                body = b'{"jsonrpc": "2.0", "id": 1, "result": "0x2a"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Node)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = "http://127.0.0.1:%d" % server.server_address[1]
+            env = dict(os.environ, HTTP_PROXY="http://127.0.0.1:9", http_proxy="http://127.0.0.1:9", NO_PROXY="", no_proxy="")
+            code = "import sys; sys.path.insert(0, %r); import uol_rpc; print(uol_rpc.rpc_call(%r, 'eth_blockNumber', []))" % (
+                os.path.join(ROOT, "sidecar"), url)
+            out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(out.stdout.strip(), "0x2a")
+        finally:
+            server.shutdown()
+
     def test_check_url_directly(self):
         import uol_rpc
         for url in ("http://127.0.0.1:8545", "http://localhost:8332", "http://10.0.0.2:1", "http://192.168.0.5:1"):

@@ -4185,3 +4185,26 @@ above pass the check in a read program.
 addresses only) is what keeps a program on its own node, and it is unchanged. A
 provider's bare name with no dot or dash after it, `"infura"` alone, is no
 longer refused: it is not an endpoint, and an endpoint that uses it is.
+
+## 111. A node is asked directly, never through a proxy from the environment
+
+**What was wrong.** The sidecar's own HTTP client (the one `raw_rpc`'s direct
+path, a local model and the beacon client use) was built with urllib's default
+handlers, which read `HTTP_PROXY` and `HTTPS_PROXY` from the environment. The
+egress rule checks the node's address, but with a proxy set the call went to
+the proxy instead, with the node's credentials from `UOL_RPC_AUTH` in its
+headers. urllib's `no_proxy` matches host names, not address ranges, so a node
+at `10.1.2.3` was sent through the proxy even where `no_proxy` listed
+`10.0.0.0/8`.
+
+**What this build does.** That client is built with an empty proxy table, as
+rpc-mesh's transport already was: a node, a model or a beacon endpoint is asked
+at the address the program names, or not at all.
+
+The proof: with `HTTP_PROXY` pointing at a closed port and `no_proxy` empty, a
+call to a node on 127.0.0.1 is answered by the node; before the change the same
+call failed at the proxy.
+
+**What it is not.** A machine whose only way out is a proxy cannot reach a
+remote node through it, which is the egress rule's intent: UOL talks to the
+operator's own nodes.
