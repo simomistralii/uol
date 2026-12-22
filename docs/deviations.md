@@ -3842,3 +3842,30 @@ fresh address hides a key only until that address spends again: it lowers the
 exposure, it is not post-quantum security, which no chain UOL reaches offers
 yet. No plan can say when a quantum computer will matter, and this one does
 not try.
+
+## 102. The fourth crypto agent: `watch`, one wake per change
+
+**What the specification asks.** `agent watch(address, chains)`: read-only
+monitoring, one wake per change, merging watchlab (requirement 9). The `watch`
+read (section 42) gives an address's balance on each node, once.
+
+**What this build does.** `watch(address, nodes)` (`surveiller`, `راقب`) is
+also an agent that ships with UOL, written in UOL
+(`crates/uol-core/src/stdlib/watch.uol`). After `agent` and `spawn` the parser
+reads the keyword as the agent's name; everywhere else it is the read, which
+the agent's body calls. Each run reads the balances, compares each with the
+one the agent kept for that chain and address on its last run, keeps the new
+ones, and returns the balances, `first_run`, the number of changes and each
+change in words (`eth-devnet: 1 -> 2.5 ETH`). It holds no key: the address is
+public, and the agent's mode is `read`.
+
+The proofs: across processes, a first run keeps the balance, an unchanged
+balance is no change, a changed one is one change, named once; nothing that
+writes is asked of the node; the French and Arabic spellings give one AST; a
+program that only reads with `watch` carries no agent.
+
+**What it is not.** It wakes when it is run, so it sees the change between two
+runs, not each change: a balance that moved and came back between them is not
+seen, and how soon a change is reported is how often it runs. Tokens are not
+watched (`tokens` reads them); watchlab's streaming is the `stream` read
+(section 70), which a program can loop over while it runs.

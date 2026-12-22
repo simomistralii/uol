@@ -28,8 +28,8 @@ compiler enforces the mode rather than trusting the program.
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
 | work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
 
-Every one of those is tested on every push. The suite is 117 Rust tests, 8 ABI
-tests and 765 Python tests; `python tools/counts.py --check` compares that
+Every one of those is tested on every push. The suite is 118 Rust tests, 8 ABI
+tests and 766 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why

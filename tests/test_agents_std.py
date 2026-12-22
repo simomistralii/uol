@@ -141,6 +141,7 @@ class ReorgGuardian(unittest.TestCase):
 
 class EvmNode(http.server.BaseHTTPRequestHandler):
     nonces = {}
+    balances = {}
     asked = []
 
     def log_message(self, *args):
@@ -154,6 +155,8 @@ class EvmNode(http.server.BaseHTTPRequestHandler):
                    "eth_getCode": "0x", "web3_clientVersion": "fake/0"}
         if method == "eth_getTransactionCount":
             result, error = hex(EvmNode.nonces.get(params[0].lower(), 0)), None
+        elif method == "eth_getBalance":
+            result, error = hex(EvmNode.balances.get(params[0].lower(), 0)), None
         elif method in answers:
             result, error = answers[method], None
         else:
@@ -206,6 +209,45 @@ class PqcMigrator(unittest.TestCase):
         # once said, it is not said again
         self.assertNotIn("exposed since the last run", self.run_migrator())
         # nothing that writes was asked of the node
+        self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
+
+
+@unittest.skipUnless(BINARY, "build first: cargo build --release")
+class Watch(unittest.TestCase):
+    ADDRESS = "0x9858EfFD232B4033E47d90003D41EC34EcaEda94"
+
+    def setUp(self):
+        EvmNode.balances = {self.ADDRESS.lower(): 10 ** 18}
+        EvmNode.asked = []
+        self.server = Server(("127.0.0.1", 0), EvmNode)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.state = tempfile.mkdtemp()
+        port = self.server.server_address[1]
+        src = ('mode read\nnode eth = rpc("http://127.0.0.1:%d") chain "eth-devnet" network "devnet"\n'
+               'let r = spawn surveiller("%s", [eth])\n'
+               'print(str(r["value"]["first_run"]) + " " + str(r["value"]["changes"]) + " " + r["value"]["changed"])\n'
+               % (port, self.ADDRESS))
+        self.program = os.path.join(self.state, "watch.uol")
+        with open(self.program, "w", encoding="utf-8") as fh:
+            fh.write(src)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def run_watch(self):
+        env = dict(os.environ, UOL_STATE_DIR=self.state)
+        proc = subprocess.run([BINARY, "run", self.program], capture_output=True, text=True, cwd=ROOT,
+                              timeout=120, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_one_wake_per_change(self):
+        self.assertEqual(self.run_watch(), "true 0")
+        self.assertEqual(self.run_watch(), "false 0")
+        EvmNode.balances[self.ADDRESS.lower()] = 25 * 10 ** 17
+        self.assertEqual(self.run_watch(), "false 1 eth-devnet: 1 -> 2.5 ETH;")
+        self.assertEqual(self.run_watch(), "false 0")
         self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
 
 

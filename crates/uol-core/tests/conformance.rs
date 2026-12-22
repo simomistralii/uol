@@ -2225,6 +2225,8 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
     for (en, fr, ar, args) in [
         ("scam_detector", "détecteur_arnaque", "كاشف_الاحتيال", "btc, \"x\", []"),
         ("pqc_migrator", "migrateur_pqc", "مهاجر_ما_بعد_الكم", "btc, []"),
+        // the agent that shares its name with the watch builtin, in its three spellings
+        ("watch", "surveiller", "راقب", "\"x\", [btc]"),
     ] {
         let src = |name: &str| format!("mode read\n{}let r = spawn {}({})\n", node, name, args);
         let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();
@@ -2302,4 +2304,16 @@ fn exposure_says_whose_public_key_is_public_and_why() {
     let fr = parse_ok(&format!("mode read\n{}print(exposition(eth, []))", eth)).to_json();
     let en = parse_ok(&format!("mode read\n{}print(exposure(eth, []))", eth)).to_json();
     assert_eq!(en, fr);
+}
+
+#[test]
+fn the_watch_agent_and_the_watch_read_share_a_name_and_nothing_else() {
+    let eth = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    // the read alone: no agent is added
+    let (read, _) = analyze(&format!("mode read\n{}print(watch(\"0x9858EfFD232B4033E47d90003D41EC34EcaEda94\", [eth]))", eth)).unwrap();
+    assert!(!read.to_json().to_string().contains("\"kind\":\"agent\""));
+    // the agent: added, and its body calls the read
+    let (agent, _) = analyze(&format!("mode read\n{}let r = spawn watch(\"0x9858EfFD232B4033E47d90003D41EC34EcaEda94\", [eth])", eth)).unwrap_or_else(|d| panic!("{}", d));
+    let dump = agent.to_json().to_string();
+    assert!(dump.contains("\"name\":\"watch\"") && dump.contains("\"builtin\":\"WATCH\""), "{}", dump);
 }

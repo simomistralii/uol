@@ -55,7 +55,7 @@ Read this before believing anything above.
   record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
   spawn past the cap does not run, returns `status: "skipped"` with
   `UOL-AGENT-009`, and the program carries on.
-- **Three of the seven crypto agents ship, and they run when they are run.**
+- **Four of the seven crypto agents ship, and they run when they are run.**
   `reorg_guardian(node, depth)` is written in UOL and added to a program that
   spawns it: each run compares the node's tip with the one it kept and alerts on
   a reorganisation of `depth` blocks or more, or deeper than twelve. It sees
@@ -70,8 +70,11 @@ Read this before believing anything above.
   delegation, a Taproot or Solana address) and writes a plan; a hashed Bitcoin
   address is `unknown`, because a node without an address index cannot tell
   whether it has spent, and a signature given off the chain is not seen. It
-  moves nothing. The other four agents are not built (`docs/deviations.md`
-  sections 99 to 101).
+  moves nothing. `watch(address, nodes)` reports the balances that changed
+  since its last run, one wake per change seen between two runs; a balance
+  that changed and changed back between them is not seen. The other three
+  agents (`detect_attack`, `propose_patch`, `audit_curve`) are not built
+  (`docs/deviations.md` sections 99 to 102).
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -360,7 +363,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 117 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 118 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -374,8 +377,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 765 Python tests: the demo in three languages, the chain table, the
-- 765 Python tests: the demo in three languages, the chain table, the
+- 766 Python tests: the demo in three languages, the chain table, the
+- 766 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

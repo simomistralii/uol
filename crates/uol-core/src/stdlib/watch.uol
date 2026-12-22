@@ -1,0 +1,28 @@
+// watch(address, nodes): the specification's watch agent, read-only monitoring
+// with one wake per change.
+//
+// Each run reads the address's balance on every node (the watch read: no key,
+// the address checked against each chain first), compares each with the balance
+// it kept on its last run, and keeps the new ones. A changed balance is a
+// change; the first run on a chain only keeps it.
+mode read
+
+agent watch(address: str, chains: list) mode read budget 300
+  let rows = watch(address, chains)
+  let changes = 0
+  let known = 0
+  let changed = ""
+  for row in rows do
+    let key = "balance:" + row["chain"] + ":" + address
+    let earlier = recall(key)
+    if type(earlier) != "Null" then
+      known = known + 1
+      if earlier != row["amount"] then
+        changes = changes + 1
+        changed = changed + row["chain"] + ": " + earlier + " -> " + row["amount"] + " " + row["unit"] + "; "
+      end
+    end
+    remember(key, row["amount"])
+  end
+  return {"address": address, "balances": rows, "first_run": known == 0, "changes": changes, "changed": changed}
+end
