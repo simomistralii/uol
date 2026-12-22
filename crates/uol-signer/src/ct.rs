@@ -219,6 +219,8 @@ pub fn targets() -> Vec<&'static str> {
         "ml-dsa-65-sign",
         "frost-commit",
         "frost-sign-share",
+        "ml-kem-768-decapsulate",
+        "chacha20poly1305-seal",
     ]
 }
 
@@ -337,6 +339,48 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 },
             )
         }
+        "ml-kem-768-decapsulate" => {
+            // a post-quantum box is opened by decapsulating with the vault's
+            // ML-KEM key, the secret. The ciphertext is one made for the fixed
+            // key: class 0 decapsulates it, class 1 (random keys) takes FIPS
+            // 203's implicit rejection, which must cost the same. Both classes
+            // draw from 256 keys in their own memory, so the cache treats them
+            // alike: one fixed key against 256 others measures the cache.
+            use ml_kem::Decapsulate;
+            type Dk = ml_kem::ml_kem_768::DecapsulationKey;
+            let seed_of = |b: &[u8; 64]| {
+                let mut s = ml_kem::Seed::default();
+                s.copy_from_slice(b);
+                s
+            };
+            let fixed64 = [0x42u8; 64];
+            let ct = Dk::from_seed(seed_of(&fixed64)).encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
+            let mut keys_rng = Rng::new(seed ^ 0x6b656d);
+            let mut keys: Vec<Dk> = (0..256).map(|_| Dk::from_seed(seed_of(&fixed64))).collect();
+            for _ in 0..256 {
+                let mut b = [0u8; 64];
+                keys_rng.fill(&mut b);
+                keys.push(Dk::from_seed(seed_of(&b)));
+            }
+            run(
+                target,
+                n,
+                seed,
+                |c, rng| c * 256 + (rng.next() % 256) as usize,
+                |i| {
+                    let _ = black_box(keys[*i].decapsulate(&ct));
+                },
+            )
+        }
+        "chacha20poly1305-seal" => run(
+            target,
+            n,
+            seed,
+            |c, rng| if c == 0 { fixed } else { rng.bytes32() },
+            |k| {
+                let _ = black_box(crate::aead_seal(k, b"uol/musig/secnonce", &digest, &[0x11u8; 97]));
+            },
+        ),
         _ => return None,
     };
     Some(report)
