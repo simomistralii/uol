@@ -219,6 +219,8 @@ pub fn targets() -> Vec<&'static str> {
         "ml-dsa-65-sign",
         "frost-commit",
         "frost-sign-share",
+        // the control first: the two after it are judged against it
+        "ml-kem-768-decapsulate-control",
         "ml-kem-768-decapsulate-key",
         "ml-kem-768-decapsulate-rejection",
         "chacha20poly1305-seal",
@@ -229,7 +231,25 @@ pub fn targets() -> Vec<&'static str> {
 /// is not: its rejection loop runs a key- and message-dependent number of
 /// times, which FIPS 204 accepts because a rejected candidate reveals nothing.
 pub fn expected_constant_time(target: &str) -> bool {
-    !matches!(target, "control-leaky-compare" | "ml-dsa-65-sign")
+    !matches!(target, "control-leaky-compare" | "ml-dsa-65-sign" | "ml-kem-768-decapsulate-control")
+}
+
+/// The A/A control a target is judged against, where one is needed. ML-KEM
+/// decapsulation takes about 10 µs; on GitHub's runner, two classes of the same
+/// random keys reached |t| 32 on cropped times over 1,000,000 measurements, so
+/// a |t| above 10 there says nothing by itself. Such a target leaks only when
+/// it also stands well clear of its control, measured in the same run.
+pub fn control_of(target: &str) -> Option<&'static str> {
+    match target {
+        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" => Some("ml-kem-768-decapsulate-control"),
+        _ => None,
+    }
+}
+
+/// Whether `report` is a leak, given its control's report when it has one:
+/// above the threshold, and above twice the control's |t|.
+pub fn leaks(report: &Report, control: Option<&Report>) -> bool {
+    report.verdict() == "leak" && control.map(|c| report.max_t.abs() > 2.0 * c.max_t.abs()).unwrap_or(true)
 }
 
 /// Run one target with `n` measurements.
@@ -340,7 +360,7 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 },
             )
         }
-        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" => {
+        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" | "ml-kem-768-decapsulate-control" => {
             // A post-quantum box is opened by decapsulating with the vault's
             // ML-KEM key. Two secrets are at stake, so there are two targets:
             // - `-key`: one ciphertext, made for a third key, so every key takes
@@ -350,9 +370,9 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
             //   ciphertexts, class 1 the same with one byte changed, which must
             //   be rejected in the same time (a chosen-ciphertext attacker learns
             //   nothing from it). Only whether the ciphertext is valid differs.
-            // Each class draws from 256 inputs in memory of their own, so the
-            // cache treats both alike: one warm input against 256 cold ones
-            // measures the cache, not the code.
+            // Each class draws from 256 inputs of its own, so the cache treats
+            // both alike: one warm input against 256 cold ones measures the
+            // cache, not the code.
             use ml_kem::Decapsulate;
             type Dk = ml_kem::ml_kem_768::DecapsulationKey;
             type Ct = ml_kem::ml_kem_768::Ciphertext;
@@ -369,18 +389,26 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
             };
             let fixed64 = [0x42u8; 64];
             let mut pairs: Vec<(Dk, Ct)> = Vec::with_capacity(512);
-            if target.ends_with("-key") {
+            if target.ends_with("-control") {
+                // the same distribution in both classes: random keys, each with
+                // a ciphertext it rejects. A leak here is the machine, not ML-KEM.
                 let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
                 let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
-                for c in 0..2 {
-                    for _ in 0..256 {
+                for _ in 0..512 {
+                    pairs.push((Dk::from_seed(seed_of(&random64(&mut pool_rng))), ct.clone()));
+                }
+            } else if target.ends_with("-key") {
+                let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
+                let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
+                for _ in 0..256 {
+                    for c in 0..2 {
                         let key = if c == 0 { fixed64 } else { random64(&mut pool_rng) };
                         pairs.push((Dk::from_seed(seed_of(&key)), ct.clone()));
                     }
                 }
             } else {
-                for c in 0..2 {
-                    for _ in 0..256 {
+                for _ in 0..256 {
+                    for c in 0..2 {
                         let dk = Dk::from_seed(seed_of(&fixed64));
                         let m = ml_kem::B32::from(pool_rng.bytes32());
                         let mut ct = dk.encapsulation_key().encapsulate_deterministic(&m).0;
@@ -396,7 +424,10 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 target,
                 n,
                 seed,
-                |c, rng| c * 256 + (rng.next() % 256) as usize,
+                // the classes' inputs alternate in memory, so neither sits in a
+                // region of its own: two separate halves gave |t| up to 32 on
+                // GitHub's runner between two classes of the same random keys
+                |c, rng| 2 * (rng.next() % 256) as usize + c,
                 |i| {
                     let (dk, ct) = &pairs[*i];
                     let _ = black_box(dk.decapsulate(ct));
@@ -444,6 +475,17 @@ mod tests {
         let leaky = measure("control-leaky-compare", 4000, 1).unwrap();
         assert!(leaky.max_t.abs() > LEAK, "the harness missed a known leak: {:?}", leaky);
         assert_eq!(leaky.verdict(), "leak");
+    }
+
+    #[test]
+    fn a_target_with_a_control_leaks_only_well_clear_of_it() {
+        let r = |t: f64| Report { name: "x".into(), measurements: 1, max_t: t, raw_t: 0.0, mean_ns: [0.0, 0.0] };
+        assert!(leaks(&r(12.0), None));
+        assert!(!leaks(&r(12.0), Some(&r(9.5))));
+        assert!(leaks(&r(-25.0), Some(&r(9.5))));
+        assert!(!leaks(&r(4.0), Some(&r(1.0))));
+        assert_eq!(control_of("ml-kem-768-decapsulate-key"), Some("ml-kem-768-decapsulate-control"));
+        assert!(!expected_constant_time("ml-kem-768-decapsulate-control"));
     }
 
     #[test]
