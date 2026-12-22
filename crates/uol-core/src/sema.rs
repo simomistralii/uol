@@ -885,6 +885,11 @@ impl Ctx {
     /// their argument. Every other builtin is a boundary that returns public
     /// data (an address, a signed transaction), and does not carry the secret.
     fn carries_secret(&self, e: &Expr) -> bool {
+        // a call that returns key material is a secret wherever it appears,
+        // not only when it is bound straight to an @secret name
+        if is_sensitive_expr(e) {
+            return true;
+        }
         match e {
             Expr::Var(n) => self.secrets.contains(n),
             Expr::Unary(_, inner) | Expr::Field(inner, _) => self.carries_secret(inner),
@@ -1332,6 +1337,11 @@ fn is_sensitive_expr(e: &Expr) -> bool {
 
 /// The first @secret name an expression mentions, if any.
 fn secret_in(e: &Expr, secrets: &HashSet<String>) -> Option<String> {
+    if let Expr::Call(Callee::Builtin(b), _) = e {
+        if is_sensitive_expr(e) {
+            return Some(format!("{}(...)", b.to_lowercase()));
+        }
+    }
     match e {
         Expr::Var(n) => {
             if secrets.contains(n) {

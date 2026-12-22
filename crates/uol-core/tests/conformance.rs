@@ -2440,6 +2440,12 @@ fn a_secret_cannot_be_laundered_through_a_copy_or_a_function() {
     // what a boundary builtin returns is public: an address derived from the phrase
     analyze(&wrap("  let acct = derive(s, \"eth-devnet\")\n  let a = acct[\"address\"]\n  if a == \"x\" then\n    print(1)\n  end"))
         .unwrap_or_else(|d| panic!("{}", d));
+    // key material is a secret before it has a name: wrapped in a list, put
+    // into a plain variable later, or used where it is made
+    refused("  let w = [mnemonic()]\n  if w[0] == \"x\" then\n    print(1)\n  end", "UOL-SECRET-001");
+    refused("  let w = \"\"\n  w = mnemonic()\n  if w == \"x\" then\n    print(1)\n  end", "UOL-SECRET-001");
+    refused("  if len(mnemonic()) > 3 then\n    print(1)\n  end", "UOL-SECRET-001");
+    refused("  let b = balance(eth, mnemonic())", "UOL-SECRET-004");
 }
 
 #[test]

@@ -4031,7 +4031,13 @@ not it is annotated:
   again with those parameters secret, so a branch or an index on them inside is
   refused at check time, with a hint naming the function; its result is secret;
 - every other builtin is a boundary: what `derive` or `sign` returns (an
-  address, a public key, a signed transaction) is public, as before.
+  address, a public key, a signed transaction) is public, as before;
+- (*22 December 2026:*) a call that returns key material (`mnemonic`,
+  `key_handle`, `shamir_split`, `shamir_combine`, `guardians`, `pq_open`) is a
+  secret wherever it stands, not only when it is bound straight to an
+  `@secret` name. Before, `let w = [mnemonic()]`, a later `w = mnemonic()` into
+  a plain name, or `len(mnemonic())` in a condition escaped both the
+  annotation rule (`UOL-SECRET-003`) and the branch rule; each is now refused.
 
 The proofs: the program above, an assignment, a computed value used as an
 index, a loop variable, a function that branches on its parameter and a
