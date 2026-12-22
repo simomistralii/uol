@@ -53,7 +53,7 @@ hardening).
 | 15 | hardware wallets, HSM | 15 % |
 | 16 | light clients | 87 % |
 | 17 | contracts without an explorer | 65 % |
-| 18 | capabilities | 53 % |
+| 18 | capabilities | 56 % |
 | 19 | air-gapped workflow | 80 % |
 | 20 | audit log | 95 % |
 | 21 | supply chain | 55 % |
