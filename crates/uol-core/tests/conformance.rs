@@ -40,6 +40,7 @@ impl Backend for Fake {
             "node.health" => json!({"nodes": [{"url": "http://127.0.0.1:18443", "state": "healthy"}], "healthy": 1, "asked": 1}),
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
+            "node.inclusion_evm" => json!({"included": true, "status": "success", "block": 16}),
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
             "shamir.guardians" => json!({"need": params["plan"]["need"], "groups": [{"name": "family", "threshold": 2, "count": 3, "shares": ["a", "b", "c"]}]}),
             "shamir.combine" => json!({"phrase": "abandon about", "words": 12}),
@@ -1610,7 +1611,7 @@ fn inspect_reads_evm_code_only_and_never_in_audit() {
 }
 
 #[test]
-fn inclusion_is_spv_for_bitcoin_only() {
+fn inclusion_is_spv_for_bitcoin_and_block_roots_for_evm() {
     let txid = "ab".repeat(32);
     let src = format!("mode read\n{}print(inclusion(btc, \"{}\")[\"confirmations\"])", BTC_NODE, txid);
     let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
@@ -1619,8 +1620,17 @@ fn inclusion_is_spv_for_bitcoin_only() {
     interp.read_only = true;
     interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
     assert_eq!(interp.output, vec!["3"]);
-    let eth = format!("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(inclusion(eth, \"{}\"))", txid);
+    let eth = format!("mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(inclusion(eth, \"{}\")[\"status\"])", txid);
     let (program, _) = analyze(&eth).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["success"]);
+    drop(interp);
+    assert_eq!(backend.calls.last().unwrap().0, "node.inclusion_evm");
+    let sol = format!("mode read\nnode sol = rpc(\"http://127.0.0.1:8899\") chain \"sol-devnet\" network \"devnet\"\nprint(inclusion(sol, \"{}\"))", txid);
+    let (program, _) = analyze(&sol).unwrap_or_else(|d| panic!("{}", d));
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
     assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-SPV-006");

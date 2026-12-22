@@ -154,8 +154,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "المعاملة ليست ضمن ما يعيّنه الإثبات: إدراجها غير مثبت."),
     ("UOL-SPV-005", "Un en-tête ne s'enchaîne pas au précédent : les confirmations annoncées ne sont pas prouvées.",
      "رأس لا يتسلسل مع سابقه: التأكيدات المعلنة غير مثبتة."),
-    ("UOL-SPV-006", "inclusion prouve des transactions Bitcoin ; pour l'EVM, utilisez account_proof.",
-     "inclusion يثبت معاملات بيتكوين؛ أما لـ EVM فاستعمل account_proof."),
+    ("UOL-SPV-006", "inclusion prouve des transactions Bitcoin et EVM ; une transaction Solana n'est pas encore prouvée.",
+     "inclusion يثبت معاملات بيتكوين و EVM؛ أما معاملة سولانا فلا تُثبت بعد."),
     ("UOL-SPV-007", "Point de contrôle mal formé : {\"height\": ..., \"hash\": ...}, sur un réseau dont les règles d'en-têtes sont écrites (mainnet, testnet3, testnet4, signet, regtest).",
      "نقطة تحقق غير سليمة: {\"height\": ..., \"hash\": ...}، على شبكة كُتبت قواعد رؤوسها (mainnet وtestnet3 وtestnet4 وsignet وregtest)."),
     ("UOL-SPV-008", "Aucun nœud n'a servi, depuis le point de contrôle, une chaîne qui respecte les règles de consensus des en-têtes : difficulté, temps médian, ou chaîne qui ne passe pas par le point de contrôle.",
@@ -176,6 +176,16 @@ const CODES: &[(&str, &str, &str)] = &[
      "الحساب أو الخانة المثبتة ليست ما تعلنه العقدة."),
     ("UOL-PROOF-105", "account_proof prouve un état EVM ; pour Bitcoin, utilisez inclusion.",
      "account_proof يثبت حالة EVM؛ أما لبيتكوين فاستعمل inclusion."),
+    ("UOL-PROOF-106", "Le bloc du nœud à ce numéro n'est pas celui que le client léger a vérifié : la preuve n'est pas lue.",
+     "كتلة العقدة عند هذا الرقم ليست التي تحقق منها العميل الخفيف: لا يُقرأ الإثبات."),
+    ("UOL-PROOF-107", "Une transaction ou un reçu d'un type que UOL ne sait pas encoder (types 0 à 4), ou à qui il manque un champ.",
+     "معاملة أو إيصال من نوع لا يعرف UOL ترميزه (الأنواع 0 إلى 4)، أو ينقصه حقل."),
+    ("UOL-PROOF-108", "Les transactions du bloc ne redonnent pas leurs hashes ou sa racine des transactions, ou la transaction n'y est pas.",
+     "معاملات الكتلة لا تعطي تجزئاتها أو جذر معاملاتها، أو المعاملة ليست فيها."),
+    ("UOL-PROOF-109", "Les reçus ne redonnent pas la racine des reçus du bloc : le statut et les journaux annoncés ne sont pas crus.",
+     "الإيصالات لا تعطي جذر إيصالات الكتلة: الحالة والسجلات المعلنة غير موثوقة."),
+    ("UOL-PROOF-110", "Le bloc n'est pas relié par ses parents au bloc que le client léger a vérifié, ou il vient après lui.",
+     "الكتلة غير مرتبطة عبر آبائها بالكتلة التي تحقق منها العميل الخفيف، أو تأتي بعدها."),
 ];
 
 /// The locales this build speaks.

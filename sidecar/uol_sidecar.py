@@ -28,6 +28,7 @@ import uol_indexer
 import uol_pkg
 import uol_beacon
 import uol_bn254
+import uol_evmproof
 import uol_btc
 import uol_bytecode
 import uol_chainstate
@@ -198,6 +199,15 @@ def _m_node_inclusion(params):
     return uol_spv.inclusion(params["chain"], params["urls"], params["txid"],
                              float(params.get("timeout", 10.0)), params.get("network"),
                              params.get("checkpoint"))
+
+
+def _m_node_inclusion_evm(params):
+    _airgap()
+    for url in params["urls"]:
+        uol_rpc.check_url(url)
+    LOG.append("rpc", {"method": "inclusion", "chain": params["chain"], "txid": params["txid"]})
+    return uol_evmproof.inclusion(params["chain"], params["urls"], params["txid"], float(params.get("timeout", 10.0)),
+                                  params.get("network"), params.get("anchor"))
 
 
 def _m_node_account_proof(params):
@@ -499,6 +509,7 @@ METHODS = {
     "zk.verify_groth16": lambda params: uol_bn254.groth16_verify(params["vk"], params["proof"], params["public"]),
     "node.account_proof": _m_node_account_proof,
     "beacon.light_client": _m_beacon_light_client,
+    "node.inclusion_evm": _m_node_inclusion_evm,
     "psbt.sign": _m_psbt_sign,
     "psbt.combine": lambda params: uol_psbt.combine(params["psbts"]),
     "frost.finalize": lambda params: uol_frost_psbt.finalize(params["group"], uol_crypto.normalize_chain(params["chain"]),

@@ -105,6 +105,15 @@ Read this before believing anything above.
   the amount, or more than 0.1 of the native unit in EVM fees is refused unless
   the program says so (`docs/deviations.md` section 41). A simulation is only
   true for the state the node saw at that moment.
+- **EVM transactions are proven from their block's roots.** `inclusion(node,
+  txhash)` on an EVM chain encodes every transaction of the block again (legacy
+  and types 1 to 4), checks each against its hash and rebuilds the transactions
+  root, then rebuilds the receipts root from every receipt, so the status, gas
+  and logs it gives are the block's own. With `{"beacon": node, "checkpoint":
+  root}` the block is linked by parent hashes to the finalized block the light
+  client verified, at most 8,192 blocks below it. Blob and EIP-7702
+  transactions are encoded as their EIPs say but have not been met on a node,
+  and a pre-Byzantium receipt is refused (`docs/deviations.md` section 95).
 - **Light clients prove inclusion; Bitcoin's chain, from a checkpoint.**
   `inclusion(node, txid)` checks a Bitcoin merkle proof, the work and the links
   of the headers above the block. Given a checkpoint
@@ -328,8 +337,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 739 Python tests: the demo in three languages, the chain table, the
-- 739 Python tests: the demo in three languages, the chain table, the
+- 746 Python tests: the demo in three languages, the chain table, the
+- 746 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
