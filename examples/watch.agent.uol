@@ -1,0 +1,28 @@
+// watch.agent.uol - the specification's watch agent: one wake per change.
+//
+// watch ships with UOL, written in UOL, beside the watch read it uses. Each run
+// reads the address's balance on every node, compares it with the balance the
+// agent kept on its last run (on this machine), and keeps the new one. Run it as
+// often as you want to hear about a change: from cron, a timer, or by hand.
+// It holds no key: the address is public, and the program is mode read.
+// Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+node bnb = rpc("http://127.0.0.1:8547") chain "bnb-testnet" network "testnet"
+
+let r = spawn watch("0x9858EfFD232B4033E47d90003D41EC34EcaEda94", [eth, bnb])
+if r["status"] != "finished" then
+  print("the watch did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let v = r["value"]
+  if v["first_run"] then
+    print("first run: " + str(len(v["balances"])) + " balance(s) kept for next time")
+  else
+    if v["changes"] > 0 then
+      print("CHANGED: " + v["changed"])
+    else
+      print("no change on " + str(len(v["balances"])) + " chain(s)")
+    end
+  end
+end

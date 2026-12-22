@@ -93,6 +93,16 @@ impl Parser {
         }
     }
 
+    /// An agent's name: a name, or `watch`, the specification's agent that
+    /// shares its name with the builtin (in every language's spelling).
+    fn agent_name(&mut self) -> Result<String> {
+        if self.check_kw("WATCH") {
+            self.advance();
+            return Ok("watch".to_string());
+        }
+        self.expect_ident()
+    }
+
     fn expect_ident(&mut self) -> Result<String> {
         match self.peek().clone() {
             Tok::Ident(name) => {
@@ -407,7 +417,7 @@ impl Parser {
             }
             Tok::Kw("AGENT") => {
                 self.advance();
-                let name = crate::stdlib::canonical_agent(&self.expect_ident()?);
+                let name = crate::stdlib::canonical_agent(&self.agent_name()?);
                 self.expect_punct("(")?;
                 let mut params = Vec::new();
                 if !self.check_punct(")") {
@@ -789,7 +799,7 @@ impl Parser {
             }
             Tok::Kw("SPAWN") => {
                 self.advance();
-                let name = self.expect_ident()?;
+                let name = self.agent_name()?;
                 self.expect_punct("(")?;
                 let mut args = Vec::new();
                 if !self.check_punct(")") {
