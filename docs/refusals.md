@@ -46,7 +46,7 @@ raises, both fail the build.
 | `UOL-AGENT-008` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-AGENT-009` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-010` | {} keeps an agent's memory, and this is not inside an agent | `crates/uol-core/src/sema.rs` |
-| `UOL-AGENT-011` | an agent's memory, which is written to disk | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-011` | a secret may not be used in an agent's memory, which is written to disk | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-012` | agent {:?} would keep {} bytes, and an agent keeps at most {} | `crates/uol-core/src/interp.rs` |
 
 ## AIRGAP

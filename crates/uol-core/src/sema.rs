@@ -1269,7 +1269,17 @@ impl Ctx {
                 .with_hint("call it in an agent's body; spawn the agent to run it"));
             }
             if name == "REMEMBER" {
-                self.check_no_secret(&args[1], "UOL-AGENT-011", "an agent's memory, which is written to disk")?;
+                // the key is written to disk as well as the value
+                for a in args {
+                    if self.carries_secret(a) {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-011",
+                            "a secret may not be used in an agent's memory, which is written to disk".to_string(),
+                            1,
+                            1,
+                        ));
+                    }
+                }
             }
         }
         if name == "ASK" {

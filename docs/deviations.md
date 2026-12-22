@@ -3718,7 +3718,8 @@ three blocks (requirement 9, Phase 4).
   renamed into place, 0600 in a 0700 directory, at most 64 KiB. `recall` of a key
   never kept is null. Outside an agent both are refused (`UOL-AGENT-010`): a
   program has no name to file a memory under. A `@secret` cannot be remembered
-  (`UOL-AGENT-011`), because the memory is a plain file. A file that is not this
+  (`UOL-AGENT-011`), because the memory is a plain file. (*22 December 2026:*
+  neither as the key nor as a value made from it, section 106.) A file that is not this
   agent's memory, too large, or not readable is refused rather than overwritten,
   and so is a write that fails or would pass the limit (`UOL-AGENT-012`).
 - **A node passed to an agent.** An agent's parameter typed `node` takes a
