@@ -3505,6 +3505,7 @@ proves either. Until the cause is found, ML-KEM decapsulation is not called
 constant time, the targets stay in the weekly job, and the job fails while they
 do. Exploiting it would take an attacker who can have the vault open many boxes
 of their choosing and time each opening.
+
 ## 95. An EVM transaction and its receipt, proven from the block's roots
 
 **What the specification asks.** Light clients and direct-to-node reads that
