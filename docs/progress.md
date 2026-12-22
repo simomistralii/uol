@@ -13,7 +13,7 @@ Measured on 22 December 2026, at v0.2.0 plus address validation, simulation and 
 
 ## The answer
 
-About **60 %**: 60 % as the plain average of the 27 requirements, 56 % over
+About **60 %**: 60 % as the plain average of the 27 requirements, 57 % over
 the seven phases weighted by how much work each phase is. The core is strong
 (the language, the modes, the refusals, signed writes on three families of test
 networks); what is missing is the heavy part (native mobile and embedded targets,
