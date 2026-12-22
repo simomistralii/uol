@@ -3479,6 +3479,33 @@ follows a public value, as FIPS 203 allows.
 
 **What it is not.** Measured on one machine, not proven, and blind to leaks
 smaller than the timer resolves, as for every `uol-ct` target.
+
+**Correction, the same day.** The weekly job ran `uol-ct --check` into `tee`
+without `pipefail`, so its exit code was `tee`'s and a leak could never fail it.
+The job now runs under bash with `pipefail`, and can be started on demand with a
+number of measurements and a list of targets. Its first run of the ML-KEM
+target on GitHub's runner, at 200,000 measurements, gave |t| 24.1 on cropped
+times (raw 2.3), where the development machine had given 3.05. The target mixed
+two secrets, the key and whether the ciphertext is valid, so it is now two:
+
+- `ml-kem-768-decapsulate-key`: one ciphertext, made for a third key, so every
+  key rejects it; the fixed key against random keys;
+- `ml-kem-768-decapsulate-rejection`: the fixed key, decapsulating valid
+  ciphertexts against the same with one byte changed.
+
+At 1,000,000 measurements on the development machine, two seeds each: the key
+|t| 1.98 and 2.25, rejection |t| 6.19 and 4.34, signs changing between runs.
+On GitHub's runner, one run: the key |t| 14.8 (raw 4.54), rejection |t| 23.6
+(raw 3.73), both above the threshold of 10, a difference of about 13 ns in
+14 µs. RustCrypto's `ml-kem` 0.3.8 computes both the real and the rejection key
+and picks one with `ct_select` after a `ct_eq`, with its public matrix cached,
+so the code shows no branch on a secret; data-dependent frequency changes
+(Hertzbleed) or the runner's own behaviour may explain it, and nothing here
+proves either. Until the cause is found, ML-KEM decapsulation is not called
+constant time, the targets stay in the weekly job, and the job fails while they
+do. Exploiting it would take an attacker who can have the vault open many boxes
+of their choosing and time each opening.
+
 ## 95. An EVM transaction and its receipt, proven from the block's roots
 
 **What the specification asks.** Light clients and direct-to-node reads that

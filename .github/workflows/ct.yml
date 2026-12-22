@@ -9,6 +9,13 @@ on:
   schedule:
     - cron: "41 5 * * 1"
   workflow_dispatch:
+    inputs:
+      measurements:
+        description: measurements per target
+        default: "200000"
+      targets:
+        description: targets to run, separated by spaces (all when empty)
+        default: ""
 
 # the token can read the repository and nothing else
 permissions:
@@ -24,7 +31,17 @@ jobs:
       - name: Build in release mode, since a debug build times the debug build
         run: cargo build --release -p uol-signer --bin uol-ct
       - name: Measure
-        run: ./target/release/uol-ct --measurements 200000 --check | tee ct-report.jsonl
+        # bash with pipefail: without it the exit code is tee's, and --check
+        # could never fail the job
+        shell: bash
+        env:
+          MEASUREMENTS: ${{ inputs.measurements || '200000' }}
+          TARGETS: ${{ inputs.targets || '' }}
+        run: |
+          set -o pipefail
+          args=()
+          for t in $TARGETS; do args+=(--target "$t"); done
+          ./target/release/uol-ct --measurements "$MEASUREMENTS" "${args[@]}" --check | tee ct-report.jsonl
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
