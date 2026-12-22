@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-298 codes in 52 groups.
+299 codes in 52 groups.
 
 ## ABI
 
@@ -233,6 +233,7 @@ raises, both fail the build.
 | `UOL-LC-007` | the update tells the store nothing new | `crates/uol-signer/src/beacon.rs` |
 | `UOL-LC-008` | the verified header is from before Capella and names no execution block | `crates/uol-core/src/interp.rs` |
 | `UOL-LC-009` | the beacon node has no light client bootstrap for %s | `sidecar/uol_beacon.py` |
+| `UOL-LC-010` | the saved light client state is for another chain | `crates/uol-signer/src/beacon.rs` |
 
 ## LEX
 

@@ -44,6 +44,50 @@ pub fn chain_network(chain: &str) -> Option<String> {
     }
 }
 
+/// Where a light client's verified state is kept between runs: one file per
+/// chain and trusted root, in the user's state directory (`UOL_STATE_DIR`, or
+/// `$XDG_STATE_HOME/uol`, or `~/.local/state/uol`), under `lightclient/`.
+pub fn light_client_state_path(chain: &str, root: &str) -> Option<std::path::PathBuf> {
+    use sha2::{Digest, Sha256};
+    let base = std::env::var_os("UOL_STATE_DIR").map(std::path::PathBuf::from).or_else(|| {
+        std::env::var_os("XDG_STATE_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local").join("state")))
+            .map(|p| p.join("uol"))
+    })?;
+    let name = Sha256::digest(format!("{}:{}", chain, root).as_bytes());
+    let hex: String = name.iter().take(20).map(|b| format!("{:02x}", b)).collect();
+    Some(base.join("lightclient").join(format!("{}.json", hex)))
+}
+
+/// Write a file only the user can read, all at once: a reader sees the old
+/// state or the new one. A failure to save loses nothing but the next run's head start.
+fn save_private(path: &std::path::Path, text: &str) {
+    let Some(dir) = path.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let tmp = path.with_extension("json.tmp");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        let file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp);
+        if let Ok(mut f) = file {
+            use std::io::Write;
+            if f.write_all(text.as_bytes()).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
 /// The families whose chains speak Ethereum's JSON-RPC and block format.
 pub fn is_evm_family(family: &str) -> bool {
     matches!(family, "eth" | "bnb" | "polygon" | "arbitrum" | "optimism" | "base" | "avalanche")
@@ -133,6 +177,8 @@ pub struct Interp<'a> {
     allow: HashMap<String, Option<Vec<String>>>,
     /// `--read-only`: refuse every method that is not on the read table
     pub read_only: bool,
+    /// light_client's {"fresh": true}: start from the root, ignoring a saved state
+    lc_fresh: bool,
     /// `--agent-steps`: the whole run's budget across every agent. `None` means
     /// no run-wide limit, which is what every program had before the flag existed.
     pub agent_steps: Option<usize>,
@@ -177,6 +223,7 @@ impl<'a> Interp<'a> {
             models: HashMap::new(),
             allow: HashMap::new(),
             read_only: false,
+            lc_fresh: false,
             lifecycle: Vec::new(),
         agent_steps: None,
         agent_steps_used: 0,
@@ -1052,15 +1099,32 @@ impl<'a> Interp<'a> {
                 ))
             }
         };
-        let params = json!({"chain": chain, "network": network, "urls": urls, "checkpoint": root.to_lowercase(),
-                            "slots_per_period": cfg.slots_per_period()});
+        // a store an earlier run verified from the same root is carried on from,
+        // so a root weeks old is not asked for again
+        let path = light_client_state_path(&chain_l, &root.to_lowercase());
+        let saved: Option<serde_json::Value> = if self.lc_fresh {
+            None
+        } else {
+            path.as_ref()
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|t| serde_json::from_str(&t).ok())
+        };
+        let mut params = json!({"chain": chain, "network": network, "urls": urls, "checkpoint": root.to_lowercase(),
+                                "slots_per_period": cfg.slots_per_period()});
+        if let Some(s) = &saved {
+            let slot: u64 = s["finalized"]["beacon"]["slot"].as_str().and_then(|v| v.parse().ok()).unwrap_or(0);
+            params["start_period"] = json!(slot / cfg.slots_per_period().max(1));
+        }
         let data = self.backend.call("beacon.light_client", params)?;
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let slot = cfg.current_slot(now);
-        let mut out = uol_signer::beacon::run(cfg, &trusted, &data, slot).map_err(lc)?;
+        let (mut out, store) = uol_signer::beacon::run_from(cfg, &trusted, &data, slot, saved.as_ref()).map_err(lc)?;
+        if let Some(p) = &path {
+            save_private(p, &store.to_string());
+        }
         out["checkpoint"] = json!(root.to_lowercase());
         out["source"] = data["source"].clone();
         Ok(out)
@@ -1499,23 +1563,28 @@ impl<'a> Interp<'a> {
             "LIGHT_CLIENT" => {
                 // light_client(beacon, checkpoint[, {"config": ...}]): Ethereum's
                 // consensus, checked in uol-signer from a block root the program trusts
-                let config = match args.get(2) {
+                // light_client(beacon, checkpoint[, {"config": ..., "fresh": true}])
+                let (config, fresh) = match args.get(2) {
                     Some(e) => {
                         let opts = self.eval(e)?.to_json();
-                        let only = opts.as_object().map(|o| o.keys().all(|k| k == "config")).unwrap_or(false);
-                        if !only || opts.get("config").is_none() {
+                        let known = opts.as_object().map(|o| o.keys().all(|k| k == "config" || k == "fresh")).unwrap_or(false);
+                        let fresh = opts.get("fresh");
+                        if !known || fresh.map(|f| !f.is_boolean()).unwrap_or(false) {
                             return Err(Diagnostic::new(
                                 "UOL-LC-008",
-                                "light_client's third argument is {\"config\": ...}, for a devnet",
+                                "light_client's third argument is {\"config\": ... (a devnet's), \"fresh\": true or false}",
                                 1,
                                 1,
                             ));
                         }
-                        Some(opts["config"].clone())
+                        (opts.get("config").cloned(), fresh.and_then(|f| f.as_bool()).unwrap_or(false))
                     }
-                    None => None,
+                    None => (None, false),
                 };
-                let out = self.light_client(&args[0], &args[1], config)?;
+                self.lc_fresh = fresh;
+                let out = self.light_client(&args[0], &args[1], config);
+                self.lc_fresh = false;
+                let out = out?;
                 Ok(Value::from_json(&out))
             }
             "INCLUSION" => {

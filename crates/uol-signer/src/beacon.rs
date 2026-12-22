@@ -410,6 +410,22 @@ impl Header {
         Ok(())
     }
 
+    /// The header in the beacon API's own JSON, as it was read.
+    pub fn to_api(&self) -> J {
+        let mut out = json!({"beacon": {
+            "slot": self.slot.to_string(),
+            "proposer_index": self.proposer_index.to_string(),
+            "parent_root": hex0x(&self.parent_root),
+            "state_root": hex0x(&self.state_root),
+            "body_root": hex0x(&self.body_root),
+        }});
+        if let Some(e) = &self.execution {
+            out["execution"] = e.clone();
+            out["execution_branch"] = J::Array(self.execution_branch.iter().map(|c| json!(hex0x(c))).collect());
+        }
+        out
+    }
+
     pub fn to_json(&self, config: &Config) -> J {
         let mut out = json!({
             "slot": self.slot.to_string(),
@@ -464,6 +480,10 @@ impl Committee {
             pubkeys: keys.iter().map(|k| fixed::<48>(k, "a committee key")).collect::<Result<_, _>>()?,
             aggregate: fixed::<48>(&v["aggregate_pubkey"], "aggregate_pubkey")?,
         })
+    }
+
+    fn to_api(&self) -> J {
+        json!({"pubkeys": self.pubkeys.iter().map(|k| hex0x(k)).collect::<Vec<_>>(), "aggregate_pubkey": hex0x(&self.aggregate)})
     }
 
     fn is_default(&self) -> bool {
@@ -758,6 +778,53 @@ impl Store {
         }
     }
 
+    /// What a later run needs to carry on from here: the finalized and
+    /// optimistic headers, the committees and the participation counts. It is
+    /// the state this run verified, kept for the next one.
+    pub fn to_saved(&self) -> J {
+        json!({
+            "version": 1,
+            "genesis_validators_root": hex0x(&self.config.genesis_validators_root),
+            "finalized": self.finalized.to_api(),
+            "optimistic": self.optimistic.to_api(),
+            "current_sync_committee": self.current.to_api(),
+            "next_sync_committee": self.next.as_ref().map(|c| c.to_api()),
+            "previous_max_active_participants": self.previous_max,
+            "current_max_active_participants": self.current_max,
+        })
+    }
+
+    /// A store saved by an earlier run, for the same chain. Its headers are
+    /// checked again; it is trusted as this machine's own record.
+    pub fn from_saved(config: Config, saved: &J) -> Result<Store, String> {
+        if saved["version"] != json!(1) {
+            return Err(err("UOL-LC-010", "a saved light client state of another version"));
+        }
+        if fixed::<32>(&saved["genesis_validators_root"], "genesis_validators_root")? != config.genesis_validators_root {
+            return Err(err("UOL-LC-010", "the saved light client state is for another chain"));
+        }
+        let finalized = Header::from_json(&saved["finalized"])?;
+        let optimistic = Header::from_json(&saved["optimistic"])?;
+        finalized.check(&config)?;
+        optimistic.check(&config)?;
+        let current = Committee::from_json(&saved["current_sync_committee"], config.committee_size)?;
+        let next = match &saved["next_sync_committee"] {
+            J::Null => None,
+            c => Some(Committee::from_json(c, config.committee_size)?),
+        };
+        let count = |k: &str| saved[k].as_u64().map(|v| v as usize).ok_or_else(|| err("UOL-LC-010", format!("{} is missing", k)));
+        Ok(Store {
+            previous_max: count("previous_max_active_participants")?,
+            current_max: count("current_max_active_participants")?,
+            config,
+            finalized,
+            current,
+            next,
+            best: None,
+            optimistic,
+        })
+    }
+
     pub fn summary(&self) -> J {
         json!({
             "finalized": self.finalized.to_json(&self.config),
@@ -776,7 +843,17 @@ impl Store {
 /// then each update in turn, then the latest finality update. An update that
 /// tells the store nothing new is passed over; any other fault refuses the run.
 pub fn run(config: Config, trusted_root: &B32, data: &J, current_slot: u64) -> Result<J, String> {
-    let mut store = Store::bootstrap(config, trusted_root, &data["bootstrap"])?;
+    run_from(config, trusted_root, data, current_slot, None).map(|(out, _)| out)
+}
+
+/// `run`, from a store saved by an earlier run when there is one, giving the
+/// summary and the store to save for the next.
+pub fn run_from(config: Config, trusted_root: &B32, data: &J, current_slot: u64, saved: Option<&J>) -> Result<(J, J), String> {
+    let resumed = saved.is_some();
+    let mut store = match saved {
+        Some(s) => Store::from_saved(config, s)?,
+        None => Store::bootstrap(config, trusted_root, &data["bootstrap"])?,
+    };
     let mut taken = 0;
     let mut updates: Vec<&J> = data["updates"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
     if !data["finality_update"].is_null() {
@@ -792,6 +869,7 @@ pub fn run(config: Config, trusted_root: &B32, data: &J, current_slot: u64) -> R
     }
     let mut out = store.summary();
     out["updates"] = json!(taken);
+    out["resumed"] = json!(resumed);
     out["verified"] = json!(["bootstrap", "sync_committee_branch", "sync_committee_signature", "finality_branch", "execution_branch"]);
-    Ok(out)
+    Ok((out, store.to_saved()))
 }

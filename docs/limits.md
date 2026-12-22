@@ -131,8 +131,11 @@ Read this before believing anything above.
   beacon block root the program trusts: an update is taken only with the sync
   committee's BLS signature and the Merkle branches into the signed state. The
   root must come from a source the user trusts, and not be older than the
-  weak subjectivity period (a few weeks); updates are read from one beacon node,
-  at most 128 periods, with no forced update after a period without finality. It
+  weak subjectivity period (a few weeks) when it is first used; after that each
+  run carries on from the state the last run verified from the same root, kept
+  in the user's state directory (`{"fresh": true}` starts over). Updates are read
+  from one beacon node, at most 128 periods, with no forced update after a
+  period without finality. It
   passes the consensus specification's light client sync cases on the minimal
   preset and a beacon node that serves them; it has not run against a mainnet
   beacon node, and a fork after Fulu is refused until its changes are read
@@ -343,8 +346,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 746 Python tests: the demo in three languages, the chain table, the
-- 746 Python tests: the demo in three languages, the chain table, the
+- 747 Python tests: the demo in three languages, the chain table, the
+- 747 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
