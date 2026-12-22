@@ -135,6 +135,46 @@ class Validator(unittest.TestCase):
             self.assertEqual(out.returncode, 0, "%s: %s" % (name, out.stderr))
             self.assertIn(expect, out.stdout, name)
 
+    def test_a_transfer_is_proven_by_its_signatures_and_the_rest_is_labelled(self):
+        import uol_solproof
+        recipient = uol_crypto.derive_account(OTHER, "sol-devnet")["address"]
+        signed = uol_sol.build(MNEMONIC, "sol-local", {"to": recipient, "amount": 1_250_000}, self.urls)
+        result = uol_sol.send_raw(self.urls, signed["raw_tx"], "sol-local")
+        self.assertTrue(result["mined"], "the validator did not confirm the transfer")
+        sig = result["tx_hash"]
+        proof = None
+        for _ in range(120):  # finalized is about 32 slots behind, some 13 seconds here
+            try:
+                proof = uol_solproof.inclusion("sol-local", self.urls, sig)
+                break
+            except uol_solproof.SolProofError as exc:
+                if "UOL-SPV-012" not in str(exc):
+                    raise
+                time.sleep(0.5)
+        self.assertIsNotNone(proof, "the transfer never became finalized")
+        self.assertEqual(proof["txid"], sig)
+        self.assertEqual(proof["status"], "success")
+        self.assertEqual(proof["fee_payer"], self.payer)
+        self.assertEqual(proof["instructions"][0]["kind"], "transfer")
+        self.assertEqual((proof["instructions"][0]["to"], proof["instructions"][0]["lamports"]), (recipient, 1_250_000))
+        self.assertEqual(proof["verified"], ["signatures", "txid"])
+        self.assertIn("status", proof["node_reported"])
+        # the same proof through the language, from the example program
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        with open(os.path.join(ROOT, "examples", "inclusion.sol.uol")) as f:
+            program = f.read().replace("1" * 64, sig)
+        path = os.path.join(self.ledger + "-programs", "inclusion.uol")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(program)
+        out = subprocess.run([binary, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("transfer 1250000 lamports to " + recipient, out.stdout)
+        self.assertIn("status success (the endpoints' word)", out.stdout)
+
     def test_unfunded_payer_is_refused_by_the_validator_not_hidden(self):
         """A payer with no lamports must not produce a reported success.
 

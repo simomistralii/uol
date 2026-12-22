@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-299 codes in 52 groups.
+304 codes in 52 groups.
 
 ## ABI
 
@@ -501,10 +501,15 @@ raises, both fail the build.
 | `UOL-SPV-003` | the merkle block carries flag bytes the tree does not use | `sidecar/uol_spv.py` |
 | `UOL-SPV-004` | transaction %s is not among the leaves the proof marks | `sidecar/uol_spv.py` |
 | `UOL-SPV-005` | the node's header for block %d does not hash to the hash it named | `sidecar/uol_headers.py` |
-| `UOL-SPV-006` | inclusion proves Bitcoin and EVM transactions, and {} is neither | `crates/uol-core/src/interp.rs` |
+| `UOL-SPV-006` | inclusion proves Bitcoin, EVM and Solana transactions, and {} is none of them | `crates/uol-core/src/interp.rs` |
 | `UOL-SPV-007` | this testnet's genesis block is neither testnet3's nor testnet4's | `sidecar/uol_headers.py` |
 | `UOL-SPV-008` | %d headers from the checkpoint to the tip; at most %d are read, so give a | `sidecar/uol_headers.py` |
 | `UOL-SPV-009` | block %s is not on the chain with the most work from the checkpoint | `sidecar/uol_spv.py` |
+| `UOL-SPV-010` | the message needs %d signatures and the transaction carries %d | `sidecar/uol_solproof.py` |
+| `UOL-SPV-011` | signature %d is not %s's signature over the message | `sidecar/uol_solproof.py` |
+| `UOL-SPV-012` | no endpoint knows a finalized transaction %s%s | `sidecar/uol_solproof.py` |
+| `UOL-SPV-013` | %s and %s disagree on the transaction's %s | `sidecar/uol_solproof.py` |
+| `UOL-SPV-014` | a Solana inclusion takes no third argument: Solana has no light client to anchor it to | `crates/uol-core/src/interp.rs` |
 
 ## STREAM
 

@@ -41,6 +41,7 @@ impl Backend for Fake {
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
             "node.inclusion_evm" => json!({"included": true, "status": "success", "block": 16}),
+            "node.inclusion_sol" => json!({"included": true, "status": "success", "slot": 42, "verified": ["signatures", "txid"]}),
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
             "shamir.guardians" => json!({"need": params["plan"]["need"], "groups": [{"name": "family", "threshold": 2, "count": 3, "shares": ["a", "b", "c"]}]}),
             "shamir.combine" => json!({"phrase": "abandon about", "words": 12}),
@@ -1611,7 +1612,7 @@ fn inspect_reads_evm_code_only_and_never_in_audit() {
 }
 
 #[test]
-fn inclusion_is_spv_for_bitcoin_and_block_roots_for_evm() {
+fn inclusion_is_spv_for_bitcoin_block_roots_for_evm_and_signatures_for_solana() {
     let txid = "ab".repeat(32);
     let src = format!("mode read\n{}print(inclusion(btc, \"{}\")[\"confirmations\"])", BTC_NODE, txid);
     let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
@@ -1629,8 +1630,23 @@ fn inclusion_is_spv_for_bitcoin_and_block_roots_for_evm() {
     assert_eq!(interp.output, vec!["success"]);
     drop(interp);
     assert_eq!(backend.calls.last().unwrap().0, "node.inclusion_evm");
-    let sol = format!("mode read\nnode sol = rpc(\"http://127.0.0.1:8899\") chain \"sol-devnet\" network \"devnet\"\nprint(inclusion(sol, \"{}\"))", txid);
+    let sol = format!("mode read\nnode sol = rpc(\"http://127.0.0.1:8899\") chain \"sol-devnet\" network \"devnet\"\nprint(inclusion(sol, \"{}\")[\"slot\"])", txid);
     let (program, _) = analyze(&sol).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["42"]);
+    drop(interp);
+    assert_eq!(backend.calls.last().unwrap().0, "node.inclusion_sol");
+    // Solana has no light client, so there is nothing to anchor a proof to
+    let anchored = format!("mode read\nnode sol = rpc(\"http://127.0.0.1:8899\") chain \"sol-devnet\" network \"devnet\"\nprint(inclusion(sol, \"{}\", {{\"checkpoint\": \"x\"}}))", txid);
+    let (program, _) = analyze(&anchored).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-SPV-014");
+    let ltc = format!("mode read\nnode ltc = rpc(\"http://127.0.0.1:19443\") chain \"ltc-regtest\" network \"regtest\"\nprint(inclusion(ltc, \"{}\"))", txid);
+    let (program, _) = analyze(&ltc).unwrap_or_else(|d| panic!("{}", d));
     let mut backend = Fake::new();
     let mut interp = Interp::new(&mut backend, &[]);
     assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-SPV-006");
