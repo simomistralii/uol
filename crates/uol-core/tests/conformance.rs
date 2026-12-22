@@ -2227,6 +2227,7 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
         ("pqc_migrator", "migrateur_pqc", "مهاجر_ما_بعد_الكم", "btc, []"),
         // the agent that shares its name with the watch builtin, in its three spellings
         ("watch", "surveiller", "راقب", "\"x\", [btc]"),
+        ("audit_curve", "auditer_courbe", "دقق_المنحنى", "[\"secp256k1\"]"),
     ] {
         let src = |name: &str| format!("mode read\n{}let r = spawn {}({})\n", node, name, args);
         let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();

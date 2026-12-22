@@ -19,8 +19,8 @@ What is here: a Rust lexer, parser, canonical AST, semantic checker and
 interpreter; every address decoded in full before it is signed or read; real raw
 transactions on regtest, anvil and a Solana validator; PCC certificates for the
 arithmetic fragment; agents in a sandbox, with a memory kept between runs, and
-`watch`, `reorg_guardian`, `scam_detector` and `pqc_migrator`, four of the
-specification's seven crypto agents, written in UOL; and the `fmt`/`dbg`/`pkg`/`lsp` tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
+`watch`, `audit_curve`, `reorg_guardian`, `scam_detector` and `pqc_migrator`,
+five of the specification's seven crypto agents, written in UOL; and the `fmt`/`dbg`/`pkg`/`lsp` tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
 `ed25519-dalek`) for every secret. Every block the `uol` process frees is wiped
 first, and on Linux it writes no core file and no other process can read it.
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision

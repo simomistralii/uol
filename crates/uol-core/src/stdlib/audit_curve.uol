@@ -1,0 +1,47 @@
+// audit_curve(curves): the specification's continuous curve audit.
+//
+// Each run audits every curve with audit(curve), a computation on the curve's
+// own parameters with no network: prime field, prime group order, no small
+// embedding degree (a pairing transfer), and the cost of a generic discrete-log
+// attack. A curve fails when one of those checks fails or its generic security
+// is under 120 bits. The report of each curve is kept, so a run says when it
+// differs from the last one: a new UOL release that changed a parameter or a
+// check is noticed instead of trusted.
+mode audit
+
+agent audit_curve(curves: list) mode audit budget 300
+  let failed = 0
+  let changed = 0
+  let findings = ""
+  for c in curves do
+    let r = audit(c)
+    let weak = ""
+    if not r["prime_field"] then
+      weak = weak + "the field is not prime; "
+    end
+    if not r["prime_order"] then
+      weak = weak + "the group order is not prime; "
+    end
+    if type(r["embedding_degree_le_64"]) != "Null" then
+      weak = weak + "embedding degree " + str(r["embedding_degree_le_64"]) + " allows a pairing transfer; "
+    end
+    if r["security_bits_rho"] < 120 then
+      weak = weak + "generic security is " + str(r["security_bits_rho"]) + " bits; "
+    end
+    if weak != "" then
+      failed = failed + 1
+      findings = findings + r["curve"] + ": " + weak
+    end
+    let summary = str({"field_bits": r["field_bits"], "order_bits": r["order_bits"], "cofactor": r["cofactor"], "prime_field": r["prime_field"], "prime_order": r["prime_order"], "embedding": r["embedding_degree_le_64"], "bits": r["security_bits_rho"]})
+    let key = "report:" + r["curve"]
+    let earlier = recall(key)
+    if type(earlier) != "Null" then
+      if earlier != summary then
+        changed = changed + 1
+        findings = findings + r["curve"] + ": its report differs from the last run's; "
+      end
+    end
+    remember(key, summary)
+  end
+  return {"curves": len(curves), "failed": failed, "changed": changed, "alert": failed > 0 or changed > 0, "findings": findings}
+end

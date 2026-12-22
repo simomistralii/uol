@@ -55,7 +55,7 @@ Read this before believing anything above.
   record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
   spawn past the cap does not run, returns `status: "skipped"` with
   `UOL-AGENT-009`, and the program carries on.
-- **Four of the seven crypto agents ship, and they run when they are run.**
+- **Five of the seven crypto agents ship, and they run when they are run.**
   `reorg_guardian(node, depth)` is written in UOL and added to a program that
   spawns it: each run compares the node's tip with the one it kept and alerts on
   a reorganisation of `depth` blocks or more, or deeper than twelve. It sees
@@ -72,9 +72,12 @@ Read this before believing anything above.
   whether it has spent, and a signature given off the chain is not seen. It
   moves nothing. `watch(address, nodes)` reports the balances that changed
   since its last run, one wake per change seen between two runs; a balance
-  that changed and changed back between them is not seen. The other three
-  agents (`detect_attack`, `propose_patch`, `audit_curve`) are not built
-  (`docs/deviations.md` sections 99 to 102).
+  that changed and changed back between them is not seen. `audit_curve(curves)`
+  re-runs `audit` on each curve and alerts when a check fails, a curve offers
+  under 120 bits, or a report differs from the last run's; `audit` checks the
+  parameters UOL holds for three curves, not the signer's code. The other two
+  agents (`detect_attack`, `propose_patch`) are not built
+  (`docs/deviations.md` sections 99 to 103).
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -377,8 +380,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 766 Python tests: the demo in three languages, the chain table, the
-- 766 Python tests: the demo in three languages, the chain table, the
+- 768 Python tests: the demo in three languages, the chain table, the
+- 768 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
