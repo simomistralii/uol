@@ -323,10 +323,11 @@ Status: one construct exists. `agent name(params) mode M budget N ... end` plus
 ceiling, no access to the caller's secrets and no nesting; see
 `docs/deviations.md` section 21 for what is enforced and what is not. An agent
 keeps a memory from one run to the next with `remember(key, value)` and
-`recall(key)`, and a node reaches it through a parameter typed `node`. The first
-of the specification's crypto agents ships with UOL, written in UOL:
+`recall(key)`, and a node reaches it through a parameter typed `node`. Two of
+the specification's crypto agents ship with UOL, written in UOL:
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
-99. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
+99, and `scam_detector(node, address, known)` (`détecteur_arnaque`,
+`كاشف_الاحتيال`), section 100. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
 still design.
 
 ## 9. Certificate model *(designed, Phase 3)*

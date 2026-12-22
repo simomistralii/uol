@@ -55,14 +55,18 @@ Read this before believing anything above.
   record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
   spawn past the cap does not run, returns `status: "skipped"` with
   `UOL-AGENT-009`, and the program carries on.
-- **One of the seven crypto agents ships, and it runs when it is run.**
+- **Two of the seven crypto agents ship, and they run when they are run.**
   `reorg_guardian(node, depth)` is written in UOL and added to a program that
   spawns it: each run compares the node's tip with the one it kept and alerts on
   a reorganisation of `depth` blocks or more, or deeper than twelve. It sees
   what happened between two runs, not while none is running, so how soon it
   alerts is how often it is run (cron, a timer). It reads one endpoint, and
-  Solana is refused, as by `reorg`. The other six agents are not built
-  (`docs/deviations.md` section 99).
+  Solana is refused, as by `reorg`. `scam_detector(node, address, known)`
+  compares an address with the user's own list and, on an EVM chain, reads its
+  code and runs `checkup`; on other chains only the look-alike check applies,
+  and a check that could not run makes the verdict `unknown`, never `clean`.
+  The other five agents are not built (`docs/deviations.md` sections 99
+  and 100).
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -365,8 +369,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 763 Python tests: the demo in three languages, the chain table, the
-- 763 Python tests: the demo in three languages, the chain table, the
+- 764 Python tests: the demo in three languages, the chain table, the
+- 764 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

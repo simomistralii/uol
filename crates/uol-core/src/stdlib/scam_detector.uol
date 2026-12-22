@@ -1,0 +1,75 @@
+// scam_detector(node, address, known): the specification's scam detector.
+//
+// It runs the local checks on one address, with no list from anyone:
+// - address poisoning: does it resemble, without being, an address the user
+//   knows (lookalike: the same few characters at each end, or a couple of edits)?
+// - on an EVM chain, the address's own code (inspect: a delegated account, a
+//   contract that can destroy itself or be replaced) and the checkup (approvals
+//   still in force, fake tokens sent to it, its own delegation).
+// The verdict is "dangerous" with a high finding, "check" with a medium one,
+// "clean" with none, and "unknown" when a check could not run: an address that
+// could not be read is never called clean. The verdict is kept for the address,
+// so a later run says whether it changed.
+mode read
+
+agent scam_detector(watched: node, address: str, known: list) mode read budget 120
+  let look = lookalike(address, known)
+  let high = 0
+  let medium = 0
+  let low = 0
+  let reasons = ""
+  let unread = ""
+  let code = {"kind": "not read", "flags": []}
+  let evm = true
+  try
+    code = inspect(watched, address)
+  catch err
+    evm = false
+    if err["code"] != "UOL-SCAM-002" then
+      unread = err["code"] + ": " + err["message"]
+    end
+  end
+  if evm then
+    try
+      let checks = checkup(watched, address)
+      high = checks["counts"]["high"]
+      medium = checks["counts"]["medium"]
+      low = checks["counts"]["low"]
+      for f in checks["findings"] do
+        if f["severity"] != "low" then
+          reasons = reasons + f["severity"] + ": " + f["what"] + "; "
+        end
+      end
+    catch err
+      unread = err["code"] + ": " + err["message"]
+    end
+    if code["kind"] == "contract" and len(code["flags"]) > 0 then
+      medium = medium + 1
+      reasons = reasons + "medium: its code can " + str(code["flags"]) + "; "
+    end
+  end
+  if look["suspicious"] then
+    high = high + 1
+    reasons = "high: it resembles " + look["matches"][0]["known"] + ", an address you know, without being it; " + reasons
+  end
+  let verdict = "clean"
+  if unread != "" then
+    verdict = "unknown"
+  end
+  if medium > 0 then
+    verdict = "check"
+  end
+  if high > 0 then
+    verdict = "dangerous"
+  end
+  let key = "verdict:" + address
+  let earlier = recall(key)
+  let changed = false
+  let before = ""
+  if type(earlier) != "Null" then
+    before = earlier["verdict"]
+    changed = before != verdict
+  end
+  remember(key, {"verdict": verdict, "high": high, "medium": medium})
+  return {"address": address, "verdict": verdict, "high": high, "medium": medium, "low": low, "lookalike": look["suspicious"], "evm": evm, "code": code["kind"], "reasons": reasons, "unread": unread, "first_run": type(earlier) == "Null", "changed": changed, "before": before}
+end

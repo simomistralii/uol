@@ -1,0 +1,30 @@
+// scam_detector.uol - the specification's scam detector, on one address.
+//
+// scam_detector ships with UOL, written in UOL: the program spawns it without
+// declaring it. It asks no list from anyone: it compares the address with the
+// ones you know (address poisoning copies the characters people check, at each
+// end), and on an EVM chain it reads the address's code and runs the checkup on
+// your own node (approvals still in force, fake tokens, a delegated account).
+// The verdict is dangerous, check, clean, or unknown when a check could not
+// run, and it is kept, so a later run says whether it changed.
+// Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+// the address a wallet history shows, and the one you really send to
+let incoming = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+let known = ["0x70997970C51812dc3A010C7d01b50e0d17dc79C9"]
+
+let r = spawn scam_detector(eth, incoming, known)
+if r["status"] != "finished" then
+  print("the detector did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let v = r["value"]
+  print(v["verdict"] + ": " + str(v["high"]) + " high, " + str(v["medium"]) + " medium")
+  print("look-alike of a known address: " + str(v["lookalike"]))
+  print(v["reasons"])
+  if v["changed"] then
+    print("changed since the last run, from " + v["before"])
+  end
+end
