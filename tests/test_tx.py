@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -181,6 +182,44 @@ class Devnet(unittest.TestCase):
         self.assertTrue(result["mined"], "the node did not mine the transaction")
         self.assertEqual(result["status"], 1)
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
+
+    def test_an_evm_transaction_and_its_receipt_are_proven_from_the_block(self):
+        import uol_evmproof
+        import uol_rpc
+        acct = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": 10 ** 13}, self.urls)
+        sent = uol_tx.send_raw(self.urls, signed["raw_tx"], signed["chain_id"])
+        hashes = [sent["tx_hash"]]
+        # a legacy transaction, one with an access list, and a contract creation that logs
+        hashes.append(uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction",
+                                       [{"from": acct, "to": TO, "value": "0x1", "type": "0x0", "gasPrice": "0x77359400"}]))
+        hashes.append(uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction",
+                                       [{"from": acct, "to": TO, "value": "0x1", "type": "0x1", "gasPrice": "0x77359400",
+                                         "accessList": [{"address": TO, "storageKeys": ["0x" + "00" * 32]}]}]))
+        hashes.append(uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction", [{"from": acct, "data": "0x60006000a0"}]))
+        kinds = []
+        for txh in hashes:
+            proof = uol_evmproof.inclusion("eth-devnet", self.urls, txh)
+            self.assertTrue(proof["included"], proof)
+            self.assertEqual(proof["status"], "success")
+            self.assertEqual(proof["verified"], ["header_hash", "transactions_root", "receipts_root"])
+            tx = uol_rpc.rpc_call(self.urls[0], "eth_getTransactionByHash", [txh])
+            kinds.append(int(tx["type"], 16))
+        self.assertEqual(sorted(kinds), [0, 1, 2, 2])
+        # the contract creation's log is in the proven receipt
+        self.assertEqual(len(uol_evmproof.inclusion("eth-devnet", self.urls, hashes[3])["logs"]), 1)
+        # and through the language
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "inc.uol")
+            with open(path, "w") as f:
+                f.write('mode read\nnode eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"\n'
+                        'let p = inclusion(eth, "%s")\nprint(p["status"] + " " + p["verified"][2])\n' % hashes[0])
+            binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                           if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+            if binary is None:
+                self.skipTest("build first: cargo build")
+            out = subprocess.run([binary, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=60)
+            self.assertEqual(out.stdout.strip(), "success receipts_root", out.stderr)
 
     def test_wait_tx_counts_confirmations_on_anvil(self):
         import uol_wait
