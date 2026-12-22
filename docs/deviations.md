@@ -3505,3 +3505,49 @@ proves either. Until the cause is found, ML-KEM decapsulation is not called
 constant time, the targets stay in the weekly job, and the job fails while they
 do. Exploiting it would take an attacker who can have the vault open many boxes
 of their choosing and time each opening.
+## 95. An EVM transaction and its receipt, proven from the block's roots
+
+**What the specification asks.** Light clients and direct-to-node reads that
+believe the node on nothing (requirements 5 and 16): "did my payment go
+through?" answered by proof.
+
+**What this build does.** `inclusion(node, txid)` proved Bitcoin transactions
+only (section 52); an EVM transaction's receipt was the node's word, through
+`wait_tx`. Now `inclusion(node, txhash)` on an EVM chain asks the node for the
+transaction's block with every transaction in it, and for the block's receipts
+(`eth_getBlockReceipts`, or each receipt where a node lacks it), and checks:
+
+- the block's fields hash to its hash;
+- each transaction, encoded again from its fields by its EIP-2718 type (legacy,
+  access list, EIP-1559, blob and EIP-7702), hashes to the hash the node gave,
+  and all of them rebuild the block's transactions root in a Merkle Patricia
+  trie keyed by index, so the transaction sits at its index in that block;
+- every receipt, encoded again, rebuilds the receipts root, so the status
+  (`success` or `reverted`), the gas the transaction used and its logs are the
+  block's own.
+
+With `{"beacon": node, "checkpoint": root}`, the consensus light client of
+section 93 runs first, and each header from its finalized execution block down
+to the transaction's is read, its hash recomputed and linked by parent hash (at
+most 8,192 blocks); `finalized` is then true and `verified` starts with
+`light_client` and `header_chain`. Codes: `UOL-PROOF-107` (a type or field UOL
+does not encode), `108` (the transactions), `109` (the receipts), `110` (the
+chain to the verified block).
+
+The proofs: the trie is checked against the Ethereum Foundation's trie vectors
+(12 cases); an EIP-1559 transaction encodes byte for byte as UOL's own signer
+builds it, by a separate path; on a block made in the tests with one
+transaction of each type, every transaction and receipt is proven, and a
+changed value, a dropped transaction, a reverted status reported as a success,
+a changed log, a missing receipt and a changed header field are each refused;
+an anchored proof walks to the verified block and is refused on a forged chain
+or a block after it. On anvil (`nodes.yml`), a UOL transfer, a legacy
+transaction, one with an access list and a contract creation that logs are
+each proven, from Python and from a program.
+
+**What it is not.** Blob and EIP-7702 transactions follow their EIPs but have
+not been met on a real node; pre-Byzantium receipts (a state root instead of a
+status) and other chains' own transaction types (an OP Stack deposit, for
+example) are refused. Without an anchor, the block's place in the chain is the
+node's word; with one, it is the sync committee's, on Ethereum only. A Solana
+transaction is not proven.

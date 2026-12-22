@@ -44,6 +44,11 @@ pub fn chain_network(chain: &str) -> Option<String> {
     }
 }
 
+/// The families whose chains speak Ethereum's JSON-RPC and block format.
+pub fn is_evm_family(family: &str) -> bool {
+    matches!(family, "eth" | "bnb" | "polygon" | "arbitrum" | "optimism" | "base" | "avalanche")
+}
+
 pub fn known_chain(chain: &str) -> bool {
     CHAINS.contains(&chain.to_lowercase().as_str())
 }
@@ -951,6 +956,51 @@ impl<'a> Interp<'a> {
         Ok(Flow::Normal)
     }
 
+    /// `{"beacon": node, "checkpoint": root[, "config": ...]}`, written in the
+    /// call: run the light client and give the finalized execution block it
+    /// verified (number, hash and state root).
+    fn anchor_of(&mut self, opts: &Expr, who: &str) -> Result<serde_json::Value> {
+        let entries = match opts {
+            Expr::Map(entries) => entries.clone(),
+            _ => {
+                return Err(Diagnostic::new(
+                    "UOL-LC-008",
+                    format!("{}'s anchor is written in the call: {{\"beacon\": node, \"checkpoint\": root}}", who),
+                    1,
+                    1,
+                ))
+            }
+        };
+        let get = |k: &str| entries.iter().find(|(key, _)| key == k).map(|(_, e)| e.clone());
+        let beacon = get("beacon")
+            .ok_or_else(|| Diagnostic::new("UOL-LC-008", format!("{}'s anchor names its beacon node", who), 1, 1))?;
+        let checkpoint = get("checkpoint")
+            .ok_or_else(|| Diagnostic::new("UOL-LC-008", format!("{}'s anchor names its checkpoint", who), 1, 1))?;
+        if entries.iter().any(|(k, _)| !matches!(k.as_str(), "beacon" | "checkpoint" | "config")) {
+            return Err(Diagnostic::new(
+                "UOL-LC-008",
+                format!("{}'s anchor takes beacon, checkpoint and, on a devnet, config", who),
+                1,
+                1,
+            ));
+        }
+        let config = match get("config") {
+            Some(e) => Some(self.eval(&e)?.to_json()),
+            None => None,
+        };
+        let light = self.light_client(&beacon, &checkpoint, config)?;
+        let exec = &light["finalized"]["execution"];
+        if exec.is_null() {
+            return Err(Diagnostic::new(
+                "UOL-LC-008",
+                "the verified header is from before Capella and names no execution block",
+                1,
+                1,
+            ));
+        }
+        Ok(json!({"block_number": exec["block_number"], "block_hash": exec["block_hash"], "state_root": exec["state_root"]}))
+    }
+
     /// Run a consensus light client against a beacon node: the node's answers
     /// are fetched by the sidecar and every one of them is checked here.
     fn light_client(&mut self, node: &Expr, checkpoint: &Expr, config: Option<serde_json::Value>) -> Result<serde_json::Value> {
@@ -1442,48 +1492,7 @@ impl<'a> Interp<'a> {
                 if let Some(opts) = args.get(3) {
                     // account_proof(node, address, slots, {"beacon": node, "checkpoint": root}):
                     // proven at the block a consensus light client verified
-                    let entries = match opts {
-                        Expr::Map(entries) => entries.clone(),
-                        _ => {
-                            return Err(Diagnostic::new(
-                                "UOL-LC-008",
-                                "account_proof's fourth argument is {\"beacon\": node, \"checkpoint\": root}",
-                                1,
-                                1,
-                            ))
-                        }
-                    };
-                    let get = |k: &str| entries.iter().find(|(key, _)| key == k).map(|(_, e)| e.clone());
-                    let beacon = get("beacon").ok_or_else(|| {
-                        Diagnostic::new("UOL-LC-008", "account_proof's anchor names its beacon node", 1, 1)
-                    })?;
-                    let checkpoint = get("checkpoint").ok_or_else(|| {
-                        Diagnostic::new("UOL-LC-008", "account_proof's anchor names its checkpoint", 1, 1)
-                    })?;
-                    if entries.iter().any(|(k, _)| !matches!(k.as_str(), "beacon" | "checkpoint" | "config")) {
-                        return Err(Diagnostic::new(
-                            "UOL-LC-008",
-                            "account_proof's anchor takes beacon, checkpoint and, on a devnet, config",
-                            1,
-                            1,
-                        ));
-                    }
-                    let config = match get("config") {
-                        Some(e) => Some(self.eval(&e)?.to_json()),
-                        None => None,
-                    };
-                    let light = self.light_client(&beacon, &checkpoint, config)?;
-                    let exec = &light["finalized"]["execution"];
-                    if exec.is_null() {
-                        return Err(Diagnostic::new(
-                            "UOL-LC-008",
-                            "the verified header is from before Capella and names no execution block",
-                            1,
-                            1,
-                        ));
-                    }
-                    params["anchor"] = json!({"block_number": exec["block_number"], "block_hash": exec["block_hash"],
-                                              "state_root": exec["state_root"]});
+                    params["anchor"] = self.anchor_of(opts, "account_proof")?;
                 }
                 Ok(Value::from_json(&self.backend.call("node.account_proof", params)?))
             }
@@ -1515,14 +1524,23 @@ impl<'a> Interp<'a> {
                 let (_node, chain, network, urls) = self.node_full(&args[0], "inclusion's node")?;
                 let txid = self.str_arg(&args[1], "inclusion's txid")?;
                 let family = chain.split('-').next().unwrap_or("").to_lowercase();
+                if crate::interp::is_evm_family(&family) {
+                    // inclusion(node, txhash[, {"beacon": b, "checkpoint": root}]): the
+                    // block's transactions and receipts rebuild its roots, here
+                    let mut params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
+                    if let Some(opts) = args.get(2) {
+                        params["anchor"] = self.anchor_of(opts, "inclusion")?;
+                    }
+                    return Ok(Value::from_json(&self.backend.call("node.inclusion_evm", params)?));
+                }
                 if family != "btc" {
                     return Err(Diagnostic::new(
                         "UOL-SPV-006",
-                        format!("inclusion proves Bitcoin transactions, and {} is not Bitcoin", chain),
+                        format!("inclusion proves Bitcoin and EVM transactions, and {} is neither", chain),
                         1,
                         1,
                     )
-                    .with_hint("EVM state is proven with eth_getProof (EIP-1186), which is a separate step"));
+                    .with_hint("a Solana transaction is not proven yet"));
                 }
                 let mut params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 if let Some(opts) = args.get(2) {
