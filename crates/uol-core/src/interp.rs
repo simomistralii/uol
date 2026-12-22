@@ -1602,14 +1602,30 @@ impl<'a> Interp<'a> {
                     }
                     return Ok(Value::from_json(&self.backend.call("node.inclusion_evm", params)?));
                 }
+                if family == "sol" {
+                    // inclusion(node, signature): the signatures and the signed
+                    // content are checked here; the slot and the outcome stay the
+                    // endpoints' word, and the answer says so
+                    if args.len() > 2 {
+                        return Err(Diagnostic::new(
+                            "UOL-SPV-014",
+                            "a Solana inclusion takes no third argument: Solana has no light client to anchor it to"
+                                .to_string(),
+                            1,
+                            1,
+                        ));
+                    }
+                    let params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
+                    return Ok(Value::from_json(&self.backend.call("node.inclusion_sol", params)?));
+                }
                 if family != "btc" {
                     return Err(Diagnostic::new(
                         "UOL-SPV-006",
-                        format!("inclusion proves Bitcoin and EVM transactions, and {} is neither", chain),
+                        format!("inclusion proves Bitcoin, EVM and Solana transactions, and {} is none of them", chain),
                         1,
                         1,
                     )
-                    .with_hint("a Solana transaction is not proven yet"));
+                    .with_hint("Litecoin and Dogecoin headers follow other consensus rules, which UOL does not check yet"));
                 }
                 let mut params = json!({"chain": chain, "network": network, "txid": txid, "urls": urls});
                 if let Some(opts) = args.get(2) {

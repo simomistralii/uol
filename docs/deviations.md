@@ -3635,3 +3635,65 @@ someone who can write to the user's state directory can replace it, as they
 could replace the program. It is not signed or encrypted. A store that fell
 behind by more than 128 periods (about 4.5 months) needs another run to catch
 up, and nothing removes old state files.
+
+## 98. A Solana transaction: its signatures proven, its slot and outcome reported
+
+**What the specification asks.** That a program can check what happened on a
+chain without taking a node's word for it (requirements 4 and 16).
+
+**What this build does.** `inclusion(node, signature)` on a Solana cluster asks
+every endpoint of the node for the transaction at `finalized` commitment, as
+base64 bytes, and checks here:
+
+- the bytes are a Solana transaction, legacy or version 0, with lengths in
+  their shortest encoding and nothing after the message (`UOL-SPV-010`);
+- the message carries exactly as many signatures as its header requires, and
+  each is a valid Ed25519 signature by the key it names over the message bytes
+  (`UOL-SPV-011`);
+- the first signature is the one asked for, so the transaction is the one that
+  signature identifies (`UOL-SPV-011`);
+- every endpoint that knows the transaction gives the same bytes, the same slot
+  and the same outcome (`UOL-SPV-013`); an endpoint that knows nothing, or does
+  not answer, is listed and does not count as agreeing.
+
+The answer gives what the signatures prove under `verified` (the signers, the
+fee payer, the recent blockhash, the accounts, the lookup tables named and the
+instructions, with a system transfer's sender, recipient and lamports spelt
+out), and what the endpoints say under `node_reported`: that it was included in
+a finalized block, at which slot, whether it succeeded, the fee and the block
+time. `endpoints` says how many agreed out of how many were asked.
+
+**What a Solana proof cannot establish, and why.** Bitcoin's proof rests on
+work: a header with enough work is expensive to forge, and the merkle branch
+ties the transaction to it. Ethereum's rests on the sync committee: 512
+validators sign a root from which the block, its transactions and its receipts
+are rebuilt. Solana has neither for a client like UOL's:
+
+- a block's hash is a proof-of-history hash over the block's entries, which the
+  RPC interface does not serve, and no validator signature covers a root of the
+  transactions that a client could check;
+- votes are transactions too, so "finalized" means a node counted two thirds of
+  the stake voting on the slot; checking that would need the stake of every
+  validator for the epoch and every vote, which no light protocol provides.
+
+So a node can still say a transaction is finalized when it is not, place it at
+another slot, or report a failure as a success. It cannot change what the
+transaction says: a changed amount, recipient or signer breaks a signature.
+Several independent endpoints narrow the trust to all of them lying the same
+way; they do not remove it. A third argument is refused (`UOL-SPV-014`): there
+is no light client to anchor a Solana proof to.
+
+**The proofs.** UOL's own transfer builder and a hand-built version-0 message
+with two signers and a lookup table are read back as signed; changing any byte
+after the first signature, the second signature, or serving another signer's
+transaction is refused; endpoints that disagree on the slot or the outcome are
+refused, and a silent or unreachable endpoint is listed. On
+`solana-test-validator` a transfer is sent, proven once finalized (its payer,
+recipient and lamports read from the signed message), and the same proof runs
+from `examples/inclusion.sol.uol` through the language.
+
+**What it is not.** Address lookup tables are named but not read, so an account
+loaded through one is not resolved; durable-nonce transactions and
+transactions older than an endpoint's history are not distinguished from
+unknown ones (`UOL-SPV-012`); and Litecoin and Dogecoin, whose headers follow
+other rules, are still refused by `inclusion` (`UOL-SPV-006`).

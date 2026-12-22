@@ -1,0 +1,23 @@
+// inclusion.sol.uol - what a Solana transaction proves, and what it does not.
+//
+// inclusion(node, signature) asks every endpoint for the finalized transaction
+// and checks here every signature its message requires, and that the first is
+// the signature asked for. So the signers, the fee payer, the accounts and the
+// instructions are proven: a transfer's sender, recipient and lamports cannot be
+// changed by any node. The slot and whether it succeeded stay the endpoints'
+// word (Solana has no light client UOL could check them against); the answer
+// lists them under "node_reported". With several endpoints, they must all agree.
+//   uol run examples/inclusion.sol.uol
+mode read
+
+node sol = rpc("http://127.0.0.1:8899") chain "sol-local" network "local"
+
+let signature = "1111111111111111111111111111111111111111111111111111111111111111"
+let p = inclusion(sol, signature)
+print("signed by " + p["fee_payer"] + ", " + len(p["instructions"]) + " instruction(s)")
+for ins in p["instructions"] do
+  if ins["kind"] == "transfer" then
+    print("transfer " + ins["lamports"] + " lamports to " + ins["to"])
+  end
+end
+print("slot " + p["slot"] + ", status " + p["status"] + " (the endpoints' word)")
