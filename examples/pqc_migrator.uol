@@ -1,0 +1,27 @@
+// pqc_migrator.uol - which addresses have shown their public key, and what to do.
+//
+// pqc_migrator ships with UOL, written in UOL. For each address it asks your own
+// node whether its public key is already public (an EVM account that has sent a
+// transaction, a Taproot or Solana address), keeps the answer, says which
+// addresses became exposed since the last run, and writes a migration plan. It
+// moves nothing: each step that spends is yours to sign.
+// Runs against the mock node (scripts/mocknode.py).
+mode read
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+let mine = ["0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"]
+let r = spawn pqc_migrator(eth, mine)
+if r["status"] != "finished" then
+  print("the migrator did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let v = r["value"]
+  print(str(v["exposed"]) + " exposed, " + str(v["not_seen"]) + " not seen, " + str(v["unknown"]) + " unknown")
+  for a in v["addresses"] do
+    print(a["status"] + ": " + a["address"] + " (" + a["why"] + ")")
+  end
+  if v["newly_exposed"] != "" then
+    print("exposed since the last run: " + v["newly_exposed"])
+  end
+  print(v["plan"])
+end

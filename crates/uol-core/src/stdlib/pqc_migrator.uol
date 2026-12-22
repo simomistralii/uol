@@ -1,0 +1,42 @@
+// pqc_migrator(node, addresses): the specification's post-quantum migration plan.
+//
+// A quantum computer large enough to run Shor's algorithm would derive a private
+// key from its public key. No such computer exists today, and no one can say
+// when one will; but a public key, once on a chain, stays there. An address
+// whose key is still hidden behind a hash is safer than one whose key is public.
+// This agent asks, for each address, whether its key is already public
+// (exposure), keeps what it found, says which addresses became exposed since its
+// last run, and writes the plan that follows. It moves nothing: every step that
+// spends is the user's, signed in a program of their own.
+mode read
+
+agent pqc_migrator(watched: node, addresses: list) mode read budget 400
+  let found = exposure(watched, addresses)
+  let newly = ""
+  for a in found["addresses"] do
+    let key = "status:" + found["chain"] + ":" + a["address"]
+    let earlier = recall(key)
+    if type(earlier) != "Null" then
+      if earlier != "exposed" and a["status"] == "exposed" then
+        newly = newly + a["address"] + " "
+      end
+    end
+    remember(key, a["status"])
+  end
+  let plan = ""
+  let step = 1
+  if found["exposed"] > 0 then
+    plan = plan + str(step) + ". Move what the " + str(found["exposed"]) + " exposed address(es) hold to fresh addresses that have never signed: a new P2WPKH address on Bitcoin, a new account that has sent nothing on an EVM chain. Their keys stay behind a hash until they spend.\n"
+    step = step + 1
+  end
+  if found["unknown"] > 0 then
+    plan = plan + str(step) + ". Treat the " + str(found["unknown"]) + " address(es) this node cannot judge as exposed if they have ever spent, and move them the same way.\n"
+    step = step + 1
+  end
+  plan = plan + str(step) + ". Do not reuse an address after it spends: send the change to a new one.\n"
+  step = step + 1
+  plan = plan + str(step) + ". Taproot and Solana addresses show their key by design; keep only what you need on them until those chains adopt post-quantum signatures.\n"
+  step = step + 1
+  plan = plan + str(step) + ". Seal the recovery phrase's backups to a post-quantum key (pq_key, pq_seal), and sign packages and the audit log with ML-DSA (--strict-pqc).\n"
+  return {"chain": found["chain"], "exposed": found["exposed"], "not_seen": found["not_seen"], "unknown": found["unknown"], "newly_exposed": newly, "addresses": found["addresses"], "plan": plan}
+end

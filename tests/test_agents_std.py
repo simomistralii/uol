@@ -139,5 +139,75 @@ class ReorgGuardian(unittest.TestCase):
             self.assertEqual(json.load(fh)["agent"], "someone_else", "the file was overwritten")
 
 
+class EvmNode(http.server.BaseHTTPRequestHandler):
+    nonces = {}
+    asked = []
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        method, params = req["method"], req.get("params") or []
+        EvmNode.asked.append(method)
+        answers = {"eth_chainId": hex(31337), "net_version": "31337", "eth_blockNumber": hex(100),
+                   "eth_getCode": "0x", "web3_clientVersion": "fake/0"}
+        if method == "eth_getTransactionCount":
+            result, error = hex(EvmNode.nonces.get(params[0].lower(), 0)), None
+        elif method in answers:
+            result, error = answers[method], None
+        else:
+            result, error = None, {"code": -32601, "message": "Method not found"}
+        raw = json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": result, "error": error}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+@unittest.skipUnless(BINARY, "build first: cargo build --release")
+class PqcMigrator(unittest.TestCase):
+    A = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    B = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+
+    def setUp(self):
+        EvmNode.nonces = {self.A.lower(): 3}
+        self.server = Server(("127.0.0.1", 0), EvmNode)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.state = tempfile.mkdtemp()
+        with open(os.path.join(ROOT, "examples", "pqc_migrator.uol"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.program = os.path.join(self.state, "pqc.uol")
+        with open(self.program, "w", encoding="utf-8") as fh:
+            fh.write(src.replace("127.0.0.1:8545", "127.0.0.1:%d" % self.server.server_address[1]))
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def run_migrator(self):
+        env = dict(os.environ, UOL_STATE_DIR=self.state)
+        proc = subprocess.run([BINARY, "run", self.program], capture_output=True, text=True, cwd=ROOT,
+                              timeout=120, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout
+
+    def test_an_address_that_starts_sending_is_reported_newly_exposed(self):
+        out = self.run_migrator()
+        self.assertIn("1 exposed, 1 not seen, 0 unknown", out)
+        self.assertIn("exposed: %s (it has sent 3 transaction(s)" % self.A, out)
+        self.assertIn("1. Move what the 1 exposed address(es) hold", out)
+        self.assertNotIn("exposed since the last run", out)
+        EvmNode.nonces[self.B.lower()] = 1
+        out = self.run_migrator()
+        self.assertIn("2 exposed, 0 not seen", out)
+        self.assertIn("exposed since the last run: %s" % self.B, out)
+        # once said, it is not said again
+        self.assertNotIn("exposed since the last run", self.run_migrator())
+        # nothing that writes was asked of the node
+        self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -142,6 +142,7 @@ Builtin names are localized by the same mechanism:
 | TIP | tip | sommet | قمة |
 | REORG | reorg | réorganisation | إعادة_تنظيم |
 | HEALTH | health | santé | صحة |
+| EXPOSURE | exposure | exposition | انكشاف |
 | REMEMBER | remember | mémoriser | احفظ |
 | RECALL | recall | rappeler | استرجع |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
@@ -323,11 +324,12 @@ Status: one construct exists. `agent name(params) mode M budget N ... end` plus
 ceiling, no access to the caller's secrets and no nesting; see
 `docs/deviations.md` section 21 for what is enforced and what is not. An agent
 keeps a memory from one run to the next with `remember(key, value)` and
-`recall(key)`, and a node reaches it through a parameter typed `node`. Two of
+`recall(key)`, and a node reaches it through a parameter typed `node`. Three of
 the specification's crypto agents ship with UOL, written in UOL:
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
-99, and `scam_detector(node, address, known)` (`détecteur_arnaque`,
-`كاشف_الاحتيال`), section 100. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
+99, `scam_detector(node, address, known)` (`détecteur_arnaque`,
+`كاشف_الاحتيال`), section 100, and `pqc_migrator(node, addresses)`
+(`migrateur_pqc`, `مهاجر_ما_بعد_الكم`), section 101. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
 still design.
 
 ## 9. Certificate model *(designed, Phase 3)*

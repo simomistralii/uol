@@ -72,6 +72,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("EVENTS", &["events", "événements", "evenements", "أحداث"]),
     ("CALLDATA", &["calldata", "données_appel", "donnees_appel", "بيانات_الاستدعاء"]),
     ("MUSIG_KEY", &["musig_key", "clé_musig", "cle_musig", "مفتاح_مشترك"]),
+    ("EXPOSURE", &["exposure", "exposition", "انكشاف"]),
     ("REMEMBER", &["remember", "mémoriser", "memoriser", "احفظ"]),
     ("RECALL", &["recall", "rappeler", "استرجع"]),
     ("SHAMIR_SPLIT", &["shamir_split", "partager_phrase", "قسّم_العبارة", "قسم_العبارة"]),
