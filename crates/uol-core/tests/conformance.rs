@@ -2214,3 +2214,52 @@ fn a_model_is_local_declared_and_never_asked_in_a_sign_program() {
     assert_eq!(en, fr);
     assert_eq!(en, ar);
 }
+
+#[test]
+fn shipped_agents_are_spliced_in_by_name_in_every_language() {
+    let node = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    let en = format!("mode read\n{}let r = spawn reorg_guardian(btc, 3)\n", node);
+    let fr = format!("mode read\n{}soit r = spawn gardien_reorg(btc, 3)\n", node);
+    let ar = format!("mode read\n{}let r = spawn حارس_إعادة_التنظيم(btc, 3)\n", node);
+    let (a, _) = analyze(&en).unwrap_or_else(|d| panic!("{}", d));
+    let (b, _) = analyze(&fr).unwrap_or_else(|d| panic!("{}", d));
+    let (c, _) = analyze(&ar).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(a.to_json(), b.to_json());
+    assert_eq!(a.to_json(), c.to_json());
+    // the agent's body is in the program, so a dump shows what runs
+    let dump = a.to_json().to_string();
+    assert!(dump.contains("\"reorg_guardian\"") && dump.contains("RECALL"), "{}", dump);
+    // a program that does not spawn it does not carry it
+    let (plain, _) = analyze(&format!("mode read\n{}print(1)", node)).unwrap();
+    assert!(!plain.to_json().to_string().contains("reorg_guardian"));
+    // a program's own agent of that name wins
+    let own = format!("mode read\n{}agent reorg_guardian(x: int, y: int) budget 5\n  return x + y\nend\nlet r = spawn reorg_guardian(1, 2)\nprint(r[\"value\"])", node);
+    let (program, _) = analyze(&own).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["3"]);
+}
+
+#[test]
+fn an_agents_memory_is_its_own_and_holds_no_secret() {
+    expect_refusal("print(recall(\"x\"))", "UOL-AGENT-010");
+    expect_refusal("remember(\"x\", 1)", "UOL-AGENT-010");
+    expect_refusal(
+        "agent keep(n: int) budget 10\n  @secret let s = \"seed\"\n  remember(\"k\", s)\nend\nlet r = spawn keep(1)",
+        "UOL-AGENT-011",
+    );
+    // a node is passed to an agent by a parameter typed node, and only so
+    let node = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    let typed = format!("mode read\n{}agent t(w: node) budget 10\n  return tip(w)[\"height\"]\nend\nlet r = spawn t(btc)\nprint(r[\"value\"])", node);
+    let (program, _) = analyze(&typed).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["100"]);
+    let untyped = format!("mode read\n{}agent t(w) budget 10\n  return tip(w)\nend\nlet r = spawn t(btc)", node);
+    match analyze(&untyped) {
+        Err(d) => assert_eq!(d.code, "UOL-NODE-001"),
+        Ok(_) => panic!("an untyped parameter is not a node"),
+    }
+}

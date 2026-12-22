@@ -407,7 +407,7 @@ impl Parser {
             }
             Tok::Kw("AGENT") => {
                 self.advance();
-                let name = self.expect_ident()?;
+                let name = crate::stdlib::canonical_agent(&self.expect_ident()?);
                 self.expect_punct("(")?;
                 let mut params = Vec::new();
                 if !self.check_punct(")") {
@@ -415,7 +415,13 @@ impl Parser {
                         let pname = self.expect_ident()?;
                         let mut pty = None;
                         if self.eat_punct(":") {
-                            pty = Some(self.expect_ident()?);
+                            // `node` is a keyword, and the type an agent is given a node by
+                            pty = Some(if self.check_kw("NODE") {
+                                self.advance();
+                                "node".to_string()
+                            } else {
+                                self.expect_ident()?
+                            });
                         }
                         params.push((pname, pty));
                         if !self.eat_punct(",") {
@@ -795,7 +801,7 @@ impl Parser {
                     }
                 }
                 self.expect_punct(")")?;
-                Ok(Expr::Spawn { name, args, line: self.line() })
+                Ok(Expr::Spawn { name: crate::stdlib::canonical_agent(&name), args, line: self.line() })
             }
             Tok::Ident(name) => {
                 self.advance();

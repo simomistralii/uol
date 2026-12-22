@@ -122,6 +122,8 @@ struct Ctx {
     in_agent: bool,
     /// secrets that exist outside the agent being checked
     outer_secrets: HashSet<String>,
+    /// an agent's parameters declared `: Node`: the node it is given at spawn
+    node_params: HashSet<String>,
     /// names bound to a map literal, so a transaction written as
     /// `let tx = {"to": "..."}` has its recipient checked where it is signed
     map_literals: HashMap<String, Vec<(String, Expr)>>,
@@ -162,6 +164,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         agents: HashMap::new(),
         in_agent: false,
         outer_secrets: HashSet::new(),
+        node_params: HashSet::new(),
         map_literals: HashMap::new(),
         report: Report::default(),
     };
@@ -710,6 +713,7 @@ impl Ctx {
         let saved_in_agent = self.in_agent;
         let saved_outer = std::mem::take(&mut self.outer_secrets);
         let saved_secrets = std::mem::take(&mut self.secrets);
+        let saved_node_params = std::mem::take(&mut self.node_params);
         self.mode = agent_mode;
         self.in_agent = true;
         self.outer_secrets = saved_secrets.clone();
@@ -721,6 +725,9 @@ impl Ctx {
                 }
             }
             self.declare(pname, line)?;
+            if pty.as_deref().map(|t| t.eq_ignore_ascii_case("node")).unwrap_or(false) {
+                self.node_params.insert(pname.clone());
+            }
         }
         let mut result = Ok(());
         for s in body {
@@ -733,6 +740,7 @@ impl Ctx {
         self.in_agent = saved_in_agent;
         self.outer_secrets = saved_outer;
         self.secrets = saved_secrets;
+        self.node_params = saved_node_params;
         self.scopes = saved_scopes;
         result
     }
@@ -965,6 +973,8 @@ impl Ctx {
             "HISTORY" => (2, 3),
             "PSBT" => (3, 3),
             "TIP" | "HEALTH" => (1, 1),
+            "REMEMBER" => (2, 2),
+            "RECALL" => (1, 1),
             "REORG" => (2, 2),
             "LOOKALIKE" => (2, 2),
             "INSPECT" => (2, 2),
@@ -1077,7 +1087,7 @@ impl Ctx {
         }
         if name == "BROADCAST" {
             let node_ok = match &args[0] {
-                Expr::Var(v) => self.nodes.contains_key(v),
+                Expr::Var(v) => self.nodes.contains_key(v) || self.node_params.contains(v),
                 _ => false,
             };
             if !node_ok {
@@ -1108,7 +1118,7 @@ impl Ctx {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {
                 let node_ok = match &args[0] {
-                    Expr::Var(v) => self.nodes.contains_key(v),
+                    Expr::Var(v) => self.nodes.contains_key(v) || self.node_params.contains(v),
                     _ => false,
                 };
                 if !node_ok {
@@ -1119,6 +1129,22 @@ impl Ctx {
                         1,
                     ));
                 }
+            }
+        }
+        if name == "REMEMBER" || name == "RECALL" {
+            // an agent's memory belongs to the agent: a program has no name to
+            // file it under, and a secret never goes to disk this way
+            if !self.in_agent {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-010",
+                    format!("{} keeps an agent's memory, and this is not inside an agent", name.to_lowercase()),
+                    1,
+                    1,
+                )
+                .with_hint("call it in an agent's body; spawn the agent to run it"));
+            }
+            if name == "REMEMBER" {
+                self.check_no_secret(&args[1], "UOL-AGENT-011", "an agent's memory, which is written to disk")?;
             }
         }
         if name == "ASK" {

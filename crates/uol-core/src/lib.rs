@@ -19,6 +19,7 @@ pub mod parser;
 pub mod print;
 pub mod sema;
 pub mod sidecar;
+pub mod stdlib;
 pub mod typing;
 pub mod value;
 
@@ -26,7 +27,8 @@ use diag::Result;
 
 /// Parse and check a source file. Returns the AST and the semantic report.
 pub fn analyze(src: &str) -> Result<(ast::Program, sema::Report)> {
-    let program = parser::parse(src)?;
+    let mut program = parser::parse(src)?;
+    stdlib::add_agents(&mut program)?;
     let report = sema::check(&program)?;
     Ok((program, report))
 }

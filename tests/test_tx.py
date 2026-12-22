@@ -1092,13 +1092,41 @@ class Regtest(unittest.TestCase):
     def test_zz_a_three_block_reorg_is_measured_and_a_dead_endpoint_is_named(self):
         # named zz so it runs last: invalidateblock rewrites the chain under
         # every other test in this class
+        import tempfile
         import uol_chainstate
         self.cli_call("-rpcwallet=test", "generatetoaddress", "5", self.miner)
+        # the reorg guardian, from the example, as a scheduled job would run it:
+        # once before the reorg and once after, each a separate process
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        state = tempfile.mkdtemp()
+        guardian = os.path.join(state, "guardian.uol")
+        with open(os.path.join(ROOT, "examples", "reorg_guardian.uol"), encoding="utf-8") as fh:
+            src = fh.read()
+        with open(guardian, "w", encoding="utf-8") as fh:
+            fh.write(src.replace("127.0.0.1:18443", "127.0.0.1:18444"))
+
+        def guard():
+            env = dict(os.environ, UOL_STATE_DIR=state)
+            proc = subprocess.run([binary, "run", guardian], capture_output=True, text=True, cwd=ROOT,
+                                  timeout=120, env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout
+
+        if binary:
+            self.assertIn("first run: tip", guard())
+            self.assertIn("no reorg of 3 blocks or more", guard())
         before = uol_chainstate.tip("btc-regtest", self.urls)
         h = before["height"]
         self.cli_call("invalidateblock", before["hashes"][str(h - 2)])
         other = self.cli_call("-rpcwallet=test", "getnewaddress", "", "bech32")
         self.cli_call("-rpcwallet=test", "generatetoaddress", "4", other)
+        if binary:
+            self.assertIn("ALERT: reorg of 3 block(s) on btc-regtest", guard())
+            self.assertIn("no reorg of 3 blocks or more", guard())
+            agents = os.path.join(state, "agents")
+            self.assertEqual(len(os.listdir(agents)), 1)
+            self.assertEqual(os.stat(os.path.join(agents, os.listdir(agents)[0])).st_mode & 0o777, 0o600)
         out = uol_chainstate.reorg("btc-regtest", self.urls, before)
         self.assertEqual((out["reorged"], out["depth"], out["common_height"]), (True, 3, h - 3), out)
         self.assertEqual(out["height"], h + 1)

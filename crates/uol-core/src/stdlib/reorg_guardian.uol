@@ -1,0 +1,24 @@
+// reorg_guardian(node, depth): the specification's reorg guardian.
+//
+// Each run reads the node's tip and compares it with the tip this agent kept on
+// the last run, on this machine, for the same chain. A reorganisation of
+// `depth` blocks or more, or one deeper than the twelve hashes kept, is an
+// alert. The tip it saw is kept for the next run. reorg(...) writes every
+// reorganisation to the audit log.
+mode read
+
+agent reorg_guardian(watched: node, depth: int) mode read budget 60
+  let now = tip(watched)
+  let key = "tip:" + now["chain"]
+  let earlier = recall(key)
+  let report = {"chain": now["chain"], "height": now["height"], "hash": now["hash"], "first_run": true, "reorged": false, "depth": 0, "alert": false}
+  if type(earlier) != "Null" then
+    let r = reorg(watched, earlier)
+    report = {"chain": now["chain"], "height": now["height"], "hash": now["hash"], "first_run": false, "reorged": r["reorged"], "depth": r["depth"], "beyond_window": r["beyond_window"], "common_height": r["common_height"], "alert": r["beyond_window"] or r["depth"] >= depth}
+  end
+  remember(key, now)
+  if report["alert"] then
+    print("reorg of " + str(report["depth"]) + " block(s) on " + now["chain"])
+  end
+  return report
+end

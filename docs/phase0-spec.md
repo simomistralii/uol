@@ -142,6 +142,8 @@ Builtin names are localized by the same mechanism:
 | TIP | tip | sommet | قمة |
 | REORG | reorg | réorganisation | إعادة_تنظيم |
 | HEALTH | health | santé | صحة |
+| REMEMBER | remember | mémoriser | احفظ |
+| RECALL | recall | rappeler | استرجع |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
 | INSPECT | inspect | inspecter | افحص |
 | WAIT_TX | wait_tx | attendre_tx | انتظر_المعاملة |
@@ -319,9 +321,13 @@ same semantic pass before it runs.
 Status: one construct exists. `agent name(params) mode M budget N ... end` plus
 `spawn name(args)` runs a body in a fresh scope with a step budget, a mode
 ceiling, no access to the caller's secrets and no nesting; see
-`docs/deviations.md` section 21 for what is enforced and what is not. The
-lifecycle, persistence, scheduling, inter-agent messaging and self-modification
-are still design.
+`docs/deviations.md` section 21 for what is enforced and what is not. An agent
+keeps a memory from one run to the next with `remember(key, value)` and
+`recall(key)`, and a node reaches it through a parameter typed `node`. The first
+of the specification's crypto agents ships with UOL, written in UOL:
+`reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
+99. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
+still design.
 
 ## 9. Certificate model *(designed, Phase 3)*
 

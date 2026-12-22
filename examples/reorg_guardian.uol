@@ -1,0 +1,29 @@
+// reorg_guardian.uol - the specification's reorg guardian, run on a schedule.
+//
+// reorg_guardian ships with UOL, written in UOL: the program spawns it without
+// declaring it, and `uol check` shows its body. Each run reads the node's tip,
+// compares it with the tip the agent kept on its last run (on this machine, in
+// the user's state directory), and keeps the new one. A reorganisation of at
+// least `depth` blocks, or one deeper than the twelve hashes kept, is an alert.
+// Run it as often as you want to be told: from cron, a systemd timer, or by hand.
+//   bitcoind -regtest
+//   uol run examples/reorg_guardian.uol
+mode read
+
+node btc = rpc("http://127.0.0.1:18443") chain "btc-regtest" network "regtest"
+
+let r = spawn reorg_guardian(btc, 3)
+if r["status"] != "finished" then
+  print("the guardian did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let seen = r["value"]
+  if seen["first_run"] then
+    print("first run: tip " + str(seen["height"]) + " kept for next time")
+  else
+    if seen["alert"] then
+      print("ALERT: reorg of " + str(seen["depth"]) + " block(s) on " + seen["chain"])
+    else
+      print("no reorg of 3 blocks or more; tip " + str(seen["height"]))
+    end
+  end
+end
