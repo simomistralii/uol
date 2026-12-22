@@ -48,12 +48,12 @@ hardening).
 | 10 | post-quantum | 48 % |
 | 11 | threshold and multisig | 60 % |
 | 12 | zero knowledge | 10 % |
-| 13 | constant time | 70 % |
+| 13 | constant time | 72 % |
 | 14 | entropy | 85 % |
 | 15 | hardware wallets, HSM | 15 % |
 | 16 | light clients | 87 % |
 | 17 | contracts without an explorer | 65 % |
-| 18 | capabilities | 50 % |
+| 18 | capabilities | 53 % |
 | 19 | air-gapped workflow | 80 % |
 | 20 | audit log | 95 % |
 | 21 | supply chain | 55 % |

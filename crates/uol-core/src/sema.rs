@@ -126,6 +126,11 @@ struct Ctx {
     outer_secrets: HashSet<String>,
     /// an agent's parameters declared `: Node`: the node it is given at spawn
     node_params: HashSet<String>,
+    /// every function's parameters and body, so a call that passes a secret
+    /// can have the body checked with that parameter secret
+    fn_bodies: HashMap<String, (Vec<String>, Vec<Stmt>)>,
+    /// (function, which parameters are secret) already checked that way
+    fn_checked: HashSet<(String, Vec<bool>)>,
     /// names bound to a map literal, so a transaction written as
     /// `let tx = {"to": "..."}` has its recipient checked where it is signed
     map_literals: HashMap<String, Vec<(String, Expr)>>,
@@ -167,6 +172,8 @@ pub fn check(prog: &Program) -> Result<Report> {
         in_agent: false,
         outer_secrets: HashSet::new(),
         node_params: HashSet::new(),
+        fn_bodies: HashMap::new(),
+        fn_checked: HashSet::new(),
         map_literals: HashMap::new(),
         report: Report::default(),
     };
@@ -202,6 +209,7 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                 }
                 Stmt::Fn { name, params, body, .. } => {
                     ctx.functions.insert(name.clone(), params.len());
+                    ctx.fn_bodies.insert(name.clone(), (params.iter().map(|p| p.0.clone()).collect(), body.clone()));
                     ctx.report.functions.push(name.clone());
                     walk(body, ctx);
                 }
@@ -422,7 +430,9 @@ impl Ctx {
                     )
                     .with_hint("write: @secret let phrase = mnemonic(...)"));
                 }
-                if annotations.iter().any(|a| a == "secret") {
+                // a value made from a secret is a secret, annotated or not: a
+                // copy must not launder it past the branch and index rules
+                if annotations.iter().any(|a| a == "secret") || self.carries_secret(value) {
                     self.secrets.insert(name.clone());
                 }
                 self.declare(name, *line)?;
@@ -438,6 +448,9 @@ impl Ctx {
                 }
                 self.expr(value)?;
                 self.remember_map(name, value);
+                if self.carries_secret(value) {
+                    self.secrets.insert(name.clone());
+                }
                 if is_signed_expr(value) || self.is_rotated_sweep(value) {
                     self.signed.insert(name.clone());
                 } else {
@@ -482,6 +495,9 @@ impl Ctx {
                 self.expr(iter)?;
                 self.scopes.push(HashSet::new());
                 self.declare(var, 1)?;
+                if self.carries_secret(iter) {
+                    self.secrets.insert(var.clone());
+                }
                 for s in body {
                     self.stmt(s)?;
                 }
@@ -842,6 +858,10 @@ impl Ctx {
                                     1,
                                 ));
                             }
+                            let mask: Vec<bool> = args.iter().map(|a| self.carries_secret(a)).collect();
+                            if mask.iter().any(|m| *m) {
+                                self.check_fn_with_secrets(name, mask)?;
+                            }
                         }
                     },
                 }
@@ -849,6 +869,69 @@ impl Ctx {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Whether a value is made from a secret: a secret name, anything computed
+    /// from one, a user function given one, and the builtins that only reshape
+    /// their argument. Every other builtin is a boundary that returns public
+    /// data (an address, a signed transaction), and does not carry the secret.
+    fn carries_secret(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Var(n) => self.secrets.contains(n),
+            Expr::Unary(_, inner) | Expr::Field(inner, _) => self.carries_secret(inner),
+            Expr::Binary(_, l, r) | Expr::Index(l, r) => self.carries_secret(l) || self.carries_secret(r),
+            Expr::List(items) => items.iter().any(|i| self.carries_secret(i)),
+            Expr::Map(entries) => entries.iter().any(|(_, v)| self.carries_secret(v)),
+            Expr::Call(Callee::Fn(_), args) => args.iter().any(|a| self.carries_secret(a)),
+            Expr::Call(Callee::Builtin(b), args) if matches!(*b, "STR" | "INT" | "LEN" | "KEYS") => {
+                args.iter().any(|a| self.carries_secret(a))
+            }
+            _ => false,
+        }
+    }
+
+    /// Check a function's body again with the parameters that receive a secret
+    /// treated as secret, so a branch or an index on them inside is refused as
+    /// it would be at the call site.
+    fn check_fn_with_secrets(&mut self, name: &str, mask: Vec<bool>) -> Result<()> {
+        let key = (name.to_string(), mask.clone());
+        if self.fn_checked.contains(&key) {
+            return Ok(());
+        }
+        self.fn_checked.insert(key);
+        let Some((params, body)) = self.fn_bodies.get(name).cloned() else { return Ok(()) };
+        let saved_secrets = self.secrets.clone();
+        let saved_signed = self.signed.clone();
+        let saved_rotated = self.rotated.clone();
+        let saved_maps = self.map_literals.clone();
+        self.scopes.push(HashSet::new());
+        let mut result = Ok(());
+        for (p, secret) in params.iter().zip(&mask) {
+            if let Err(d) = self.declare(p, 1) {
+                result = Err(d);
+                break;
+            }
+            if *secret {
+                self.secrets.insert(p.clone());
+            }
+        }
+        if result.is_ok() {
+            for s in &body {
+                if let Err(d) = self.stmt(s) {
+                    result = Err(d.with_hint(&format!(
+                        "{} is given a secret here, so its body is held to the secret rules",
+                        name
+                    )));
+                    break;
+                }
+            }
+        }
+        self.scopes.pop();
+        self.secrets = saved_secrets;
+        self.signed = saved_signed;
+        self.rotated = saved_rotated;
+        self.map_literals = saved_maps;
+        result
     }
 
     fn watch_is_by_address(&self, first: &Expr) -> bool {
