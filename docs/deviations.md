@@ -155,6 +155,10 @@ secret path. That is a structural property, not a pass that can be switched off,
 and it will stop being free the day an optimiser exists. Secret-dependent
 control flow is caught only when the secret name appears syntactically in the
 condition: a secret passed into a function that branches on it is not caught.
+
+*Correction, 22 December 2026.* That last sentence named a hole, and a second
+one sat beside it: `let y = s` with no annotation gave a name the rules did not
+follow, so `if y == ...` passed the check. Both are closed (section 106).
 Timing is not modelled, and the sidecar is not constant-time. `@zone(secure)` is
 parsed and recorded but not enforced beyond the existing `secure { ... }` block.
 
@@ -3989,3 +3993,49 @@ and covers only the arithmetic fragment (section 20 and `docs/limits.md`). Three
 repairs is a short list on purpose: a repair that changes what a program does
 (its mode, a recipient, an amount) is never proposed as mechanical. No agent
 generates code.
+
+## 106. A secret stays secret through a copy and through a function
+
+**What the specification asks.** No branch and no memory index on a `@secret`
+value, checked statically (requirements 13 and 18).
+
+**What was wrong.** Section 12's checks looked for the secret's own name in a
+condition or an index. A copy with no annotation (`let y = s`), an assignment
+(`y = s`), a value computed from it (`let n = len(s)`), a loop over it, or a user
+function given it as an argument all produced a name the checks did not follow,
+so a branch on the secret passed `uol check`. The program below passed until
+this change:
+
+```
+secure {
+  @secret let s = mnemonic()
+  let y = s
+  if y == "x" then
+    print(1)
+  end
+}
+```
+
+**What this build does.** A value made from a secret is a secret, whether or
+not it is annotated:
+
+- a `let`, an assignment or a `for` variable whose value is made from a secret
+  becomes secret; "made from" covers the name itself, operators, indexing,
+  fields, list and map literals, `str`, `int`, `len` and `keys`, and the call
+  of a user function given a secret;
+- a call of a user function that passes a secret checks the function's body
+  again with those parameters secret, so a branch or an index on them inside is
+  refused at check time, with a hint naming the function; its result is secret;
+- every other builtin is a boundary: what `derive` or `sign` returns (an
+  address, a public key, a signed transaction) is public, as before.
+
+The proofs: the program above, an assignment, a computed value used as an
+index, a loop variable, a function that branches on its parameter and a
+function's result are each refused; the same functions with public arguments,
+and an address derived from the phrase, are not; every example still passes.
+
+**What it is not.** The rule is about names and the values built from them in
+the program; what happens inside the sidecar or the Rust signer is section 94's
+and section 96's. A name that once held a secret stays secret for the rest of
+the check, even after a public value is assigned to it, which can refuse a
+program that is in fact safe: the fix there is a new name.

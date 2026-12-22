@@ -2400,3 +2400,35 @@ fn propose_patch_reads_a_file_and_applies_nothing() {
     assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-PATCH-001");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_secret_cannot_be_laundered_through_a_copy_or_a_function() {
+    let head = "entropy hardware\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let wrap = |body: &str| format!("mode sign\n{}secure {{\n  @secret let s = mnemonic()\n{}\n}}", head, body);
+    let refused = |body: &str, code: &str| match analyze(&wrap(body)) {
+        Ok(_) => panic!("expected {} for:\n{}", code, body),
+        Err(d) => assert_eq!(d.code, code, "{}\n{}", body, d),
+    };
+    // a copy, a computed value, an assignment and a loop over a secret carry it
+    refused("  let y = s\n  if y == \"x\" then\n    print(1)\n  end", "UOL-SECRET-001");
+    refused("  let y = s + \"!\"\n  assert(y != \"x\")", "UOL-SECRET-001");
+    refused("  let y = \"\"\n  y = s\n  while y == \"x\" do\n    y = \"\"\n  end", "UOL-SECRET-001");
+    refused("  let n = len(s)\n  let a = [1, 2][n]", "UOL-SECRET-002");
+    refused("  for w in [s] do\n    if w == \"x\" then\n      print(1)\n    end\n  end", "UOL-SECRET-001");
+    // a function given a secret is checked with that parameter secret, and its
+    // result carries the secret
+    let leak = |body: &str| format!("mode sign\n{}fn f(v)\n  if v == \"x\" then\n    print(1)\n  end\n  return v\nend\nfn g(v)\n  return v\nend\nsecure {{\n  @secret let s = mnemonic()\n{}\n}}", head, body);
+    match analyze(&leak("  let z = f(s)")) {
+        Err(d) => assert_eq!(d.code, "UOL-SECRET-001"),
+        Ok(_) => panic!("a branch on a secret inside a function was not refused"),
+    }
+    match analyze(&leak("  let z = g(s)\n  if z == \"x\" then\n    print(1)\n  end")) {
+        Err(d) => assert_eq!(d.code, "UOL-SECRET-001"),
+        Ok(_) => panic!("a function's result made from a secret was not secret"),
+    }
+    // the same functions with public arguments are fine
+    analyze(&leak("  let z = f(\"a\")\n  if g(\"b\") == \"b\" then\n    print(1)\n  end")).unwrap_or_else(|d| panic!("{}", d));
+    // what a boundary builtin returns is public: an address derived from the phrase
+    analyze(&wrap("  let acct = derive(s, \"eth-devnet\")\n  let a = acct[\"address\"]\n  if a == \"x\" then\n    print(1)\n  end"))
+        .unwrap_or_else(|d| panic!("{}", d));
+}

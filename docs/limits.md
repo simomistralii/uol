@@ -341,6 +341,13 @@ Read this before believing anything above.
   (section 82). Messages, typed data and legacy transactions are not read; UOL
   does not draw or scan the QR codes themselves, and no hardware wallet has been
   tested against it (`docs/deviations.md` section 72).
+- **A secret is followed through names, not through everything.** A branch, a
+  loop condition, an assertion or an index on a `@secret` value is refused at
+  check time, and so is one on any value made from it: a copy, a computed
+  value, a loop variable, and a user function given it, whose body is checked
+  with that parameter secret. What a builtin such as `derive` or `sign` returns
+  is public. A name that once held a secret stays secret for the rest of the
+  check (`docs/deviations.md` sections 12 and 106).
 - **Secrets are handled by `uol-signer`, in Rust.** Derivation and signatures
   go to RustCrypto `k256` and `ed25519-dalek`; the Python crypto stays as a
   reference that tests compare against. The seed and the private keys stay
@@ -372,7 +379,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 121 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 122 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
