@@ -214,6 +214,21 @@ fn refuses_hosted_provider() {
         r#"node eth = rpc("https://api.etherscan.io/api") chain "eth-devnet""#,
         "UOL-SEC-001",
     );
+    // a host name outside a URL, and the dash form, are refused as well
+    expect_refusal(r#"let h = "eth-mainnet.g.alchemy.com""#, "UOL-SEC-001");
+    expect_refusal(r#"let h = "mainnet.helius-rpc.com""#, "UOL-SEC-001");
+    expect_refusal(r#"let h = "wss://go.getblock.io/abc""#, "UOL-SEC-001");
+}
+
+#[test]
+fn a_method_name_that_contains_a_provider_word_is_not_a_provider() {
+    // Bitcoin's own methods contain "getblock", which is also a hosted
+    // provider's name; only a host is refused
+    let node = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    for method in ["getblock", "getblockchaininfo", "getblockcount", "getblockhash", "getblockheader"] {
+        analyze(&format!("mode read\n{}print(raw_rpc(btc, \"{}\", []))", node, method))
+            .unwrap_or_else(|d| panic!("{} should be accepted: {}", method, d));
+    }
 }
 
 #[test]
