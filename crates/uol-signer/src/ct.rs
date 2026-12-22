@@ -351,9 +351,9 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
             //   ciphertexts, class 1 the same with one byte changed, which must
             //   be rejected in the same time (a chosen-ciphertext attacker learns
             //   nothing from it). Only whether the ciphertext is valid differs.
-            // Each class draws from 256 inputs in memory of their own, so the
-            // cache treats both alike: one warm input against 256 cold ones
-            // measures the cache, not the code.
+            // Each class draws from 256 inputs of its own, so the cache treats
+            // both alike: one warm input against 256 cold ones measures the
+            // cache, not the code.
             use ml_kem::Decapsulate;
             type Dk = ml_kem::ml_kem_768::DecapsulationKey;
             type Ct = ml_kem::ml_kem_768::Ciphertext;
@@ -381,15 +381,15 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
             } else if target.ends_with("-key") {
                 let third = Dk::from_seed(seed_of(&random64(&mut pool_rng)));
                 let ct = third.encapsulation_key().encapsulate_deterministic(&ml_kem::B32::from(digest)).0;
-                for c in 0..2 {
-                    for _ in 0..256 {
+                for _ in 0..256 {
+                    for c in 0..2 {
                         let key = if c == 0 { fixed64 } else { random64(&mut pool_rng) };
                         pairs.push((Dk::from_seed(seed_of(&key)), ct.clone()));
                     }
                 }
             } else {
-                for c in 0..2 {
-                    for _ in 0..256 {
+                for _ in 0..256 {
+                    for c in 0..2 {
                         let dk = Dk::from_seed(seed_of(&fixed64));
                         let m = ml_kem::B32::from(pool_rng.bytes32());
                         let mut ct = dk.encapsulation_key().encapsulate_deterministic(&m).0;
@@ -405,7 +405,10 @@ pub fn measure(target: &str, n: usize, seed: u64) -> Option<Report> {
                 target,
                 n,
                 seed,
-                |c, rng| c * 256 + (rng.next() % 256) as usize,
+                // the classes' inputs alternate in memory, so neither sits in a
+                // region of its own: two separate halves gave |t| up to 32 on
+                // GitHub's runner between two classes of the same random keys
+                |c, rng| 2 * (rng.next() % 256) as usize + c,
                 |i| {
                     let (dk, ct) = &pairs[*i];
                     let _ = black_box(dk.decapsulate(ct));
