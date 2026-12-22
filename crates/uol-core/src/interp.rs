@@ -1262,6 +1262,7 @@ impl<'a> Interp<'a> {
                     | "APPROVALS"
                     | "CHECKUP"
                     | "EXPOSURE"
+                    | "SIGNATURES"
                     | "ASK"
             )
         {
@@ -2083,6 +2084,43 @@ impl<'a> Interp<'a> {
                 };
                 let out = self.backend.call("abi.calldata", json!({"signature": signature, "args": values}))?;
                 Ok(Value::from_json(&out["data"]))
+            }
+            "SIGNATURES" => {
+                // signatures(node, [txhashes]): what an account's own ECDSA
+                // signatures give away (a reused nonce, no chain id, a high s)
+                let (_node, chain, network, urls) = self.node_full(&args[0], "signatures' node")?;
+                if !is_evm_family(chain.split('-').next().unwrap_or("")) {
+                    return Err(Diagnostic::new(
+                        "UOL-SCAM-011",
+                        format!("signatures reads EVM transactions, and {} is not an EVM chain", chain),
+                        1,
+                        1,
+                    ));
+                }
+                let txids: Vec<String> = match self.eval(&args[1])? {
+                    Value::List(items) => items
+                        .into_iter()
+                        .map(|v| match v {
+                            Value::Str(s) => Ok(s),
+                            other => Err(Diagnostic::new(
+                                "UOL-RUN-013",
+                                format!("signatures' transactions must be hashes, got a {}", other.type_name()),
+                                1,
+                                1,
+                            )),
+                        })
+                        .collect::<Result<_>>()?,
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-RUN-013",
+                            format!("signatures' second argument must be a list of transaction hashes, got a {}", other.type_name()),
+                            1,
+                            1,
+                        ))
+                    }
+                };
+                let params = json!({"chain": chain, "network": network, "urls": urls, "txids": txids});
+                Ok(Value::from_json(&self.backend.call("node.signatures", params)?))
             }
             "EXPOSURE" => {
                 // exposure(node, [addresses]): whose public key is already public.

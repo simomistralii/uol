@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-308 codes in 52 groups.
+310 codes in 52 groups.
 
 ## ABI
 
@@ -451,7 +451,7 @@ raises, both fail the build.
 | `UOL-RUN-010` | cannot convert a {} to Int | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-011` | raw_rpc's third argument must be a list of parameters, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-012` | history's third argument must be a limit, got a {} | `crates/uol-core/src/interp.rs` |
-| `UOL-RUN-013` | lookalike's second argument must be a list of addresses, got a {} | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-013` | signatures' second argument must be a list of transaction hashes, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-014` | account_proof's slots must be a list, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-020` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
 
@@ -461,6 +461,8 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-SCAM-001` | {} is not in the known addresses, and it resembles {} (same first {} and last {} characters, {} edits apart) | `crates/uol-core/src/interp.rs` |
 | `UOL-SCAM-002` | inspect reads EVM contract code, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
+| `UOL-SCAM-010` | _(message assembled at run time)_ | `sidecar/uol_sigcheck.py` |
+| `UOL-SCAM-011` | signatures reads EVM transactions, and {} is not an EVM chain | `crates/uol-core/src/interp.rs` |
 
 ## SEC
 

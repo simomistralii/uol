@@ -143,6 +143,7 @@ Builtin names are localized by the same mechanism:
 | REORG | reorg | réorganisation | إعادة_تنظيم |
 | HEALTH | health | santé | صحة |
 | EXPOSURE | exposure | exposition | انكشاف |
+| SIGNATURES | signatures | signatures | تواقيع |
 | REMEMBER | remember | mémoriser | احفظ |
 | RECALL | recall | rappeler | استرجع |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
@@ -324,10 +325,11 @@ Status: one construct exists. `agent name(params) mode M budget N ... end` plus
 ceiling, no access to the caller's secrets and no nesting; see
 `docs/deviations.md` section 21 for what is enforced and what is not. An agent
 keeps a memory from one run to the next with `remember(key, value)` and
-`recall(key)`, and a node reaches it through a parameter typed `node`. Five of
+`recall(key)`, and a node reaches it through a parameter typed `node`. Six of
 the specification's crypto agents ship with UOL, written in UOL: `watch(address,
 nodes)` (`surveiller`, `راقب`, the builtin's own spellings), section 102,
 `audit_curve(curves)` (`auditer_courbe`, `دقق_المنحنى`), section 103,
+`detect_attack(node, txs)` (`détecter_attaque`, `اكشف_الهجوم`), section 104,
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
 99, `scam_detector(node, address, known)` (`détecteur_arnaque`,
 `كاشف_الاحتيال`), section 100, and `pqc_migrator(node, addresses)`

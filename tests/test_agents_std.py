@@ -142,6 +142,7 @@ class ReorgGuardian(unittest.TestCase):
 class EvmNode(http.server.BaseHTTPRequestHandler):
     nonces = {}
     balances = {}
+    txs = {}
     asked = []
 
     def log_message(self, *args):
@@ -155,6 +156,8 @@ class EvmNode(http.server.BaseHTTPRequestHandler):
                    "eth_getCode": "0x", "web3_clientVersion": "fake/0"}
         if method == "eth_getTransactionCount":
             result, error = hex(EvmNode.nonces.get(params[0].lower(), 0)), None
+        elif method == "eth_getTransactionByHash":
+            result, error = EvmNode.txs.get(params[0]), None
         elif method == "eth_getBalance":
             result, error = hex(EvmNode.balances.get(params[0].lower(), 0)), None
         elif method in answers:
@@ -285,6 +288,50 @@ class AuditCurve(unittest.TestCase):
                                     'print(r["status"] + " " + r["error"]["message"])\n')
         self.assertTrue(out.startswith("failed "), out)
         self.assertIn("brainpool", out)
+
+
+@unittest.skipUnless(BINARY, "build first: cargo build --release")
+class DetectAttack(unittest.TestCase):
+    SENDER = "0x9858effd232b4033e47d90003d41ec34ecaeda94"
+
+    def tx(self, h, r, s, v="0x1", t="0x2"):
+        return {"hash": h, "from": self.SENDER, "r": hex(r), "s": hex(s), "v": v, "type": t}
+
+    def setUp(self):
+        EvmNode.asked = []
+        EvmNode.txs = {"0x" + "01" * 32: self.tx("0x" + "01" * 32, 5, 7),
+                       "0x" + "02" * 32: self.tx("0x" + "02" * 32, 5, 9),
+                       "0x" + "03" * 32: self.tx("0x" + "03" * 32, 6, 9, v="0x1b", t="0x0")}
+        self.server = Server(("127.0.0.1", 0), EvmNode)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.state = tempfile.mkdtemp()
+        txs = ", ".join('"%s"' % h for h in sorted(EvmNode.txs))
+        src = ('mode read\nnode eth = rpc("http://127.0.0.1:%d") chain "eth-devnet" network "devnet"\n'
+               'let r = spawn détecter_attaque(eth, [%s])\n'
+               'print(str(r["value"]["alert"]) + " " + str(r["value"]["new"]) + " " + r["value"]["report"])\n'
+               % (self.server.server_address[1], txs))
+        self.program = os.path.join(self.state, "detect.uol")
+        with open(self.program, "w", encoding="utf-8") as fh:
+            fh.write(src)
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def run_detect(self):
+        proc = subprocess.run([BINARY, "run", self.program], capture_output=True, text=True, cwd=ROOT,
+                              timeout=120, env=dict(os.environ, UOL_STATE_DIR=self.state))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_a_reused_nonce_is_an_alert_reported_once(self):
+        out = self.run_detect()
+        self.assertTrue(out.startswith("true 2 critical: %s signed" % self.SENDER), out)
+        self.assertIn("with the same ECDSA nonce", out)
+        self.assertIn("high: 0x" + "03" * 32 + " has no chain id", out)
+        # still an alert, but nothing new to report
+        self.assertEqual(self.run_detect(), "true 0")
+        self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
 
 
 if __name__ == "__main__":

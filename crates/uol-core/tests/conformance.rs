@@ -41,6 +41,7 @@ impl Backend for Fake {
             "node.account_proof" => json!({"exists": true, "balance": "5", "storage": {"0x0": "42"}, "verified": ["header_hash", "account_proof"]}),
             "node.inclusion" => json!({"included": true, "confirmations": 3, "height": 100}),
             "node.inclusion_evm" => json!({"included": true, "status": "success", "block": 16}),
+            "node.signatures" => json!({"checked": 2, "counts": {"critical": 1, "high": 0, "medium": 0}, "findings": [{"severity": "critical", "kind": "nonce_reuse", "tx": "0x01", "what": "same nonce"}]}),
             "node.exposure" => json!({"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266": {"nonce": 2, "code": "account"}, "0x70997970C51812dc3A010C7d01b50e0d17dc79C8": {"nonce": 0, "code": "account"}, "0x000000000000000000000000000000000000c0DE": {"nonce": 1, "code": "contract"}}),
             "node.inclusion_sol" => json!({"included": true, "status": "success", "slot": 42, "verified": ["signatures", "txid"]}),
             "shamir.split" => json!({"shares": ["a", "b", "c"], "threshold": params["threshold"], "count": params["count"]}),
@@ -2228,6 +2229,7 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
         // the agent that shares its name with the watch builtin, in its three spellings
         ("watch", "surveiller", "راقب", "\"x\", [btc]"),
         ("audit_curve", "auditer_courbe", "دقق_المنحنى", "[\"secp256k1\"]"),
+        ("detect_attack", "détecter_attaque", "اكشف_الهجوم", "btc, []"),
     ] {
         let src = |name: &str| format!("mode read\n{}let r = spawn {}({})\n", node, name, args);
         let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();
@@ -2317,4 +2319,25 @@ fn the_watch_agent_and_the_watch_read_share_a_name_and_nothing_else() {
     let (agent, _) = analyze(&format!("mode read\n{}let r = spawn watch(\"0x9858EfFD232B4033E47d90003D41EC34EcaEda94\", [eth])", eth)).unwrap_or_else(|d| panic!("{}", d));
     let dump = agent.to_json().to_string();
     assert!(dump.contains("\"name\":\"watch\"") && dump.contains("\"builtin\":\"WATCH\""), "{}", dump);
+}
+
+#[test]
+fn signatures_reads_evm_transactions_only() {
+    let eth = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let src = format!("mode read\n{}print(signatures(eth, [\"0x01\", \"0x02\"])[\"findings\"][0][\"kind\"])", eth);
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["nonce_reuse"]);
+    let btc = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    let (program, _) = analyze(&format!("mode read\n{}print(signatures(btc, []))", btc)).unwrap();
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-SCAM-011");
+    expect_refusal(&format!("mode audit\n{}print(signatures(eth, []))", eth), "UOL-MODE-003");
+    let ar = parse_ok(&format!("mode read\n{}print(تواقيع(eth, []))", eth)).to_json();
+    let en = parse_ok(&format!("mode read\n{}print(signatures(eth, []))", eth)).to_json();
+    assert_eq!(en, ar);
 }
