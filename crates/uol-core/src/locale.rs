@@ -64,6 +64,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "نمط غير معروف: البرنامج إما read أو sign أو audit."),
     ("UOL-MODE-003", "Cette primitive n'est pas permise dans ce mode (par exemple diffuser en mode read, ou le réseau en mode audit).",
      "هذه الأداة غير مسموحة في هذا النمط (مثل البث في نمط read، أو الشبكة في نمط audit)."),
+    ("UOL-MODE-004", "Cette méthode écrit, signe ou touche aux clés sur le nœud, et un programme read n'écrit jamais.",
+     "هذه الطريقة تكتب أو توقّع أو تمسّ المفاتيح على العقدة، وبرنامج read لا يكتب أبدًا."),
     ("UOL-KEY-001", "Signer avec un KeyHandle demande l'adaptateur de l'appareil, que cette version n'a pas.",
      "التوقيع بـ KeyHandle يتطلب محوّل الجهاز، وهذه النسخة لا تملكه."),
     ("UOL-KEY-002", "Un KeyHandle ne s'exporte jamais vers le logiciel : c'est la raison d'être du type.",

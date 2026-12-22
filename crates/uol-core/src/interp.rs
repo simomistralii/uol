@@ -178,6 +178,8 @@ struct AgentDef {
     params: Vec<String>,
     budget: usize,
     body: Vec<Stmt>,
+    /// the agent runs in mode read, its own or the program's
+    read: bool,
 }
 
 /// The step budget an agent gets when it does not declare one.
@@ -210,6 +212,9 @@ pub struct Interp<'a> {
     allow: HashMap<String, Option<Vec<String>>>,
     /// `--read-only`: refuse every method that is not on the read table
     pub read_only: bool,
+    /// The mode the code now running declared is read: the program's, or the
+    /// running agent's own. raw_rpc then refuses a method that writes.
+    read_mode: bool,
     /// light_client's {"fresh": true}: start from the root, ignoring a saved state
     lc_fresh: bool,
     /// `--agent-steps`: the whole run's budget across every agent. `None` means
@@ -261,6 +266,7 @@ impl<'a> Interp<'a> {
             models: HashMap::new(),
             allow: HashMap::new(),
             read_only: false,
+            read_mode: false,
             lc_fresh: false,
             lifecycle: Vec::new(),
         agent_steps: None,
@@ -283,14 +289,17 @@ impl<'a> Interp<'a> {
 
     pub fn run(&mut self, prog: &Program) -> Result<()> {
         self.entropy = prog.entropy.clone();
+        let is_read = |m: &Option<String>| m.as_deref().and_then(crate::sema::Mode::parse) == Some(crate::sema::Mode::Read);
+        self.read_mode = is_read(&prog.mode);
         for stmt in &prog.body {
-            if let Stmt::Agent { name, params, budget, body, .. } = stmt {
+            if let Stmt::Agent { name, params, budget, body, mode, .. } = stmt {
                 self.agents.insert(
                     name.clone(),
                     AgentDef {
                         params: params.iter().map(|(n, _)| n.clone()).collect(),
                         budget: budget.unwrap_or(DEFAULT_AGENT_BUDGET),
                         body: body.clone(),
+                        read: if mode.is_some() { is_read(mode) } else { self.read_mode },
                     },
                 );
             }
@@ -779,6 +788,7 @@ impl<'a> Interp<'a> {
                 let saved_steps = std::mem::replace(&mut self.steps, 0);
                 self.depth += 1;
                 let saved_agent = self.agent_name.replace(name.clone());
+                let saved_read = std::mem::replace(&mut self.read_mode, def.read);
                 for (p, v) in def.params.iter().zip(bound) {
                     self.declare(p, v);
                 }
@@ -787,6 +797,7 @@ impl<'a> Interp<'a> {
                 let captured = self.capture.take().unwrap_or_default();
                 self.depth -= 1;
                 self.agent_name = saved_agent;
+                self.read_mode = saved_read;
                 self.scopes = saved_scopes;
                 self.capture = saved_capture;
                 self.budget = saved_budget;
@@ -1023,6 +1034,15 @@ impl<'a> Interp<'a> {
                 )
                 .with_hint("add it to the declaration's `allow` clause, or `allow *` to permit every method"));
             }
+        }
+        if self.read_mode && is_write_method(method) {
+            return Err(Diagnostic::new(
+                "UOL-MODE-004",
+                format!("{:?} changes state or handles keys on the node, and a read program never does", method),
+                1,
+                1,
+            )
+            .with_hint("declare mode sign for a program that writes, or use a method that only reads"));
         }
         if self.read_only && !is_read_method(method) {
             return Err(Diagnostic::new(
@@ -2726,6 +2746,31 @@ fn is_read_builtin(name: &str) -> bool {
 
 /// The methods `--read-only` permits: one table, per family, as RFC 0001 lists
 /// them. Anything not here is refused, including every method that writes.
+/// Whether a JSON-RPC method changes state, spends, signs or handles keys on the
+/// node: a send, a submission, a signature, a wallet or key operation, or a
+/// control of the node or of a development chain. `mode read` refuses these
+/// through `raw_rpc`, at check time for a literal method and at run time for
+/// one computed by the program. It is a list of what writes, so a method it
+/// does not know is let through, as before; section 109 says so.
+pub fn is_write_method(method: &str) -> bool {
+    let m = method.to_ascii_lowercase();
+    const PREFIXES: &[&str] = &[
+        // EVM: sending, signing, accounts held by the node, node control, devnets
+        "eth_send", "eth_sign", "eth_submit", "personal_", "admin_", "miner_", "debug_set",
+        "engine_", "wallet_", "evm_", "anvil_", "hardhat_", "clique_", "txpool_add",
+        // the Bitcoin family: sends, submissions, signatures, the wallet, keys,
+        // mining and chain control, the network
+        "send", "submit", "sign", "dump", "import", "wallet", "createwallet", "loadwallet", "unloadwallet",
+        "backupwallet", "encryptwallet", "restorewallet", "sethdseed", "settxfee", "setlabel", "setban",
+        "setnetworkactive", "abandontransaction", "bumpfee", "psbtbumpfee", "lockunspent", "keypoolrefill",
+        "generate", "invalidateblock", "reconsiderblock", "preciousblock", "pruneblockchain", "prioritisetransaction",
+        "savemempool", "addnode", "disconnectnode", "stop", "upgradewallet", "newkeypool", "migratewallet",
+        // Solana
+        "requestairdrop",
+    ];
+    PREFIXES.iter().any(|p| m.starts_with(p))
+}
+
 fn is_read_method(method: &str) -> bool {
     const READ: &[&str] = &[
         // EVM
