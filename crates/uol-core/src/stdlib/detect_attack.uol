@@ -1,0 +1,24 @@
+// detect_attack(node, txs): the specification's attack detector, for what an
+// account's own signatures give away.
+//
+// Each run reads the transactions with signatures(node, txs) on the user's node:
+// two signatures with the same ECDSA nonce (anyone can compute the key), a
+// transaction with no chain id (replayable on other EVM chains), a high s (a
+// second valid signature). A critical finding is an alert. What was reported is
+// kept, so a later run reports only what is new.
+mode read
+
+agent detect_attack(watched: node, txs: list) mode read budget 300
+  let found = signatures(watched, txs)
+  let fresh = 0
+  let report = ""
+  for f in found["findings"] do
+    let key = "finding:" + f["kind"] + ":" + f["tx"]
+    if type(recall(key)) == "Null" then
+      fresh = fresh + 1
+      report = report + f["severity"] + ": " + f["what"] + "; "
+    end
+    remember(key, f["severity"])
+  end
+  return {"checked": found["checked"], "critical": found["counts"]["critical"], "high": found["counts"]["high"], "medium": found["counts"]["medium"], "new": fresh, "report": report, "alert": found["counts"]["critical"] > 0, "findings": found["findings"]}
+end

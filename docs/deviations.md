@@ -3899,3 +3899,44 @@ checks their parameters, not the code that signs with them: constant time,
 fault attacks and seed provenance are not evaluated (its report says so), and curvecheck
 itself is still not wired in. A changed report is noticed only when the agent
 runs after the change.
+
+## 104. The sixth crypto agent: `detect_attack`, on an account's own signatures
+
+**What the specification asks.** `agent detect_attack(target)`: ECDLP
+weakness, replay and malleability (requirement 9). The weakness of a curve is
+`audit_curve`'s (section 103); this agent looks at what a key's own signatures
+give away, which is where real wallets have lost funds.
+
+**What this build does.**
+
+- **`signatures(node, txhashes)`** (`تواقيع`), a read refused in `audit`, reads
+  each EVM transaction on the user's node and reports, most serious first:
+  - `nonce_reuse` (critical): two signatures by one sender with the same `r`,
+    that is the same ECDSA nonce, from which anyone can compute the private
+    key. The key is never computed here; the finding says to move the funds;
+  - `shared_nonce` (high): the same `r` across two senders, the sign of a
+    random number generator that repeats;
+  - `replay` (high): a legacy transaction whose `v` is 27 or 28, signed with no
+    chain id (before EIP-155), so it can be replayed on any EVM chain where the
+    sender's nonce matches;
+  - `malleable` (medium): an `s` above half the group order, a second valid
+    signature for the same transaction, which EIP-2 refuses on Ethereum;
+  - `invalid` (critical): an `r` or `s` outside the curve's range.
+  A transaction the node does not know is refused (`UOL-SCAM-010`), and a chain
+  other than EVM too (`UOL-SCAM-011`).
+- **`detect_attack(node, txs)`** (`détecter_attaque`, `اكشف_الهجوم`) ships with
+  UOL, written in UOL. It runs `signatures`, raises an alert on a critical
+  finding, and keeps each finding it reported, so a later run reports only what
+  is new while the alert stays.
+
+The proofs: each finding from transactions shaped as a node returns them, in
+order of severity, with a typed transaction's parity `v` not taken for a
+missing chain id; on anvil, three transactions signed by UOL and a legacy one
+signed by anvil give no finding; across processes, a reused nonce and a
+transaction with no chain id are an alert, reported once.
+
+**What it is not.** It reads the transactions it is given: an EVM node has no
+index of an account's transactions, so finding them is the program's part (its
+own history, or `history` with an indexer). Bitcoin and Solana signatures are
+not read, a nonce that is biased without repeating exactly is not found, and
+signatures given off the chain are not seen.

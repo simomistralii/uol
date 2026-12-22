@@ -183,6 +183,21 @@ class Devnet(unittest.TestCase):
         self.assertEqual(result["status"], 1)
         self.assertEqual(result["tx_hash"].lower(), signed["hash"].lower())
 
+    def test_signatures_finds_nothing_in_honest_transactions(self):
+        # UOL's own EIP-1559 signatures and anvil's EIP-155 legacy one: no
+        # reused nonce, a chain id on each, a low s; the checker must not cry wolf
+        import uol_rpc
+        import uol_sigcheck
+        acct = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        hashes = []
+        for value in (11, 12, 13):
+            signed = uol_tx.build("eth-devnet", MNEMONIC, {"to": TO, "value": value}, self.urls)
+            hashes.append(uol_tx.send_raw(self.urls, signed["raw_tx"], signed["chain_id"])["tx_hash"])
+        hashes.append(uol_rpc.rpc_call(self.urls[0], "eth_sendTransaction",
+                                       [{"from": acct, "to": TO, "value": "0x1", "type": "0x0", "gasPrice": "0x77359400"}]))
+        out = uol_sigcheck.check("eth-devnet", self.urls, hashes)
+        self.assertEqual((out["checked"], out["findings"]), (4, []), out)
+
     def test_an_evm_transaction_and_its_receipt_are_proven_from_the_block(self):
         import uol_evmproof
         import uol_rpc
