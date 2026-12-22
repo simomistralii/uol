@@ -2265,6 +2265,15 @@ fn an_agents_memory_is_its_own_and_holds_no_secret() {
         "agent keep(n: int) budget 10\n  @secret let s = \"seed\"\n  remember(\"k\", s)\nend\nlet r = spawn keep(1)",
         "UOL-AGENT-011",
     );
+    // nor as the key, nor through a copy
+    expect_refusal(
+        "agent keep(n: int) budget 10\n  @secret let s = \"seed\"\n  remember(s, 1)\nend\nlet r = spawn keep(1)",
+        "UOL-AGENT-011",
+    );
+    expect_refusal(
+        "agent keep(n: int) budget 10\n  @secret let s = \"seed\"\n  let c = s + \"\"\n  remember(\"k\", [c])\nend\nlet r = spawn keep(1)",
+        "UOL-AGENT-011",
+    );
     // a node is passed to an agent by a parameter typed node, and only so
     let node = "node btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
     let typed = format!("mode read\n{}agent t(w: node) budget 10\n  return tip(w)[\"height\"]\nend\nlet r = spawn t(btc)\nprint(r[\"value\"])", node);
