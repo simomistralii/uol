@@ -4161,3 +4161,27 @@ a sign program reaches the node, and five read methods pass.
 let through, as before. The allowlist that would close this for good is the
 per-node `allow` clause and `--read-only` of section 34, which stay opt-in until
 RFC 0001 is accepted.
+
+## 110. The hosted-provider denylist matches host names, not words
+
+**What was wrong.** Every string literal is checked against the denylist of
+hosted providers in the phase 0 specification, and the check was a plain
+substring match. GetBlock is on that list, so `"getblock"`,
+`"getblockchaininfo"`, `"getblockcount"`, `"getblockhash"` and
+`"getblockheader"`, Bitcoin Core's own method names, were refused with
+`UOL-SEC-001` wherever they were written: a read program could not ask its own
+bitcoind for a block through `raw_rpc`.
+
+**What this build does.** A literal names a provider when the provider's word is
+in the host of a URL (`wss://go.getblock.io/...`), or is part of a host name
+written outside a URL, followed by `.` or `-` (`eth-mainnet.g.alchemy.com`,
+`mainnet.helius-rpc.com`). A word that only contains it names no host and passes.
+
+The proofs: the two URLs the earlier test refused are still refused, and so are
+a bare host name, the dash form and a `wss://` URL; the five Bitcoin methods
+above pass the check in a read program.
+
+**What it is not.** The allowlist of the specification (loopback and private
+addresses only) is what keeps a program on its own node, and it is unchanged. A
+provider's bare name with no dot or dash after it, `"infura"` alone, is no
+longer refused: it is not an endpoint, and an endpoint that uses it is.

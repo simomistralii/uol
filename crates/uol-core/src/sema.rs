@@ -270,10 +270,24 @@ pub fn is_loopback_url(url: &str) -> bool {
             && host.split('.').all(|p| p.parse::<u8>().is_ok()))
 }
 
+/// Whether a string names a hosted provider: the token anywhere in the host of
+/// a URL, or as part of a host name elsewhere (followed by "." or "-", as in
+/// "mainnet.infura.io" or "helius-rpc.com"). A word that only contains the
+/// token, such as Bitcoin's "getblockchaininfo", names no host.
+fn names_provider(low: &str, token: &str) -> bool {
+    if let Some((_, rest)) = low.split_once("://") {
+        let host: String = rest.chars().take_while(|c| !matches!(c, '/' | '?' | '#')).collect();
+        if host.contains(token) {
+            return true;
+        }
+    }
+    low.match_indices(token).any(|(i, _)| matches!(low[i + token.len()..].chars().next(), Some('.') | Some('-')))
+}
+
 pub fn check_endpoint_literal(s: &str, line: usize, col: usize) -> Result<()> {
     let low = s.to_lowercase();
     for token in PROVIDER_TOKENS {
-        if low.contains(token) {
+        if names_provider(&low, token) {
             return Err(Diagnostic::new(
                 "UOL-SEC-001",
                 format!("string {:?} names the hosted provider {:?}, which UOL refuses", s, token),
