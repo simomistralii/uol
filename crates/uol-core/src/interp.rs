@@ -48,43 +48,76 @@ pub fn chain_network(chain: &str) -> Option<String> {
 /// chain and trusted root, in the user's state directory (`UOL_STATE_DIR`, or
 /// `$XDG_STATE_HOME/uol`, or `~/.local/state/uol`), under `lightclient/`.
 pub fn light_client_state_path(chain: &str, root: &str) -> Option<std::path::PathBuf> {
-    use sha2::{Digest, Sha256};
-    let base = std::env::var_os("UOL_STATE_DIR").map(std::path::PathBuf::from).or_else(|| {
+    Some(state_dir()?.join("lightclient").join(format!("{}.json", short_hash(&format!("{}:{}", chain, root)))))
+}
+
+/// The user's state directory: UOL_STATE_DIR, or $XDG_STATE_HOME/uol, or
+/// ~/.local/state/uol.
+fn state_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("UOL_STATE_DIR").map(std::path::PathBuf::from).or_else(|| {
         std::env::var_os("XDG_STATE_HOME")
             .map(std::path::PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local").join("state")))
             .map(|p| p.join("uol"))
-    })?;
-    let name = Sha256::digest(format!("{}:{}", chain, root).as_bytes());
-    let hex: String = name.iter().take(20).map(|b| format!("{:02x}", b)).collect();
-    Some(base.join("lightclient").join(format!("{}.json", hex)))
+    })
 }
+
+fn short_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes()).iter().take(20).map(|b| format!("{:02x}", b)).collect()
+}
+
+/// Where an agent's memory lives: one file per agent name, on this machine.
+pub fn agent_memory_path(agent: &str) -> Option<std::path::PathBuf> {
+    Some(state_dir()?.join("agents").join(format!("{}.json", short_hash(&format!("agent:{}", agent)))))
+}
+
+/// The most an agent may keep, written out: a memory is a few records, not a
+/// database, and a runaway agent should fill its budget, not the disk.
+pub const AGENT_MEMORY_MAX: usize = 64 * 1024;
 
 /// Write a file only the user can read, all at once: a reader sees the old
 /// state or the new one. A failure to save loses nothing but the next run's head start.
-fn save_private(path: &std::path::Path, text: &str) {
-    let Some(dir) = path.parent() else { return };
-    if std::fs::create_dir_all(dir).is_err() {
-        return;
-    }
+fn save_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let dir = path.parent().ok_or_else(|| std::io::Error::other("no directory"))?;
+    std::fs::create_dir_all(dir)?;
     let tmp = path.with_extension("json.tmp");
     #[cfg(unix)]
     {
+        use std::io::Write;
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-        let file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp);
-        if let Ok(mut f) = file {
-            use std::io::Write;
-            if f.write_all(text.as_bytes()).is_ok() {
-                let _ = std::fs::rename(&tmp, path);
-            }
-        }
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
     }
     #[cfg(not(unix))]
-    {
-        if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// An agent's memory as it is on disk; nothing yet is an empty memory. A file
+/// that is not this agent's memory is refused rather than overwritten.
+fn read_agent_memory(path: &std::path::Path, agent: &str) -> Result<serde_json::Map<String, serde_json::Value>> {
+    let bad = |why: String| {
+        Diagnostic::new("UOL-AGENT-012", format!("agent {:?}'s memory at {} {}", agent, path.display(), why), 1, 1)
+            .with_hint("move the file away to start the agent with an empty memory")
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(serde_json::Map::new()),
+        Err(e) => return Err(bad(format!("could not be read: {}", e))),
+    };
+    if text.len() > AGENT_MEMORY_MAX {
+        return Err(bad(format!("is larger than {} bytes", AGENT_MEMORY_MAX)));
+    }
+    let doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| bad(format!("is not JSON: {}", e)))?;
+    if doc.get("version").and_then(|v| v.as_i64()) != Some(1) || doc.get("agent").and_then(|v| v.as_str()) != Some(agent) {
+        return Err(bad("is not this agent's memory, or of another version".to_string()));
+    }
+    match doc.get("memory") {
+        Some(serde_json::Value::Object(m)) => Ok(m.clone()),
+        _ => Err(bad("holds no memory map".to_string())),
     }
 }
 
@@ -197,6 +230,8 @@ pub struct Interp<'a> {
     budget: Option<usize>,
     capture: Option<Vec<String>>,
     depth: usize,
+    /// the agent whose body is running, whose memory remember/recall reach
+    agent_name: Option<String>,
     /// when Some, every binding is recorded as it happens: this is what
     /// `uol dbg` prints
     pub trace: Option<Vec<String>>,
@@ -235,6 +270,7 @@ impl<'a> Interp<'a> {
             budget: None,
             capture: None,
             depth: 0,
+            agent_name: None,
             trace: None,
             output: Vec::new(),
             secure_depth: 0,
@@ -696,6 +732,7 @@ impl<'a> Interp<'a> {
                 let saved_budget = self.budget.replace(def.budget);
                 let saved_steps = std::mem::replace(&mut self.steps, 0);
                 self.depth += 1;
+                let saved_agent = self.agent_name.replace(name.clone());
                 for (p, v) in def.params.iter().zip(bound) {
                     self.declare(p, v);
                 }
@@ -703,6 +740,7 @@ impl<'a> Interp<'a> {
                 let used = self.steps;
                 let captured = self.capture.take().unwrap_or_default();
                 self.depth -= 1;
+                self.agent_name = saved_agent;
                 self.scopes = saved_scopes;
                 self.capture = saved_capture;
                 self.budget = saved_budget;
@@ -1123,7 +1161,8 @@ impl<'a> Interp<'a> {
         let slot = cfg.current_slot(now);
         let (mut out, store) = uol_signer::beacon::run_from(cfg, &trusted, &data, slot, saved.as_ref()).map_err(lc)?;
         if let Some(p) = &path {
-            save_private(p, &store.to_string());
+            // a failure to save loses nothing but the next run's head start
+            let _ = save_private(p, &store.to_string());
         }
         out["checkpoint"] = json!(root.to_lowercase());
         out["source"] = data["source"].clone();
@@ -2072,6 +2111,42 @@ impl<'a> Interp<'a> {
                 let params = json!({"chain": chain, "network": network, "urls": urls, "tx_hash": hash,
                                     "confirmations": confirmations, "seconds": seconds});
                 Ok(Value::from_json(&self.backend.call("node.wait", params)?))
+            }
+            "REMEMBER" | "RECALL" => {
+                // an agent's memory: a map kept on this machine under the
+                // agent's name, read and written whole, only the user can read it
+                let agent = self.agent_name.clone().ok_or_else(|| {
+                    Diagnostic::new("UOL-AGENT-010", format!("{} runs only inside an agent", name.to_lowercase()), 1, 1)
+                })?;
+                let key = self.str_arg(&args[0], "the memory key")?;
+                let path = agent_memory_path(&agent).ok_or_else(|| {
+                    Diagnostic::new("UOL-AGENT-012", "there is no state directory to keep an agent's memory in".to_string(), 1, 1)
+                        .with_hint("set UOL_STATE_DIR, XDG_STATE_HOME or HOME")
+                })?;
+                let mut memory = read_agent_memory(&path, &agent)?;
+                if name == "RECALL" {
+                    return Ok(memory.get(&key).map(Value::from_json).unwrap_or(Value::Null));
+                }
+                let value = self.eval(&args[1])?.to_json();
+                if value.is_null() {
+                    memory.remove(&key);
+                } else {
+                    memory.insert(key, value);
+                }
+                let text = json!({"version": 1, "agent": agent, "memory": memory}).to_string();
+                if text.len() > AGENT_MEMORY_MAX {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-012",
+                        format!("agent {:?} would keep {} bytes, and an agent keeps at most {}", agent, text.len(), AGENT_MEMORY_MAX),
+                        1,
+                        1,
+                    )
+                    .with_hint("remember less, or forget a key with remember(key, null)"));
+                }
+                save_private(&path, &text).map_err(|e| {
+                    Diagnostic::new("UOL-AGENT-012", format!("agent {:?}'s memory could not be written: {}", agent, e), 1, 1)
+                })?;
+                Ok(Value::Null)
             }
             "TIP" | "HEALTH" => {
                 // tip(node): height, hash and the hashes just below, for reorg.

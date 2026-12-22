@@ -49,10 +49,20 @@ Read this before believing anything above.
   that is not: there is no scheduler in the sense of a clock or a queue - agents
   run in the order the program spawns them - nothing resumes a half-finished
   agent, there is no inter-agent messaging, no concurrency and no self-modification,
-  and the lifecycle the specification describes (`plan`, `act`, `memory`) is not
-  implemented. `--agent-steps N` caps what every agent in a run may use together: a
+  and `plan` and `act` are not implemented. An agent keeps a memory between runs
+  (`remember`, `recall`): one JSON file per agent name in the user's state
+  directory, at most 64 KiB, never a `@secret`, trusted as this machine's own
+  record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
   spawn past the cap does not run, returns `status: "skipped"` with
   `UOL-AGENT-009`, and the program carries on.
+- **One of the seven crypto agents ships, and it runs when it is run.**
+  `reorg_guardian(node, depth)` is written in UOL and added to a program that
+  spawns it: each run compares the node's tip with the one it kept and alerts on
+  a reorganisation of `depth` blocks or more, or deeper than twelve. It sees
+  what happened between two runs, not while none is running, so how soon it
+  alerts is how often it is run (cron, a timer). It reads one endpoint, and
+  Solana is refused, as by `reorg`. The other six agents are not built
+  (`docs/deviations.md` section 99).
 - **PCC is demonstration-grade.** `certify` proves the arithmetic fragment
   (integers, comparisons, assignments, `if`/`else`, `assert`, `print` of an
   integer, calls to functions whose body is a pure computation, and loops with
@@ -341,7 +351,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 114 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 116 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -355,8 +365,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 760 Python tests: the demo in three languages, the chain table, the
-- 760 Python tests: the demo in three languages, the chain table, the
+- 763 Python tests: the demo in three languages, the chain table, the
+- 763 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

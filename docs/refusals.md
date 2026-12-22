@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-304 codes in 52 groups.
+307 codes in 52 groups.
 
 ## ABI
 
@@ -45,6 +45,9 @@ raises, both fail the build.
 | `UOL-AGENT-007` | an agent needs a budget above zero | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-008` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-AGENT-009` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-010` | {} keeps an agent's memory, and this is not inside an agent | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-011` | an agent's memory, which is written to disk | `crates/uol-core/src/sema.rs` |
+| `UOL-AGENT-012` | agent {:?} would keep {} bytes, and an agent keeps at most {} | `crates/uol-core/src/interp.rs` |
 
 ## AIRGAP
 
