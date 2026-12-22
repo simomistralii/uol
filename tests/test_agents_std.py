@@ -334,5 +334,20 @@ class DetectAttack(unittest.TestCase):
         self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
 
 
+@unittest.skipUnless(BINARY, "build first: cargo build --release")
+class ProposePatch(unittest.TestCase):
+    def test_the_example_proposes_a_mode_and_writes_nothing(self):
+        target = os.path.join(ROOT, "examples", "patch", "unchecked.uol")
+        with open(target, encoding="utf-8") as fh:
+            before = fh.read()
+        proc = subprocess.run([BINARY, "run", os.path.join(ROOT, "examples", "propose_patch.uol")],
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], "patched, first refusal UOL-MODE-001")
+        self.assertIn("the patched program passes uol check; applied: false", proc.stdout)
+        with open(target, encoding="utf-8") as fh:
+            self.assertEqual(fh.read(), before)
+
+
 if __name__ == "__main__":
     unittest.main()

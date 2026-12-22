@@ -1,0 +1,4 @@
+// unchecked.uol - a program that declares no mode, so uol check refuses it
+// (UOL-MODE-001). examples/propose_patch.uol asks propose_patch for a repair.
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+print(balance(eth, "0x9858effd232b4033e47d90003d41ec34ecaeda94")["amount"])

@@ -2085,6 +2085,33 @@ impl<'a> Interp<'a> {
                 let out = self.backend.call("abi.calldata", json!({"signature": signature, "args": values}))?;
                 Ok(Value::from_json(&out["data"]))
             }
+            "PATCH" => {
+                // patch(source): the repairs a program can be offered, checked
+                // again; it writes nothing and runs nothing
+                // patch(file or source): a path to a .uol file is read from this
+                // machine, since a program held in a string is itself held to the
+                // egress rule; anything else is the source itself
+                let given = self.str_arg(&args[0], "patch's program")?;
+                let source = if given.ends_with(".uol") && !given.contains('\n') {
+                    let meta = std::fs::metadata(&given).map_err(|e| {
+                        Diagnostic::new("UOL-PATCH-001", format!("{} could not be read: {}", given, e), 1, 1)
+                    })?;
+                    if meta.len() > 1024 * 1024 {
+                        return Err(Diagnostic::new(
+                            "UOL-PATCH-001",
+                            format!("{} is larger than 1 MiB, which is not a program UOL patches", given),
+                            1,
+                            1,
+                        ));
+                    }
+                    std::fs::read_to_string(&given).map_err(|e| {
+                        Diagnostic::new("UOL-PATCH-001", format!("{} could not be read: {}", given, e), 1, 1)
+                    })?
+                } else {
+                    given
+                };
+                Ok(Value::from_json(&crate::patch::propose(&source)))
+            }
             "SIGNATURES" => {
                 // signatures(node, [txhashes]): what an account's own ECDSA
                 // signatures give away (a reused nonce, no chain id, a high s)
@@ -2648,7 +2675,7 @@ const MAX_STREAM_COUNT: i64 = 10_000;
 const MAX_STREAM_SECONDS: i64 = 3_600;
 
 fn is_read_builtin(name: &str) -> bool {
-    matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE" | "LOOKALIKE")
+    matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE" | "LOOKALIKE" | "PATCH")
 }
 
 /// The methods `--read-only` permits: one table, per family, as RFC 0001 lists

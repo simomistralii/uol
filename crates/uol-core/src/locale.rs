@@ -209,6 +209,8 @@ pub const LOCALES: &[&str] = &["en", "fr", "ar"];
 const GROUPS: &[(&str, &str, &str)] = &[
     ("LC", "Client léger Ethereum refusé : une donnée du nœud de consensus est mal formée, le bootstrap n'est pas le bloc de confiance, une mise à jour est hors d'ordre ou sans nouveauté, une preuve de Merkle ne mène pas à l'état signé, ou la signature BLS du comité de synchronisation ne vérifie pas.",
      "العميل الخفيف لإيثريوم مرفوض: معطى من عقدة الإجماع غير سليم، أو نقطة البداية ليست الكتلة الموثوقة، أو التحديث خارج الترتيب أو لا جديد فيه، أو إثبات ميركل لا يقود إلى الحالة الموقَّعة، أو توقيع BLS للجنة المزامنة لا يتحقق."),
+    ("PATCH", "Le programme à corriger n'a pas pu être lu : fichier absent, illisible ou de plus de 1 Mio.",
+     "تعذّرت قراءة البرنامج المراد إصلاحه: الملف غير موجود أو غير مقروء أو يتجاوز 1 ميبيبايت."),
     ("PQ", "Coffre post-quantique refusé : la phrase du coffre n'est pas une phrase BIP-39 valide, la clé du coffre est mal formée, le texte est vide ou dépasse 4096 octets, ou la boîte ne s'ouvre pas avec cette phrase (autre coffre, ou boîte modifiée) ; ou exposure sur une chaîne dont UOL ne lit pas les adresses.",
      "خزنة ما بعد الكم مرفوضة: عبارة الخزنة ليست عبارة BIP-39 صحيحة، أو مفتاح الخزنة غير سليم، أو النص فارغ أو يتجاوز 4096 بايت، أو الصندوق لا يُفتح بهذه العبارة (خزنة أخرى، أو صندوق معدَّل)؛ أو exposure على سلسلة لا يقرأ UOL عناوينها."),
     ("ZK", "Preuve à divulgation nulle refusée : une preuve Groth16 sur BN254, au format de snarkjs (clé de vérification, preuve, entrées publiques en chaînes décimales), avec des points sur leur courbe et des entrées sous l'ordre du groupe.",

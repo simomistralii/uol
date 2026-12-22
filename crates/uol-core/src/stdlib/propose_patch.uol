@@ -1,0 +1,22 @@
+// propose_patch(source): the specification's self-repair agent, which never
+// deploys what it proposes.
+//
+// It checks a program as uol check does and, for a refusal with one repair that
+// keeps the program's meaning (no mode, an EVM address with no checksum,
+// credentials inside an endpoint), proposes that repair and checks the result
+// again. The proposal is returned, never written, run or signed: applying it is
+// the person's step. A refusal with no such repair, a failed checksum above all,
+// is returned as it is, for the person to decide.
+mode audit
+
+agent propose_patch(source: str) mode audit budget 60
+  let p = patch(source)
+  let verdict = "clean"
+  if p["changed"] then
+    verdict = "patched"
+  end
+  if not p["ok"] then
+    verdict = "needs you"
+  end
+  return {"verdict": verdict, "passes_check": p["ok"], "changes": p["changes"], "patched": p["source"], "found": p["found"], "remaining": p["remaining"], "applied": false}
+end
