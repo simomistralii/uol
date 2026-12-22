@@ -232,6 +232,9 @@ pub struct Interp<'a> {
     depth: usize,
     /// the agent whose body is running, whose memory remember/recall reach
     agent_name: Option<String>,
+    /// the text of every @secret value bound so far, so that no diagnostic,
+    /// trace or agent report repeats it
+    secret_texts: Vec<String>,
     /// when Some, every binding is recorded as it happens: this is what
     /// `uol dbg` prints
     pub trace: Option<Vec<String>>,
@@ -271,6 +274,7 @@ impl<'a> Interp<'a> {
             capture: None,
             depth: 0,
             agent_name: None,
+            secret_texts: Vec::new(),
             trace: None,
             output: Vec::new(),
             secure_depth: 0,
@@ -291,8 +295,41 @@ impl<'a> Interp<'a> {
                 );
             }
         }
-        self.exec_block(&prog.body)?;
-        Ok(())
+        match self.exec_block(&prog.body) {
+            Ok(_) => Ok(()),
+            Err(mut d) => {
+                d.message = self.scrub(&d.message);
+                d.hint = d.hint.map(|h| self.scrub(&h));
+                Err(d)
+            }
+        }
+    }
+
+    /// The text with every secret this run has bound replaced by `[secret]`.
+    pub fn scrub(&self, text: &str) -> String {
+        let mut out = text.to_string();
+        for s in &self.secret_texts {
+            if out.contains(s.as_str()) {
+                out = out.replace(s.as_str(), "[secret]");
+            }
+        }
+        out
+    }
+
+    fn keep_secret_texts(&mut self, v: &Value) {
+        match v {
+            // short strings are not scrubbed: "1" or "eth" would blank half a message
+            Value::Str(s) if s.len() >= 8 => {
+                if !self.secret_texts.contains(s) {
+                    self.secret_texts.push(s.clone());
+                    // longest first, so a phrase is replaced whole before any part of it
+                    self.secret_texts.sort_by_key(|t| std::cmp::Reverse(t.len()));
+                }
+            }
+            Value::List(items) => items.iter().for_each(|i| self.keep_secret_texts(i)),
+            Value::Map(entries) => entries.iter().for_each(|(_, v)| self.keep_secret_texts(v)),
+            _ => {}
+        }
     }
 
     fn push_scope(&mut self) {
@@ -381,18 +418,27 @@ impl<'a> Interp<'a> {
         match stmt {
             // declarations run when they are spawned, not where they are written
             Stmt::Agent { .. } => Ok(Flow::Normal),
-            Stmt::Let { name, value, line, .. } => {
+            Stmt::Let { name, value, line, annotations, .. } => {
                 let v = self.eval(value)?;
-                if let Some(trace) = &mut self.trace {
-                    trace.push(format!("line {}: let {} = {}", line, name, v.display()));
+                if annotations.iter().any(|a| a == "secret") {
+                    self.keep_secret_texts(&v);
+                }
+                if self.trace.is_some() {
+                    let shown = self.scrub(&v.display());
+                    if let Some(trace) = &mut self.trace {
+                        trace.push(format!("line {}: let {} = {}", line, name, shown));
+                    }
                 }
                 self.declare(name, v);
                 Ok(Flow::Normal)
             }
             Stmt::Assign { name, value, line } => {
                 let v = self.eval(value)?;
-                if let Some(trace) = &mut self.trace {
-                    trace.push(format!("line {}: {} = {}", line, name, v.display()));
+                if self.trace.is_some() {
+                    let shown = self.scrub(&v.display());
+                    if let Some(trace) = &mut self.trace {
+                        trace.push(format!("line {}: {} = {}", line, name, shown));
+                    }
                 }
                 self.assign(name, v, *line)?;
                 Ok(Flow::Normal)
@@ -756,7 +802,7 @@ impl<'a> Interp<'a> {
                         Value::Null,
                         Value::Map(vec![
                             ("code".to_string(), Value::Str(d.code.to_string())),
-                            ("message".to_string(), Value::Str(d.message.clone())),
+                            ("message".to_string(), Value::Str(self.scrub(&d.message))),
                         ]),
                     ),
                 };
