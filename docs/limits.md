@@ -114,16 +114,20 @@ Read this before believing anything above.
   most work wins (section 88); a block's contents and signet's block signature
   are not checked, and at most 10,000 headers are read. `account_proof(node,
   address)` checks an EIP-1186 proof against a header whose hash is recomputed;
-  the EVM block hash is not checked by a consensus light client yet
-  (`docs/deviations.md` sections 52 and 53).
-- **Ethereum's consensus light client is verified, not yet in the language.**
-  `uol-signer` follows the sync protocol (Altair to Fulu): a bootstrap must be the
-  block root a program trusts, and an update is taken only with the sync
-  committee's BLS signature and the Merkle branches into the signed state. It
-  passes the consensus specification's light client sync cases, on the minimal
-  preset; it has not run against a mainnet beacon node, no program can call it
-  yet, and a fork after Fulu is refused until its changes are read
-  (`docs/deviations.md` section 92).
+  with `{"beacon": node, "checkpoint": root}` the header is the finalized
+  execution block a consensus light client verified, and otherwise the node's
+  latest (`docs/deviations.md` sections 52, 53 and 93).
+- **Ethereum's consensus light client starts from a root you trust.**
+  `light_client(beacon, root)` follows the sync protocol (Altair to Fulu) from a
+  beacon block root the program trusts: an update is taken only with the sync
+  committee's BLS signature and the Merkle branches into the signed state. The
+  root must come from a source the user trusts, and not be older than the
+  weak subjectivity period (a few weeks); updates are read from one beacon node,
+  at most 128 periods, with no forced update after a period without finality. It
+  passes the consensus specification's light client sync cases on the minimal
+  preset and a beacon node that serves them; it has not run against a mainnet
+  beacon node, and a fork after Fulu is refused until its changes are read
+  (`docs/deviations.md` sections 92 and 93).
 - **Reorgs are measured within twelve blocks.** `tip(node)` keeps the last
   twelve hashes; `reorg(node, earlier)` gives the depth inside that window and
   says when the fork is deeper. Solana is refused by `reorg`, and `health(node)`
@@ -322,8 +326,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 735 Python tests: the demo in three languages, the chain table, the
-- 735 Python tests: the demo in three languages, the chain table, the
+- 739 Python tests: the demo in three languages, the chain table, the
+- 739 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

@@ -1,0 +1,25 @@
+// light_client.uol - Ethereum's state, believed because the chain signed it.
+//
+// light_client(beacon, root) starts from a beacon block root you already trust
+// (a finalized checkpoint from a source you trust, at most a few weeks old) and
+// asks your own beacon node for the light client data from there. Each update
+// is checked here: the sync committee's BLS signature, at least 2/3 of its 512
+// members, and the Merkle branches from the signed state to the finalized
+// header and to the next committee. The node is believed on nothing.
+//
+// account_proof with an anchor then reads a balance at the finalized execution
+// block, and the node's block must be the one the committee signed.
+// Needs a beacon node that serves light clients (Lighthouse, Nimbus, Lodestar,
+// Teku, Grandine) and an execution node, both your own:
+//   uol run examples/light_client.uol
+mode read
+
+node beacon = rpc("http://127.0.0.1:5052") chain "beacon-mainnet" network "mainnet"
+node eth = rpc("http://127.0.0.1:8545") chain "eth-mainnet" network "mainnet"
+
+let root = "0x0000000000000000000000000000000000000000000000000000000000000000"
+let lc = light_client(beacon, root)
+print("finalized slot " + lc["finalized"]["slot"] + ", execution block " + lc["finalized"]["execution"]["block_number"])
+
+let p = account_proof(eth, "0x00000000219ab540356cBB839Cbe05303d7705Fa", [], {"beacon": beacon, "checkpoint": root})
+print("deposit contract balance " + p["balance"] + " wei at block " + p["block"])

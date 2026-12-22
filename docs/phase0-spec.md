@@ -169,6 +169,7 @@ Builtin names are localized by the same mechanism:
 | PQ_KEY | pq_key | clé_pq | مفتاح_ما_بعد_الكم |
 | PQ_SEAL | pq_seal | sceller_pq | اختم_ما_بعد_الكم |
 | PQ_OPEN | pq_open | ouvrir_pq | افتح_ما_بعد_الكم |
+| LIGHT_CLIENT | light_client | client_léger | العميل_الخفيف |
 | AUDIT | audit | auditer | دقّق |
 | MNEMONIC | mnemonic | mnémonique | عبارة |
 | ADDRESS | address | adresse | عنوان |

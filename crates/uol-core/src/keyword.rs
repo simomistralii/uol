@@ -67,6 +67,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("WAIT_TX", &["wait_tx", "attendre_tx", "انتظر_المعاملة"]),
     ("INCLUSION", &["inclusion", "إثبات_إدراج"]),
     ("ACCOUNT_PROOF", &["account_proof", "preuve_compte", "إثبات_حساب"]),
+    ("LIGHT_CLIENT", &["light_client", "client_léger", "client_leger", "العميل_الخفيف"]),
     ("READ_CONTRACT", &["read_contract", "lire_contrat", "اقرأ_العقد"]),
     ("EVENTS", &["events", "événements", "evenements", "أحداث"]),
     ("CALLDATA", &["calldata", "données_appel", "donnees_appel", "بيانات_الاستدعاء"]),

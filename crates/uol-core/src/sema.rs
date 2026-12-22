@@ -65,7 +65,7 @@ impl Mode {
             (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
             (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
             (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
-            | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS")
+            | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "LIGHT_CLIENT") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS")
             | (Mode::Audit, "WAIT_TX")
             | (Mode::Audit, "STREAM")
             | (Mode::Audit, "SIGN_REQUEST")
@@ -904,6 +904,21 @@ impl Ctx {
                     }
                 }
             }
+            "LIGHT_CLIENT" => {
+                if let Expr::Var(node) = &args[0] {
+                    if let Some(chain) = self.nodes.get(node) {
+                        if !chain.to_lowercase().starts_with("beacon-") {
+                            return Err(Diagnostic::new(
+                                "UOL-LC-008",
+                                format!("light_client reads a beacon node, and {:?} is on {:?}", node, chain),
+                                1,
+                                1,
+                            )
+                            .with_hint("declare one: node beacon = rpc(\"http://127.0.0.1:5052\") chain \"beacon-mainnet\""));
+                        }
+                    }
+                }
+            }
             "BALANCE" | "HISTORY" | "INSPECT" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS" => {
                 if let (Expr::Var(node), Expr::Str(addr)) = (&args[0], &args[1]) {
                     if let Some(chain) = self.nodes.get(node) {
@@ -955,7 +970,8 @@ impl Ctx {
             "INSPECT" => (2, 2),
             "WAIT_TX" => (2, 4),
             "INCLUSION" => (2, 3),
-            "ACCOUNT_PROOF" => (2, 3),
+            "ACCOUNT_PROOF" => (2, 4),
+            "LIGHT_CLIENT" => (2, 3),
             "READ_CONTRACT" => (3, 4),
             "EVENTS" => (5, 5),
             "CALLDATA" => (1, 2),
@@ -1087,7 +1103,7 @@ impl Ctx {
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
             }
         }
-        let node_first = matches!(name, "TOKENS" | "APPROVALS" | "CHECKUP" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "READ_CONTRACT" | "EVENTS" | "WAIT_TX");
+        let node_first = matches!(name, "TOKENS" | "APPROVALS" | "CHECKUP" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "LIGHT_CLIENT" | "READ_CONTRACT" | "EVENTS" | "WAIT_TX");
         if node_first || name == "WATCH" {
             // balance(node, ...) - the node must be declared; watch takes a list of nodes
             if node_first {
