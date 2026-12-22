@@ -3869,3 +3869,33 @@ runs, not each change: a balance that moved and came back between them is not
 seen, and how soon a change is reported is how often it runs. Tokens are not
 watched (`tokens` reads them); watchlab's streaming is the `stream` read
 (section 70), which a program can loop over while it runs.
+
+## 103. The fifth crypto agent: `audit_curve`, a continuous audit
+
+**What the specification asks.** `agent audit_curve(curve)`, a continuous audit
+through curvecheck (requirement 9). `audit(curve)` (`sidecar/uol_audit.py`, section 1) computes, with no
+network, what the curve's parameters say: a prime field and group order, no
+embedding degree up to 64, and the cost of a generic discrete-log attack.
+
+**What this build does.** `audit_curve(curves)` (`auditer_courbe`,
+`دقق_المنحنى`) ships with UOL, written in UOL, in mode `audit`, so it runs with
+no network. Each run audits every curve named, fails a curve whose field or
+order is not prime, which has a small embedding degree, or which offers under
+120 bits against a generic attack, and keeps a summary of each report. A report
+that differs from the one kept is an alert too: a release of UOL that changed a
+curve's parameters or what `audit` computes is noticed, not trusted. A curve
+`audit` has no parameters for makes the run fail; it is never a pass.
+
+The agent keeps each summary as text. A map that comes back from `recall` has
+its keys in alphabetical order, as its JSON file does, so two maps with the
+same fields in another order would not compare equal; text compares as written.
+
+The proofs: two runs pass and the second says the reports match; a kept report
+changed as a parameter change would leave it is an alert naming the curve, once;
+a curve with no parameters fails the run; the three names give one AST.
+
+**What it is not.** `audit` knows three curves (secp256k1, P-256, ed25519) and
+checks their parameters, not the code that signs with them: constant time,
+fault attacks and seed provenance are not evaluated (its report says so), and curvecheck
+itself is still not wired in. A changed report is noticed only when the agent
+runs after the change.

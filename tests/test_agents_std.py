@@ -251,5 +251,41 @@ class Watch(unittest.TestCase):
         self.assertFalse([m for m in EvmNode.asked if "send" in m.lower()], EvmNode.asked)
 
 
+@unittest.skipUnless(BINARY, "build first: cargo build --release")
+class AuditCurve(unittest.TestCase):
+    def run_audit(self, state, src=None):
+        path = os.path.join(ROOT, "examples", "audit_curve.uol")
+        if src is not None:
+            path = os.path.join(state, "audit.uol")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(src)
+        proc = subprocess.run([BINARY, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120,
+                              env=dict(os.environ, UOL_STATE_DIR=state))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def test_a_report_that_differs_from_the_last_run_is_an_alert(self):
+        state = tempfile.mkdtemp()
+        self.assertEqual(self.run_audit(state), "3 curve(s) pass, as on the last run")
+        self.assertEqual(self.run_audit(state), "3 curve(s) pass, as on the last run")
+        # what a release that changed p256's parameters would leave behind
+        agents = os.path.join(state, "agents")
+        path = os.path.join(agents, os.listdir(agents)[0])
+        with open(path) as fh:
+            kept = json.load(fh)
+        kept["memory"]["report:p256"] = kept["memory"]["report:p256"].replace("bits: 128", "bits: 112")
+        with open(path, "w") as fh:
+            json.dump(kept, fh)
+        self.assertEqual(self.run_audit(state), "ALERT: p256: its report differs from the last run's;")
+        self.assertEqual(self.run_audit(state), "3 curve(s) pass, as on the last run")
+
+    def test_a_curve_it_has_no_parameters_for_is_a_failed_run_not_a_pass(self):
+        state = tempfile.mkdtemp()
+        out = self.run_audit(state, 'mode audit\nlet r = spawn audit_curve(["secp256k1", "brainpool"])\n'
+                                    'print(r["status"] + " " + r["error"]["message"])\n')
+        self.assertTrue(out.startswith("failed "), out)
+        self.assertIn("brainpool", out)
+
+
 if __name__ == "__main__":
     unittest.main()

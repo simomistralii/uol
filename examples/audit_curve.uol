@@ -1,0 +1,21 @@
+// audit_curve.uol - the specification's continuous curve audit.
+//
+// audit_curve ships with UOL, written in UOL, and runs with no network (mode
+// audit). Each run audits the curves UOL signs with: prime field and order, no
+// small embedding degree, and the generic discrete-log cost. A curve fails when
+// a check fails or it offers under 120 bits; a curve whose report differs from
+// the last run's is an alert too, so a release that changed a parameter or a
+// check is noticed instead of trusted.
+mode audit
+
+let r = spawn audit_curve(["secp256k1", "ed25519", "p256"])
+if r["status"] != "finished" then
+  print("the audit did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let v = r["value"]
+  if v["alert"] then
+    print("ALERT: " + v["findings"])
+  else
+    print(str(v["curves"]) + " curve(s) pass, as on the last run")
+  end
+end
