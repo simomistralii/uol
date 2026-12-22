@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-311 codes in 53 groups.
+312 codes in 53 groups.
 
 ## ABI
 
@@ -485,6 +485,7 @@ raises, both fail the build.
 | `UOL-SECRET-001` | a conditional branch | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-002` | an array index | `crates/uol-core/src/sema.rs` |
 | `UOL-SECRET-003` | {:?} receives key material and must be annotated @secret | `crates/uol-core/src/sema.rs` |
+| `UOL-SECRET-004` | {} would send a secret to {} | `crates/uol-core/src/sema.rs` |
 
 ## SHARE
 

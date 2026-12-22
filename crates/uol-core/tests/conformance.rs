@@ -2432,3 +2432,30 @@ fn a_secret_cannot_be_laundered_through_a_copy_or_a_function() {
     analyze(&wrap("  let acct = derive(s, \"eth-devnet\")\n  let a = acct[\"address\"]\n  if a == \"x\" then\n    print(1)\n  end"))
         .unwrap_or_else(|d| panic!("{}", d));
 }
+
+#[test]
+fn a_secret_is_never_sent_to_a_node_put_in_a_transaction_or_given_to_an_agent() {
+    let head = "entropy hardware\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nagent a(x: str) budget 5\n  return 1\nend\n";
+    let wrap = |body: &str| format!("mode sign\n{}secure {{\n  @secret let s = mnemonic()\n{}\n}}", head, body);
+    for (body, code) in [
+        ("  let r = raw_rpc(eth, \"eth_call\", [s])", "UOL-SECRET-004"),
+        ("  let b = balance(eth, s)", "UOL-SECRET-004"),
+        ("  let copy = s\n  let b = balance(eth, copy)", "UOL-SECRET-004"),
+        ("  let tx = {\"to\": \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", \"value\": 1, \"data\": s}\n  let t = sign(s, \"eth-devnet\", tx)", "UOL-SECRET-004"),
+        ("  let r = spawn a(s)", "UOL-AGENT-006"),
+    ] {
+        match analyze(&wrap(body)) {
+            Ok(_) => panic!("expected {} for:\n{}", code, body),
+            Err(d) => assert_eq!(d.code, code, "{}\n{}", body, d),
+        }
+    }
+    // the phrase signs, derives and watches: it stays here and only what it
+    // gives (an address, a signed transaction) goes out
+    for body in [
+        "  let t = sign(s, \"eth-devnet\", {\"to\": \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", \"value\": 1})\n  let r = broadcast(eth, t)",
+        "  let b = balance(eth, derive(s, \"eth-devnet\")[\"address\"])",
+        "  let w = watch(s, [eth])",
+    ] {
+        analyze(&wrap(body)).unwrap_or_else(|d| panic!("{}\n{}", body, d));
+    }
+}

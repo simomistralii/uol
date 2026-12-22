@@ -799,6 +799,15 @@ impl Ctx {
                 }
                 for a in args {
                     self.expr(a)?;
+                    if self.carries_secret(a) {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-006",
+                            format!("spawn {:?} passes it a secret", name),
+                            *line,
+                            1,
+                        )
+                        .with_hint("an agent gets what it is passed, never the caller's key material"));
+                    }
                 }
                 match self.agents.get(name).copied() {
                     None => {
@@ -1199,6 +1208,31 @@ impl Ctx {
                     1,
                 )
                 .with_hint("assign sign(...) to a name first, then broadcast(node, that_name)"));
+            }
+        }
+        // A secret never leaves the program for a node: not as a parameter of
+        // a read, not inside a transaction (a signed transaction is public).
+        // watch(phrase, nodes) is the exception the language has always had:
+        // the phrase stays here and only the derived addresses are asked.
+        {
+            let sink_args: Vec<&Expr> = match name {
+                "WATCH" => args.iter().skip(1).collect(),
+                "SIGN" => args.iter().skip(2).collect(),
+                "TOKENS" | "APPROVALS" | "CHECKUP" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT"
+                | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "LIGHT_CLIENT"
+                | "READ_CONTRACT" | "EVENTS" | "WAIT_TX" | "EXPOSURE" | "SIGNATURES" | "BROADCAST" | "ASK"
+                | "STREAM" | "SIGN_REQUEST" => args.iter().skip(1).collect(),
+                _ => Vec::new(),
+            };
+            if sink_args.iter().any(|a| self.carries_secret(a)) {
+                let what = if name == "SIGN" { "a transaction, which is public once signed" } else { "a node or a model" };
+                return Err(Diagnostic::new(
+                    "UOL-SECRET-004",
+                    format!("{} would send a secret to {}", name.to_lowercase(), what),
+                    1,
+                    1,
+                )
+                .with_hint("key material stays on this machine: pass an address or a signed transaction instead"));
             }
         }
         let node_first = matches!(name, "TOKENS" | "APPROVALS" | "CHECKUP" | "BALANCE" | "RAW_RPC" | "HISTORY" | "QUORUM" | "PSBT" | "TIP" | "REORG" | "HEALTH" | "INSPECT" | "INCLUSION" | "ACCOUNT_PROOF" | "LIGHT_CLIENT" | "READ_CONTRACT" | "EVENTS" | "WAIT_TX" | "EXPOSURE" | "SIGNATURES");

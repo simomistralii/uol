@@ -4039,3 +4039,42 @@ the program; what happens inside the sidecar or the Rust signer is section 94's
 and section 96's. A name that once held a secret stays secret for the rest of
 the check, even after a public value is assigned to it, which can refuse a
 program that is in fact safe: the fix there is a new name.
+
+## 107. A secret never leaves for a node, a transaction or an agent
+
+**What the specification asks.** Private keys and mnemonics stay local and are
+never transmitted (constraints; requirements 18 and 25).
+
+**What was wrong.** The checks of sections 12 and 106 covered branches and
+indexes. Nothing stopped a program from handing the phrase to a node:
+`raw_rpc(node, "eth_call", [phrase])`, `balance(node, phrase)`, a transaction
+whose `data` was the phrase (public on the chain once signed and sent), or
+`spawn agent(phrase)`, which passed it to a body that the agent rules no longer
+treated as secret. All of these passed `uol check`.
+
+**What this build does.** A value made from a secret (section 106) is refused
+at check time:
+
+- as any argument but the node of a builtin that asks a node or a model
+  (`balance`, `raw_rpc`, `quorum`, `history`, `tokens`, `approvals`, `checkup`,
+  `inspect`, `inclusion`, `account_proof`, `light_client`, `read_contract`,
+  `events`, `wait_tx`, `stream`, `psbt`, `sign_request`, `tip`, `reorg`,
+  `health`, `exposure`, `signatures`, `broadcast`, `ask`) and as the nodes of
+  `watch` (`UOL-SECRET-004`);
+- as the transaction given to `sign` (`UOL-SECRET-004`): what is signed is made
+  public;
+- as an argument of `spawn` (`UOL-AGENT-006`).
+
+What the phrase is for still works: `sign(phrase, chain, tx)`,
+`derive(phrase, ...)`, and `watch(phrase, nodes)`, where the phrase stays here
+and only the derived addresses are asked. What a boundary builtin returns (an
+address, a signed transaction) goes out as before.
+
+The proofs: each of the five routes above is refused; signing and
+broadcasting, reading the balance of a derived address, and watching by phrase
+are not; every example still passes.
+
+**What it is not.** `print` still shows a secret on the user's own screen: a
+wallet that creates a phrase has to show it once to be written down, and the
+terminal is this machine. A program that writes the phrase where the user can
+see it can be copied from there; that is the user's screen, not the network.
