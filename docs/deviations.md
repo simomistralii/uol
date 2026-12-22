@@ -4038,6 +4038,11 @@ not it is annotated:
   `@secret` name. Before, `let w = [mnemonic()]`, a later `w = mnemonic()` into
   a plain name, or `len(mnemonic())` in a condition escaped both the
   annotation rule (`UOL-SECRET-003`) and the branch rule; each is now refused.
+- (*22 December 2026:*) a user function that reads a secret it was not given,
+  a name from an enclosing scope, directly or through another function it
+  calls, returns a secret whatever it is called with. Before, `fn g() return k
+  end` with an `@secret` `k` outside it let `if g() == ...` and `balance(node,
+  g())` through; both are now refused, the branch with a message naming `g`.
 
 The proofs: the program above, an assignment, a computed value used as an
 index, a loop variable, a function that branches on its parameter and a

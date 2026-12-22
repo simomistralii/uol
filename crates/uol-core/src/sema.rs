@@ -353,7 +353,44 @@ impl Ctx {
         Ok(())
     }
 
+    /// Whether a user function reads a secret it was not given as an argument:
+    /// a name from an enclosing scope, directly or through a function it calls.
+    /// Its result then carries that secret, whatever it is called with.
+    fn fn_reads_secret(&self, name: &str, seen: &mut HashSet<String>) -> bool {
+        if !seen.insert(name.to_string()) {
+            return false;
+        }
+        let Some((params, body)) = self.fn_bodies.get(name) else { return false };
+        let mut vars = HashSet::new();
+        let mut fns = HashSet::new();
+        names_in_body(body, &mut vars, &mut fns);
+        vars.iter().any(|v| self.secrets.contains(v) && !params.contains(v))
+            || fns.iter().any(|f| self.fn_reads_secret(f, seen))
+    }
+
+    /// The first user function an expression calls that reads a secret it was
+    /// not given.
+    fn fn_reading_secret(&self, e: &Expr) -> Option<String> {
+        let mut vars = HashSet::new();
+        let mut fns = HashSet::new();
+        names_in_expr(e, &mut vars, &mut fns);
+        let mut sorted: Vec<String> = fns.into_iter().collect();
+        sorted.sort();
+        sorted.into_iter().find(|f| self.fn_reads_secret(f, &mut HashSet::new()))
+    }
+
     fn check_no_secret(&self, e: &Expr, code: &'static str, where_: &str) -> Result<()> {
+        if secret_in(e, &self.secrets).is_none() {
+            if let Some(f) = self.fn_reading_secret(e) {
+                return Err(Diagnostic::new(
+                    code,
+                    format!("{}(...) reads a secret, so what it returns may not be used in {}", f, where_),
+                    1,
+                    1,
+                )
+                .with_hint("branch on a public value, or move the secret-dependent work out of the branch"));
+            }
+        }
         if let Some(name) = secret_in(e, &self.secrets) {
             return Err(Diagnostic::new(
                 code,
@@ -896,7 +933,9 @@ impl Ctx {
             Expr::Binary(_, l, r) | Expr::Index(l, r) => self.carries_secret(l) || self.carries_secret(r),
             Expr::List(items) => items.iter().any(|i| self.carries_secret(i)),
             Expr::Map(entries) => entries.iter().any(|(_, v)| self.carries_secret(v)),
-            Expr::Call(Callee::Fn(_), args) => args.iter().any(|a| self.carries_secret(a)),
+            Expr::Call(Callee::Fn(f), args) => {
+                args.iter().any(|a| self.carries_secret(a)) || self.fn_reads_secret(f, &mut HashSet::new())
+            }
             // the builtins that return their argument, or an encoding of it
             Expr::Call(Callee::Builtin(b), args)
                 if matches!(*b, "STR" | "INT" | "LEN" | "KEYS" | "RANGE" | "ADDRESS" | "CALLDATA" | "LOOKALIKE" | "PATCH") =>
@@ -1333,6 +1372,66 @@ fn is_sensitive_expr(e: &Expr) -> bool {
             | Expr::Call(Callee::Builtin("GUARDIANS"), _)
             | Expr::Call(Callee::Builtin("PQ_OPEN"), _)
     )
+}
+
+/// Every name an expression reads and every user function it calls.
+fn names_in_expr(e: &Expr, vars: &mut HashSet<String>, fns: &mut HashSet<String>) {
+    match e {
+        Expr::Var(n) => {
+            vars.insert(n.clone());
+        }
+        Expr::Unary(_, a) | Expr::Field(a, _) => names_in_expr(a, vars, fns),
+        Expr::Binary(_, a, b) | Expr::Index(a, b) => {
+            names_in_expr(a, vars, fns);
+            names_in_expr(b, vars, fns);
+        }
+        Expr::List(items) => items.iter().for_each(|i| names_in_expr(i, vars, fns)),
+        Expr::Map(entries) => entries.iter().for_each(|(_, v)| names_in_expr(v, vars, fns)),
+        Expr::Call(c, args) => {
+            if let Callee::Fn(f) = c {
+                fns.insert(f.clone());
+            }
+            args.iter().for_each(|a| names_in_expr(a, vars, fns));
+        }
+        Expr::Spawn { args, .. } => args.iter().for_each(|a| names_in_expr(a, vars, fns)),
+        Expr::Int(_) | Expr::Float(_) | Expr::Str(_) | Expr::Bool(_) => {}
+    }
+}
+
+/// Every name a block reads and every user function it calls, at any depth.
+fn names_in_body(body: &[Stmt], vars: &mut HashSet<String>, fns: &mut HashSet<String>) {
+    for s in body {
+        match s {
+            Stmt::Let { value, .. } | Stmt::Assign { value, .. } => names_in_expr(value, vars, fns),
+            Stmt::If { cond, then_body, else_body, .. } => {
+                names_in_expr(cond, vars, fns);
+                names_in_body(then_body, vars, fns);
+                names_in_body(else_body, vars, fns);
+            }
+            Stmt::While { cond, body, invariant, variant, .. } => {
+                names_in_expr(cond, vars, fns);
+                for e in invariant.iter().chain(variant.iter()) {
+                    names_in_expr(e, vars, fns);
+                }
+                names_in_body(body, vars, fns);
+            }
+            Stmt::For { iter, body, .. } => {
+                names_in_expr(iter, vars, fns);
+                names_in_body(body, vars, fns);
+            }
+            Stmt::Return(Some(e), _) | Stmt::Print(e, _) | Stmt::ExprStmt(e, _) | Stmt::Assert(e, _) => {
+                names_in_expr(e, vars, fns)
+            }
+            Stmt::Secure(b, _) => names_in_body(b, vars, fns),
+            Stmt::Try { body, handler, .. } => {
+                names_in_body(body, vars, fns);
+                names_in_body(handler, vars, fns);
+            }
+            // a nested function is checked where it is called; an agent cannot
+            // reach the caller's names
+            _ => {}
+        }
+    }
 }
 
 /// The first @secret name an expression mentions, if any.

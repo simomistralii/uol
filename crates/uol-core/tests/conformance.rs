@@ -2446,6 +2446,24 @@ fn a_secret_cannot_be_laundered_through_a_copy_or_a_function() {
     refused("  let w = \"\"\n  w = mnemonic()\n  if w == \"x\" then\n    print(1)\n  end", "UOL-SECRET-001");
     refused("  if len(mnemonic()) > 3 then\n    print(1)\n  end", "UOL-SECRET-001");
     refused("  let b = balance(eth, mnemonic())", "UOL-SECRET-004");
+    // a function that reads a secret from an enclosing scope returns a secret,
+    // called with no argument at all, directly or through another function
+    let outer = |body: &str| {
+        format!(
+            "mode sign\n{}@secret let k = \"\"\nfn g()\n  return k\nend\nfn h()\n  return g()\nend\nsecure {{\n  k = mnemonic()\n}}\n{}",
+            head, body
+        )
+    };
+    for (body, code) in [
+        ("let t = g()\nif t == \"x\" then\n  print(1)\nend", "UOL-SECRET-001"),
+        ("if h() == \"x\" then\n  print(1)\nend", "UOL-SECRET-001"),
+        ("let b = balance(eth, h())", "UOL-SECRET-004"),
+    ] {
+        match analyze(&outer(body)) {
+            Err(d) => assert_eq!(d.code, code, "{}\n{}", body, d),
+            Ok(_) => panic!("expected {} for:\n{}", code, body),
+        }
+    }
 }
 
 #[test]
