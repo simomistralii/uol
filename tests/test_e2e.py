@@ -1288,6 +1288,42 @@ class ProvenChains(unittest.TestCase):
         self.assertTrue(out[1].startswith("high: 0x000000000000000000000000000000000000bEEF may move"))
         self.assertTrue(out[3].startswith("medium: 0x000000000000000000000000000000000000c0DE may move an unlimited"))
 
+    def test_the_scam_detector_names_a_look_alike_and_keeps_its_verdict(self):
+        state = tempfile.mkdtemp()
+        env = dict(os.environ, UOL_STATE_DIR=state)
+        path = os.path.join(EXAMPLES, "scam_detector.uol")
+        out = subprocess.run([BIN, "run", path], capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        lines = out.stdout.strip().splitlines()
+        self.assertEqual(lines[0], "dangerous: 2 high, 1 medium")
+        self.assertEqual(lines[1], "look-alike of a known address: true")
+        self.assertTrue(lines[2].startswith("high: it resembles 0x70997970C51812dc3A010C7d01b50e0d17dc79C9"), lines[2])
+        self.assertIn("may move an unlimited amount of UOL", lines[2])
+        # the same address, now on the known list: the look-alike is gone, the
+        # approvals keep it dangerous, so no change from the kept verdict
+        with open(path, encoding="utf-8") as fh:
+            src = fh.read().replace('["0x70997970C51812dc3A010C7d01b50e0d17dc79C9"]',
+                                    '["0x70997970C51812dc3A010C7d01b50e0d17dc79C8"]')
+        changed = os.path.join(state, "known.uol")
+        with open(changed, "w", encoding="utf-8") as fh:
+            fh.write(src)
+        out = subprocess.run([BIN, "run", changed], capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        lines = out.stdout.strip().splitlines()
+        self.assertEqual(lines[0], "dangerous: 1 high, 1 medium")
+        self.assertEqual(lines[1], "look-alike of a known address: false")
+        self.assertNotIn("changed since", out.stdout)
+        # a Bitcoin address: only the look-alike check applies, and it says so
+        btc = ('mode read\nnode btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"\n'
+               'let r = spawn scam_detector(btc, "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080", [])\n'
+               'print(r["value"]["verdict"] + " " + str(r["value"]["evm"]))\n')
+        prog = os.path.join(state, "btc.uol")
+        with open(prog, "w", encoding="utf-8") as fh:
+            fh.write(btc)
+        out = subprocess.run([BIN, "run", prog], capture_output=True, text=True, cwd=ROOT, timeout=120, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "clean false")
+
     def test_every_example_passes_the_checks(self):
         # parse and semantic checks for each example, those that need a node too:
         # an example that no longer checks is a broken door into the language

@@ -11,12 +11,10 @@ use crate::ast::{Program, Stmt};
 use crate::diag::Result;
 
 /// (canonical name, French, Arabic, source)
-const AGENTS: &[(&str, &str, &str, &str)] = &[(
-    "reorg_guardian",
-    "gardien_reorg",
-    "حارس_إعادة_التنظيم",
-    include_str!("stdlib/reorg_guardian.uol"),
-)];
+const AGENTS: &[(&str, &str, &str, &str)] = &[
+    ("reorg_guardian", "gardien_reorg", "حارس_إعادة_التنظيم", include_str!("stdlib/reorg_guardian.uol")),
+    ("scam_detector", "détecteur_arnaque", "كاشف_الاحتيال", include_str!("stdlib/scam_detector.uol")),
+];
 
 /// The canonical name of a shipped agent, from any of its names; any other
 /// name is returned as it is.

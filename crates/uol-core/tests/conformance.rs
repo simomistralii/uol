@@ -2221,6 +2221,12 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
     let en = format!("mode read\n{}let r = spawn reorg_guardian(btc, 3)\n", node);
     let fr = format!("mode read\n{}soit r = spawn gardien_reorg(btc, 3)\n", node);
     let ar = format!("mode read\n{}let r = spawn حارس_إعادة_التنظيم(btc, 3)\n", node);
+    for (en, fr, ar) in [("scam_detector", "détecteur_arnaque", "كاشف_الاحتيال")] {
+        let src = |name: &str| format!("mode read\n{}let r = spawn {}(btc, \"x\", [])\n", node, name);
+        let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();
+        assert_eq!(a, analyze(&src(fr)).unwrap_or_else(|d| panic!("{}", d)).0.to_json());
+        assert_eq!(a, analyze(&src(ar)).unwrap_or_else(|d| panic!("{}", d)).0.to_json());
+    }
     let (a, _) = analyze(&en).unwrap_or_else(|d| panic!("{}", d));
     let (b, _) = analyze(&fr).unwrap_or_else(|d| panic!("{}", d));
     let (c, _) = analyze(&ar).unwrap_or_else(|d| panic!("{}", d));
