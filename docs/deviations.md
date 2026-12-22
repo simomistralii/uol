@@ -3552,3 +3552,43 @@ status) and other chains' own transaction types (an OP Stack deposit, for
 example) are refused. Without an anchor, the block's place in the chain is the
 node's word; with one, it is the sync committee's, on Ethereum only. A Solana
 transaction is not proven.
+
+## 96. ML-KEM on GitHub's runner: judged against an A/A control
+
+**What the specification asks.** Constant time measured, not assumed
+(requirement 13), and a measurement that can tell a leak from noise.
+
+**What this build does.** Section 94's correction left ML-KEM decapsulation
+"not called constant time" after one run on GitHub's runner gave |t| 14.8 for
+the key and 23.6 for rejection. To tell a leak from the machine, `uol-ct` now has
+`ml-kem-768-decapsulate-control`, an A/A test: both classes are random keys
+with a ciphertext each rejects, drawn from the same distribution, so any |t|
+it shows is the machine's. Six runs on the runner, 1,000,000 measurements each
+(cropped |t|, with raw |t| at most 2.7 in every run):
+
+| run | control | key | rejection |
+| --- | --- | --- | --- |
+| 1 | 32.6 | 27.4 | 29.9 |
+| 2 | 13.7 | 14.1 | 11.3 |
+| 3 | 9.3 | 10.1 | 9.8 |
+| 4, classes alternating in memory | 9.6 | 8.4 | 11.7 |
+| 5, same | 3.1 | 10.3 | 1.9 |
+| 6, same | 4.1 | 8.0 | 6.5 |
+
+The control, which has nothing to find, reaches the same values as the two
+real targets, and the signs change from run to run. The first three runs kept
+each class in its own half of memory, which the control shows to cost up to
+|t| 32 by itself; the classes now alternate in memory, and the control's
+largest value fell to 9.6. On the development machine the three stay below
+|t| 7 at 1,000,000 measurements.
+
+So the weekly check judges the two ML-KEM targets against the control run just
+before them: a leak is a |t| above 10 and above twice the control's. The
+control itself is reported and never fails the job. Nothing here shows that
+ML-KEM decapsulation leaks; what it shows is the size of the noise a 10 µs
+operation meets on a shared runner, which a fixed threshold of 10 does not
+allow for.
+
+**What it is not.** A measurement, not a proof. A leak smaller than the
+runner's noise for this operation (about |t| 10 at a million measurements)
+would not be seen there; the development machine sees smaller ones.

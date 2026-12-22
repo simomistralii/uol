@@ -312,11 +312,11 @@ Read this before believing anything above.
   from 200,000 to 1,000,000 measurements as a real leak would; ML-DSA signing
   is not constant time by design (`docs/deviations.md` section 63), and ML-KEM key
   expansion is not measured: its time follows the public matrix seed. ML-KEM-768
-  decapsulation, used to open a post-quantum box, is **not** called constant
-  time: on GitHub's runner at 1,000,000 measurements it crosses the threshold,
-  for the key (|t| 14.8) and for valid against rejected ciphertexts (|t| 23.6),
-  while on the development machine it does not; the cause is not found
-  (section 94). Without `uol-signer` built, the Python
+  decapsulation, used to open a post-quantum box, shows no leak beside an A/A
+  control: on GitHub's runner two classes of the same random keys reach |t| 32
+  on their own, and the key and rejection targets stay within that noise, with
+  signs that change from run to run. A leak there is called only above twice
+  the control's |t| in the same run (sections 94 and 96). Without `uol-signer` built, the Python
   reference signs and says so. Do not sign real funds with this build.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and

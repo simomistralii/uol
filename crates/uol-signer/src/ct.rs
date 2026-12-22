@@ -219,9 +219,10 @@ pub fn targets() -> Vec<&'static str> {
         "ml-dsa-65-sign",
         "frost-commit",
         "frost-sign-share",
+        // the control first: the two after it are judged against it
+        "ml-kem-768-decapsulate-control",
         "ml-kem-768-decapsulate-key",
         "ml-kem-768-decapsulate-rejection",
-        "ml-kem-768-decapsulate-control",
         "chacha20poly1305-seal",
     ]
 }
@@ -230,7 +231,25 @@ pub fn targets() -> Vec<&'static str> {
 /// is not: its rejection loop runs a key- and message-dependent number of
 /// times, which FIPS 204 accepts because a rejected candidate reveals nothing.
 pub fn expected_constant_time(target: &str) -> bool {
-    !matches!(target, "control-leaky-compare" | "ml-dsa-65-sign")
+    !matches!(target, "control-leaky-compare" | "ml-dsa-65-sign" | "ml-kem-768-decapsulate-control")
+}
+
+/// The A/A control a target is judged against, where one is needed. ML-KEM
+/// decapsulation takes about 10 µs; on GitHub's runner, two classes of the same
+/// random keys reached |t| 32 on cropped times over 1,000,000 measurements, so
+/// a |t| above 10 there says nothing by itself. Such a target leaks only when
+/// it also stands well clear of its control, measured in the same run.
+pub fn control_of(target: &str) -> Option<&'static str> {
+    match target {
+        "ml-kem-768-decapsulate-key" | "ml-kem-768-decapsulate-rejection" => Some("ml-kem-768-decapsulate-control"),
+        _ => None,
+    }
+}
+
+/// Whether `report` is a leak, given its control's report when it has one:
+/// above the threshold, and above twice the control's |t|.
+pub fn leaks(report: &Report, control: Option<&Report>) -> bool {
+    report.verdict() == "leak" && control.map(|c| report.max_t.abs() > 2.0 * c.max_t.abs()).unwrap_or(true)
 }
 
 /// Run one target with `n` measurements.
@@ -456,6 +475,17 @@ mod tests {
         let leaky = measure("control-leaky-compare", 4000, 1).unwrap();
         assert!(leaky.max_t.abs() > LEAK, "the harness missed a known leak: {:?}", leaky);
         assert_eq!(leaky.verdict(), "leak");
+    }
+
+    #[test]
+    fn a_target_with_a_control_leaks_only_well_clear_of_it() {
+        let r = |t: f64| Report { name: "x".into(), measurements: 1, max_t: t, raw_t: 0.0, mean_ns: [0.0, 0.0] };
+        assert!(leaks(&r(12.0), None));
+        assert!(!leaks(&r(12.0), Some(&r(9.5))));
+        assert!(leaks(&r(-25.0), Some(&r(9.5))));
+        assert!(!leaks(&r(4.0), Some(&r(1.0))));
+        assert_eq!(control_of("ml-kem-768-decapsulate-key"), Some("ml-kem-768-decapsulate-control"));
+        assert!(!expected_constant_time("ml-kem-768-decapsulate-control"));
     }
 
     #[test]

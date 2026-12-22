@@ -3,8 +3,9 @@
 //!     uol-ct [--measurements N] [--seed S] [--target NAME]... [--check]
 //!
 //! Prints one JSON object per target. With `--check` it exits 1 when a target
-//! meant to be constant time shows a leak (|t| > 10), or when the leaky control
-//! does not, since then the run measured nothing. Run it on a quiet machine, in
+//! meant to be constant time shows a leak (|t| > 10, and above twice its A/A
+//! control where it has one), or when the leaky control does not, since then
+//! the run measured nothing. Run it on a quiet machine, in
 //! release mode: timing a debug build times the debug build.
 
 fn main() {
@@ -34,19 +35,25 @@ fn main() {
         i += 1;
     }
     let mut failed = Vec::new();
+    let mut done: Vec<uol_signer::ct::Report> = Vec::new();
+    let wanted = |t: &str| only.is_empty() || only.iter().any(|o| o == t);
     for target in uol_signer::ct::targets() {
-        if !only.is_empty() && !only.iter().any(|t| t == target) {
+        let needed_as_control = uol_signer::ct::targets()
+            .iter()
+            .any(|t| wanted(t) && uol_signer::ct::control_of(t) == Some(target));
+        if !wanted(target) && !needed_as_control {
             continue;
         }
         let report = uol_signer::ct::measure(target, n, seed).expect("known target");
         println!("{}", report.to_json());
-        let leak = report.verdict() == "leak";
-        if uol_signer::ct::expected_constant_time(target) && leak {
+        let control = uol_signer::ct::control_of(target).and_then(|c| done.iter().find(|r| r.name == c));
+        if uol_signer::ct::expected_constant_time(target) && uol_signer::ct::leaks(&report, control) {
             failed.push(format!("{} leaks (t = {:.1})", target, report.max_t));
         }
-        if target == "control-leaky-compare" && !leak {
+        if target == "control-leaky-compare" && report.verdict() != "leak" {
             failed.push("the leaky control was not seen: this run measured nothing".to_string());
         }
+        done.push(report);
     }
     if check && !failed.is_empty() {
         for f in &failed {
