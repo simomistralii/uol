@@ -73,6 +73,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("CALLDATA", &["calldata", "données_appel", "donnees_appel", "بيانات_الاستدعاء"]),
     ("MUSIG_KEY", &["musig_key", "clé_musig", "cle_musig", "مفتاح_مشترك"]),
     ("SIGNATURES", &["signatures", "تواقيع"]),
+    ("PATCH", &["patch", "correctif", "رقعة"]),
     ("EXPOSURE", &["exposure", "exposition", "انكشاف"]),
     ("REMEMBER", &["remember", "mémoriser", "memoriser", "احفظ"]),
     ("RECALL", &["recall", "rappeler", "استرجع"]),

@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-310 codes in 52 groups.
+311 codes in 53 groups.
 
 ## ABI
 
@@ -336,6 +336,12 @@ raises, both fail the build.
 | `UOL-PARSE-010` | unexpected {} in an annotation argument | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-011` | an annotation must precede let or fn, found {} | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-012` | expected a positive step budget, found {} | `crates/uol-core/src/parser.rs` |
+
+## PATCH
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-PATCH-001` | {} is larger than 1 MiB, which is not a program UOL patches | `crates/uol-core/src/interp.rs` |
 
 ## PKG
 

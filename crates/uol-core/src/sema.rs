@@ -978,6 +978,7 @@ impl Ctx {
             "REMEMBER" => (2, 2),
             "EXPOSURE" => (2, 2),
             "SIGNATURES" => (2, 2),
+            "PATCH" => (1, 1),
             "RECALL" => (1, 1),
             "REORG" => (2, 2),
             "LOOKALIKE" => (2, 2),

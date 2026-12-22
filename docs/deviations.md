@@ -3940,3 +3940,52 @@ index of an account's transactions, so finding them is the program's part (its
 own history, or `history` with an indexer). Bitcoin and Solana signatures are
 not read, a nonce that is biased without repeating exactly is not found, and
 signatures given off the chain are not seen.
+
+## 105. The seventh crypto agent: `propose_patch`, which proposes and never applies
+
+**What the specification asks.** `agent propose_patch(program)`, self-repair,
+"never self-deploy" (requirement 9); in Phase 4's demonstration an agent finds
+a weakness, proposes a patch, and the patch is certified.
+
+**What this build does.**
+
+- **`patch(program)`** (`correctif`, `رقعة`), allowed in every mode and under
+  `--read-only` because it writes, runs and asks nothing, takes a path to a
+  `.uol` file on this machine (at most 1 MiB, `UOL-PATCH-001` when it cannot be
+  read) or the source itself. A path is the usual form, because a program held
+  in a string literal is itself held to the egress rule, so an endpoint inside
+  it would be refused in the program that holds it. `patch` checks the program
+  as `uol check` does and repairs, one refusal at a time and checking again
+  after each, only the refusals that have one repair keeping the program's
+  meaning:
+  - no `mode` (`UOL-MODE-001`): `mode read` is added, the mode with the least
+    power; a program that then needs more is refused by the next check, and
+    that refusal is left for the person (choosing `sign` is theirs);
+  - an EVM destination with no EIP-55 checksum (`UOL-ADDR-003`): the literal is
+    replaced by the same address with its checksum, which the refusal names;
+  - credentials inside an endpoint (`UOL-SEC-001`): they are removed from the
+    URL, and the change says to give them through `UOL_RPC_AUTH`, without
+    repeating them.
+
+  It returns the patched source, each change in words, the first refusal found,
+  whether the result passes the check, and the refusal it could not repair. A
+  failed checksum (`UOL-ADDR-004`) is never repaired: one wrong character is
+  what a typo or a poisoned address looks like, and only the person knows which
+  address they meant.
+- **`propose_patch(program)`** (`proposer_correctif`, `اقترح_رقعة`) ships with
+  UOL, written in UOL, in mode `audit`. It runs `patch` and returns a verdict
+  (`clean`, `patched`, or `needs you`), the proposal, and `applied: false`.
+
+The proofs: a program with all three defects is repaired in turn and the
+result passes the check, with the credentials gone from both the source and
+the description of the change; without `mode sign`, the repaired program's
+need to sign is left for the person; a failed checksum is left as written; a
+clean program is unchanged; the agent reads a file and leaves it as it was; a
+missing file is refused.
+
+**What it is not.** The "certify" step of the demonstration is the compiler's
+own check of the patched program; `uol certify` remains the person's to run,
+and covers only the arithmetic fragment (section 20 and `docs/limits.md`). Three
+repairs is a short list on purpose: a repair that changes what a program does
+(its mode, a recipient, an amount) is never proposed as mechanical. No agent
+generates code.

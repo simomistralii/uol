@@ -1,0 +1,24 @@
+// propose_patch.uol - the specification's self-repair agent, which never deploys.
+//
+// propose_patch ships with UOL, written in UOL. It checks a program as uol check
+// does, proposes the repairs that keep its meaning (a missing mode, an EVM
+// address with no checksum, credentials inside an endpoint), and checks the
+// result again. It writes nothing and runs nothing: applying the patch is yours.
+// A failed checksum is never repaired: only you know which address you meant.
+mode audit
+
+let r = spawn propose_patch("examples/patch/unchecked.uol")
+if r["status"] != "finished" then
+  print("the agent did not finish: " + r["error"]["code"] + ": " + r["error"]["message"])
+else
+  let v = r["value"]
+  print(v["verdict"] + ", first refusal " + v["found"]["code"])
+  for c in v["changes"] do
+    print("- " + c)
+  end
+  if v["passes_check"] then
+    print("the patched program passes uol check; applied: " + str(v["applied"]))
+  else
+    print("left for you: " + v["remaining"]["code"] + " " + v["remaining"]["message"])
+  end
+end

@@ -144,6 +144,7 @@ Builtin names are localized by the same mechanism:
 | HEALTH | health | santé | صحة |
 | EXPOSURE | exposure | exposition | انكشاف |
 | SIGNATURES | signatures | signatures | تواقيع |
+| PATCH | patch | correctif | رقعة |
 | REMEMBER | remember | mémoriser | احفظ |
 | RECALL | recall | rappeler | استرجع |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
@@ -325,16 +326,17 @@ Status: one construct exists. `agent name(params) mode M budget N ... end` plus
 ceiling, no access to the caller's secrets and no nesting; see
 `docs/deviations.md` section 21 for what is enforced and what is not. An agent
 keeps a memory from one run to the next with `remember(key, value)` and
-`recall(key)`, and a node reaches it through a parameter typed `node`. Six of
-the specification's crypto agents ship with UOL, written in UOL: `watch(address,
+`recall(key)`, and a node reaches it through a parameter typed `node`. The
+seven crypto agents of the specification ship with UOL, written in UOL:
+`propose_patch(program)` (`proposer_correctif`, `اقترح_رقعة`), section 105, `watch(address,
 nodes)` (`surveiller`, `راقب`, the builtin's own spellings), section 102,
 `audit_curve(curves)` (`auditer_courbe`, `دقق_المنحنى`), section 103,
 `detect_attack(node, txs)` (`détecter_attaque`, `اكشف_الهجوم`), section 104,
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
 99, `scam_detector(node, address, known)` (`détecteur_arnaque`,
 `كاشف_الاحتيال`), section 100, and `pqc_migrator(node, addresses)`
-(`migrateur_pqc`, `مهاجر_ما_بعد_الكم`), section 101. `plan`, `act`, scheduling, inter-agent messaging and self-modification are
-still design.
+(`migrateur_pqc`, `مهاجر_ما_بعد_الكم`), section 101. `plan`, `act`, scheduling and inter-agent messaging are still
+design, and no agent modifies a program: `propose_patch` only proposes.
 
 ## 9. Certificate model *(designed, Phase 3)*
 

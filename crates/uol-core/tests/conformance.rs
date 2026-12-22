@@ -2230,6 +2230,7 @@ fn shipped_agents_are_spliced_in_by_name_in_every_language() {
         ("watch", "surveiller", "راقب", "\"x\", [btc]"),
         ("audit_curve", "auditer_courbe", "دقق_المنحنى", "[\"secp256k1\"]"),
         ("detect_attack", "détecter_attaque", "اكشف_الهجوم", "btc, []"),
+        ("propose_patch", "proposer_correctif", "اقترح_رقعة", "\"x\""),
     ] {
         let src = |name: &str| format!("mode read\n{}let r = spawn {}({})\n", node, name, args);
         let a = analyze(&src(en)).unwrap_or_else(|d| panic!("{}", d)).0.to_json();
@@ -2340,4 +2341,62 @@ fn signatures_reads_evm_transactions_only() {
     let ar = parse_ok(&format!("mode read\n{}print(تواقيع(eth, []))", eth)).to_json();
     let en = parse_ok(&format!("mode read\n{}print(signatures(eth, []))", eth)).to_json();
     assert_eq!(en, ar);
+}
+
+#[test]
+fn patch_repairs_only_what_has_one_meaning_preserving_repair() {
+    use uol_core::patch::propose;
+    // no mode, an address with no checksum, credentials in the endpoint: all
+    // three repaired in turn, and the result passes the check
+    let src = r#"node eth = rpc("http://alice:hunter2@127.0.0.1:8545") chain "eth-devnet" network "devnet"
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  let tx = {"to": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "value": 1}
+  let signed = sign(phrase, "eth-devnet", tx)
+}"#;
+    let p = propose(src);
+    assert_eq!(p["found"]["code"], "UOL-MODE-001", "{}", p);
+    // `mode read` is added, and read programs do not sign: left for the person
+    assert_eq!(p["ok"], false);
+    assert_eq!(p["remaining"]["code"], "UOL-MODE-003", "{}", p);
+    let signing = format!("mode sign\n{}", src);
+    let p = propose(&signing);
+    assert_eq!(p["ok"], true, "{}", p);
+    let patched = p["source"].as_str().unwrap();
+    assert!(patched.contains("\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\""), "{}", patched);
+    assert!(patched.contains("\"http://127.0.0.1:8545\""), "{}", patched);
+    assert!(!patched.contains("hunter2"));
+    let changes = p["changes"].to_string();
+    assert!(!changes.contains("hunter2"), "the credentials are not repeated: {}", changes);
+    assert!(changes.contains("UOL_RPC_AUTH"));
+    assert!(analyze(patched).is_ok());
+    // a failed checksum is never repaired
+    let typo = signing.replace("0x70997970c51812dc3a010c7d01b50e0d17dc79c8", "0x70997970C51812dc3A010C7d01b50e0d17dc79c9");
+    let p = propose(&typo.replace("alice:hunter2@", ""));
+    assert_eq!((p["ok"].clone(), p["remaining"]["code"].clone()), (json!(false), json!("UOL-ADDR-004")), "{}", p);
+    assert!(p["source"].as_str().unwrap().contains("0x70997970C51812dc3A010C7d01b50e0d17dc79c9"));
+    // a clean program is left as it is
+    let p = propose("mode read\nprint(1)");
+    assert_eq!((p["ok"].clone(), p["changed"].clone()), (json!(true), json!(false)));
+}
+
+#[test]
+fn propose_patch_reads_a_file_and_applies_nothing() {
+    let dir = std::env::temp_dir().join(format!("uol-patch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("p.uol");
+    std::fs::write(&file, "print(1)\n").unwrap();
+    let src = format!("mode audit\nlet r = spawn propose_patch(\"{}\")\nprint(r[\"value\"][\"verdict\"])\nprint(r[\"value\"][\"applied\"])", file.display());
+    let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["patched", "false"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "print(1)\n", "the file is not written");
+    let missing = format!("mode audit\nprint(patch(\"{}\"))", dir.join("none.uol").display());
+    let (program, _) = analyze(&missing).unwrap();
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-PATCH-001");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -17,6 +17,7 @@ const AGENTS: &[(&str, &str, &str, &str)] = &[
     ("pqc_migrator", "migrateur_pqc", "مهاجر_ما_بعد_الكم", include_str!("stdlib/pqc_migrator.uol")),
     ("audit_curve", "auditer_courbe", "دقق_المنحنى", include_str!("stdlib/audit_curve.uol")),
     ("detect_attack", "détecter_attaque", "اكشف_الهجوم", include_str!("stdlib/detect_attack.uol")),
+    ("propose_patch", "proposer_correctif", "اقترح_رقعة", include_str!("stdlib/propose_patch.uol")),
     // `watch` is also a builtin: its three spellings are one keyword, which the
     // parser reads as this agent's name after `agent` and `spawn`
     ("watch", "surveiller", "راقب", include_str!("stdlib/watch.uol")),
