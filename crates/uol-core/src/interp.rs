@@ -1176,6 +1176,12 @@ impl<'a> Interp<'a> {
                 None => value,
             });
         }
+        // A function sees the program's top level and its own names, never
+        // its caller's: the caller's scopes are set aside for the call. Without
+        // this, `fee` in a function meant the caller's `fee` when it had one,
+        // and the program's otherwise.
+        let caller_scopes = self.scopes.split_off(1.min(self.scopes.len()));
+        let caller_types = self.types.split_off(1.min(self.types.len()));
         self.push_scope();
         for ((p, v), ty) in def.params.iter().zip(bound).zip(def.types.iter()) {
             self.declare(p, v);
@@ -1184,7 +1190,11 @@ impl<'a> Interp<'a> {
             }
         }
         let flow = self.exec_block(&def.body);
-        self.pop_scope();
+        // a refusal may leave scopes the body pushed: the function's own go
+        self.scopes.truncate(1);
+        self.types.truncate(1);
+        self.scopes.extend(caller_scopes);
+        self.types.extend(caller_types);
         let (value, returned) = match flow? {
             Flow::Return(v) => (v, true),
             _ => (Value::Null, false),

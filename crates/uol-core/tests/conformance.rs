@@ -2703,3 +2703,30 @@ fn a_declared_type_is_checked_where_the_value_is_bound() {
         assert_eq!(d.code, "UOL-TYPE-001", "{}", src);
     }
 }
+
+#[test]
+fn a_function_sees_the_top_level_and_its_own_names_never_its_callers() {
+    // with dynamic scoping, f read g's parameter `fee` instead of the program's
+    assert_eq!(
+        run("mode audit\nlet fee = 1\nfn f() -> int\n  return fee\nend\nfn g(fee: int) -> int\n  return f()\nend\nprint(g(500))\nprint(f())"),
+        vec!["1", "1"]
+    );
+    // a function still changes the top level, and its caller's names are back after it
+    assert_eq!(
+        run("mode audit\nlet total = 0\nfn add(n: int) -> int\n  total = total + n\n  return total\nend\nfn twice(total: int) -> int\n  add(1)\n  return total\nend\nprint(twice(40))\nprint(total)"),
+        vec!["40", "1"]
+    );
+    // and a refusal inside a function leaves the caller's names in place
+    assert_eq!(
+        run("mode audit\nfn bad(n: int) -> int\n  return n / 0\nend\nlet x = 7\ntry\n  let y = 3\n  print(bad(1))\ncatch e\n  print(e[\"code\"])\nend\nprint(x)"),
+        vec!["UOL-RUN-013", "7"]
+    );
+}
+
+#[test]
+fn a_function_is_declared_once() {
+    let d = analyze("mode audit\nfn f() -> int\n  return 1\nend\nfn f() -> int\n  return 2\nend\nprint(f())")
+        .expect_err("two definitions");
+    assert_eq!(d.code, "UOL-NAME-006");
+    assert_eq!(d.line, 5);
+}

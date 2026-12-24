@@ -712,7 +712,7 @@ class Codegen(unittest.TestCase):
             ("let g = 5\nfn f(n: int) -> int\n  return n + g\nend\nprint(f(1))", "UOL-CODEGEN-013"),
             ("fn f(n: int) -> int\n  return n\nend\nprint(f(true))", "UOL-CODEGEN-025"),
             ("fn f(n: int) -> int\n  return n > 1\nend\nprint(f(2))", "UOL-CODEGEN-025"),
-            ("fn f() -> int\n  return 1\nend\nfn f() -> int\n  return 2\nend\nprint(f())", "UOL-CODEGEN-024"),
+            ("fn f() -> int\n  return 1\nend\nfn f() -> int\n  return 2\nend\nprint(f())", "UOL-NAME-006"),
         ]
         for body, code in refused:
             built, _, _ = self._wasm("refused", body)
