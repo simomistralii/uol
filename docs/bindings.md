@@ -106,6 +106,45 @@ code, so a call is as fast as the JavaScript target is, and the values are
 whatever the JavaScript target computes. Both are diffed against the interpreter
 in CI, which is what keeps that from becoming a divergence.
 
+## Go
+
+```console
+$ cargo build                      # builds target/debug/libuol_abi.so
+```
+
+```go
+import uol "github.com/simomistralii/uol/bindings/go"
+
+module, err := uol.Load("examples/bindings.uol")
+if err != nil {
+	return err // a *uol.Error with .Code, .Message and .Line
+}
+defer module.Close()
+
+sum, err := module.Call("add", 2, 3)             // int64(5), nil
+greeting, err := module.Call("greet", "world")   // "hello, world", nil
+total, err := module.Call("total", []int{1, 2, 3, 4}) // int64(10), nil
+module.Mode()                                    // "audit"
+module.Functions()                               // [{add [{a int} {b int}] int} ...]
+```
+
+The package is cgo over the same five functions the Python package uses. It
+opens the library at run time (`UOL_ABI`, or `target/debug` and `target/release`
+of the checkout it sits in), so a Go program builds without the library and
+says `UOL-BIND-000` if it is missing when it runs.
+
+What crosses the boundary: `nil`, `bool`, every integer type (a `uint64` that
+does not fit an `int64` is refused), finite floats, strings, slices and arrays,
+and maps with string keys. Bytes, structs, channels, functions, maps with other
+keys and a float that is not finite are refused with `UOL-BIND-001` before the
+call. A result's integers are `int64`, its other numbers `float64`, its lists
+`[]any` and its maps `map[string]any`.
+
+A `Module` may be shared between goroutines: calls into one module are
+serialised, and each call and the read of its error stay on one OS thread,
+because the library keeps its last error per thread. After `Close`, a call is
+refused with `UOL-BIND-002`.
+
 ## How it is proven
 
 * `cargo test -p uol-abi` exercises the ABI directly: a call returns its value,
@@ -120,7 +159,12 @@ in CI, which is what keeps that from becoming a divergence.
   against themselves. It does the same for the JavaScript module: it builds
   `--exports`, imports it under node, and compares the returned values with the
   interpreter's output, including the arity code.
-* Both run in CI on every push. A binding nobody executed would be a claim.
+* `bindings/go` has its own tests, run in CI with the race detector
+  (`go test -race`): they run the same calls through `uol run` and compare
+  the printed values, check that the interpreter's codes and the boundary's
+  arrive unchanged, refuse each Go value with no UOL type, and call one module
+  from eight goroutines at once.
+* All of them run in CI on every push. A binding nobody executed would be a claim.
 
 ## The ABI, if you are writing a binding for another language
 
@@ -146,6 +190,8 @@ one to one.
 
 * Kotlin and Swift: no toolchain in this environment, so they refuse by name
   rather than shipping as code nobody has run.
+* Go on Windows: the package opens the library with `dlopen`, which is POSIX.
+  Linux and macOS are what it is written for, and Linux is what CI runs.
 * Thread safety: one module is one interpreter, and the ABI does not lock it.
   Call a module from one thread, or give each thread its own module.
 * A module-level `print` is refused, so there is no captured-output channel to

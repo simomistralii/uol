@@ -33,6 +33,14 @@ jobs:
         run: cargo test
       - name: test sidecar, crypto, pcc and end to end
         run: python3 -m unittest discover -s tests -v
+      - name: test the Go package against target/debug
+        # the runner's own Go; the package has no dependency to fetch
+        working-directory: bindings/go
+        run: |
+          go version
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 -v ./...
       - name: sbom is deterministic
         run: |
           python3 scripts/sbom.py /tmp/sbom-a.json
