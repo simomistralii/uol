@@ -509,6 +509,8 @@ struct Emitter {
     /// checks the interpreter runs after every iteration
     loops: Vec<LoopCtx>,
     in_main: bool,
+    /// the function being emitted, and its result type
+    current: Option<(String, Ty)>,
     /// helpers are emitted only when the program uses them, so the output
     /// compiles under -Wall -Wextra -Werror without unused-function warnings
     uses_float: bool,
@@ -544,6 +546,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         fns: HashMap::new(),
         loops: Vec::new(),
         in_main: false,
+        current: None,
         uses_float: false,
         uses_div: false,
         uses_mod: false,
@@ -736,7 +739,7 @@ impl Emitter {
     }
 
     fn function(&mut self, stmt: &Stmt) -> Result<()> {
-        let Stmt::Fn { name, params, body, .. } = stmt else { unreachable!() };
+        let Stmt::Fn { name, params, body, ret, .. } = stmt else { unreachable!() };
         let sig = self.fns.get(name).expect("pre-pass").clone();
         // the body is its own function, and `uol_fn_<name>` wraps it with the
         // call count the interpreter keeps (UOL-RUN-016)
@@ -752,13 +755,28 @@ impl Emitter {
         signature.push_str(") {");
         self.line(&signature);
         self.indent += 1;
+        // a parameter the body never reads is still a parameter: -Werror would
+        // reject the C for it, as for an unread let
+        for (index, (param, _)) in params.iter().enumerate() {
+            self.line(&format!("(void)p_{}_{};", sanitize(param), index));
+        }
         self.loops.clear();
         self.in_main = false;
+        self.current = Some((name.clone(), sig.ret));
         for inner in body {
             self.stmt(inner)?;
         }
-        // a function that falls off its end still has to return its type
+        // a function that falls off its end still has to return its type; one
+        // whose result type is declared stops there, as the interpreter refuses
+        // it (UOL-TYPE-003)
         if !matches!(body.last(), Some(Stmt::Return(..))) {
+            if let Some(t) = ret {
+                self.line(&format!(
+                    "fprintf(stderr, \"UOL-TYPE-003: {} is declared to return {} and ends without a return\\n\"); exit(1);",
+                    name.replace(['"', '\\'], ""),
+                    t.replace(['"', '\\'], "")
+                ));
+            }
             match sig.ret {
                 Ty::Int => self.line("return 0;"),
                 Ty::Float => self.line("return 0.0;"),
@@ -816,6 +834,14 @@ impl Emitter {
                                 *line,
                             )
                         })?;
+                        if declared_ty == Ty::Float && inferred == Ty::Int {
+                            // an Int given to a Float widens, as the interpreter
+                            // widens it (UOL-TYPE-003 names the other cases)
+                            let c = self.declare(name, Ty::Float);
+                            self.line(&format!("double {} = (double)({});", c, text));
+                            self.line(&format!("(void){};", c));
+                            return Ok(());
+                        }
                         if declared_ty != inferred {
                             return Err(refuse(
                                 "UOL-CODEGEN-025",
@@ -847,6 +873,10 @@ impl Emitter {
                         refuse("UOL-CODEGEN-013", format!("{} is assigned but never declared here", name), *line)
                     })?
                     .clone();
+                if declared == Ty::Float && ty == Ty::Int {
+                    self.line(&format!("{} = (double)({});", c, text));
+                    return Ok(());
+                }
                 if declared != ty {
                     return Err(refuse(
                         "UOL-CODEGEN-025",
@@ -1015,6 +1045,20 @@ impl Emitter {
                                 format!("main returns an int, and this returns a {}", ty.c()),
                                 *line,
                             ));
+                        }
+                        let mut text = text;
+                        if let (false, Some((f, want))) = (self.in_main, self.current.clone()) {
+                            if want == Ty::Float && ty == Ty::Int {
+                                text = format!("(double)({})", text);
+                            } else if want != ty {
+                                // a C compiler would reject the function; the
+                                // interpreter refuses it with UOL-TYPE-003
+                                return Err(refuse(
+                                    "UOL-CODEGEN-025",
+                                    format!("{} returns {} and this returns a {}", f, want.c(), ty.c()),
+                                    *line,
+                                ));
+                            }
                         }
                         self.line(&format!("return {};", text));
                     }
@@ -1318,8 +1362,10 @@ impl Emitter {
                 let ret = sig.ret;
                 let mut parts: Vec<String> = Vec::new();
                 for (arg, want) in args.iter().zip(sig.params.iter()) {
-                    let (text, got) = self.expr(arg)?;
-                    if got != *want {
+                    let (mut text, got) = self.expr(arg)?;
+                    if *want == Ty::Float && got == Ty::Int {
+                        text = format!("(double)({})", text);
+                    } else if got != *want {
                         return Err(refuse(
                             "UOL-CODEGEN-026",
                             format!("{} wants a {} here and got a {}", name, want.c(), got.c()),

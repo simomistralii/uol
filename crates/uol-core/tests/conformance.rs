@@ -2675,3 +2675,31 @@ fn an_int_that_would_pass_64_bits_is_refused_never_wrapped() {
         vec!["9223372036854775807", "-9223372030926249001", "0", "-9223372036854775808"]
     );
 }
+
+#[test]
+fn a_declared_type_is_checked_where_the_value_is_bound() {
+    for (src, what) in [
+        ("let x: int = \"a\"", "x is declared int and is given a Str"),
+        ("let x: int = 1\nx = \"s\"", "x is declared int and is given a Str"),
+        ("let x: int = 2.0", "is given a Float"),
+        ("fn f(n: str) -> int\n  return 1\nend\nprint(f(1))", "argument 1 of f (n) is declared str and is given an Int"),
+        ("fn f(n: int) -> str\n  return n\nend\nprint(f(1))", "f is declared to return str and returns an Int"),
+        ("fn f(n: int) -> int\n  if n > 0 then\n    return 1\n  end\nend\nprint(f(-1))", "ends without a return"),
+        ("fn f(n: int) -> int\n  n = true\n  return n\nend\nprint(f(1))", "n is declared int and is given a Bool"),
+    ] {
+        let d = run_err(&format!("mode audit\n{}", src));
+        assert_eq!(d.code, "UOL-TYPE-003", "{}", src);
+        assert!(d.message.contains(what), "{}: {}", src, d.message);
+    }
+    // an Int given to a Float widens, a new untyped let shadows a typed one, and
+    // the nominal types name what a value is for without a value check here
+    assert_eq!(
+        run("mode audit\nlet x: float = 1\nprint(type(x))\nlet y: int = 1\nif true then\n  let y = \"s\"\n  print(y)\nend\nlet a: Address = \"0x0\"\nprint(a)"),
+        vec!["Float", "s", "0x0"]
+    );
+    // a misspelt type on a parameter or a result is refused before anything runs
+    for src in ["fn f(n: integer) -> int\n  return n\nend", "fn f(n: int) -> strng\n  return \"\"\nend"] {
+        let d = analyze(&format!("mode audit\n{}", src)).expect_err("a misspelt type");
+        assert_eq!(d.code, "UOL-TYPE-001", "{}", src);
+    }
+}

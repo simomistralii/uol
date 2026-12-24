@@ -92,8 +92,15 @@ is a property a reader can check by reading one line.
 
 ## 5. Type names
 
-Every name in the owner's list is recognised by the type checker. Implemented
-types are enforced. Types that are recognised but not implemented are refused
+Every name in the owner's list is recognised by the type checker, on a `let`,
+a parameter and a function's result alike. The value types (`Int`, `Float`,
+`Str`, `Bool`, `List`, `Map`, `Node`) are enforced where a value is bound: a
+`let`, a later assignment to it, each argument of a call and what a function
+returns, including a function with a declared result that ends without a
+`return`. A value of another type is refused with `UOL-TYPE-003`; an Int given
+to a `Float` widens, as arithmetic does. The nominal types (`Address`,
+`Signature`, ...) name what a value is for; the builtins that take one check its
+contents. Types that are recognised but not implemented are refused
 with `UOL-TYPE-002`, whose message says the type exists in the specification and
 is not implemented in this build. `uol types` prints the two lists.
 

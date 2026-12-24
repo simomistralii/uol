@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-321 codes in 54 groups.
+322 codes in 54 groups.
 
 ## ABI
 
@@ -566,6 +566,7 @@ raises, both fail the build.
 | --- | --- | --- |
 | `UOL-TYPE-001` | unknown type {:?} | `crates/uol-core/src/sema.rs` |
 | `UOL-TYPE-002` | type {:?} is declared in the specification but not implemented in this build | `crates/uol-core/src/sema.rs` |
+| `UOL-TYPE-003` | {} and is given a Float | `crates/uol-core/src/codegen_js.rs` |
 
 ## TYPED
 
