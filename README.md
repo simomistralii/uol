@@ -58,10 +58,8 @@ $ ./target/release/uol run examples/wallet.en.uol --nodes nodes.toml
 
 A module can also be called from another language in process, with the same
 checks and the same error codes: `import uol; uol.load("examples/bindings.uol").add(2, 3)`
-returns `5` in Python, and `uol build examples/bindings.uol --target js --exports`
-gives Node an ES module whose `add(2, 3)` is also `5`; in Go,
-`uol.Load("examples/bindings.uol")` and `module.Call("add", 2, 3)` return
-`int64(5)`. See
+returns `5` in Python, `module.Call("add", 2, 3)` returns `int64(5)` in Go, and `uol build
+examples/bindings.uol --target js --exports` gives Node an ES module whose `add(2, 3)` is also `5`. See
 [`docs/bindings.md`](docs/bindings.md).
 
 A program with no chain, no key and no network can also be compiled instead of
