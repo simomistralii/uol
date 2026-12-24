@@ -652,6 +652,49 @@ class Codegen(unittest.TestCase):
             self.assertNotEqual(built.returncode, 0, body)
             self.assertIn(code, built.stderr, body)
 
+    def test_a_deep_program_is_refused_with_a_code_never_a_crash(self):
+        """The debug binary is the one with the largest frames: if it refuses
+        these with a code, the release one does too."""
+        down = ("fn down(n: int) -> int\n  if n == 0 then\n    return 0\n  end\n"
+                "  return 1 + down(n - 1)\nend\n")
+        ok = run_uol("run", self.write_numeric("down", down + "print(down(999))"))
+        self.assertEqual(ok.stdout, "999\n")
+        cases = [
+            ("calls", down + "print(down(1000))", "UOL-RUN-016"),
+            ("forever", "fn f(n: int) -> int\n  return f(n + 1)\nend\nprint(f(0))", "UOL-RUN-016"),
+            # each call nests 450 sums: the nesting across calls is what is counted
+            ("nested", "fn f(n: int) -> int\n  if n == 0 then\n    return 0\n  end\n  return "
+                       + "(0 + " * 450 + "f(n - 1)" + ")" * 450 + "\nend\nprint(f(999))", "UOL-RUN-016"),
+            ("negations", "print(" + "-" * 20000 + "1)", "UOL-PARSE-013"),
+            ("sum", "print(" + " + ".join(["1"] * 100000) + ")", "UOL-PARSE-013"),
+            ("blocks", "if true then\n" * 1001 + "print(1)\n" + "end\n" * 1001, "UOL-PARSE-013"),
+        ]
+        for name, body, code in cases:
+            proc = run_uol("run", self.write_numeric(name, body), expect_ok=False)
+            self.assertEqual(proc.returncode, 1, "%s: %s" % (name, proc.stderr[-300:]))
+            self.assertIn(code, proc.stderr, name)
+        # a long sum under the limit is still a program, and quick to check
+        proc = run_uol("run", self.write_numeric("sum999", "print(" + " + ".join(["1"] * 999) + ")"))
+        self.assertEqual(proc.stdout, "999\n")
+
+    def test_two_functions_that_call_each_other_compile_to_c(self):
+        """Each C function has a prototype, so a body may call one defined after it."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        body = ("fn even(n: int) -> bool\n  if n == 0 then\n    return true\n  end\n  return odd(n - 1)\nend\n"
+                "fn odd(n: int) -> bool\n  if n == 0 then\n    return false\n  end\n  return even(n - 1)\nend\n"
+                "print(even(10))\nprint(odd(7))\nprint(odd(998))")
+        source = self.write_numeric("mutual", body)
+        interpreted = run_uol("run", source).stdout
+        target = os.path.join(self.dir, "mutual.c")
+        run_uol("build", source, "--target", "c", "--out", target)
+        binary = os.path.join(self.dir, "mutual")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", binary, target],
+                                  capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        self.assertEqual(subprocess.run([binary], capture_output=True, text=True, timeout=60).stdout, interpreted)
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")

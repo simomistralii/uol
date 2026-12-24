@@ -53,6 +53,23 @@ static ALLOC: uol_signer::memory::ZeroOnFree = uol_signer::memory::ZeroOnFree::s
 fn main() -> ExitCode {
     // no core file and no other process reading this one's memory (Linux)
     uol_signer::memory::harden();
+    // Everything runs on a thread with a stack sized for the deepest program the
+    // parser and the interpreter accept (UOL-PARSE-013, UOL-RUN-016), so a deep
+    // program is refused with a code in a debug build as in a release one,
+    // instead of aborting on the main thread's smaller stack.
+    match std::thread::Builder::new()
+        .name("uol".to_string())
+        .stack_size(uol_core::interp::STACK_BYTES)
+        .spawn(real_main)
+    {
+        Ok(handle) => handle.join().unwrap_or_else(|_| ExitCode::from(1)),
+        // a machine that will not reserve the stack still runs the program, on
+        // this thread: the limits hold, only the deepest programs may not fit
+        Err(_) => real_main(),
+    }
+}
+
+fn real_main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     // --locale en|fr|ar can stand anywhere: it changes how a refusal is
     // explained, never what the program does, so it is taken out here

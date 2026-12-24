@@ -254,6 +254,29 @@ pub struct Interp<'a> {
     /// how many `secure { ... }` blocks enclose the statement running now: a
     /// mnemonic reaches `watch` only inside one, checked again at run time
     secure_depth: usize,
+    /// how many user function calls are running, and how many expressions and
+    /// blocks are being evaluated inside one another: a program that recurses
+    /// without end is refused (`UOL-RUN-016`) before it exhausts the stack,
+    /// which would abort the process with no code and no line
+    calls: usize,
+    nesting: usize,
+}
+
+/// The deepest chain of user function calls a program may make.
+pub const MAX_CALL_DEPTH: usize = 1000;
+/// The deepest nesting of expressions and blocks the interpreter evaluates at
+/// once, calls included. The entry points run on a thread with a stack sized
+/// for it (`STACK_BYTES`).
+pub const MAX_NESTING: usize = 20_000;
+/// The stack the `uol` command and the C ABI give the thread that runs a
+/// program: enough for `MAX_NESTING` frames in a debug build, with room left.
+/// It is reserved, not committed: pages are touched only as deep as a program
+/// goes.
+pub const STACK_BYTES: usize = 1 << 30;
+
+fn too_deep(what: String) -> Diagnostic {
+    Diagnostic::new("UOL-RUN-016", what, 1, 1)
+        .with_hint("a recursion needs a case that stops it; a loop with while does the same work without nesting")
 }
 
 impl<'a> Interp<'a> {
@@ -294,6 +317,8 @@ impl<'a> Interp<'a> {
             trace: None,
             output: Vec::new(),
             secure_depth: 0,
+            calls: 0,
+            nesting: 0,
         }
     }
 
@@ -390,6 +415,17 @@ impl<'a> Interp<'a> {
     }
 
     fn exec_block(&mut self, stmts: &[Stmt]) -> Result<Flow> {
+        self.nesting += 1;
+        if self.nesting > MAX_NESTING {
+            self.nesting -= 1;
+            return Err(too_deep(format!("blocks and expressions nested more than {} deep", MAX_NESTING)));
+        }
+        let flow = self.exec_block_inner(stmts);
+        self.nesting -= 1;
+        flow
+    }
+
+    fn exec_block_inner(&mut self, stmts: &[Stmt]) -> Result<Flow> {
         for stmt in stmts {
             // a refusal raised without a position takes the line of the
             // statement that raised it: the innermost one, since it is set first
@@ -714,6 +750,17 @@ impl<'a> Interp<'a> {
     }
 
     fn eval(&mut self, e: &Expr) -> Result<Value> {
+        self.nesting += 1;
+        if self.nesting > MAX_NESTING {
+            self.nesting -= 1;
+            return Err(too_deep(format!("blocks and expressions nested more than {} deep", MAX_NESTING)));
+        }
+        let value = self.eval_inner(e);
+        self.nesting -= 1;
+        value
+    }
+
+    fn eval_inner(&mut self, e: &Expr) -> Result<Value> {
         match e {
             Expr::Int(v) => Ok(Value::Int(*v)),
             Expr::Float(v) => Ok(Value::Float(*v)),
@@ -969,6 +1016,19 @@ impl<'a> Interp<'a> {
     }
 
     fn call_fn(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
+        if self.calls >= MAX_CALL_DEPTH {
+            return Err(too_deep(format!(
+                "{} is called more than {} calls deep",
+                name, MAX_CALL_DEPTH
+            )));
+        }
+        self.calls += 1;
+        let value = self.call_fn_inner(name, args);
+        self.calls -= 1;
+        value
+    }
+
+    fn call_fn_inner(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
         let def = match self.functions.get(name) {
             Some(d) => FnDef { params: d.params.clone(), body: d.body.clone() },
             None => {

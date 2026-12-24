@@ -286,6 +286,7 @@ impl Emitter {
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __int_zero = (v) => v === 0 ? 0 : v;  // an Int zero is 0, never -0");
+        self.line(&format!("let __calls = 0; const __enter_call = (name) => {{ if (__calls >= {}) {{ __loop_fail(\"UOL-RUN-016: \" + name + \" is called more than {} calls deep\"); }} __calls += 1; }};", crate::interp::MAX_CALL_DEPTH, crate::interp::MAX_CALL_DEPTH));
         self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");
@@ -435,11 +436,19 @@ impl Emitter {
                     ));
                     self.exported.push((js.clone(), name.clone(), params.len()));
                 }
+                // the interpreter refuses a chain of more than MAX_CALL_DEPTH
+                // calls (UOL-RUN-016); so does this target, and the count is
+                // given back however the call ends
+                self.line(&format!("__enter_call({:?});", name));
+                self.line("try {");
+                self.indent += 1;
                 self.push();
                 for stmt in body {
                     self.stmt(stmt)?;
                 }
                 self.pop();
+                self.indent -= 1;
+                self.line("} finally { __calls -= 1; }");
                 self.indent -= 1;
                 self.line("}");
                 self.pop();

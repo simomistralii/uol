@@ -4359,3 +4359,56 @@ types the source leaves unknown (an untyped parameter): it cannot tell an
 integral float from an Int there. Amounts larger than an Int, such as wei, are
 written as strings of digits, as `tx` and `budget` take them, and are not
 affected.
+
+## 116. A program too deep is refused with a code, never a crash
+
+**What was wrong.** A recursion without a case that stops it, such as
+`fn f(n: int) -> int` that returns `f(n + 1)`, ran until the stack was gone and
+the process aborted with "has overflowed its stack": no code, no line, and the
+same abort in a host that loaded the module through the bindings. The debug
+build aborted below 200 calls, the release one near 2,000, so the same program
+answered differently in the two. A source nested a few thousand deep (`(((...)))`,
+or a sum of many thousands of terms) aborted the parser the same way, and
+checking 5,000 nested negations took eight seconds. In the C target, two
+functions that called each other did not compile, because a body could call only
+a function defined above it.
+
+**What this build does.**
+
+- **Calls:** a chain of more than 1,000 user function calls is refused with
+  `UOL-RUN-016`, naming the function. The C and JavaScript targets keep the same
+  count and stop with the same code (`tests/test_conformance_runtime.py` has the
+  case), so a compiled program does not run where the interpreter refuses.
+- **Nesting in the source:** a construct nested more than 1,000 deep is refused
+  when it is parsed, with `UOL-PARSE-013` and its line and column. Parentheses
+  add no level; an operator, an index, a field, a unary minus or `not`, and a
+  block do. A chain of one operator counts one level per operator, so a sum of
+  more than 1,000 terms is refused too (`a + b + ... + z` up to 1,000 is a
+  program). Every pass over the tree (the checks, the types, the interpreter and
+  the three backends) is bounded by this, and checking stays fast.
+- **Nesting while running:** the interpreter counts the expressions and blocks
+  it is evaluating inside one another, calls included, and refuses past 20,000
+  with `UOL-RUN-016`. This is the one limit the compiled targets do not share:
+  it is reached only by a program that nests hundreds of operators inside each
+  of hundreds of nested calls, and a native stack holds that.
+- **The stack:** `uol` runs everything on a thread whose stack is reserved at
+  one gigabyte (`STACK_BYTES`), and the C library runs each load and each call
+  on such a thread too, whatever the caller's thread is (a Go or Python thread).
+  The memory is reserved, not used: pages are touched only as deep as a program
+  goes. If the machine will not reserve it, the work runs on the caller's thread
+  and the limits above still hold. So the debug and release builds refuse the
+  same programs, with the same codes.
+- **C:** each function has a prototype before any body, so functions may call
+  each other in any order.
+
+**The proofs.** The debug binary, whose frames are the largest, refuses an
+endless recursion, 1,000 calls, 450 sums nested in each of 999 calls, 20,000
+negations, a sum of 100,000 terms and 1,001 nested `if`s, each with its code and
+exit status 1, and still runs 999 calls and a sum of 999 terms. The Python
+bindings refuse an endless recursion with `UOL-RUN-016`, then keep using the
+module, and refuse a deep source at load with `UOL-PARSE-013`. The runtime
+conformance table runs `UOL-RUN-015` and `UOL-RUN-016` through the interpreter,
+the C binary and node. A test compiles two functions that call each other to C.
+
+**What it is not.** The limits are fixed numbers, not settings. A recursion that
+needs more than 1,000 calls is written as a `while` loop.

@@ -594,6 +594,24 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
 
 
     // functions first, so a call can appear before the definition
+    if !emitter.fns.is_empty() {
+        emitter.out.push_str("static int __uol_calls = 0;\n\n");
+        // a prototype for each function, so that a body may call any of them,
+        // itself included, before its definition
+        let mut names: Vec<&String> = emitter.fns.keys().collect();
+        names.sort();
+        for name in names {
+            let sig = &emitter.fns[name];
+            let params: Vec<&str> = sig.params.iter().map(|ty| ty.c()).collect();
+            emitter.out.push_str(&format!(
+                "{} uol_fn_{}({});\n",
+                sig.ret.c(),
+                sanitize(name),
+                if params.is_empty() { "void".to_string() } else { params.join(", ") }
+            ));
+        }
+        emitter.out.push('\n');
+    }
     for stmt in &program.body {
         if let Stmt::Fn { .. } = stmt {
             emitter.function(stmt)?;
@@ -720,7 +738,9 @@ impl Emitter {
     fn function(&mut self, stmt: &Stmt) -> Result<()> {
         let Stmt::Fn { name, params, body, .. } = stmt else { unreachable!() };
         let sig = self.fns.get(name).expect("pre-pass").clone();
-        let mut signature = format!("{} uol_fn_{}(", sig.ret.c(), sanitize(name));
+        // the body is its own function, and `uol_fn_<name>` wraps it with the
+        // call count the interpreter keeps (UOL-RUN-016)
+        let mut signature = format!("static {} uol_fn_{}__body(", sig.ret.c(), sanitize(name));
         self.scopes.push(HashMap::new());
         let mut args: Vec<String> = Vec::new();
         for (index, ((param, _), ty)) in params.iter().zip(sig.params.iter()).enumerate() {
@@ -750,6 +770,29 @@ impl Emitter {
         self.indent -= 1;
         self.line("}");
         self.scopes.pop();
+        let names: Vec<String> = params
+            .iter()
+            .enumerate()
+            .map(|(index, (param, _))| format!("p_{}_{}", sanitize(param), index))
+            .collect();
+        self.line(&format!("{} uol_fn_{}({}) {{", sig.ret.c(), sanitize(name), args.join(", ")));
+        self.line(&format!(
+            "    if (__uol_calls >= {}) {{ fprintf(stderr, \"UOL-RUN-016: {} is called more than {} calls deep\\n\"); exit(1); }}",
+            crate::interp::MAX_CALL_DEPTH,
+            name.replace('\\', "").replace('"', ""),
+            crate::interp::MAX_CALL_DEPTH
+        ));
+        self.line("    __uol_calls += 1;");
+        self.line(&format!(
+            "    {} result = uol_fn_{}__body({});",
+            sig.ret.c(),
+            sanitize(name),
+            names.join(", ")
+        ));
+        self.line("    __uol_calls -= 1;");
+        self.line("    return result;");
+        self.line("}");
+        self.line("");
         Ok(())
     }
 
