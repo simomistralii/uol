@@ -1441,7 +1441,9 @@ impl Emitter {
                             Ty::Bool => "Bool",
                             _ => "List",
                         };
-                        (c_string(name), Ty::Str)
+                        // the argument is still evaluated, as the interpreter
+                        // evaluates it: type(1 / 0) is a division by zero
+                        (format!("((void)({}), {})", text, c_string(name)), Ty::Str)
                     }
                 }
             }

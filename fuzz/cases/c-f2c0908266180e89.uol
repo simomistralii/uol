@@ -1,0 +1,2 @@
+mode audit
+print(type(-1))

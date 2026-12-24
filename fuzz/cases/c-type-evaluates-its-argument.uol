@@ -1,0 +1,4 @@
+// type() evaluates its argument: a division by zero is still one
+mode audit
+print(type(7 / 2))
+print(type(1 / 0))
