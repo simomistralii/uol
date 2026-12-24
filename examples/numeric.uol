@@ -1,5 +1,6 @@
-// numeric.uol - the subset the WebAssembly backend compiles: 64-bit integers,
-// arithmetic, comparisons, if, while, assignment and print.
+// numeric.uol - the subset the WebAssembly backend compiles: 64-bit integers
+// and booleans, checked arithmetic, comparisons, if, while, assignment, print,
+// and functions of Ints and Bools that call each other and themselves.
 //
 //   uol run examples/numeric.uol
 //   uol build examples/numeric.uol --target wasm --out /tmp/numeric.wasm
@@ -7,8 +8,8 @@
 //     new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync("/tmp/numeric.wasm")),
 //       {env:{print:(v)=>console.log(String(v))}}).exports.run()'
 //
-// Both print the same numbers. A string, a float, a list, a function or a node
-// is refused by code: this backend has no memory model for them yet.
+// Both print the same numbers. A string, a float, a list or a node is refused
+// by code: this backend has no memory model for them yet.
 mode audit
 let a = 6
 let b = 7
@@ -22,4 +23,40 @@ if a > b then
   print(1)
 else
   print(0)
+end
+
+fn fib(n: int) -> int
+  if n < 2 then
+    return n
+  end
+  return fib(n - 1) + fib(n - 2)
+end
+
+fn gcd(a: int, b: int) -> int
+  while b != 0 do
+    let t = b
+    b = a % b
+    a = t
+  end
+  return a
+end
+
+fn is_even(n: int) -> bool
+  if n == 0 then
+    return true
+  end
+  return is_odd(n - 1)
+end
+
+fn is_odd(n: int) -> bool
+  if n == 0 then
+    return false
+  end
+  return is_even(n - 1)
+end
+
+print(fib(20))
+print(gcd(1071, 462))
+if is_even(10) and is_odd(7) then
+  print(1)
 end

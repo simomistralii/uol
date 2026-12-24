@@ -833,7 +833,7 @@ What it does **not** compile, each refused by code rather than dropped:
 
 | construct | code | why |
 | --- | --- | --- |
-| a function | `UOL-CODEGEN-011` | a function type and a frame per call |
+| a function (superseded: section 117) | `UOL-CODEGEN-011` | a function type and a frame per call |
 | a string, float, list, map, `for` | `UOL-CODEGEN-012` | a linear-memory model: allocation, a calling convention, and a formatter that reproduces `print` byte for byte |
 | a name with no local slot | `UOL-CODEGEN-013` | it cannot happen through the checker; if it does, it says so |
 | `--target wasm` without `--out` | `UOL-CODEGEN-014` | it writes a binary, not text |
@@ -4412,3 +4412,47 @@ the C binary and node. A test compiles two functions that call each other to C.
 
 **What it is not.** The limits are fixed numbers, not settings. A recursion that
 needs more than 1,000 calls is written as a `while` loop.
+
+## 117. The WebAssembly target compiles functions
+
+**What was missing.** Requirement 6 asks for several targets. The WebAssembly
+one compiled a program's top level only: any `fn` was refused with
+`UOL-CODEGEN-011`, so a recursion, a helper or a `gcd` could not reach it.
+
+**What this build does.** A function declared at the top, with each parameter
+and its result declared `int` or `bool`, becomes a WebAssembly function whose
+parameters and result are i64s (a Bool is 0 or 1 once stored). Every function's
+signature is known before any body is compiled, so functions call each other in
+any order and themselves. The same checks as the top level apply inside a
+function: checked arithmetic that traps where the interpreter refuses with
+`UOL-RUN-015`, short-circuit `and` and `or`, block scoping. A call whose argument
+is not of its parameter's declared type, and a `return` of the other type, are
+refused with `UOL-CODEGEN-025`. The module keeps one global, the number of calls
+running: past 1,000 the call traps, where the interpreter refuses with
+`UOL-RUN-016`, and `run` sets it back to zero, so a module run again after a trap
+starts clean.
+
+What is refused by code, because the module would otherwise answer differently
+from `uol run`:
+
+- a parameter or result with no declared type, or of another type than Int or
+  Bool (`UOL-CODEGEN-011`): an i64 needs to know what it holds;
+- a function that can end without `return` (`UOL-CODEGEN-011`): the interpreter
+  gives it `null`, and an i64 has no null; every path must end with `return`,
+  an `if` with an `else` counting when both branches do;
+- a function that reads a name of the program's top level (`UOL-CODEGEN-013`):
+  the interpreter lets it, a WebAssembly function sees only its parameters and
+  its own `let`s;
+- a function declared twice (`UOL-CODEGEN-024`), or inside a block
+  (`UOL-CODEGEN-011`).
+
+**The proofs.** `examples/numeric.uol` now has a recursion, two functions that
+call each other and a loop inside a function, and the existing test runs it under
+node and diffs its output against `uol run`. A test checks that 999 calls run and
+1,000 trap where the interpreter refuses, and that each construct above is
+refused with its code.
+
+**What it is not.** Strings, floats, lists and maps are still refused
+(`UOL-CODEGEN-012`): they need a linear-memory model. The interpreter does not
+check a parameter's declared type when it is called (`f(true)` runs with
+`n: int`); this target refuses that call when it is built.

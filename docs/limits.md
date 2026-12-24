@@ -22,7 +22,7 @@ Read this before believing anything above.
 - **The tooling is thin.** `uol fmt`, `uol dbg`, `uol pkg` and `uol lsp` exist.
   `uol dbg` is a trace, not a debugger: no breakpoints, no stepping, no pause.
   There is no package manager with a registry (see the `uol pkg` entry above).
-  Code generation exists for JavaScript, WebAssembly (numbers only) and C, and
+  Code generation exists for JavaScript, WebAssembly (integers, booleans and their functions) and C, and
   bindings for Python and JavaScript; Kotlin and Swift refuse by name with the
   reason, and there is no OCI codegen.
 - **The formatter keeps your language, and your comments.** Comments are kept
@@ -397,8 +397,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 789 Python tests: the demo in three languages, the chain table, the
-- 789 Python tests: the demo in three languages, the chain table, the
+- 790 Python tests: the demo in three languages, the chain table, the
+- 790 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
