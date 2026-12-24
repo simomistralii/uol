@@ -4544,3 +4544,17 @@ further does it with `while`. The C and WebAssembly targets have no `range`.
 the limit, and builds a range at the limit and an empty one. The runtime
 conformance table runs a loop over a range past the limit through the
 interpreter, the C target and node.
+
+## 121. In C, `type()` evaluates its argument
+
+**What was wrong.** The C target compiled `type(x)` to the name of `x`'s static
+type and dropped `x` itself. `type(1 / 0)` printed `Int` where the interpreter
+refuses the division (`UOL-RUN-013`), and `type(-1)` produced C that failed to
+compile, because the checked negation it called for was emitted but never used.
+The differential sweep found it at 400 generated programs (seed 12345).
+
+**What this build does.** `type(x)` compiles to `((void)(x), "Int")`: the argument
+is evaluated, with every check it carries, and then the type's name is the
+value. Both shrunk programs are kept in `fuzz/cases/` as regression cases, and
+sweeps of 400 (seed 12345) and 500 (seed 777) generated programs show no
+divergence.
