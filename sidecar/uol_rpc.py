@@ -58,7 +58,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise EgressRefused("endpoint redirected to %r; redirects are refused" % newurl)
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+# No proxy, whatever HTTP_PROXY or HTTPS_PROXY say: the egress rule checks the
+# node's own address, and a proxy from the environment would carry the call (and
+# the node's credentials from UOL_RPC_AUTH) to a third party instead. urllib's
+# no_proxy does not understand address ranges, so a node at 10.1.2.3 would go
+# through it. rpc-mesh's transport does the same.
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
 
 def _auth_for(url: str):
