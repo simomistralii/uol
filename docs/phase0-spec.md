@@ -31,7 +31,7 @@ section 3; `PUNCT` are the literal symbols listed in section 2.1.
 program     = { statement } EOF ;
 
 statement   = let | assign | if | while | for | fn | return | print
-            | assert | break | continue | secure | node | expr-stmt ;
+            | assert | break | continue | secure | node | budget | expr-stmt ;
 
 let         = LET IDENT [ ":" type ] "=" expr [ ";" ] ;
 assign      = IDENT "=" expr [ ";" ] ;
@@ -50,6 +50,7 @@ return      = RETURN [ expr ] [ ";" ] ;
 print       = PRINT expr [ ";" ] ;
 assert      = ASSERT expr [ ";" ] ;
 secure      = SECURE "{" { statement } "}" ;
+budget      = BUDGET STRING ( INT | STRING ) [ ";" ] ;   (* top level only *)
 node        = NODE IDENT "=" RPC "(" STRING ")" [ CHAIN STRING ]
               [ FALLBACK "[" [ STRING { "," STRING } ] "]" ] [ ";" ] ;
 expr-stmt   = expr [ ";" ] ;

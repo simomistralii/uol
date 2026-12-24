@@ -116,6 +116,8 @@ struct Ctx {
     models: HashSet<String>,
     functions: HashMap<String, usize>,
     secure_depth: usize,
+    /// chains a `budget` was declared for
+    budgets: HashSet<String>,
     uses_mnemonic: bool,
     /// name -> arity of every declared agent
     agents: HashMap<String, usize>,
@@ -167,6 +169,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         models: HashSet::new(),
         functions: HashMap::new(),
         secure_depth: 0,
+        budgets: HashSet::new(),
         uses_mnemonic: false,
         agents: HashMap::new(),
         in_agent: false,
@@ -693,6 +696,38 @@ impl Ctx {
             // handled by the early return at the top of this function
             Stmt::Agent { .. } => {}
             Stmt::Break(_) | Stmt::Continue(_) | Stmt::Mode(_, _) => {}
+            Stmt::Budget { chain, amount, line } => {
+                if self.scopes.len() != 1 || self.secure_depth > 0 {
+                    return Err(Diagnostic::new(
+                        "UOL-SPEND-002",
+                        format!("the budget for {:?} is declared inside a block; a budget covers the whole run", chain),
+                        *line,
+                        1,
+                    )
+                    .with_hint("declare it at the top of the program, beside mode and the nodes"));
+                }
+                if let Some((code, message, hint)) = crate::interp::chain_refusal(chain) {
+                    return Err(Diagnostic::new(code, message, *line, 1).with_hint(&hint));
+                }
+                if amount.is_empty() || !amount.bytes().all(|b| b.is_ascii_digit()) || amount.parse::<u128>().is_err() {
+                    return Err(Diagnostic::new(
+                        "UOL-SPEND-002",
+                        format!("the budget for {:?} is {:?}, not a whole number of the chain's smallest unit", chain, amount),
+                        *line,
+                        1,
+                    )
+                    .with_hint("write the amount in wei, satoshis or lamports: budget \"eth-devnet\" 10000000000000000"));
+                }
+                if !self.budgets.insert(chain.to_lowercase()) {
+                    return Err(Diagnostic::new(
+                        "UOL-SPEND-004",
+                        format!("the budget for {:?} is declared twice", chain),
+                        *line,
+                        1,
+                    )
+                    .with_hint("keep one budget per chain"));
+                }
+            }
             Stmt::Entropy { kind, test_only, line, .. } => {
                 let known = ["hardware", "seed_file", "deterministic"];
                 if !known.contains(&kind.as_str()) {

@@ -153,6 +153,11 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
     let pad = indent(depth);
     match stmt {
         Stmt::Mode(m, _) => out.push_str(&format!("{}{} {}\n", pad, kw("MODE"), m)),
+        Stmt::Budget { chain, amount, .. } => {
+            // a number when it fits a 64-bit integer, a string of digits otherwise
+            let shown = if amount.parse::<i64>().is_ok() { amount.clone() } else { format!("\"{}\"", amount) };
+            out.push_str(&format!("{}{} \"{}\" {}\n", pad, kw("BUDGET"), chain, shown))
+        }
         Stmt::Model { name, url, .. } => {
             out.push_str(&format!("{}{} {} = local(\"{}\")\n", pad, kw("MODEL"), name, url))
         }

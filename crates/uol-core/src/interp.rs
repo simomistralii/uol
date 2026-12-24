@@ -215,6 +215,13 @@ pub struct Interp<'a> {
     /// The mode the code now running declared is read: the program's, or the
     /// running agent's own. raw_rpc then refuses a method that writes.
     read_mode: bool,
+    /// What the program declared with `budget`, by chain (lowercase): the
+    /// most it may sign away in this run, and what it has signed so far.
+    budgets: HashMap<String, (u128, u128)>,
+    /// The chain of the signature being made, set inside sign and
+    /// sign_request so that what they return can be charged to its budget.
+    signed_chain: Option<String>,
+    charging: bool,
     /// light_client's {"fresh": true}: start from the root, ignoring a saved state
     lc_fresh: bool,
     /// `--agent-steps`: the whole run's budget across every agent. `None` means
@@ -267,6 +274,9 @@ impl<'a> Interp<'a> {
             allow: HashMap::new(),
             read_only: false,
             read_mode: false,
+            budgets: HashMap::new(),
+            signed_chain: None,
+            charging: false,
             lc_fresh: false,
             lifecycle: Vec::new(),
         agent_steps: None,
@@ -291,6 +301,13 @@ impl<'a> Interp<'a> {
         self.entropy = prog.entropy.clone();
         let is_read = |m: &Option<String>| m.as_deref().and_then(crate::sema::Mode::parse) == Some(crate::sema::Mode::Read);
         self.read_mode = is_read(&prog.mode);
+        for stmt in &prog.body {
+            if let Stmt::Budget { chain, amount, .. } = stmt {
+                if let Ok(limit) = amount.parse::<u128>() {
+                    self.budgets.insert(chain.to_lowercase(), (limit, 0));
+                }
+            }
+        }
         for stmt in &prog.body {
             if let Stmt::Agent { name, params, budget, body, mode, .. } = stmt {
                 self.agents.insert(
@@ -678,7 +695,7 @@ impl<'a> Interp<'a> {
                 self.pop_scope();
                 flow
             }
-            Stmt::Mode(_, _) | Stmt::Entropy { .. } => Ok(Flow::Normal),
+            Stmt::Mode(_, _) | Stmt::Entropy { .. } | Stmt::Budget { .. } => Ok(Flow::Normal),
             Stmt::Model { name, url, .. } => {
                 self.models.insert(name.clone(), url.clone());
                 Ok(Flow::Normal)
@@ -1022,6 +1039,39 @@ impl<'a> Interp<'a> {
 
     /// What a program may ask of a node: its own allowlist first, then the
     /// read-only table when the run asked for one.
+    /// Charge a signature to its chain's budget: the value it moves to others
+    /// and the most it can pay in fees. A chain with no budget is not charged.
+    /// A signature whose amount cannot be read is refused on a budgeted chain,
+    /// because a limit that cannot be checked is not a limit.
+    fn charge_budget(&mut self, chain: &str, signed: &Value) -> Result<()> {
+        let key = chain.to_lowercase();
+        let Some(&(limit, spent)) = self.budgets.get(&key) else { return Ok(()) };
+        let cost = spend_of(&key, signed).ok_or_else(|| {
+            Diagnostic::new(
+                "UOL-SPEND-003",
+                format!("this signature on {} moves an amount UOL cannot read, and {} has a budget", chain, chain),
+                1,
+                1,
+            )
+            .with_hint("a budgeted chain signs transfers whose value is known: a transaction map, a PSBT or a sign request; bytes and typed data are refused there")
+        })?;
+        let total = spent.saturating_add(cost);
+        if total > limit {
+            return Err(Diagnostic::new(
+                "UOL-SPEND-001",
+                format!(
+                    "this signature would bring what the run signs away on {} to {} (value and fee), over its budget of {}; nothing was returned or sent",
+                    chain, total, limit
+                ),
+                1,
+                1,
+            )
+            .with_hint("raise the program's budget if that is intended, or send less"));
+        }
+        self.budgets.insert(key, (limit, total));
+        Ok(())
+    }
+
     fn check_method(&self, node: &str, method: &str) -> Result<()> {
         if let Some(Some(allowed)) = self.allow.get(node) {
             let star = allowed.iter().any(|m| m == "*");
@@ -1340,6 +1390,20 @@ impl<'a> Interp<'a> {
             )
             .with_hint("run without --read-only for a program that needs it"));
         }
+        // A declared budget is charged with what a signature moves, read from
+        // what the signer returns (the amount a sweep really sends included),
+        // before the program sees the signed transaction.
+        if matches!(name, "SIGN" | "SIGN_REQUEST") && !self.budgets.is_empty() && !self.charging {
+            self.charging = true;
+            self.signed_chain = None;
+            let out = self.call_builtin(name, args);
+            self.charging = false;
+            let signed = out?;
+            if let Some(chain) = self.signed_chain.take() {
+                self.charge_budget(&chain, &signed)?;
+            }
+            return Ok(signed);
+        }
         match name {
             "MNEMONIC" => {
                 let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
@@ -1395,6 +1459,7 @@ impl<'a> Interp<'a> {
                         }
                     }
                     let chain = self.str_arg(&args[1], "sign's chain")?;
+                self.signed_chain = Some(chain.clone());
                     let payload = self.eval(&args[2])?;
                     if !matches!(payload, Value::Map(_)) || payload.get("psbt").is_some() {
                         return Err(Diagnostic::new(
@@ -1414,6 +1479,7 @@ impl<'a> Interp<'a> {
                 }
                 let mnemonic = self.str_arg(&args[0], "sign's mnemonic")?;
                 let chain = self.str_arg(&args[1], "sign's chain")?;
+                self.signed_chain = Some(chain.clone());
                 // A string payload signs bytes. A map payload is a transaction
                 // description: the sidecar builds and signs it, and broadcast
                 // can then send it.
@@ -1816,6 +1882,7 @@ impl<'a> Interp<'a> {
                 // sign_request(node, from, tx): online, with no key, the
                 // eth-sign-request (ERC-4527) an offline signer reads as a QR code
                 let (_node, chain, network, urls) = self.node_full(&args[0], "sign_request's node")?;
+                self.signed_chain = Some(chain.clone());
                 let from = self.str_arg(&args[1], "sign_request's from address")?;
                 check_address(&chain, &from, true)?;
                 let tx = self.eval(&args[2])?;
@@ -2746,6 +2813,48 @@ fn is_read_builtin(name: &str) -> bool {
 
 /// The methods `--read-only` permits: one table, per family, as RFC 0001 lists
 /// them. Anything not here is refused, including every method that writes.
+/// What a signature moves, in the chain's smallest unit: the value it sends to
+/// others and the most it can pay in fees. A transaction's own description
+/// gives the value ("value"); a PSBT gives its outputs, of which the ones not
+/// marked change leave the wallet. The fee is "fee" where the signer states it,
+/// gas times the maximum fee per gas on an EVM chain, and Solana's base fee of
+/// 5000 lamports per signature where the description gives none.
+fn spend_of(chain: &str, signed: &Value) -> Option<u128> {
+    fn num(v: &Value) -> Option<u128> {
+        match v {
+            Value::Int(i) if *i >= 0 => Some(*i as u128),
+            Value::Str(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => s.parse().ok(),
+            _ => None,
+        }
+    }
+    let value = match signed.get("value") {
+        Some(v) => num(v)?,
+        None => match signed.get("outputs") {
+            Some(Value::List(outs)) => {
+                let mut sum: u128 = 0;
+                for o in outs {
+                    if matches!(o.get("change"), Some(Value::Bool(true))) {
+                        continue;
+                    }
+                    sum = sum.checked_add(num(o.get("value")?)?)?;
+                }
+                sum
+            }
+            _ => return None,
+        },
+    };
+    let fee = if let Some(f) = signed.get("fee") {
+        num(f)?
+    } else if let (Some(g), Some(m)) = (signed.get("gas"), signed.get("max_fee_per_gas")) {
+        num(g)?.checked_mul(num(m)?)?
+    } else if chain.starts_with("sol") {
+        5000
+    } else {
+        0
+    };
+    value.checked_add(fee)
+}
+
 /// Whether a JSON-RPC method changes state, spends, signs or handles keys on the
 /// node: a send, a submission, a signature, a wallet or key operation, or a
 /// control of the node or of a development chain. `mode read` refuses these
@@ -2855,7 +2964,7 @@ fn check_known(tx: &Value) -> Result<()> {
 /// Refusal groups `try` never catches: they say the program broke a rule, not
 /// that the world said no, and a program that could catch them could carry on
 /// as if the rule did not exist.
-pub const UNCATCHABLE: &[&str] = &["SEC", "SECRET", "MODE", "KEY", "AIRGAP", "CAP", "ENTROPY", "LOOP", "PROOF", "TRY"];
+pub const UNCATCHABLE: &[&str] = &["SEC", "SECRET", "MODE", "KEY", "AIRGAP", "CAP", "ENTROPY", "LOOP", "PROOF", "TRY", "SPEND"];
 
 fn catchable(code: &str) -> bool {
     let group = code.strip_prefix("UOL-").and_then(|r| r.split('-').next()).unwrap_or("");

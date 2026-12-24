@@ -168,6 +168,10 @@ pub enum Stmt {
     Assert(Expr, usize),
     Mode(String, usize),
     Entropy { kind: String, arg: Option<String>, test_only: bool, line: usize },
+    /// `budget "eth-devnet" 1000000000000000`: the most this run may sign away
+    /// on that chain, in its smallest unit (wei, satoshi, lamport), value and
+    /// fee together. A program-level declaration.
+    Budget { chain: String, amount: String, line: usize },
     /// A sandboxed agent: a body that runs with its own scope, its own mode
     /// ceiling and a step budget, and cannot reach the caller's secrets.
     Agent {
@@ -196,7 +200,7 @@ impl Stmt {
             | Stmt::Assert(_, line)
             | Stmt::Agent { line, .. } => *line,
             Stmt::Return(_, line) | Stmt::Print(_, line) | Stmt::ExprStmt(_, line) => *line,
-            Stmt::Mode(_, line) | Stmt::Entropy { line, .. } => *line,
+            Stmt::Mode(_, line) | Stmt::Entropy { line, .. } | Stmt::Budget { line, .. } => *line,
             Stmt::Node(n) => n.line,
             Stmt::Model { line, .. } => *line,
         }
@@ -265,6 +269,7 @@ impl Stmt {
             Stmt::Entropy { kind, arg, test_only, .. } => {
                 json!({"kind": "entropy", "source": kind, "arg": arg, "test_only": test_only})
             }
+            Stmt::Budget { chain, amount, .. } => json!({"kind": "budget", "chain": chain, "amount": amount}),
             Stmt::Agent { name, params, mode, budget, body, .. } => json!({
                 "kind": "agent",
                 "name": name,

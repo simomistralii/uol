@@ -943,6 +943,11 @@ impl Emitter {
                 "entropy produces key material, which this backend never sees".to_string(),
                 *line,
             )),
+            Stmt::Budget { line, .. } => Err(refuse(
+                "UOL-CODEGEN-004",
+                "a budget limits signatures, which this backend never makes".to_string(),
+                *line,
+            )),
             Stmt::Agent { name, line, .. } => Err(refuse(
                 "UOL-CODEGEN-003",
                 format!("agent {:?} runs in a sandbox this backend does not emit", name),
