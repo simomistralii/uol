@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-323 codes in 54 groups.
+324 codes in 54 groups.
 
 ## ABI
 
@@ -465,6 +465,7 @@ raises, both fail the build.
 | `UOL-RUN-014` | account_proof's slots must be a list, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-015` | integer overflow: {} {:?} {} does not fit in a 64-bit Int | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-016` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-RUN-017` | range({}, {}) has {} items, more than the {} a range may hold | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-020` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
 
 ## SCAM

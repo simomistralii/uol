@@ -2730,3 +2730,11 @@ fn a_function_is_declared_once() {
     assert_eq!(d.code, "UOL-NAME-006");
     assert_eq!(d.line, 5);
 }
+
+#[test]
+fn a_range_too_long_to_hold_is_refused_before_it_is_built() {
+    let d = run_err("mode audit\nprint(range(0, 9223372036854775807))");
+    assert_eq!(d.code, "UOL-RUN-017");
+    assert_eq!(run_err("mode audit\nprint(len(range(1000001)))").code, "UOL-RUN-017");
+    assert_eq!(run("mode audit\nprint(len(range(1000000)))\nprint(len(range(5, -5)))"), vec!["1000000", "0"]);
+}

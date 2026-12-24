@@ -38,6 +38,7 @@ CASES = [
     ("UOL-RUN-014", "print(true + 1)"),
     ("UOL-RUN-015", "let a = 3037000500\nprint(a * a)"),
     ("UOL-RUN-016", "fn f(n: int) -> int\n  return f(n + 1)\nend\nprint(f(0))"),
+    ("UOL-RUN-017", "for i in range(0, 1000001) do\n  print(i)\nend"),
     ("UOL-TYPE-003", "fn f(n: int) -> int\n  if n > 0 then\n    return 1\n  end\nend\nprint(f(1))\nprint(f(-1))"),
     ("UOL-LOOP-001", "let i = 0\nwhile i < 3 invariant i < 2 do\n  i = i + 1\nend\nprint(i)"),
     ("UOL-LOOP-002", 'let i = 0\nwhile i < 3 variant "x" do\n  i = i + 1\nend\nprint(i)'),

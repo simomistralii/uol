@@ -304,6 +304,9 @@ pub struct Interp<'a> {
     nesting: usize,
 }
 
+/// The most items a `range` may hold: it is a list in memory.
+pub const MAX_RANGE: usize = 1_000_000;
+
 /// The deepest chain of user function calls a program may make.
 pub const MAX_CALL_DEPTH: usize = 1000;
 /// The deepest nesting of expressions and blocks the interpreter evaluates at
@@ -2857,6 +2860,18 @@ impl<'a> Interp<'a> {
             "RANGE" => {
                 let a = self.eval(&args[0])?.as_int()?;
                 let (start, end) = if args.len() == 2 { (a, self.eval(&args[1])?.as_int()?) } else { (0, a) };
+                // a range is a list in memory: range(0, 9223372036854775807)
+                // asked for more than any machine holds and stopped the process
+                let count = (end as i128 - start as i128).max(0);
+                if count > MAX_RANGE as i128 {
+                    return Err(Diagnostic::new(
+                        "UOL-RUN-017",
+                        format!("range({}, {}) has {} items, more than the {} a range may hold", start, end, count, MAX_RANGE),
+                        1,
+                        1,
+                    )
+                    .with_hint("count with while for a loop this long"));
+                }
                 Ok(Value::List((start..end).map(Value::Int).collect()))
             }
             "KEYS" => {
