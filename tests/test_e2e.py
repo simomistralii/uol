@@ -552,6 +552,106 @@ class Codegen(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, interpreted)
 
+    def _wasm(self, name, body):
+        """Build a numeric program for wasm and run it: (built, stdout, trapped)."""
+        source = self.write_numeric(name, body)
+        target = os.path.join(self.dir, name + ".wasm")
+        build = subprocess.run([BIN, "build", source, "--target", "wasm", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        if build.returncode != 0:
+            return build, "", False
+        runner = (
+            "const fs=require('fs');"
+            "const inst=new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(process.argv[1])),"
+            "{env:{print:(v)=>console.log(String(v))}});"
+            "try { inst.exports.run(); } catch (e) { console.log('TRAP'); process.exit(3); }"
+        )
+        node = subprocess.run(["node", "-e", runner, target], capture_output=True, text=True, timeout=60)
+        self.assertIn(node.returncode, (0, 3), node.stderr)
+        return build, node.stdout.replace("TRAP\n", ""), node.returncode == 3
+
+    def write_numeric(self, name, body):
+        path = os.path.join(self.dir, name + ".uol")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("mode audit\n" + body + "\n")
+        return path
+
+    def test_an_int_past_64_bits_is_refused_by_the_interpreter_and_by_every_target(self):
+        """A sum that wraps would come back negative: no target may wrap it."""
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        cases = [
+            ("add", "let a = 9223372036854775000\nprint(a + 807)\nprint(a + 808)"),
+            ("sub", "let a = -9223372036854775807\nprint(a - 1)\nprint(a - 2)"),
+            ("mul", "print(-3037000499 * 3037000499)\nprint(3037000500 * 3037000500)"),
+            ("div", "let m = -9223372036854775807 - 1\nprint(m % -1)\nprint(m / -1)"),
+            ("neg", "let m = -9223372036854775807 - 1\nprint(m)\nprint(-m)"),
+        ]
+        for name, body in cases:
+            source = self.write_numeric(name, body)
+            interpreted = run_uol("run", source, expect_ok=False)
+            self.assertNotEqual(interpreted.returncode, 0, name)
+            self.assertIn("UOL-RUN-015", interpreted.stderr, name)
+            printed = interpreted.stdout
+            self.assertEqual(len(printed.splitlines()), 1, name)
+            # wasm: the same first line, then a trap where the interpreter refuses
+            built, out, trapped = self._wasm(name, body)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            self.assertEqual(out, printed, name)
+            self.assertTrue(trapped, name)
+            # C: the same first line, then the interpreter's code on stderr
+            target = os.path.join(self.dir, name + ".c")
+            build = subprocess.run([BIN, "build", source, "--target", "c", "--out", target],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            binary = os.path.join(self.dir, name + ".bin")
+            compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                       "-o", binary, target], capture_output=True, text=True, timeout=120)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            ran = subprocess.run([binary], capture_output=True, text=True, timeout=60)
+            self.assertEqual(ran.returncode, 1, name)
+            self.assertEqual(ran.stdout, printed, name)
+            self.assertIn("UOL-RUN-015", ran.stderr, name)
+
+    def test_the_js_target_refuses_an_int_it_cannot_hold_exactly(self):
+        """A JavaScript number is exact to 2^53 - 1: a literal past it is refused, a result past it fails."""
+        source = self.write_numeric("jsbig", "print(9007199254740993)")
+        built = subprocess.run([BIN, "build", source, "--target", "js", "--out", os.path.join(self.dir, "big.mjs")],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(built.returncode, 0)
+        self.assertIn("UOL-CODEGEN-034", built.stderr)
+        source = self.write_numeric("jsmul", "let a = 4503599627370495\nprint(a * 2)\nprint(a * 4)")
+        target = os.path.join(self.dir, "mul.mjs")
+        built = subprocess.run([BIN, "build", source, "--target", "js", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(built.returncode, 0, built.stderr)
+        node = subprocess.run(["node", target], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(node.returncode, 0)
+        self.assertEqual(node.stdout, "9007199254740990\n")
+        self.assertIn("UOL-RUN-015", node.stderr)
+
+    def test_the_wasm_target_scopes_blocks_short_circuits_and_negates_as_the_interpreter_does(self):
+        cases = [
+            ("scope", "let x = 1\nif x > 0 then\n  let x = 2\n  print(x)\nend\nprint(x)"),
+            ("boolslot", "let b = 1 < 2\nlet n = 0\nif b then\n  n = 7\nend\nprint(n)"),
+            ("shortcircuit", "let b = 0\nlet c = b != 0 and 10 / b > 1\nif not c then\n  print(5)\nend\n"
+                             "if b == 0 or 10 / b > 1 then\n  print(6)\nend"),
+            ("not", "if not (1 < 2) then\n  print(1)\nelse\n  print(2)\nend\nlet t = true\nif t == not false then\n  print(3)\nend"),
+        ]
+        for name, body in cases:
+            interpreted = run_uol("run", self.write_numeric(name, body))
+            built, out, trapped = self._wasm(name, body)
+            self.assertEqual(built.returncode, 0, built.stderr)
+            self.assertFalse(trapped, name)
+            self.assertEqual(out, interpreted.stdout, name)
+        # what the interpreter would print differently is refused, not approximated
+        for body, code in (("print(true)", "UOL-CODEGEN-012"), ("print(true + 1)", "UOL-RUN-014"),
+                           ("let n = 1\nn = true", "UOL-CODEGEN-025"), ("print(1 == true)", "UOL-CODEGEN-025")):
+            built, _, _ = self._wasm("refused", body)
+            self.assertNotEqual(built.returncode, 0, body)
+            self.assertIn(code, built.stderr, body)
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")

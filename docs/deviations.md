@@ -4302,3 +4302,60 @@ eight goroutines at once; CI runs them under the race detector on every push.
 **What it is not.** It is a binding to the interpreter, as the Python one is:
 a call is interpreted, not compiled. It uses `dlopen`, so it is for Linux and
 macOS; only Linux runs in CI.
+
+## 115. An Int that would pass 64 bits is refused on every target, never wrapped
+
+**What was wrong.** `9223372036854775807 + 1` stopped the interpreter with a
+Rust panic in a debug build and, in the release build that users run, wrapped to
+`-9223372036854775808` without a word. A sum of amounts that wraps past the top
+comes back negative or small, which is the wrong answer a wallet language must
+never give. The compiled targets diverged from each other too: C's signed
+overflow is undefined behaviour, WebAssembly's `i64.add` wraps, and a JavaScript
+number rounds any integer past 2^53 - 1. The smallest Int divided by -1 panicked
+even in release.
+
+**What this build does.** Integer `+`, `-`, `*`, `/` and unary `-` are checked.
+A result that does not fit in a 64-bit Int is refused with `UOL-RUN-015`, which
+`try` catches like any other run-time refusal. The remainder is always defined:
+the smallest Int modulo -1 is 0, as in mathematics (C leaves it undefined, so
+the C target handles it apart). Each target does the same thing its own way:
+
+- **C:** `__uol_add`, `__uol_sub`, `__uol_mul` and `__uol_neg` check against
+  `LLONG_MAX` and `LLONG_MIN` before they compute, without compiler builtins, so
+  any C11 compiler takes them, and `__uol_div` refuses the smallest Int over -1.
+  The program writes `UOL-RUN-015` to stderr and exits 1.
+- **WebAssembly:** the module carries three checked helpers, called for `+`,
+  `-`, `*` and negation, that trap where the interpreter refuses; `i64.div_s`
+  already traps on a zero divisor and on the one quotient that does not fit.
+- **JavaScript:** a number holds an Int exactly only up to 2^53 - 1. An Int
+  literal past it is refused at build time (`UOL-CODEGEN-034`), and an Int
+  result past it, where both sides are known to be Ints, fails with
+  `UOL-RUN-015` instead of being rounded. This target's range is therefore
+  narrower than the interpreter's, and it says so rather than printing another
+  number.
+
+**What else the WebAssembly target got wrong, found by the same tests.**
+`let b = 1 < 2` produced a module no engine accepts (an i32 stored in an i64
+local); `not x` compiled to the truthiness of `x`, not its negation; `and` and
+`or` evaluated both sides, so `b != 0 and 10 / b > 1` trapped where the
+interpreter answers false; and a `let` inside an `if` or a loop shadowed the
+outer name for the rest of the program. Each is fixed: a Bool is an i32 while it
+is computed and 0 or 1 once stored, `not` negates, `and` and `or` short-circuit,
+and a block's names end with the block. What this target would print or compute
+differently from the interpreter is now refused instead: printing a Bool (it
+would print `1`, `UOL-CODEGEN-012`), arithmetic on a Bool (`UOL-RUN-014`, the
+interpreter's own code), giving a Bool to a name that holds an Int, and
+comparing a Bool with an Int (`UOL-CODEGEN-025`).
+
+**The proofs.** A conformance test refuses each of the five overflows and checks
+the edges that fit. A test builds the same five programs for C and WebAssembly,
+runs them, and checks that each prints the line before the overflow and then
+fails with the interpreter's code (C) or a trap (WebAssembly). Another checks
+the JavaScript literal refusal and the failure past 2^53 - 1, and a third runs
+the scoping, short-circuit and negation cases on WebAssembly against `uol run`.
+
+**What it is not.** The JavaScript target still does not check arithmetic whose
+types the source leaves unknown (an untyped parameter): it cannot tell an
+integral float from an Int there. Amounts larger than an Int, such as wei, are
+written as strings of digits, as `tx` and `budget` take them, and are not
+affected.

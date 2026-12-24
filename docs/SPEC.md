@@ -106,6 +106,10 @@ rather than inherited from the first interpreter:
   `3.5` and `7.0 / 2` is `3.5`.
 * **Two ints stay integers.** `7 / 2` is `3` and `7 % 3` is `1`. Integer division
   truncates toward zero, and division or modulo by zero is `UOL-RUN-013`.
+* **An Int is 64 bits, and it never wraps.** A result outside
+  -9223372036854775808 to 9223372036854775807 is refused with `UOL-RUN-015`, on
+  every target (deviations section 115): a sum of amounts that wrapped would come
+  back negative. Amounts larger than that, such as wei, are strings of digits.
 * **Comparisons compare numerically across the two.** `1 == 1.0` is `true`,
   `1.5 > 1` is `true`. Comparisons are not a place to be clever: a number is a
   number.
@@ -227,6 +231,7 @@ backend:
 | `UOL-CODEGEN-012` | a string, float, list, map or `for`: no memory model |
 | `UOL-CODEGEN-013` | a name with no local slot |
 | `UOL-CODEGEN-014` | `--target wasm` without `--out`: it writes a binary |
+| `UOL-CODEGEN-034` | `--target js`: an Int literal past 2^53 - 1, which a JavaScript number cannot hold exactly |
 | `UOL-CODEGEN-000` | an unknown target |
 | `UOL-CODEGEN-030` | `--target kotlin`: named refusal, no Kotlin toolchain here to run it with |
 | `UOL-CODEGEN-031` | `--target swift`: named refusal, no Swift toolchain here to run it with |
@@ -242,8 +247,12 @@ The emitted module carries its own `__display`, `__truthy`, `__len` and
 a test runs both and compares the output line for line.
 
 `--target wasm` emits a real WebAssembly module for the **numeric** subset:
-64-bit integers, arithmetic, comparisons, `if`, `while`, assignment, `assert`
-(a failed assertion traps) and `print` through one host import, `env.print(i64)`.
+64-bit integers and booleans, checked arithmetic (a result that does not fit
+traps where the interpreter refuses with `UOL-RUN-015`), comparisons, `and` and
+`or` that short-circuit, `not`, `if`, `while` with block scoping, assignment,
+`assert` (a failed assertion traps) and `print` of an Int through one host
+import, `env.print(i64)`. A Bool is not printed (it would print `1`), and a name
+keeps the type it was declared with (`UOL-CODEGEN-025`).
 The module exports `run`. Everything else is refused by code (`UOL-CODEGEN-011`
 to `-014`), because strings and collections need a linear-memory model that does
 not exist yet. A test instantiates the module under node and diffs its output
