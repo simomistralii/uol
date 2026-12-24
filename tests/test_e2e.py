@@ -695,6 +695,35 @@ class Codegen(unittest.TestCase):
         self.assertEqual(compiled.returncode, 0, compiled.stderr)
         self.assertEqual(subprocess.run([binary], capture_output=True, text=True, timeout=60).stdout, interpreted)
 
+    def test_wasm_functions_count_calls_and_refuse_what_would_answer_differently(self):
+        down = ("fn down(n: int) -> int\n  if n == 0 then\n    return 0\n  end\n"
+                "  return 1 + down(n - 1)\nend\n")
+        built, out, trapped = self._wasm("down999", down + "print(down(999))")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertEqual((out, trapped), ("999\n", False))
+        # the interpreter refuses the 1,001st call (UOL-RUN-016): the module traps there
+        built, out, trapped = self._wasm("down1000", down + "print(down(5))\nprint(down(1000))")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertEqual((out, trapped), ("5\n", True))
+        refused = [
+            ("fn f(n) -> int\n  return n\nend\nprint(f(1))", "UOL-CODEGEN-011"),
+            ("fn f(n: int)\n  return n\nend\nprint(f(1))", "UOL-CODEGEN-011"),
+            ("fn f(n: int) -> int\n  if n > 0 then\n    return 1\n  end\nend\nprint(f(1))", "UOL-CODEGEN-011"),
+            ("let g = 5\nfn f(n: int) -> int\n  return n + g\nend\nprint(f(1))", "UOL-CODEGEN-013"),
+            ("fn f(n: int) -> int\n  return n\nend\nprint(f(true))", "UOL-CODEGEN-025"),
+            ("fn f(n: int) -> int\n  return n > 1\nend\nprint(f(2))", "UOL-CODEGEN-025"),
+            ("fn f() -> int\n  return 1\nend\nfn f() -> int\n  return 2\nend\nprint(f())", "UOL-CODEGEN-024"),
+        ]
+        for body, code in refused:
+            built, _, _ = self._wasm("refused", body)
+            self.assertNotEqual(built.returncode, 0, body)
+            self.assertIn(code, built.stderr, body)
+        # an if with an else that returns on both sides is a function that returns
+        built, out, _ = self._wasm("sign", "fn polarity(n: int) -> int\n  if n < 0 then\n    return -1\n"
+                                           "  else\n    return 1\n  end\nend\nprint(polarity(-4))\nprint(polarity(4))")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertEqual(out, "-1\n1\n")
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")

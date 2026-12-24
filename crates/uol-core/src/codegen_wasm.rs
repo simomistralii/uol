@@ -3,7 +3,8 @@
 //! The module this emits is real: a binary a WebAssembly engine validates and
 //! runs (the tests instantiate it under node). What it compiles is deliberately
 //! narrow - 64-bit integers and booleans, checked arithmetic, comparisons,
-//! `if`, `while`, assignment, and `print` of an Int through a single host import. Strings, floats, lists, maps,
+//! `if`, `while`, assignment, functions of Ints and Bools, and `print` of an
+//! Int through a single host import. Strings, floats, lists, maps,
 //! functions and every builtin are refused by code, because a memory model for
 //! them is a project of its own and a backend that silently dropped them would
 //! be worse than none.
@@ -27,6 +28,7 @@ fn at(mut diagnostic: Diagnostic, line: usize) -> Diagnostic {
 const TYPE: u8 = 1;
 const IMPORT: u8 = 2;
 const FUNCTION: u8 = 3;
+const GLOBAL: u8 = 6;
 const EXPORT: u8 = 7;
 const CODE: u8 = 10;
 
@@ -54,10 +56,46 @@ const FN_ADD: u64 = 2;
 const FN_SUB: u64 = 3;
 const FN_MUL: u64 = 4;
 
+/// A user function as the module sees it: its index, its parameters' types and
+/// its result's type. Every parameter and the result are i64 in WebAssembly.
+#[derive(Clone)]
+struct FnSig {
+    index: u64,
+    params: Vec<Ty>,
+    ret: Ty,
+}
+
 struct Encoder {
     code: Vec<u8>,
     locals: usize,
     slots: Vec<(String, usize, Ty)>,
+    fns: std::collections::HashMap<String, FnSig>,
+    /// the result type of the function being compiled; None in `run`
+    ret: Option<Ty>,
+}
+
+/// The module's one global, the number of user calls running, which the
+/// interpreter bounds at `MAX_CALL_DEPTH` (`UOL-RUN-016`).
+const GLOBAL_CALLS: u64 = 0;
+
+/// Whether every path through a body ends in `return`: the interpreter gives
+/// `null` to a function that falls off its end, and an i64 has no null.
+fn always_returns(body: &[Stmt]) -> bool {
+    match body.last() {
+        Some(Stmt::Return(..)) => true,
+        Some(Stmt::If { then_body, else_body, .. }) => {
+            !else_body.is_empty() && always_returns(then_body) && always_returns(else_body)
+        }
+        _ => false,
+    }
+}
+
+fn declared(ty: Option<&str>) -> Option<Ty> {
+    match ty? {
+        "int" | "Int" => Some(Ty::Int),
+        "bool" | "Bool" => Some(Ty::Bool),
+        _ => None,
+    }
 }
 
 fn uleb(mut value: u64, out: &mut Vec<u8>) {
@@ -131,16 +169,42 @@ impl Encoder {
         self.index_op(0x10, function);
     }
 
+    /// At a function's entry: trap past `MAX_CALL_DEPTH` running calls, where
+    /// the interpreter refuses with `UOL-RUN-016`, else count this one.
+    fn enter_call(&mut self) {
+        self.index_op(0x23, GLOBAL_CALLS); // global.get
+        self.op(&[0x41]); // i32.const
+        let mut buf = Vec::new();
+        sleb(crate::interp::MAX_CALL_DEPTH as i64, &mut buf);
+        self.op(&buf);
+        self.op(&[0x4e]); // i32.ge_s
+        self.op(&[0x04, 0x40, 0x00, 0x0b]); // if unreachable end
+        self.index_op(0x23, GLOBAL_CALLS);
+        self.op(&[0x41, 0x01, 0x6a]); // i32.const 1, i32.add
+        self.index_op(0x24, GLOBAL_CALLS); // global.set
+    }
+
+    /// Before a function's `return`: this call is no longer running.
+    fn leave_call(&mut self) {
+        self.index_op(0x23, GLOBAL_CALLS);
+        self.op(&[0x41, 0x01, 0x6b]); // i32.const 1, i32.sub
+        self.index_op(0x24, GLOBAL_CALLS);
+    }
+
     /// The type of an expression, as the interpreter would find it, or the
     /// interpreter's own refusal when the operation has no meaning.
     fn ty(&self, expr: &Expr) -> Result<Ty> {
         Ok(match expr {
             Expr::Int(_) => Ty::Int,
             Expr::Bool(_) => Ty::Bool,
-            Expr::Var(name) => self
-                .lookup(name)
-                .map(|(_, ty)| ty)
-                .ok_or_else(|| refuse("UOL-CODEGEN-013", format!("{} has no local slot", name), 1))?,
+            Expr::Var(name) => self.lookup(name).map(|(_, ty)| ty).ok_or_else(|| {
+                let message = if self.ret.is_some() {
+                    format!("{} is not a parameter or a let of this function: a function here sees only its own names", name)
+                } else {
+                    format!("{} has no local slot", name)
+                };
+                refuse("UOL-CODEGEN-013", message, 1)
+            })?,
             Expr::Unary(UnOp::Neg, inner) => {
                 let t = self.ty(inner)?;
                 if t != Ty::Int {
@@ -151,6 +215,29 @@ impl Encoder {
             Expr::Unary(UnOp::Not, inner) => {
                 self.ty(inner)?;
                 Ty::Bool
+            }
+            Expr::Call(Callee::Fn(name), args) => {
+                let sig = self.fns.get(name).ok_or_else(|| {
+                    refuse("UOL-NAME-004", format!("call to unknown function {:?}", name), 1)
+                })?;
+                if sig.params.len() != args.len() {
+                    return Err(refuse(
+                        "UOL-ARITY-001",
+                        format!("{} takes {} argument(s), got {}", name, sig.params.len(), args.len()),
+                        1,
+                    ));
+                }
+                for (index, (arg, want)) in args.iter().zip(sig.params.iter()).enumerate() {
+                    let got = self.ty(arg)?;
+                    if got != *want {
+                        return Err(refuse(
+                            "UOL-CODEGEN-025",
+                            format!("argument {} of {} is a {}, and the parameter is declared {}", index + 1, name, got.name(), want.name()),
+                            1,
+                        ));
+                    }
+                }
+                sig.ret
             }
             Expr::Binary(op, left, right) => {
                 let (l, r) = (self.ty(left)?, self.ty(right)?);
@@ -318,6 +405,14 @@ impl Encoder {
                     1,
                 ))
             }
+            Expr::Call(Callee::Fn(name), args) => {
+                let index = self.fns[name].index;
+                for arg in args {
+                    self.value(arg)?;
+                }
+                self.call(index);
+                Repr::I64
+            }
             Expr::Call(callee, _) => {
                 return Err(refuse(
                     "UOL-CODEGEN-002",
@@ -472,9 +567,37 @@ impl Encoder {
             )),
             Stmt::Fn { name, line, .. } => Err(refuse(
                 "UOL-CODEGEN-011",
-                format!("fn {:?} needs a function type and a frame this backend does not emit", name),
+                format!("fn {:?} is declared inside a block: this backend compiles functions declared at the top", name),
                 *line,
             )),
+            Stmt::Return(value, line) => {
+                let Some(ret) = self.ret else {
+                    return Err(refuse(
+                        "UOL-CODEGEN-006",
+                        "a return outside a function has no WebAssembly form".to_string(),
+                        *line,
+                    ));
+                };
+                let Some(value) = value else {
+                    return Err(refuse(
+                        "UOL-CODEGEN-011",
+                        "a bare return gives null, which an i64 cannot hold".to_string(),
+                        *line,
+                    ));
+                };
+                let ty = self.ty(value).map_err(|d| at(d, *line))?;
+                if ty != ret {
+                    return Err(refuse(
+                        "UOL-CODEGEN-025",
+                        format!("this returns a {} from a function declared to return a {}", ty.name(), ret.name()),
+                        *line,
+                    ));
+                }
+                self.value(value).map_err(|d| at(d, *line))?;
+                self.leave_call();
+                self.op(&[0x0f]); // return
+                Ok(())
+            }
             Stmt::For { line, .. } => Err(refuse(
                 "UOL-CODEGEN-012",
                 "iteration needs a collection, and collections need a memory model".to_string(),
@@ -512,7 +635,13 @@ impl Encoder {
 /// The body of a checked arithmetic helper, (i64, i64) -> i64 with one local
 /// for the result. It traps where the interpreter refuses with `UOL-RUN-015`.
 fn helper(function: u64) -> Vec<u8> {
-    let mut e = Encoder { code: Vec::new(), locals: 0, slots: Vec::new() };
+    let mut e = Encoder {
+        code: Vec::new(),
+        locals: 0,
+        slots: Vec::new(),
+        fns: std::collections::HashMap::new(),
+        ret: None,
+    };
     // r = a op b
     e.local_get(0);
     e.local_get(1);
@@ -566,21 +695,110 @@ fn helper(function: u64) -> Vec<u8> {
 /// Compile a program to a WebAssembly module. The module exports `run`, which
 /// prints through `env.print(i64)`. Integer arithmetic is checked: a result that
 /// does not fit in 64 bits traps, where `uol run` refuses it with `UOL-RUN-015`.
+/// A function declared at the top with Int or Bool parameters and result is a
+/// WebAssembly function of i64s; a chain of more than `MAX_CALL_DEPTH` calls
+/// traps, where `uol run` refuses it with `UOL-RUN-016`.
 pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
-    let mut encoder = Encoder { code: Vec::new(), locals: 0, slots: Vec::new() };
+    // the signatures first, so that any body may call any function
+    let mut fns = std::collections::HashMap::new();
+    let mut order: Vec<&Stmt> = Vec::new();
     for stmt in &program.body {
-        encoder.stmt(stmt)?;
+        if let Stmt::Fn { name, params, ret, line, .. } = stmt {
+            let ret_ty = declared(ret.as_deref()).ok_or_else(|| {
+                refuse(
+                    "UOL-CODEGEN-011",
+                    format!(
+                        "fn {:?} needs a declared Int or Bool result here (-> int or -> bool): an i64 has no null and no other type",
+                        name
+                    ),
+                    *line,
+                )
+            })?;
+            let mut types = Vec::new();
+            for (param, ty) in params {
+                types.push(declared(ty.as_deref()).ok_or_else(|| {
+                    refuse(
+                        "UOL-CODEGEN-011",
+                        format!("fn {:?} parameter {:?} needs a declared Int or Bool type here", name, param),
+                        *line,
+                    )
+                })?);
+            }
+            let index = FN_MUL + 1 + order.len() as u64;
+            if fns.insert(name.clone(), FnSig { index, params: types, ret: ret_ty }).is_some() {
+                return Err(refuse(
+                    "UOL-CODEGEN-024",
+                    format!("fn {:?} is declared twice, and a module has one function per name", name),
+                    *line,
+                ));
+            }
+            order.push(stmt);
+        }
     }
-    let locals = encoder.locals;
+
+    let new_encoder = |ret| Encoder { code: Vec::new(), locals: 0, slots: Vec::new(), fns: fns.clone(), ret };
+
+    let mut run = new_encoder(None);
+    // a module run a second time after a trap starts with no call counted
+    run.op(&[0x41, 0x00]);
+    run.index_op(0x24, GLOBAL_CALLS);
+    for stmt in &program.body {
+        if !matches!(stmt, Stmt::Fn { .. }) {
+            run.stmt(stmt)?;
+        }
+    }
+
+    let mut bodies: Vec<(usize, Vec<u8>)> = Vec::new(); // (arity, body)
+    for stmt in &order {
+        let Stmt::Fn { name, params, body, line, .. } = stmt else { unreachable!() };
+        let sig = fns[name].clone();
+        if !always_returns(body) {
+            return Err(refuse(
+                "UOL-CODEGEN-011",
+                format!(
+                    "fn {:?} can end without a return, where the interpreter gives null, which an i64 cannot hold: end every path with return",
+                    name
+                ),
+                *line,
+            ));
+        }
+        let mut e = new_encoder(Some(sig.ret));
+        for ((param, _), ty) in params.iter().zip(sig.params.iter()) {
+            e.declare(param, *ty);
+        }
+        e.enter_call();
+        e.block(body)?;
+        e.op(&[0x00]); // unreachable: every path returned before this point
+        let mut code = Vec::new();
+        uleb(1, &mut code); // one local declaration group
+        uleb((e.locals - params.len()) as u64, &mut code);
+        code.push(0x7e); // i64
+        code.extend_from_slice(&e.code);
+        code.push(0x0b); // end
+        bodies.push((params.len(), code));
+    }
 
     let mut module = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
-    // type: 0 = (i64) -> (), 1 = () -> (), 2 = (i64, i64) -> i64
+    // type: 0 = (i64) -> (), 1 = () -> (), 2 = (i64, i64) -> i64, then one
+    // (i64 x n) -> i64 per other arity a user function has
+    let mut arities: Vec<usize> = vec![2];
+    for (arity, _) in &bodies {
+        if !arities.contains(arity) {
+            arities.push(*arity);
+        }
+    }
+    let type_of = |arity: usize| 2 + arities.iter().position(|a| *a == arity).expect("listed") as u64;
     let mut types = Vec::new();
-    uleb(3, &mut types);
+    uleb(2 + arities.len() as u64, &mut types);
     types.extend_from_slice(&[0x60, 0x01, 0x7e, 0x00]);
     types.extend_from_slice(&[0x60, 0x00, 0x00]);
-    types.extend_from_slice(&[0x60, 0x02, 0x7e, 0x7e, 0x01, 0x7e]);
+    for arity in &arities {
+        types.push(0x60);
+        uleb(*arity as u64, &mut types);
+        types.extend(std::iter::repeat(0x7e).take(*arity));
+        types.extend_from_slice(&[0x01, 0x7e]);
+    }
     section(TYPE, types, &mut module);
 
     // import: env.print (i64) -> ()
@@ -594,14 +812,20 @@ pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
     uleb(0, &mut imports);
     section(IMPORT, imports, &mut module);
 
-    // function: run (type 1), then add, sub and mul (type 2)
+    // function: run (type 1), add, sub and mul (type 2), then the user's
     let mut functions = Vec::new();
-    uleb(4, &mut functions);
+    uleb(4 + bodies.len() as u64, &mut functions);
     uleb(1, &mut functions);
     for _ in 0..3 {
         uleb(2, &mut functions);
     }
+    for (arity, _) in &bodies {
+        uleb(type_of(*arity), &mut functions);
+    }
     section(FUNCTION, functions, &mut module);
+
+    // global: the running calls, a mutable i32 that starts at 0
+    section(GLOBAL, vec![0x01, 0x7f, 0x01, 0x41, 0x00, 0x0b], &mut module);
 
     // export: "run" -> function index 1 (index 0 is the import)
     let mut exports = Vec::new();
@@ -613,17 +837,18 @@ pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
     section(EXPORT, exports, &mut module);
 
     // code
-    let mut run = Vec::new();
-    uleb(1, &mut run); // one local declaration group
-    uleb(locals as u64, &mut run);
-    run.push(0x7e); // i64
-    run.extend_from_slice(&encoder.code);
-    run.push(0x0b); // end
+    let mut run_body = Vec::new();
+    uleb(1, &mut run_body); // one local declaration group
+    uleb(run.locals as u64, &mut run_body);
+    run_body.push(0x7e); // i64
+    run_body.extend_from_slice(&run.code);
+    run_body.push(0x0b); // end
     let mut code = Vec::new();
-    uleb(4, &mut code);
-    for body in [run, helper(FN_ADD), helper(FN_SUB), helper(FN_MUL)] {
+    uleb(4 + bodies.len() as u64, &mut code);
+    let helpers = [run_body, helper(FN_ADD), helper(FN_SUB), helper(FN_MUL)];
+    for body in helpers.iter().chain(bodies.iter().map(|(_, b)| b)) {
         uleb(body.len() as u64, &mut code);
-        code.extend_from_slice(&body);
+        code.extend_from_slice(body);
     }
     section(CODE, code, &mut module);
 
