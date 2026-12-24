@@ -2,8 +2,8 @@
 //!
 //! The module this emits is real: a binary a WebAssembly engine validates and
 //! runs (the tests instantiate it under node). What it compiles is deliberately
-//! narrow - 64-bit integers, arithmetic, comparisons, `if`, `while`, assignment,
-//! and `print` through a single host import. Strings, floats, lists, maps,
+//! narrow - 64-bit integers and booleans, checked arithmetic, comparisons,
+//! `if`, `while`, assignment, and `print` of an Int through a single host import. Strings, floats, lists, maps,
 //! functions and every builtin are refused by code, because a memory model for
 //! them is a project of its own and a backend that silently dropped them would
 //! be worse than none.
@@ -15,6 +15,14 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
     Diagnostic::new(code, message, line.max(1), 1)
 }
 
+/// An expression's refusal at its statement's line: expressions carry none.
+fn at(mut diagnostic: Diagnostic, line: usize) -> Diagnostic {
+    if diagnostic.line <= 1 {
+        diagnostic.line = line.max(1);
+    }
+    diagnostic
+}
+
 /// Section ids, in the order the specification requires them.
 const TYPE: u8 = 1;
 const IMPORT: u8 = 2;
@@ -22,10 +30,34 @@ const FUNCTION: u8 = 3;
 const EXPORT: u8 = 7;
 const CODE: u8 = 10;
 
+/// The two kinds of value this backend puts on the stack. An Int is an i64; a
+/// Bool is an i32 while it is computed and an i64 (0 or 1) once it is stored.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Ty {
+    Int,
+    Bool,
+}
+
+impl Ty {
+    fn name(self) -> &'static str {
+        match self {
+            Ty::Int => "Int",
+            Ty::Bool => "Bool",
+        }
+    }
+}
+
+/// Function indices: the import comes first, then `run`, then the checked
+/// arithmetic helpers.
+const FN_RUN: u64 = 1;
+const FN_ADD: u64 = 2;
+const FN_SUB: u64 = 3;
+const FN_MUL: u64 = 4;
+
 struct Encoder {
     code: Vec<u8>,
     locals: usize,
-    slots: Vec<(String, usize)>,
+    slots: Vec<(String, usize, Ty)>,
 }
 
 fn uleb(mut value: u64, out: &mut Vec<u8>) {
@@ -55,24 +87,17 @@ fn sleb(mut value: i64, out: &mut Vec<u8>) {
     }
 }
 
-/// Does this expression produce an i32 (a comparison or a negation) rather than
-/// an i64? The two need different code for a condition.
-fn yields_i32(expr: &Expr) -> bool {
-    match expr {
-        Expr::Bool(_) => true,
-        Expr::Unary(UnOp::Not, _) => true,
-        Expr::Binary(op, _, _) => matches!(
-            op,
-            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge | BinOp::And | BinOp::Or
-        ),
-        _ => false,
-    }
-}
-
 fn section(id: u8, body: Vec<u8>, out: &mut Vec<u8>) {
     out.push(id);
     uleb(body.len() as u64, out);
     out.extend(body);
+}
+
+/// What an expression leaves on the stack.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Repr {
+    I32,
+    I64,
 }
 
 impl Encoder {
@@ -87,75 +112,188 @@ impl Encoder {
         self.op(&buf);
     }
 
-    fn local_get(&mut self, index: usize) {
-        self.op(&[0x20]);
+    fn index_op(&mut self, opcode: u8, index: u64) {
+        self.op(&[opcode]);
         let mut buf = Vec::new();
-        uleb(index as u64, &mut buf);
+        uleb(index, &mut buf);
         self.op(&buf);
+    }
+
+    fn local_get(&mut self, index: usize) {
+        self.index_op(0x20, index as u64);
     }
 
     fn local_set(&mut self, index: usize) {
-        self.op(&[0x21]);
-        let mut buf = Vec::new();
-        uleb(index as u64, &mut buf);
-        self.op(&buf);
+        self.index_op(0x21, index as u64);
     }
 
-    /// A condition as i32. A comparison already yields i32; an integer yields
-    /// i64, and its truthiness is "not zero".
-    fn condition(&mut self, expr: &Expr) -> Result<()> {
-        self.expr(expr)?;
-        if yields_i32(expr) {
-            return Ok(());
+    fn call(&mut self, function: u64) {
+        self.index_op(0x10, function);
+    }
+
+    /// The type of an expression, as the interpreter would find it, or the
+    /// interpreter's own refusal when the operation has no meaning.
+    fn ty(&self, expr: &Expr) -> Result<Ty> {
+        Ok(match expr {
+            Expr::Int(_) => Ty::Int,
+            Expr::Bool(_) => Ty::Bool,
+            Expr::Var(name) => self
+                .lookup(name)
+                .map(|(_, ty)| ty)
+                .ok_or_else(|| refuse("UOL-CODEGEN-013", format!("{} has no local slot", name), 1))?,
+            Expr::Unary(UnOp::Neg, inner) => {
+                let t = self.ty(inner)?;
+                if t != Ty::Int {
+                    return Err(refuse("UOL-RUN-003", format!("cannot negate a {}", t.name()), 1));
+                }
+                Ty::Int
+            }
+            Expr::Unary(UnOp::Not, inner) => {
+                self.ty(inner)?;
+                Ty::Bool
+            }
+            Expr::Binary(op, left, right) => {
+                let (l, r) = (self.ty(left)?, self.ty(right)?);
+                match op {
+                    BinOp::And | BinOp::Or => Ty::Bool,
+                    BinOp::Eq | BinOp::Ne => {
+                        if l != r {
+                            // the interpreter answers this without an error (an
+                            // Int is never equal to a Bool), but a backend that
+                            // stores a Bool as 0 or 1 would answer true for 1 == true
+                            return Err(refuse(
+                                "UOL-CODEGEN-025",
+                                format!("a {} compared with a {}: this backend would not tell 1 from true", l.name(), r.name()),
+                                1,
+                            ));
+                        }
+                        Ty::Bool
+                    }
+                    BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => {
+                        if l != Ty::Int || r != Ty::Int {
+                            return Err(refuse(
+                                "UOL-RUN-014",
+                                format!("operator {:?} does not apply to {} and {}", op, l.name(), r.name()),
+                                1,
+                            ));
+                        }
+                        Ty::Bool
+                    }
+                    _ => {
+                        if l != Ty::Int || r != Ty::Int {
+                            return Err(refuse(
+                                "UOL-RUN-014",
+                                format!("operator {:?} does not apply to {} and {}", op, l.name(), r.name()),
+                                1,
+                            ));
+                        }
+                        Ty::Int
+                    }
+                }
+            }
+            other => {
+                // every other expression is refused by `emit`, with its own code
+                let _ = other;
+                Ty::Int
+            }
+        })
+    }
+
+    /// An expression as an i64: an Int as it is, a Bool as 0 or 1.
+    fn value(&mut self, expr: &Expr) -> Result<()> {
+        if self.emit(expr)? == Repr::I32 {
+            self.op(&[0xad]); // i64.extend_i32_u
         }
-        self.op(&[0x50]); // i64.eqz
-        self.op(&[0x45]); // i32.eqz
         Ok(())
     }
 
-    fn expr(&mut self, expr: &Expr) -> Result<()> {
-        match expr {
-            Expr::Int(v) => self.const_i64(*v),
+    /// An expression's truthiness as an i32: an Int is true when it is not zero.
+    fn condition(&mut self, expr: &Expr) -> Result<()> {
+        if self.emit(expr)? == Repr::I64 {
+            self.const_i64(0);
+            self.op(&[0x52]); // i64.ne
+        }
+        Ok(())
+    }
+
+    fn emit(&mut self, expr: &Expr) -> Result<Repr> {
+        self.ty(expr)?;
+        Ok(match expr {
+            Expr::Int(v) => {
+                self.const_i64(*v);
+                Repr::I64
+            }
+            Expr::Bool(v) => {
+                self.op(&[0x41, if *v { 1 } else { 0 }]); // i32.const
+                Repr::I32
+            }
             Expr::Var(name) => {
-                let index = self.lookup(name).ok_or_else(|| {
-                    refuse("UOL-CODEGEN-013", format!("{} has no local slot", name), 1)
-                })?;
+                let (index, _) = self.lookup(name).expect("typed above");
                 self.local_get(index);
+                Repr::I64
             }
             Expr::Unary(UnOp::Neg, inner) => {
+                // 0 - x through the checked subtraction: the smallest Int has no
+                // negation in 64 bits
                 self.const_i64(0);
-                self.expr(inner)?;
-                self.op(&[0x7d]); // i64.sub
+                self.value(inner)?;
+                self.call(FN_SUB);
+                Repr::I64
             }
             Expr::Unary(UnOp::Not, inner) => {
                 self.condition(inner)?;
+                self.op(&[0x45]); // i32.eqz
+                Repr::I32
+            }
+            Expr::Binary(BinOp::And, left, right) => {
+                // short-circuit, as the interpreter does: the right side is not
+                // evaluated, so it cannot trap, when the left side is false
+                self.condition(left)?;
+                self.op(&[0x04, 0x7f]); // if (result i32)
+                self.condition(right)?;
+                self.op(&[0x05, 0x41, 0x00, 0x0b]); // else i32.const 0 end
+                Repr::I32
+            }
+            Expr::Binary(BinOp::Or, left, right) => {
+                self.condition(left)?;
+                self.op(&[0x04, 0x7f, 0x41, 0x01, 0x05]); // if (result i32) i32.const 1 else
+                self.condition(right)?;
+                self.op(&[0x0b]); // end
+                Repr::I32
+            }
+            Expr::Binary(op, left, right) if self.ty(left)? == Ty::Bool => {
+                // == or != on two Bools, the only operators typing lets through
+                self.condition(left)?;
+                self.condition(right)?;
+                self.op(&[if *op == BinOp::Eq { 0x46 } else { 0x47 }]); // i32.eq / i32.ne
+                Repr::I32
             }
             Expr::Binary(op, left, right) => {
-                self.expr(left)?;
-                self.expr(right)?;
-                let opcode: &[u8] = match op {
-                    BinOp::Add => &[0x7c],
-                    BinOp::Sub => &[0x7d],
-                    BinOp::Mul => &[0x7e],
-                    BinOp::Div => &[0x7f],
-                    BinOp::Mod => &[0x81],
-                    BinOp::Eq => &[0x51],
-                    BinOp::Ne => &[0x52],
-                    BinOp::Lt => &[0x53],
-                    BinOp::Gt => &[0x55],
-                    BinOp::Le => &[0x57],
-                    BinOp::Ge => &[0x59],
-                    BinOp::And => &[0x71], // i32.and, on two comparisons
-                    BinOp::Or => &[0x72], // i32.or
-                    other => {
-                        return Err(refuse(
-                            "UOL-CODEGEN-012",
-                            format!("{:?} has no 64-bit integer form", other),
-                            1,
-                        ))
-                    }
-                };
-                self.op(opcode);
+                self.value(left)?;
+                self.value(right)?;
+                match op {
+                    // an Int result that does not fit is refused by the
+                    // interpreter (UOL-RUN-015); the checked helpers trap instead
+                    BinOp::Add => self.call(FN_ADD),
+                    BinOp::Sub => self.call(FN_SUB),
+                    BinOp::Mul => self.call(FN_MUL),
+                    // i64.div_s traps on a zero divisor and on the one quotient
+                    // that does not fit, which are the interpreter's two refusals
+                    BinOp::Div => self.op(&[0x7f]),
+                    BinOp::Mod => self.op(&[0x81]), // i64.rem_s: traps on zero
+                    BinOp::Eq => self.op(&[0x51]),
+                    BinOp::Ne => self.op(&[0x52]),
+                    BinOp::Lt => self.op(&[0x53]),
+                    BinOp::Gt => self.op(&[0x55]),
+                    BinOp::Le => self.op(&[0x57]),
+                    BinOp::Ge => self.op(&[0x59]),
+                    BinOp::And | BinOp::Or => unreachable!("handled above"),
+                }
+                if matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod) {
+                    Repr::I64
+                } else {
+                    Repr::I32
+                }
             }
             Expr::Str(_) => {
                 return Err(refuse(
@@ -172,7 +310,6 @@ impl Encoder {
                     1,
                 ))
             }
-            Expr::Bool(v) => self.const_i64(if *v { 1 } else { 0 }),
             Expr::List(_) | Expr::Map(_) => {
                 return Err(refuse(
                     "UOL-CODEGEN-012",
@@ -195,64 +332,92 @@ impl Encoder {
                     1,
                 ))
             }
-        }
-        Ok(())
+        })
     }
 
-    fn lookup(&self, name: &str) -> Option<usize> {
-        self.slots.iter().rev().find(|(n, _)| n == name).map(|(_, i)| *i)
+    fn lookup(&self, name: &str) -> Option<(usize, Ty)> {
+        self.slots.iter().rev().find(|(n, _, _)| n == name).map(|(_, i, t)| (*i, *t))
     }
 }
 
 impl Encoder {
-    fn declare(&mut self, name: &str) -> usize {
+    fn declare(&mut self, name: &str, ty: Ty) -> usize {
         let index = self.locals;
         self.locals += 1;
-        self.slots.push((name.to_string(), index));
+        self.slots.push((name.to_string(), index, ty));
         index
+    }
+
+    /// A block's statements, in a scope of their own: a `let` inside an `if`
+    /// or a loop is gone after it, as in the interpreter, so an outer name of
+    /// the same spelling is the one read afterwards. The slot itself stays
+    /// allocated; only the name is dropped.
+    fn block(&mut self, body: &[Stmt]) -> Result<()> {
+        let names = self.slots.len();
+        for inner in body {
+            self.stmt(inner)?;
+        }
+        self.slots.truncate(names);
+        Ok(())
     }
 
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
         match stmt {
             Stmt::Mode(_, _) => Ok(()),
-            Stmt::Let { name, value, .. } => {
-                let index = self.declare(name);
-                self.expr(value)?;
+            Stmt::Let { name, value, line, .. } => {
+                let ty = self.ty(value).map_err(|d| at(d, *line))?;
+                self.value(value).map_err(|d| at(d, *line))?;
+                // declared after the value, so `let x = x + 1` reads the outer x
+                let index = self.declare(name, ty);
                 self.local_set(index);
                 Ok(())
             }
-            Stmt::Assign { name, value, .. } => {
-                let index = self.lookup(name).ok_or_else(|| {
-                    refuse("UOL-CODEGEN-013", format!("{} has no local slot", name), 1)
+            Stmt::Assign { name, value, line } => {
+                let (index, slot) = self.lookup(name).ok_or_else(|| {
+                    refuse("UOL-CODEGEN-013", format!("{} has no local slot", name), *line)
                 })?;
-                self.expr(value)?;
+                let ty = self.ty(value).map_err(|d| at(d, *line))?;
+                if ty != slot {
+                    // the interpreter lets a name change type; a slot here holds
+                    // one, and a Bool read back as an Int would print 1
+                    return Err(refuse(
+                        "UOL-CODEGEN-025",
+                        format!("{} holds a {} and is given a {}", name, slot.name(), ty.name()),
+                        *line,
+                    ));
+                }
+                self.value(value).map_err(|d| at(d, *line))?;
                 self.local_set(index);
                 Ok(())
             }
-            Stmt::Print(expr, _) => {
-                self.expr(expr)?;
-                self.op(&[0x10]); // call
-                let mut buf = Vec::new();
-                uleb(0, &mut buf); // import index 0: env.print
-                self.op(&buf);
+            Stmt::Print(expr, line) => {
+                let ty = self.ty(expr).map_err(|d| at(d, *line))?;
+                if ty != Ty::Int {
+                    // env.print takes an i64: a Bool would come out as 1 or 0,
+                    // where the interpreter prints true or false
+                    return Err(refuse(
+                        "UOL-CODEGEN-012",
+                        "only an Int prints here: a Bool prints as true or false, which needs a string"
+                            .to_string(),
+                        *line,
+                    ));
+                }
+                self.value(expr).map_err(|d| at(d, *line))?;
+                self.call(0); // import index 0: env.print
                 Ok(())
             }
-            Stmt::ExprStmt(expr, _) => {
-                self.expr(expr)?;
+            Stmt::ExprStmt(expr, line) => {
+                self.emit(expr).map_err(|d| at(d, *line))?;
                 self.op(&[0x1a]); // drop
                 Ok(())
             }
-            Stmt::If { cond, then_body, else_body, .. } => {
-                self.condition(cond)?;
+            Stmt::If { cond, then_body, else_body, line } => {
+                self.condition(cond).map_err(|d| at(d, *line))?;
                 self.op(&[0x04, 0x40]); // if, empty block type
-                for inner in then_body {
-                    self.stmt(inner)?;
-                }
+                self.block(then_body)?;
                 if !else_body.is_empty() {
                     self.op(&[0x05]); // else
-                    for inner in else_body {
-                        self.stmt(inner)?;
-                    }
+                    self.block(else_body)?;
                 }
                 self.op(&[0x0b]); // end
                 Ok(())
@@ -276,19 +441,11 @@ impl Encoder {
                 // block { loop { br_if 1 unless cond; body; br 0 } }
                 self.op(&[0x02, 0x40]); // block
                 self.op(&[0x03, 0x40]); // loop
-                self.condition(cond)?;
+                self.condition(cond).map_err(|d| at(d, *line))?;
                 self.op(&[0x45]); // i32.eqz: leave the loop when the condition is false
-                self.op(&[0x0d]); // br_if
-                let mut buf = Vec::new();
-                uleb(1, &mut buf);
-                self.op(&buf);
-                for inner in body {
-                    self.stmt(inner)?;
-                }
-                self.op(&[0x0c]); // br
-                let mut back = Vec::new();
-                uleb(0, &mut back);
-                self.op(&back);
+                self.index_op(0x0d, 1); // br_if 1
+                self.block(body)?;
+                self.index_op(0x0c, 0); // br 0
                 self.op(&[0x0b]); // end loop
                 self.op(&[0x0b]); // end block
                 Ok(())
@@ -296,12 +453,11 @@ impl Encoder {
             Stmt::Assert(expr, line) => {
                 // an assertion that fails traps, which is the closest thing this
                 // target has to an error a caller can see
-                self.condition(expr)?;
+                self.condition(expr).map_err(|d| at(d, *line))?;
                 self.op(&[0x45]); // i32.eqz
                 self.op(&[0x04, 0x40]); // if
                 self.op(&[0x00]); // unreachable
                 self.op(&[0x0b]); // end
-                let _ = line;
                 Ok(())
             }
             Stmt::Model { name, line, .. } => Err(refuse(
@@ -353,8 +509,63 @@ impl Encoder {
     }
 }
 
+/// The body of a checked arithmetic helper, (i64, i64) -> i64 with one local
+/// for the result. It traps where the interpreter refuses with `UOL-RUN-015`.
+fn helper(function: u64) -> Vec<u8> {
+    let mut e = Encoder { code: Vec::new(), locals: 0, slots: Vec::new() };
+    // r = a op b
+    e.local_get(0);
+    e.local_get(1);
+    e.op(&[match function {
+        FN_ADD => 0x7c,
+        FN_SUB => 0x7d,
+        _ => 0x7e,
+    }]);
+    e.local_set(2);
+    match function {
+        FN_ADD | FN_SUB => {
+            // add: the result's sign differs from both operands' signs, that is
+            // ((a ^ r) & (b ^ r)) < 0; sub: ((a ^ b) & (a ^ r)) < 0
+            e.local_get(0);
+            e.local_get(if function == FN_ADD { 2 } else { 1 });
+            e.op(&[0x85]); // i64.xor
+            e.local_get(if function == FN_ADD { 1 } else { 0 });
+            e.local_get(2);
+            e.op(&[0x85]); // i64.xor
+            e.op(&[0x83]); // i64.and
+            e.const_i64(0);
+            e.op(&[0x53]); // i64.lt_s
+            e.op(&[0x04, 0x40, 0x00, 0x0b]); // if unreachable end
+        }
+        _ => {
+            // mul: when a is not zero, r / a must give b back. The one case that
+            // division cannot check, -1 times the smallest Int, makes r / a the
+            // smallest Int over -1, which traps on its own.
+            e.local_get(0);
+            e.op(&[0x50, 0x45]); // i64.eqz, i32.eqz: a != 0
+            e.op(&[0x04, 0x40]); // if
+            e.local_get(2);
+            e.local_get(0);
+            e.op(&[0x7f]); // i64.div_s
+            e.local_get(1);
+            e.op(&[0x52]); // i64.ne
+            e.op(&[0x04, 0x40, 0x00, 0x0b]); // if unreachable end
+            e.op(&[0x0b]); // end
+        }
+    }
+    e.local_get(2);
+    let mut body = Vec::new();
+    uleb(1, &mut body); // one local declaration group
+    uleb(1, &mut body); // the result
+    body.push(0x7e); // i64
+    body.extend_from_slice(&e.code);
+    body.push(0x0b); // end
+    body
+}
+
 /// Compile a program to a WebAssembly module. The module exports `run`, which
-/// prints through `env.print(i64)`.
+/// prints through `env.print(i64)`. Integer arithmetic is checked: a result that
+/// does not fit in 64 bits traps, where `uol run` refuses it with `UOL-RUN-015`.
 pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
     let mut encoder = Encoder { code: Vec::new(), locals: 0, slots: Vec::new() };
     for stmt in &program.body {
@@ -364,11 +575,12 @@ pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
 
     let mut module = vec![0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
 
-    // type: 0 = (i64) -> (), 1 = () -> ()
+    // type: 0 = (i64) -> (), 1 = () -> (), 2 = (i64, i64) -> i64
     let mut types = Vec::new();
-    uleb(2, &mut types);
+    uleb(3, &mut types);
     types.extend_from_slice(&[0x60, 0x01, 0x7e, 0x00]);
     types.extend_from_slice(&[0x60, 0x00, 0x00]);
+    types.extend_from_slice(&[0x60, 0x02, 0x7e, 0x7e, 0x01, 0x7e]);
     section(TYPE, types, &mut module);
 
     // import: env.print (i64) -> ()
@@ -382,10 +594,13 @@ pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
     uleb(0, &mut imports);
     section(IMPORT, imports, &mut module);
 
-    // function: one defined function, type 1
+    // function: run (type 1), then add, sub and mul (type 2)
     let mut functions = Vec::new();
+    uleb(4, &mut functions);
     uleb(1, &mut functions);
-    uleb(1, &mut functions);
+    for _ in 0..3 {
+        uleb(2, &mut functions);
+    }
     section(FUNCTION, functions, &mut module);
 
     // export: "run" -> function index 1 (index 0 is the import)
@@ -394,20 +609,22 @@ pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
     uleb(3, &mut exports);
     exports.extend_from_slice(b"run");
     exports.push(0x00);
-    uleb(1, &mut exports);
+    uleb(FN_RUN, &mut exports);
     section(EXPORT, exports, &mut module);
 
     // code
-    let mut body = Vec::new();
-    uleb(1, &mut body); // one local declaration group
-    uleb(locals as u64, &mut body);
-    body.push(0x7e); // i64
-    body.extend_from_slice(&encoder.code);
-    body.push(0x0b); // end
+    let mut run = Vec::new();
+    uleb(1, &mut run); // one local declaration group
+    uleb(locals as u64, &mut run);
+    run.push(0x7e); // i64
+    run.extend_from_slice(&encoder.code);
+    run.push(0x0b); // end
     let mut code = Vec::new();
-    uleb(1, &mut code);
-    uleb(body.len() as u64, &mut code);
-    code.extend_from_slice(&body);
+    uleb(4, &mut code);
+    for body in [run, helper(FN_ADD), helper(FN_SUB), helper(FN_MUL)] {
+        uleb(body.len() as u64, &mut code);
+        code.extend_from_slice(&body);
+    }
     section(CODE, code, &mut module);
 
     Ok(module)

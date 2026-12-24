@@ -2654,3 +2654,24 @@ fn a_budget_is_declared_once_at_the_top_in_a_known_chain_and_in_any_language() {
     assert!(printed.contains("budget \"eth-devnet\" \"100000000000000000000\""), "{}", printed);
     assert_eq!(parse_ok(&printed).to_json(), big.to_json());
 }
+
+#[test]
+fn an_int_that_would_pass_64_bits_is_refused_never_wrapped() {
+    // a sum that wraps past the top would come back as a large negative amount
+    for (src, what) in [
+        ("print(9223372036854775807 + 1)", "Add"),
+        ("print(-9223372036854775807 - 2)", "Sub"),
+        ("print(3037000500 * 3037000500)", "Mul"),
+        ("let m = -9223372036854775807 - 1\nprint(m / -1)", "Div"),
+        ("let m = -9223372036854775807 - 1\nprint(-m)", "-("),
+    ] {
+        let d = run_err(&format!("mode audit\n{}", src));
+        assert_eq!(d.code, "UOL-RUN-015", "{}", src);
+        assert!(d.message.contains(what), "{}: {}", src, d.message);
+    }
+    // the edges themselves fit, and the one remainder that C leaves undefined is 0
+    assert_eq!(
+        run("mode audit\nprint(9223372036854775000 + 807)\nprint(-3037000499 * 3037000499)\nlet m = -9223372036854775807 - 1\nprint(m % -1)\nprint(m + 0)"),
+        vec!["9223372036854775807", "-9223372030926249001", "0", "-9223372036854775808"]
+    );
+}

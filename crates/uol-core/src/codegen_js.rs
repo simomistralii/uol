@@ -12,6 +12,9 @@ use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 use crate::typing::{self, Ty};
 
+/// The largest integer a JavaScript number holds exactly, 2^53 - 1.
+const JS_SAFE: u64 = (1 << 53) - 1;
+
 /// Builtins whose behaviour is pure arithmetic or string work, and which the
 /// emitted module implements directly.
 const PURE: &[&str] = &["LEN", "STR", "INT", "KEYS", "TYPE", "RANGE"];
@@ -283,6 +286,7 @@ impl Emitter {
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __int_zero = (v) => v === 0 ? 0 : v;  // an Int zero is 0, never -0");
+        self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");
         self.line("const __bool_guard = (a, b, op) => { if (typeof a === \"boolean\" || typeof b === \"boolean\") { __loop_fail(\"UOL-RUN-014: operator \" + op + \" does not apply to \" + __type(a) + \" and \" + __type(b)); } };");
@@ -519,7 +523,18 @@ impl Emitter {
 
     fn expr(&mut self, expr: &Expr) -> Result<String> {
         Ok(match expr {
-            Expr::Int(v) => v.to_string(),
+            Expr::Int(v) => {
+                // a JavaScript number holds an integer exactly only up to 2^53 - 1;
+                // past it the literal would silently become another number
+                if v.unsigned_abs() > JS_SAFE {
+                    return Err(refuse(
+                        "UOL-CODEGEN-034",
+                        format!("{} is beyond 2^53 - 1, past which a JavaScript number cannot hold every Int exactly", v),
+                        1,
+                    ));
+                }
+                v.to_string()
+            }
             Expr::Float(v) => {
                 if v.fract() == 0.0 {
                     format!("{:.1}", v)
@@ -601,7 +616,12 @@ impl Emitter {
                     if js == "MUL" && lt == Ty::Int && rt == Ty::Int {
                         // -1 * 0 is 0 in the interpreter's integers and -0 in
                         // JavaScript's doubles; the display would then differ.
-                        return Ok(format!("(__int_zero(({}) * ({})))", l, r));
+                        return Ok(format!("__int_exact(__int_zero(({}) * ({})))", l, r));
+                    }
+                    if lt == Ty::Int && rt == Ty::Int {
+                        // an Int result past 2^53 - 1 would be rounded: refused
+                        // instead (UOL-RUN-015), as the interpreter refuses one past 2^63 - 1
+                        return Ok(format!("__int_exact(({}) {} ({}))", l, op, r));
                     }
                     return Ok(format!("(({}) {} ({}))", l, op, r));
                 }

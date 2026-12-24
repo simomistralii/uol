@@ -886,7 +886,14 @@ impl<'a> Interp<'a> {
                 let v = self.eval(inner)?;
                 match op {
                     UnOp::Neg => match v {
-                        Value::Int(i) => Ok(Value::Int(-i)),
+                        Value::Int(i) => i.checked_neg().map(Value::Int).ok_or_else(|| {
+                            Diagnostic::new(
+                                "UOL-RUN-015",
+                                format!("integer overflow: -({}) does not fit in a 64-bit Int", i),
+                                1,
+                                1,
+                            )
+                        }),
                         Value::Float(f) => Ok(Value::Float(-f)),
                         other => Err(Diagnostic::new(
                             "UOL-RUN-003",
@@ -2727,6 +2734,17 @@ fn as_number(v: &Value) -> Option<f64> {
     }
 }
 
+/// The refusal for an Int result that does not fit in 64 bits.
+fn overflow(op: &BinOp, a: i64, b: i64) -> Diagnostic {
+    Diagnostic::new(
+        "UOL-RUN-015",
+        format!("integer overflow: {} {:?} {} does not fit in a 64-bit Int", a, op, b),
+        1,
+        1,
+    )
+    .with_hint("an Int holds -9223372036854775808 to 9223372036854775807; a larger amount is written as a string of digits, as tx and budget take it")
+}
+
 /// Binary operators, with one deliberate rule for numbers (spec section 5):
 /// arithmetic that mixes an int and a float widens to float, comparisons across
 /// the two compare numerically, and `Int op Int` stays integer arithmetic, so
@@ -2736,20 +2754,25 @@ fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
     // Integer with integer keeps integer semantics for every arithmetic operator.
     if let (Value::Int(a), Value::Int(b)) = (&l, &r) {
         match op {
-            Add => return Ok(Value::Int(a + b)),
-            Sub => return Ok(Value::Int(a - b)),
-            Mul => return Ok(Value::Int(a * b)),
+            // An Int is 64 bits. A result that does not fit is refused, never
+            // wrapped: an amount that wraps past the top comes back negative or
+            // small, and a wallet language must not let a sum quietly shrink.
+            Add => return a.checked_add(*b).map(Value::Int).ok_or_else(|| overflow(op, *a, *b)),
+            Sub => return a.checked_sub(*b).map(Value::Int).ok_or_else(|| overflow(op, *a, *b)),
+            Mul => return a.checked_mul(*b).map(Value::Int).ok_or_else(|| overflow(op, *a, *b)),
             Div => {
                 if *b == 0 {
                     return Err(Diagnostic::new("UOL-RUN-013", "division by zero", 1, 1));
                 }
-                return Ok(Value::Int(a / b));
+                // the one quotient that does not fit: the smallest Int over -1
+                return a.checked_div(*b).map(Value::Int).ok_or_else(|| overflow(op, *a, *b));
             }
             Mod => {
                 if *b == 0 {
                     return Err(Diagnostic::new("UOL-RUN-013", "modulo by zero", 1, 1));
                 }
-                return Ok(Value::Int(a % b));
+                // the remainder always fits; the smallest Int modulo -1 is 0
+                return Ok(Value::Int(a.wrapping_rem(*b)));
             }
             Lt => return Ok(Value::Bool(a < b)),
             Gt => return Ok(Value::Bool(a > b)),
