@@ -26,10 +26,10 @@ compiler enforces the mode rather than trusting the program.
 | trust an address | every address decoded in full before it is signed or read: checksum, network, type (`UOL-ADDR-*`) |
 | prove a program | `uol certify` / `uol verify` over the arithmetic fragment, with Farkas certificates |
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
-| work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover), `uol agents` (read back an agent record) |
+| work on it | `uol fmt`, `uol dbg` (a trace), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 127 Rust tests, 8 ABI
-tests and 780 Python tests; `python tools/counts.py --check` compares that
+tests and 783 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why

@@ -1,5 +1,11 @@
 //! A language server over stdio: diagnostics, formatting and hover.
 //!
+//! It speaks the author's language: a document written in French or Arabic
+//! gets its refusals explained in French or Arabic under the English detail,
+//! and its hovers introduced in that language. A document in English gets
+//! the editor's own locale (the `locale` of `initialize`) when that is French
+//! or Arabic, and English otherwise.
+//!
 //! Scope, stated plainly: this re-parses the whole document on every change.
 //! There is no incremental parsing and no syntax tree kept between edits, so a
 //! large file costs a full parse per keystroke batch. That is honest for a
@@ -10,7 +16,33 @@ use std::io::{Read, Write};
 
 use serde_json::{json, Value};
 
-use uol_core::{analyze, detect_language, keyword, lexer, parser, print, sema};
+use uol_core::{analyze, detect_language, keyword, lexer, locale, parser, print, sema};
+
+/// The language a document is spoken to in: its own when it is written in
+/// French or Arabic, the editor's when that is, English otherwise.
+fn language_for(text: &str, client: &str) -> &'static str {
+    match detect_language(text) {
+        "fr" => "fr",
+        "ar" => "ar",
+        _ => match client {
+            "fr" => "fr",
+            "ar" => "ar",
+            _ => "en",
+        },
+    }
+}
+
+/// `fr-FR`, `fr`, `ar-MA` and the like, reduced to the languages UOL speaks.
+fn client_language(locale: Option<&str>) -> &'static str {
+    let l = locale.unwrap_or("").to_ascii_lowercase();
+    if l == "fr" || l.starts_with("fr-") || l.starts_with("fr_") {
+        "fr"
+    } else if l == "ar" || l.starts_with("ar-") || l.starts_with("ar_") {
+        "ar"
+    } else {
+        "en"
+    }
+}
 
 /// Read one LSP message: `Content-Length: N\r\n\r\n<N bytes>`.
 fn read_message(stdin: &mut impl Read) -> Option<Value> {
@@ -46,9 +78,20 @@ fn write_message(out: &mut impl Write, value: &Value) -> std::io::Result<()> {
     out.flush()
 }
 
-fn diagnostics(uri: &str, text: &str) -> Value {
+fn diagnostics(uri: &str, text: &str, lang: &str) -> Value {
     let mut items: Vec<Value> = Vec::new();
     if let Err(d) = analyze(text) {
+        let detail = match &d.hint {
+            Some(h) => format!("{} (hint: {})", d.message, h),
+            None => d.message.clone(),
+        };
+        // the code and the English detail stay, because the detail is
+        // generated and the code is what a reader searches for; the meaning
+        // follows in the reader's language
+        let message = match locale::explain(&d.code, lang) {
+            Some(meaning) => format!("{}\n{}", detail, meaning),
+            None => detail,
+        };
         items.push(json!({
             "range": {
                 "start": {"line": d.line.saturating_sub(1), "character": d.col.saturating_sub(1)},
@@ -57,10 +100,7 @@ fn diagnostics(uri: &str, text: &str) -> Value {
             "severity": 1,
             "code": d.code,
             "source": "uol",
-            "message": match &d.hint {
-                Some(h) => format!("{} (hint: {})", d.message, h),
-                None => d.message.clone(),
-            }
+            "message": message
         }));
     }
     json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
@@ -85,7 +125,7 @@ fn formatting_edit(text: &str) -> Option<Value> {
 }
 
 /// Hover on a keyword: what it is called in every surface form.
-fn hover(text: &str, line: usize, character: usize) -> Option<Value> {
+fn hover(text: &str, line: usize, character: usize, lang: &str) -> Option<Value> {
     let (tokens, _) = lexer::lex_with_comments(text).ok()?;
     // the token under the cursor: same line, and the character inside the
     // token's own text, measured on the source line itself
@@ -114,8 +154,13 @@ fn hover(text: &str, line: usize, character: usize) -> Option<Value> {
     Some(json!({
         "contents": {
             "kind": "markdown",
-            "value": format!("**{}** — the same keyword in every surface:\n\n{}",
+            "value": format!("**{}** — {}\n\n{}",
                 canonical,
+                match lang {
+                    "fr" => "le même mot-clé dans chaque langue :",
+                    "ar" => "الكلمة المفتاحية نفسها بكل لغة:",
+                    _ => "the same keyword in every surface:",
+                },
                 forms.iter().map(|f| format!("- `{}`", f)).collect::<Vec<_>>().join("\n"))
         }
     }))
@@ -125,6 +170,7 @@ pub fn run() -> Result<(), String> {
     // The server keeps the text of each open document, which is what standard
     // LSP clients expect: formatting and hover name a document, not a string.
     let mut docs: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut client = "en";
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let stdout = std::io::stdout();
@@ -135,6 +181,7 @@ pub fn run() -> Result<(), String> {
         let params = msg.get("params").cloned().unwrap_or(json!({}));
         match method {
             "initialize" => {
+                client = client_language(params.get("locale").and_then(|l| l.as_str()));
                 let reply = json!({"jsonrpc": "2.0", "id": id, "result": {
                     "capabilities": {
                         // full sync: the server re-parses the document it is given
@@ -151,7 +198,7 @@ pub fn run() -> Result<(), String> {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
                 let text = params["textDocument"]["text"].as_str().unwrap_or("").to_string();
                 docs.insert(uri.clone(), text.clone());
-                let note = diagnostics(&uri, &text);
+                let note = diagnostics(&uri, &text, language_for(&text, client));
                 write_message(&mut out, &note).map_err(|e| e.to_string())?;
             }
             "textDocument/didChange" => {
@@ -164,7 +211,7 @@ pub fn run() -> Result<(), String> {
                     .unwrap_or("")
                     .to_string();
                 docs.insert(uri.clone(), text.clone());
-                let note = diagnostics(&uri, &text);
+                let note = diagnostics(&uri, &text, language_for(&text, client));
                 write_message(&mut out, &note).map_err(|e| e.to_string())?;
             }
             "textDocument/formatting" => {
@@ -185,7 +232,7 @@ pub fn run() -> Result<(), String> {
                 let text = docs.get(uri).map(|s| s.as_str()).unwrap_or("");
                 let line = params["position"]["line"].as_u64().unwrap_or(0) as usize;
                 let ch = params["position"]["character"].as_u64().unwrap_or(0) as usize;
-                let result = hover(text, line, ch).unwrap_or(Value::Null);
+                let result = hover(text, line, ch, language_for(text, client)).unwrap_or(Value::Null);
                 write_message(&mut out, &json!({"jsonrpc": "2.0", "id": id, "result": result}))
                     .map_err(|e| e.to_string())?;
             }
