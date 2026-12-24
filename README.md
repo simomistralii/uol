@@ -9,7 +9,7 @@ what a scheduled machine proves and what is not started - read
 [`docs/status.md`](docs/status.md). It is one page.
 
 This is **v0.2.0**. Measured against the original specification, which has seven
-phases (0 to 6) and 27 requirements, about **61 %** is implemented and
+phases (0 to 6) and 27 requirements, about **62 %** is implemented and
 tested: the language core, the three modes, the security refusals, and signed
 writes on three chain families, on test networks only. [`docs/progress.md`](docs/progress.md)
 gives the figure phase by phase and requirement by requirement, and counts
@@ -58,8 +58,8 @@ $ ./target/release/uol run examples/wallet.en.uol --nodes nodes.toml
 
 A module can also be called from another language in process, with the same
 checks and the same error codes: `import uol; uol.load("examples/bindings.uol").add(2, 3)`
-returns `5` in Python, and `uol build examples/bindings.uol --target js --exports`
-gives Node an ES module whose `add(2, 3)` is also `5`. See
+returns `5` in Python, `module.Call("add", 2, 3)` returns `int64(5)` in Go, and `uol build
+examples/bindings.uol --target js --exports` gives Node an ES module whose `add(2, 3)` is also `5`. See
 [`docs/bindings.md`](docs/bindings.md).
 
 A program with no chain, no key and no network can also be compiled instead of

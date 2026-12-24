@@ -20,7 +20,7 @@ compiler enforces the mode rather than trusting the program.
 | --- | --- |
 | run a program | `uol run file.uol` - interpreter, with the mode system, `@secret`, declared entropy, agents with budgets |
 | build one | `uol build file.uol --target js\|wasm\|c` - C covers numbers, strings, lists, loops and printing; WebAssembly is numbers only |
-| call it from another language | Python and JavaScript bindings over the C ABI |
+| call it from another language | Python, JavaScript and Go bindings over the C ABI |
 | read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
 | sign and send | EVM EIP-1559, Bitcoin P2WPKH, Solana transfer - each proven by a real node accepting the transaction |
 | trust an address | every address decoded in full before it is signed or read: checksum, network, type (`UOL-ADDR-*`) |
@@ -94,7 +94,7 @@ were skipping.
 
 ## How much of the specification that is
 
-About 61 %, measured requirement by requirement in
+About 62 %, measured requirement by requirement in
 [`progress.md`](progress.md), which also lists what the specification itself
 needs corrected.
 
