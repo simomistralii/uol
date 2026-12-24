@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+mod debugger;
 mod lsp;
 
 use std::process::ExitCode;
@@ -520,7 +521,7 @@ fn cmd_fmt(args: &[String]) -> Result<(), String> {
 /// "why is this variable that value" without editing the program.
 fn cmd_dbg(args: &[String]) -> Result<(), String> {
     refuse_unimplemented_flags(args)?;
-    let source = positional(args).ok_or_else(|| "usage: uol dbg <file.uol> [--nodes nodes.toml]".to_string())?;
+    let source = positional(args).ok_or_else(|| "usage: uol dbg <file.uol> [--break LINE ...] [--nodes nodes.toml]".to_string())?;
     let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
     let (program, _) = uol_core::analyze(&src).map_err(|d| d.to_string())?;
     let config = match flag_value(args, "--nodes") {
@@ -530,9 +531,40 @@ fn cmd_dbg(args: &[String]) -> Result<(), String> {
         }
         None => Vec::new(),
     };
+    // --break N, as many times as wanted: stop before line N and take
+    // commands from standard input; without one, `uol dbg` prints its trace
+    let mut breaks = Vec::new();
+    for (i, a) in args.iter().enumerate() {
+        let value = if a == "--break" {
+            args.get(i + 1).cloned()
+        } else {
+            a.strip_prefix("--break=").map(|v| v.to_string())
+        };
+        if let Some(v) = value {
+            breaks.push(v.parse::<usize>().map_err(|_| format!("--break takes a line number, got {:?}", v))?);
+        }
+    }
     let sidecar = sidecar_path(args)?;
     let mut backend = Sidecar::spawn(std::path::Path::new(&sidecar)).map_err(|d| d.to_string())?;
     let mut interp = uol_core::interp::Interp::new(&mut backend, &config);
+    if !breaks.is_empty() {
+        interp.debugger = Some(Box::new(debugger::Console::new(breaks)));
+        let result = interp.run(&program);
+        for line in interp.unshown_output() {
+            println!("out: {}", line);
+        }
+        return match result {
+            Ok(()) => {
+                println!("(the program ended)");
+                Ok(())
+            }
+            Err(d) if d.code == "UOL-DBG-001" => {
+                println!("(stopped at line {})", d.line);
+                Ok(())
+            }
+            Err(d) => Err(d.to_string()),
+        };
+    }
     interp.trace = Some(Vec::new());
     interp.run(&program).map_err(|d| d.to_string())?;
     for line in interp.trace.clone().unwrap_or_default() {

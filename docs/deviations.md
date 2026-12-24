@@ -4558,3 +4558,40 @@ is evaluated, with every check it carries, and then the type's name is the
 value. Both shrunk programs are kept in `fuzz/cases/` as regression cases, and
 sweeps of 400 (seed 12345) and 500 (seed 777) generated programs show no
 divergence.
+
+## 122. `uol dbg` is a debugger: breakpoints, stepping, the names in sight
+
+**What was missing.** Phase 5 asks for a debugger. `uol dbg` printed a trace
+of every binding after the run: no breakpoint, no pause, no way to look at a
+value where it mattered.
+
+**What this build does.** `uol dbg file.uol --break N` (repeat `--break` for
+more lines) runs the program and stops before line N. At a stop it reads one
+command per line from standard input: `continue`, `step` (into a call too),
+`next` (over a call), `print NAME`, `locals` (every name in sight, innermost
+first), `where` (the line and the functions running), `break N`, `delete N`,
+`quit` (the run ends there, and nothing after that line runs) and `help`. Each
+command has a one-letter form. What the program printed since the last stop is
+shown with the stop. When the input ends, the program runs to its end, so a
+script piped into it never waits. Without `--break`, `uol dbg` prints the trace
+as before.
+
+A debugger is a way for values to leave the process, so it sees them through
+the same scrubbing as a trace: every secret the program bound, and any value
+containing one, shows as `[secret]`, in `print`, in `locals` and in the program
+output it relays. A `KeyHandle` shows as its type. The interpreter asks the
+debugger before each statement through a small hook (`DebugHook`), so the
+language itself carries no debugging code path that a program could reach.
+
+**The proofs.** A test drives a loop that calls a function: it stops at a
+breakpoint twice, steps over the call with `next`, steps into it with `step`,
+reads a parameter and a local, moves a breakpoint, prints the total and quits
+before the final `print`; another runs the same program with empty input to
+its end. A test sets breakpoints inside a `secure` block and checks that the
+phrase, its copy and the program's output of it all show `[secret]` and that no
+two words of the phrase appear anywhere.
+
+**What it is not.** It reads commands from standard input; it does not speak
+the Debug Adapter Protocol, so an editor cannot drive it yet. It has no
+watchpoints and no conditional breakpoints, and it does not stop inside a
+compiled target.
