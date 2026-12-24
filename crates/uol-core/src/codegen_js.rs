@@ -327,7 +327,7 @@ impl Emitter {
         self.line("const __sub = (a, b) => { __bool_guard(a, b, \"Sub\"); return a - b; };");
         self.line("const __mul = (a, b) => { __bool_guard(a, b, \"Mul\"); return a * b; };");
         self.line("const __assert = (cond, line) => { if (!__truthy(cond)) { __loop_fail(\"UOL-RUN-001: assertion failed at line \" + line); } return 0; };");
-        self.line("const __range = (a, b) => { const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; for (let i = start; i < end; i += 1) out.push(i); return out; };");
+        self.line(&format!("const __range = (a, b) => {{ const out = []; const start = b === undefined ? 0 : a; const end = b === undefined ? a : b; if (end - start > {}) {{ __loop_fail(\"UOL-RUN-017: range(\" + start + \", \" + end + \") has more items than the {} a range may hold\"); }} for (let i = start; i < end; i += 1) out.push(i); return out; }};", crate::interp::MAX_RANGE, crate::interp::MAX_RANGE));
         self.line("");
     }
 

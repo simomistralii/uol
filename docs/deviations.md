@@ -4527,3 +4527,20 @@ by one whose parameter is also `fee`, changes a top-level total from inside a
 function called by one with a parameter of the same name, and checks that the
 caller's names are intact after a refusal caught by `try`. Another refuses the
 second definition at its line.
+
+## 120. A range too long to hold is refused before it is built
+
+**What was wrong.** `range(a, b)` builds a list in memory. `range(0,
+9223372036854775807)` asked the allocator for more than any machine has and the
+process stopped with a panic, and a range of a few hundred million items could
+take the machine's memory before anything failed.
+
+**What this build does.** A range of more than 1,000,000 items (`MAX_RANGE`) is
+refused with `UOL-RUN-017` before any item is made, in the interpreter and in the
+JavaScript target, naming the range and its size. A loop that needs to count
+further does it with `while`. The C and WebAssembly targets have no `range`.
+
+**The proofs.** A conformance test refuses the largest range and one item past
+the limit, and builds a range at the limit and an empty one. The runtime
+conformance table runs a loop over a range past the limit through the
+interpreter, the C target and node.
