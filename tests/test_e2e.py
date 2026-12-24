@@ -724,6 +724,26 @@ class Codegen(unittest.TestCase):
         self.assertEqual(built.returncode, 0, built.stderr)
         self.assertEqual(out, "-1\n1\n")
 
+    def test_an_int_given_to_a_declared_float_widens_on_every_target(self):
+        compiler = shutil.which("cc") or shutil.which("gcc")
+        if compiler is None:
+            self.skipTest("no C compiler on this machine")
+        body = ("let x: float = 1\nx = 2\nprint(x + 0.5)\n"
+                "fn h(v: float) -> float\n  return 3\nend\nprint(h(1) + 0.25)")
+        source = self.write_numeric("widen", body)
+        interpreted = run_uol("run", source).stdout
+        self.assertEqual(interpreted, "2.5\n3.25\n")
+        c = os.path.join(self.dir, "widen.c")
+        run_uol("build", source, "--target", "c", "--out", c)
+        binary = os.path.join(self.dir, "widen")
+        compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", binary, c],
+                                  capture_output=True, text=True, timeout=120)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        self.assertEqual(subprocess.run([binary], capture_output=True, text=True, timeout=60).stdout, interpreted)
+        js = os.path.join(self.dir, "widen.mjs")
+        run_uol("build", source, "--target", "js", "--out", js)
+        self.assertEqual(subprocess.run(["node", js], capture_output=True, text=True, timeout=60).stdout, interpreted)
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")

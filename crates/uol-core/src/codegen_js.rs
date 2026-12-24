@@ -12,6 +12,17 @@ use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 use crate::typing::{self, Ty};
 
+/// The declared types this target checks when a value is bound, as the
+/// interpreter does; the nominal ones (`Address`, ...) are not value types.
+fn checked_type(t: &str) -> bool {
+    matches!(t.to_lowercase().as_str(), "int" | "float" | "str" | "bool" | "list" | "map")
+}
+
+/// A value checked against its declared type at run time (`UOL-TYPE-003`).
+fn conform_call(value: &str, t: &str, what: &str) -> String {
+    format!("__conform(({}), {:?}, {:?})", value, t.to_lowercase(), what)
+}
+
 /// The largest integer a JavaScript number holds exactly, 2^53 - 1.
 const JS_SAFE: u64 = (1 << 53) - 1;
 
@@ -31,6 +42,8 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         indent: 0,
         scopes: vec![HashMap::new()],
         next: 0,
+        typed: HashMap::new(),
+        rets: Vec::new(),
         exports: false,
         exported: Vec::new(),
         types: typing::infer_all(program),
@@ -77,6 +90,8 @@ pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
         indent: 0,
         scopes: vec![HashMap::new()],
         next: 0,
+        typed: HashMap::new(),
+        rets: Vec::new(),
         exports: true,
         exported: Vec::new(),
         types: typing::infer_all(program),
@@ -182,6 +197,10 @@ struct Emitter {
     /// `let i = i + 1` is a temporal-dead-zone error in JavaScript.
     scopes: Vec<HashMap<String, String>>,
     next: usize,
+    /// the declared type of each binding that has one, by its JavaScript name
+    typed: HashMap<String, String>,
+    /// the function being emitted and its declared result, innermost last
+    rets: Vec<(String, Option<String>)>,
     /// how many loops with checks have been emitted, so their labels are unique
     next_loop: usize,
 }
@@ -234,6 +253,17 @@ impl Emitter {
 
 impl Emitter {
     /// A check the interpreter makes and this target has to make too.
+    /// The one mismatch this target cannot see at run time: a JavaScript number
+    /// does not tell 2.0 from 2, so a Float given to an Int is refused when the
+    /// program is built, with the code the interpreter raises when it runs.
+    fn static_conform(&mut self, expr: &Expr, t: &str, what: &str, line: usize) -> Result<()> {
+        let ty = self.types.get(&typing::key(expr)).copied().unwrap_or(Ty::Unknown);
+        if t.eq_ignore_ascii_case("int") && ty == Ty::Float {
+            return Err(refuse("UOL-TYPE-003", format!("{} and is given a Float", what), line));
+        }
+        Ok(())
+    }
+
     fn loop_failure(&mut self, code: &str, message: &str, check: &str, line: usize) {
         self.line(&format!(
             "if (!__truthy({})) {{ __loop_fail(\"{}: {} (line {})\"); }}",
@@ -287,6 +317,8 @@ impl Emitter {
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __int_zero = (v) => v === 0 ? 0 : v;  // an Int zero is 0, never -0");
         self.line(&format!("let __calls = 0; const __enter_call = (name) => {{ if (__calls >= {}) {{ __loop_fail(\"UOL-RUN-016: \" + name + \" is called more than {} calls deep\"); }} __calls += 1; }};", crate::interp::MAX_CALL_DEPTH, crate::interp::MAX_CALL_DEPTH));
+        self.line("const __an = (t) => (/^[AEIOU]/.test(t) ? \"an \" : \"a \") + t;");
+        self.line("const __conform = (v, t, what) => { const ty = __type(v); const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); } return v; };");
         self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");
@@ -302,16 +334,31 @@ impl Emitter {
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
         match stmt {
             Stmt::Mode(_, _) => Ok(()),
-            Stmt::Let { name, value, line, .. } => {
-                let value = self.expr(value)?;
+            Stmt::Let { name, value: source, line, ty, .. } => {
+                let mut value = self.expr(source)?;
+                if let Some(t) = ty.as_deref().filter(|t| checked_type(t)) {
+                    self.static_conform(source, t, &format!("{} is declared {}", name, t), *line)?;
+                    value = conform_call(&value, t, &format!("{} is declared {} and is given", name, t));
+                }
                 let js = self.declare(name);
                 self.line(&format!("let {} = {};", js, value));
-                let _ = line;
+                match ty.as_deref().filter(|t| checked_type(t)) {
+                    Some(t) => {
+                        self.typed.insert(js, t.to_string());
+                    }
+                    None => {
+                        self.typed.remove(&js);
+                    }
+                }
                 Ok(())
             }
-            Stmt::Assign { name, value, .. } => {
-                let value = self.expr(value)?;
+            Stmt::Assign { name, value: source, line } => {
+                let mut value = self.expr(source)?;
                 let js = self.resolve(name);
+                if let Some(t) = self.typed.get(&js).cloned() {
+                    self.static_conform(source, &t, &format!("{} is declared {}", name, t), *line)?;
+                    value = conform_call(&value, &t, &format!("{} is declared {} and is given", name, t));
+                }
                 self.line(&format!("{} = {};", js, value));
                 Ok(())
             }
@@ -419,9 +466,10 @@ impl Emitter {
                 self.line("}");
                 Ok(())
             }
-            Stmt::Fn { name, params, body, .. } => {
+            Stmt::Fn { name, params, body, ret, .. } => {
                 self.push();
                 let names: Vec<String> = params.iter().map(|(n, _)| self.declare(n)).collect();
+                let ret = ret.clone().filter(|t| checked_type(t));
                 let js = self.resolve(name);
                 self.line(&format!("function {}({}) {{", js, names.join(", ")));
                 self.indent += 1;
@@ -442,11 +490,30 @@ impl Emitter {
                 self.line(&format!("__enter_call({:?});", name));
                 self.line("try {");
                 self.indent += 1;
+                // each argument is checked against its declared type, as the
+                // interpreter checks it (UOL-TYPE-003)
+                for (index, ((param, ty), js)) in params.iter().zip(names.iter()).enumerate() {
+                    if let Some(t) = ty.as_deref().filter(|t| checked_type(t)) {
+                        let what = format!("argument {} of {} ({}) is declared {} and is given", index + 1, name, param, t);
+                        self.line(&format!("{} = {};", js, conform_call(js, t, &what)));
+                        self.typed.insert(js.clone(), t.to_string());
+                    }
+                }
+                self.rets.push((name.clone(), ret.clone()));
                 self.push();
                 for stmt in body {
                     self.stmt(stmt)?;
                 }
                 self.pop();
+                self.rets.pop();
+                if let Some(t) = &ret {
+                    // a function that falls off its end gives null in the interpreter
+                    self.line(&format!(
+                        "__loop_fail(\"UOL-TYPE-003: {} is declared to return {} and ends without a return\");",
+                        name.replace(['"', '\\'], ""),
+                        t
+                    ));
+                }
                 self.indent -= 1;
                 self.line("} finally { __calls -= 1; }");
                 self.indent -= 1;
@@ -454,13 +521,24 @@ impl Emitter {
                 self.pop();
                 Ok(())
             }
-            Stmt::Return(expr, _) => {
+            Stmt::Return(expr, line) => {
+                let declared = self.rets.last().and_then(|(f, t)| t.clone().map(|t| (f.clone(), t)));
                 match expr {
                     Some(expr) => {
-                        let value = self.expr(expr)?;
+                        let mut value = self.expr(expr)?;
+                        if let Some((f, t)) = &declared {
+                            self.static_conform(expr, t, &format!("{} is declared to return {}", f, t), *line)?;
+                            value = conform_call(&value, t, &format!("{} is declared to return {} and returns", f, t));
+                        }
                         self.line(&format!("return {};", value));
                     }
-                    None => self.line("return null;"),
+                    None => match &declared {
+                        Some((f, t)) => self.line(&format!(
+                            "return {};",
+                            conform_call("null", t, &format!("{} is declared to return {} and returns", f, t))
+                        )),
+                        None => self.line("return null;"),
+                    },
                 }
                 Ok(())
             }

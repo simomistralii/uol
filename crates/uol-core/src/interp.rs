@@ -168,9 +168,48 @@ pub enum Flow {
     Continue,
 }
 
+#[derive(Clone)]
 struct FnDef {
     params: Vec<String>,
     body: Vec<Stmt>,
+    /// each parameter's declared type and the result's, checked at the call
+    types: Vec<Option<String>>,
+    ret: Option<String>,
+}
+
+/// A declared type checked against a value. The six value types and `Node` are
+/// checked; the nominal ones (`Address`, `Signature`, ...) name what a value is
+/// for, and their contents are checked by the builtins that take them. An Int
+/// given to a Float widens, as arithmetic does. `Err` carries the value's type.
+fn conform(value: Value, declared: &str) -> std::result::Result<Value, String> {
+    let fits = match (declared.to_lowercase().as_str(), &value) {
+        ("int", Value::Int(_)) => true,
+        ("float", Value::Int(i)) => return Ok(Value::Float(*i as f64)),
+        ("float", Value::Float(_)) => true,
+        ("str", Value::Str(_)) => true,
+        ("bool", Value::Bool(_)) => true,
+        ("list", Value::List(_)) => true,
+        ("map", Value::Map(_)) => true,
+        ("node", Value::NodeRef { .. }) => true,
+        ("int" | "float" | "str" | "bool" | "list" | "map" | "node", _) => false,
+        _ => true,
+    };
+    if fits {
+        Ok(value)
+    } else {
+        Err(value.type_name().to_string())
+    }
+}
+
+/// "a Str", "an Int": the type of a value as the messages name it.
+fn a_type(name: &str) -> String {
+    let article = if name.starts_with(['A', 'E', 'I', 'O', 'U']) { "an" } else { "a" };
+    format!("{} {}", article, name)
+}
+
+fn mistyped(what: String) -> Diagnostic {
+    Diagnostic::new("UOL-TYPE-003", what, 1, 1)
+        .with_hint("a declared type is a promise the program keeps: give the value its type, or drop the annotation")
 }
 
 #[derive(Clone)]
@@ -234,6 +273,9 @@ pub struct Interp<'a> {
     pub lifecycle: Vec<AgentRun>,
     functions: HashMap<String, FnDef>,
     scopes: Vec<HashMap<String, Value>>,
+    /// beside each scope, the declared type of each binding that has one, so
+    /// that a later assignment is checked against it
+    types: Vec<HashMap<String, String>>,
     entropy: Option<crate::ast::EntropyDecl>,
     agents: HashMap<String, AgentDef>,
     /// set while an agent body runs: a step budget, its captured output, and
@@ -306,6 +348,7 @@ impl<'a> Interp<'a> {
         agent_steps_used: 0,
             functions: HashMap::new(),
             scopes: vec![HashMap::new()],
+            types: vec![HashMap::new()],
             entropy: None,
             agents: HashMap::new(),
             steps: 0,
@@ -385,10 +428,22 @@ impl<'a> Interp<'a> {
 
     fn push_scope(&mut self) {
         self.scopes.push(HashMap::new());
+        self.types.push(HashMap::new());
     }
 
     fn pop_scope(&mut self) {
         self.scopes.pop();
+        self.types.pop();
+    }
+
+    /// The declared type of the binding a name reaches, if it has one.
+    fn declared_type(&self, name: &str) -> Option<String> {
+        for (scope, types) in self.scopes.iter().zip(self.types.iter()).rev() {
+            if scope.contains_key(name) {
+                return types.get(name).cloned();
+            }
+        }
+        None
     }
 
     fn lookup(&self, name: &str) -> Option<Value> {
@@ -412,6 +467,9 @@ impl<'a> Interp<'a> {
 
     fn declare(&mut self, name: &str, value: Value) {
         self.scopes.last_mut().unwrap().insert(name.to_string(), value);
+        if let Some(types) = self.types.last_mut() {
+            types.remove(name);
+        }
     }
 
     fn exec_block(&mut self, stmts: &[Stmt]) -> Result<Flow> {
@@ -480,8 +538,13 @@ impl<'a> Interp<'a> {
         match stmt {
             // declarations run when they are spawned, not where they are written
             Stmt::Agent { .. } => Ok(Flow::Normal),
-            Stmt::Let { name, value, line, annotations, .. } => {
-                let v = self.eval(value)?;
+            Stmt::Let { name, value, line, annotations, ty } => {
+                let mut v = self.eval(value)?;
+                if let Some(t) = ty {
+                    v = conform(v, t).map_err(|got| {
+                        mistyped(format!("{} is declared {} and is given {}", name, t, a_type(&got)))
+                    })?;
+                }
                 if annotations.iter().any(|a| a == "secret") {
                     self.keep_secret_texts(&v);
                 }
@@ -492,10 +555,21 @@ impl<'a> Interp<'a> {
                     }
                 }
                 self.declare(name, v);
+                if let Some(t) = ty {
+                    self.types.last_mut().expect("a scope").insert(name.clone(), t.clone());
+                } else {
+                    // a new binding without a type shadows any typed one
+                    self.types.last_mut().expect("a scope").remove(name);
+                }
                 Ok(Flow::Normal)
             }
             Stmt::Assign { name, value, line } => {
-                let v = self.eval(value)?;
+                let mut v = self.eval(value)?;
+                if let Some(t) = self.declared_type(name) {
+                    v = conform(v, &t).map_err(|got| {
+                        mistyped(format!("{} is declared {} and is given {}", name, t, a_type(&got)))
+                    })?;
+                }
                 if self.trace.is_some() {
                     let shown = self.scrub(&v.display());
                     if let Some(trace) = &mut self.trace {
@@ -663,10 +737,15 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Flow::Normal)
             }
-            Stmt::Fn { name, params, body, .. } => {
+            Stmt::Fn { name, params, body, ret, .. } => {
                 self.functions.insert(
                     name.clone(),
-                    FnDef { params: params.iter().map(|(n, _)| n.clone()).collect(), body: body.clone() },
+                    FnDef {
+                        params: params.iter().map(|(n, _)| n.clone()).collect(),
+                        body: body.clone(),
+                        types: params.iter().map(|(_, t)| t.clone()).collect(),
+                        ret: ret.clone(),
+                    },
                 );
                 Ok(Flow::Normal)
             }
@@ -694,6 +773,7 @@ impl<'a> Interp<'a> {
                     }
                     Err(d) => {
                         self.scopes.truncate(scopes);
+                        self.types.truncate(scopes);
                         self.secure_depth = secure;
                         let code = crate::locale::code_in(&format!("{}: {}", d.code, d.message))
                             .unwrap_or(&d.code)
@@ -847,6 +927,7 @@ impl<'a> Interp<'a> {
                 // the sandbox: a fresh scope stack, its own output buffer, its
                 // own step budget, and no way back into the caller's scopes
                 let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+                let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
                 let saved_capture = self.capture.replace(Vec::new());
                 let saved_budget = self.budget.replace(def.budget);
                 let saved_steps = std::mem::replace(&mut self.steps, 0);
@@ -863,6 +944,7 @@ impl<'a> Interp<'a> {
                 self.agent_name = saved_agent;
                 self.read_mode = saved_read;
                 self.scopes = saved_scopes;
+                self.types = saved_types;
                 self.capture = saved_capture;
                 self.budget = saved_budget;
                 self.steps = saved_steps;
@@ -1030,7 +1112,7 @@ impl<'a> Interp<'a> {
 
     fn call_fn_inner(&mut self, name: &str, args: &[Expr]) -> Result<Value> {
         let def = match self.functions.get(name) {
-            Some(d) => FnDef { params: d.params.clone(), body: d.body.clone() },
+            Some(d) => d.clone(),
             None => {
                 return Err(Diagnostic::new("UOL-NAME-004", format!("call to unknown function {:?}", name), 1, 1))
             }
@@ -1047,16 +1129,7 @@ impl<'a> Interp<'a> {
         for a in args {
             values.push(self.eval(a)?);
         }
-        self.push_scope();
-        for (p, v) in def.params.iter().zip(values) {
-            self.declare(p, v);
-        }
-        let flow = self.exec_block(&def.body);
-        self.pop_scope();
-        match flow? {
-            Flow::Return(v) => Ok(v),
-            _ => Ok(Value::Null),
-        }
+        self.invoke(name, &def, values)
     }
 
     /// Call a function with arguments that are already values.
@@ -1067,7 +1140,7 @@ impl<'a> Interp<'a> {
     /// ones, so the codes are the same ones.
     pub fn call_values(&mut self, name: &str, values: Vec<Value>) -> Result<Value> {
         let def = match self.functions.get(name) {
-            Some(d) => FnDef { params: d.params.clone(), body: d.body.clone() },
+            Some(d) => d.clone(),
             None => {
                 return Err(Diagnostic::new("UOL-NAME-004", format!("call to unknown function {:?}", name), 1, 1))
             }
@@ -1080,15 +1153,51 @@ impl<'a> Interp<'a> {
                 1,
             ));
         }
+        self.invoke(name, &def, values)
+    }
+
+    /// Run a function's body on values already counted against its arity: each
+    /// argument and the result are checked against their declared types
+    /// (`UOL-TYPE-003`), as a `let` with a type is.
+    fn invoke(&mut self, name: &str, def: &FnDef, values: Vec<Value>) -> Result<Value> {
+        let mut bound = Vec::with_capacity(values.len());
+        for (index, (value, ty)) in values.into_iter().zip(def.types.iter()).enumerate() {
+            bound.push(match ty {
+                Some(t) => conform(value, t).map_err(|got| {
+                    mistyped(format!(
+                        "argument {} of {} ({}) is declared {} and is given {}",
+                        index + 1,
+                        name,
+                        def.params[index],
+                        t,
+                        a_type(&got)
+                    ))
+                })?,
+                None => value,
+            });
+        }
         self.push_scope();
-        for (p, v) in def.params.iter().zip(values) {
+        for ((p, v), ty) in def.params.iter().zip(bound).zip(def.types.iter()) {
             self.declare(p, v);
+            if let Some(t) = ty {
+                self.types.last_mut().expect("a scope").insert(p.clone(), t.clone());
+            }
         }
         let flow = self.exec_block(&def.body);
         self.pop_scope();
-        match flow? {
-            Flow::Return(v) => Ok(v),
-            _ => Ok(Value::Null),
+        let (value, returned) = match flow? {
+            Flow::Return(v) => (v, true),
+            _ => (Value::Null, false),
+        };
+        match &def.ret {
+            Some(t) => conform(value, t).map_err(|got| {
+                if returned {
+                    mistyped(format!("{} is declared to return {} and returns {}", name, t, a_type(&got)))
+                } else {
+                    mistyped(format!("{} is declared to return {} and ends without a return", name, t))
+                }
+            }),
+            None => Ok(value),
         }
     }
 

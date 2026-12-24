@@ -4456,3 +4456,49 @@ refused with its code.
 (`UOL-CODEGEN-012`): they need a linear-memory model. The interpreter does not
 check a parameter's declared type when it is called (`f(true)` runs with
 `n: int`); this target refuses that call when it is built.
+
+## 118. A declared type is checked, not decoration
+
+**What was wrong.** The specification says that implemented types are enforced,
+and they were not. `let x: int = "a"` ran and printed `a`. `fn f(n: str) -> int`
+took an Int and returned it as an Int. A function declared `-> int` that ended
+without `return` gave `null`. A parameter's type was not even checked for being a
+type: `fn f(n: foo) -> bar` was accepted. The C target refused most of these
+when it was built, the JavaScript target ran them, and the interpreter, which is
+the definition, ran them too.
+
+**What this build does.**
+
+- `uol check` refuses an unknown type on a parameter or a result, as on a `let`
+  (`UOL-TYPE-001`, `UOL-TYPE-002`).
+- The value types `Int`, `Float`, `Str`, `Bool`, `List`, `Map` and `Node` are
+  checked when a value is bound: a `let`, every later assignment to that name,
+  each argument of a call (from a program or from the bindings) and the result
+  of a function, including one with a declared result that ends without
+  `return`. A mismatch is `UOL-TYPE-003`, naming the binding, its type and what it
+  was given: `x is declared int and is given a Str`. An Int given to a `Float`
+  widens to a Float, as `1 + 0.5` does. A new `let` without a type shadows a
+  typed one, as any `let` does.
+- The nominal types (`Address`, `Signature`, `Transaction`, ...) are not checked
+  as values: what they name is checked by the builtins that take them (an
+  address is validated by every builtin that reads, signs or sends to one).
+- **JavaScript** checks the same bindings at run time with the same code. It
+  cannot tell `2.0` from `2`, so a Float given to an Int is refused when the
+  program is built, with `UOL-TYPE-003`.
+- **C** already refused a mismatch when it was built (`UOL-CODEGEN-025`,
+  `-026`); it now widens an Int given to a Float, refuses a `return` of the wrong
+  type instead of writing C that the compiler rejects, stops with `UOL-TYPE-003`
+  where a function with a declared result ends without `return` (it returned 0),
+  and marks each parameter as used, so that a function which ignores one still
+  compiles under `-Werror`.
+- **WebAssembly** already refused each of these by code (section 117).
+
+**The proofs.** A conformance test refuses the seven mismatches above with their
+messages, checks the widening, the shadowing and a nominal type, and refuses a
+misspelt parameter and result type. The runtime conformance table runs a function
+that ends without `return` through the interpreter, the C binary and node. A test
+runs the widening through all three and compares the output.
+
+**What it is not.** A function with no declared result still gives `null` when it
+ends without `return`, and the C target, which needs a type, returns 0 there; a
+program that relies on either should declare the result.

@@ -236,6 +236,27 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
     walk(&prog.body, ctx);
 }
 
+/// A declared type must be one this build knows (`UOL-TYPE-001`), and not one
+/// the specification names that nothing implements yet (`UOL-TYPE-002`).
+fn check_type_name(t: &str, line: usize) -> Result<()> {
+    let lower = t.to_lowercase();
+    if SPEC_ONLY_TYPES.contains(&lower.as_str()) {
+        return Err(Diagnostic::new(
+            "UOL-TYPE-002",
+            format!("type {:?} is declared in the specification but not implemented in this build", t),
+            line,
+            1,
+        )
+        .with_hint("documented refusal: the type is recognised, nothing constructs or checks it yet"));
+    }
+    if !NOMINAL_TYPES.contains(&lower.as_str()) {
+        return Err(Diagnostic::new("UOL-TYPE-001", format!("unknown type {:?}", t), line, 1).with_hint(
+            "known types: Int, Float, Str, Bool, List, Map, Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain",
+        ));
+    }
+    Ok(())
+}
+
 /// Whether a block holds a secure block, at any depth.
 fn contains_secure(body: &[Stmt]) -> bool {
     body.iter().any(|s| match s {
@@ -445,25 +466,7 @@ impl Ctx {
             Stmt::Let { name, ty, value, annotations, line } => {
                 self.annotations(annotations)?;
                 if let Some(t) = ty {
-                    let lower = t.to_lowercase();
-                    if SPEC_ONLY_TYPES.contains(&lower.as_str()) {
-                        return Err(Diagnostic::new(
-                            "UOL-TYPE-002",
-                            format!("type {:?} is declared in the specification but not implemented in this build", t),
-                            *line,
-                            1,
-                        )
-                        .with_hint("documented refusal: the type is recognised, nothing constructs or checks it yet"));
-                    }
-                    if !NOMINAL_TYPES.contains(&lower.as_str()) {
-                        return Err(Diagnostic::new(
-                            "UOL-TYPE-001",
-                            format!("unknown type {:?}", t),
-                            *line,
-                            1,
-                        )
-                        .with_hint("known types: Int, Float, Str, Bool, List, Map, Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain"));
-                    }
+                    check_type_name(t, *line)?;
                 }
                 self.expr(value)?;
                 self.remember_map(name, value);
@@ -557,8 +560,13 @@ impl Ctx {
                 }
                 self.scopes.pop();
             }
-            Stmt::Fn { params, body, annotations, .. } => {
+            Stmt::Fn { params, body, annotations, ret, line, .. } => {
                 self.annotations(annotations)?;
+                // a parameter's or a result's type is checked like a let's: a
+                // misspelt type would otherwise be a promise nothing keeps
+                for t in params.iter().filter_map(|(_, t)| t.as_ref()).chain(ret.iter()) {
+                    check_type_name(t, *line)?;
+                }
                 self.scopes.push(HashSet::new());
                 for (p, _) in params {
                     self.declare(p, 1)?;
