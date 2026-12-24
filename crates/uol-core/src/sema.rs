@@ -115,6 +115,8 @@ struct Ctx {
     /// declared models, which only `ask` takes
     models: HashSet<String>,
     functions: HashMap<String, usize>,
+    /// a function name declared a second time, and the line of the second
+    twice: Option<(String, usize)>,
     secure_depth: usize,
     /// chains a `budget` was declared for
     budgets: HashSet<String>,
@@ -168,6 +170,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         nodes: HashMap::new(),
         models: HashSet::new(),
         functions: HashMap::new(),
+        twice: None,
         secure_depth: 0,
         budgets: HashSet::new(),
         uses_mnemonic: false,
@@ -182,6 +185,17 @@ pub fn check(prog: &Program) -> Result<Report> {
     };
     // pre-pass: nodes and function signatures are visible before use
     collect(prog, &mut ctx);
+    if let Some((name, line)) = ctx.twice.take() {
+        // the second definition replaced the first without a word, so a call
+        // ran code its reader had not looked at
+        return Err(Diagnostic::new(
+            "UOL-NAME-006",
+            format!("fn {:?} is declared twice", name),
+            line,
+            1,
+        )
+        .with_hint("give the second function another name"));
+    }
     for stmt in &prog.body {
         ctx.stmt(stmt)?;
     }
@@ -210,7 +224,10 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                 Stmt::Model { name, .. } => {
                     ctx.models.insert(name.clone());
                 }
-                Stmt::Fn { name, params, body, .. } => {
+                Stmt::Fn { name, params, body, line, .. } => {
+                    if ctx.functions.contains_key(name) && ctx.twice.is_none() {
+                        ctx.twice = Some((name.clone(), *line));
+                    }
                     ctx.functions.insert(name.clone(), params.len());
                     ctx.fn_bodies.insert(name.clone(), (params.iter().map(|p| p.0.clone()).collect(), body.clone()));
                     ctx.report.functions.push(name.clone());

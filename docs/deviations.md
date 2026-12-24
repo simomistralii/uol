@@ -4443,7 +4443,8 @@ from `uol run`:
 - a function that reads a name of the program's top level (`UOL-CODEGEN-013`):
   the interpreter lets it, a WebAssembly function sees only its parameters and
   its own `let`s;
-- a function declared twice (`UOL-CODEGEN-024`), or inside a block
+- a function declared twice (`UOL-CODEGEN-024`; `uol check` now refuses it
+  first, with `UOL-NAME-006`, section 119), or inside a block
   (`UOL-CODEGEN-011`).
 
 **The proofs.** `examples/numeric.uol` now has a recursion, two functions that
@@ -4502,3 +4503,27 @@ runs the widening through all three and compares the output.
 **What it is not.** A function with no declared result still gives `null` when it
 ends without `return`, and the C target, which needs a type, returns 0 there; a
 program that relies on either should declare the result.
+
+## 119. A function sees its own names and the program's, never its caller's
+
+**What was wrong.** A function's body was run on top of its caller's scopes, so
+a name meant whatever the nearest running caller had bound. With a program-level
+`let fee = 1` and `fn f() -> int` returning `fee`, `f()` gave 1 when called from
+the top level and 500 when called from `fn g(fee: int)` with `g(500)`. A fee, a
+limit or an address read inside a function could silently become the caller's.
+The JavaScript and C targets, which scope names lexically, gave 1 both times, so
+the interpreter, the definition, disagreed with them. A second `fn` with the same
+name also replaced the first without a word, so a call ran code its reader had
+not looked at.
+
+**What this build does.** A call sets the caller's scopes aside: the body sees
+the program's top level, its parameters and its own `let`s. An assignment to a
+top-level name from inside a function still changes it, and the caller's names
+are back, unchanged, when the call returns or is refused. `uol check` refuses a
+function declared twice with `UOL-NAME-006`, at the second definition.
+
+**The proofs.** A conformance test reads a top-level `fee` from a function called
+by one whose parameter is also `fee`, changes a top-level total from inside a
+function called by one with a parameter of the same name, and checks that the
+caller's names are intact after a refusal caught by `try`. Another refuses the
+second definition at its line.

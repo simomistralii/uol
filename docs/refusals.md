@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-322 codes in 54 groups.
+323 codes in 54 groups.
 
 ## ABI
 
@@ -304,6 +304,7 @@ raises, both fail the build.
 | `UOL-NAME-003` | unknown name {:?} | `crates/uol-core/src/interp.rs` |
 | `UOL-NAME-004` | call to unknown function {:?} | `crates/uol-core/src/codegen_wasm.rs` |
 | `UOL-NAME-005` | unknown builtin {:?} | `crates/uol-core/src/interp.rs` |
+| `UOL-NAME-006` | fn {:?} is declared twice | `crates/uol-core/src/sema.rs` |
 
 ## NET
 
