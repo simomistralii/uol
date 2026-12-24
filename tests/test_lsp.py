@@ -131,6 +131,37 @@ class LspTests(unittest.TestCase):
         self.assertIn("MODE", hover["contents"]["value"])
         self.assertIn("mode", hover["contents"]["value"])
 
+    def test_a_french_document_is_told_its_refusal_in_french(self):
+        note = self.open("soit x = 1\nafficher(x)\n")
+        diag = note["params"]["diagnostics"][0]
+        self.assertEqual(diag["code"], "UOL-MODE-001")
+        # the English detail stays, the meaning follows in French
+        first, meaning = diag["message"].split("\n", 1)
+        self.assertIn("mode", first)
+        self.assertIn("Le programme ne déclare pas de mode", meaning)
+
+    def test_an_arabic_document_is_told_its_refusal_in_arabic(self):
+        note = self.open("ليكن x = 1\nاطبع(x)\n")
+        diag = note["params"]["diagnostics"][0]
+        self.assertEqual(diag["code"], "UOL-MODE-001")
+        self.assertRegex(diag["message"].split("\n", 1)[1], "[\u0600-\u06FF]")
+
+    def test_an_english_document_follows_the_editors_locale(self):
+        self.assertNotIn("\n", self.open("let x = 1\n")["params"]["diagnostics"][0]["message"])
+        french_editor = LspClient()
+        try:
+            french_editor.request("initialize", {"capabilities": {}, "locale": "fr-FR"})
+            french_editor.notify("textDocument/didOpen",
+                                 {"textDocument": {"uri": URI, "languageId": "uol", "version": 1, "text": "let x = 1\n"}})
+            diag = french_editor.recv()["params"]["diagnostics"][0]
+            self.assertIn("Le programme ne déclare pas de mode", diag["message"])
+            hover = french_editor.request(
+                "textDocument/hover", {"textDocument": {"uri": URI}, "position": {"line": 0, "character": 1}}
+            )["result"]
+            self.assertIn("le même mot-clé dans chaque langue", hover["contents"]["value"])
+        finally:
+            french_editor.close()
+
     def test_hover_on_plain_code_is_empty(self):
         self.open("mode read\nlet x = 1\n")
         hover = self.client.request(
