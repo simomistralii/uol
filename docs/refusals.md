@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-313 codes in 53 groups.
+317 codes in 54 groups.
 
 ## ABI
 
@@ -505,6 +505,15 @@ raises, both fail the build.
 | `UOL-SIM-002` | _(message assembled at run time)_ | `sidecar/uol_sol.py` |
 | `UOL-SIM-003` | the call reverts in simulation (%s); nothing was signed | `sidecar/uol_effects.py` |
 | `UOL-SIM-004` | the simulation has more than %d calls; it is not shown | `sidecar/uol_effects.py` |
+
+## SPEND
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-SPEND-001` | this signature would bring what the run signs away on {} to {} (value and fee), over its budget of {}; nothing was returned or sent | `crates/uol-core/src/interp.rs` |
+| `UOL-SPEND-002` | the budget for {:?} is declared inside a block; a budget covers the whole run | `crates/uol-core/src/sema.rs` |
+| `UOL-SPEND-003` | this signature on {} moves an amount UOL cannot read, and {} has a budget | `crates/uol-core/src/interp.rs` |
+| `UOL-SPEND-004` | the budget for {:?} is declared twice | `crates/uol-core/src/sema.rs` |
 
 ## SPV
 

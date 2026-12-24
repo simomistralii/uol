@@ -56,7 +56,8 @@ impl Backend for Fake {
             "node.checkup" => json!({"address": params["address"], "counts": {"high": 1, "medium": 0, "low": 0}, "clean": false, "findings": [{"severity": "high", "kind": "approval", "what": "0x22 may move 5 of USDC"}]}),
             "node.approvals" => json!({"address": params["address"], "approvals": [{"contract": "0x11", "standard": "erc20", "spender": "0x22", "amount": "5", "unlimited": true, "spender_kind": "account"}]}),
             "node.tokens" => json!({"address": params["address"], "tokens": [{"contract": "0x11", "standard": "erc20", "balance": "400", "symbol": "USDC", "unsolicited": false}]}),
-            "airgap.request" => json!({"request": "ur:eth-sign-request/x", "from": params["from"], "nonce": 5, "signed_locally": false}),
+            "airgap.request" => json!({"request": "ur:eth-sign-request/x", "from": params["from"], "nonce": 5, "signed_locally": false,
+                "value": params["tx"].get("value").map(|v| v.to_string()).unwrap_or("0".to_string()), "gas": 21000, "max_fee_per_gas": "10"}),
             "airgap.sign" => json!({"signature": "ur:eth-signature/x", "raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
             "airgap.attach" => json!({"raw_tx": "0x02", "hash": "0x01", "chain_id": 31337, "signature_checked": true}),
             "stream.next" => {
@@ -70,9 +71,28 @@ impl Backend for Fake {
             "wallet.rotate" => json!({"from": "a", "to": "b", "chain": params["chain"], "proof": {"statement": "s", "chain": params["chain"]}, "tx": {"raw_tx": "0x02", "hash": "0x01", "sweep": true}}),
             "wallet.verify_rotation" => json!({"valid": true, "from": "a", "to": "b", "reason": "both keys signed this statement"}),
             "node.wait" => json!({"confirmed": true, "state": "mined", "confirmations": 3, "block": 12, "waited": 0.0, "polls": 1, "timed_out": false}),
-            "tx.build" => json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true}),
+            "tx.build" => {
+                // what a real signer reports: the value it moves and its fee
+                let tx = &params["tx"];
+                let value = tx.get("value").or_else(|| tx.get("amount")).cloned().unwrap_or(json!(0));
+                let value = match value {
+                    J::String(s) => s,
+                    other => other.to_string(),
+                };
+                let mut out = json!({"raw_tx": "0x02", "hash": "0x01", "signed_locally": true, "value": value});
+                let chain = params["chain"].as_str().unwrap_or("");
+                if chain.starts_with("eth") {
+                    out["gas"] = json!(21000);
+                    out["max_fee_per_gas"] = json!("10");
+                } else if chain.starts_with("btc") {
+                    out["fee"] = json!(tx.get("fee").cloned().unwrap_or(json!(1000)).to_string());
+                }
+                out
+            }
             "psbt.create" => json!({"psbt": "cHNidP8=", "inputs": 1, "outputs": 2, "fee": "1000", "signed": false}),
-            "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest"}),
+            "psbt.sign" => json!({"psbt": "cHNidP8=", "complete": true, "raw_tx": "02000000", "fee": "1000", "network": "regtest",
+                "outputs": [{"address": "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk", "value": "20000", "change": false},
+                            {"address": "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", "value": "5000", "change": true}]}),
             "node.balance" => json!({
                 "chain": params["chain"],
                 "address": params["address"],
@@ -2545,4 +2565,92 @@ fn a_secret_is_never_sent_to_a_node_put_in_a_transaction_or_given_to_an_agent() 
     ] {
         analyze(&wrap(body)).unwrap_or_else(|d| panic!("{}\n{}", body, d));
     }
+}
+
+#[test]
+fn a_budget_caps_what_a_run_signs_away_value_and_fee_together() {
+    let head = "mode sign\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nnode btc = rpc(\"http://127.0.0.1:18443\") chain \"btc-regtest\" network \"regtest\"\n";
+    let phrase = "test test test test test test test test test test test junk";
+    let to = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+    let program = |budget: &str, body: &str| format!("{}{}\nsecure {{\n  @secret let k = \"{}\"\n{}\n}}", head, budget, phrase, body);
+    let send = |v: u64| format!("  let s{} = sign(k, \"eth-devnet\", {{\"to\": \"{}\", \"value\": {}}})\n  print(s{}[\"hash\"])", v, to, v, v);
+    let run_it = |src: &str| {
+        let (program, _) = analyze(src).unwrap_or_else(|d| panic!("check failed: {}\n{}", d, src));
+        let mut backend = Fake::new();
+        let result = {
+            let mut interp = Interp::new(&mut backend, &[]);
+            interp.run(&program).map(|_| interp.output.clone())
+        };
+        let built = backend.calls.iter().filter(|(m, _)| m == "tx.build").count();
+        (result, built)
+    };
+    // 200000 of value and 21000 gas at 10 is 410000: under a budget of 500000
+    let (out, _) = run_it(&program("budget \"eth-devnet\" 500000", &send(200000)));
+    assert_eq!(out.unwrap(), vec!["0x01"]);
+    // a second signature brings the run to 720000: refused, and its transaction
+    // never reaches the program
+    let (out, built) = run_it(&program("budget \"eth-devnet\" 500000", &format!("{}\n{}", send(200000), send(100000))));
+    let d = out.expect_err("the second signature is over the budget");
+    assert_eq!(d.code, "UOL-SPEND-001", "{}", d);
+    assert!(d.message.contains("720000") && d.message.contains("500000"), "{}", d);
+    assert_eq!(built, 2);
+    // the fee counts: 290000 of value alone fits, with its fee it does not
+    let (out, _) = run_it(&program("budget \"eth-devnet\" 500000", &send(290001)));
+    assert_eq!(out.expect_err("value and fee together").code, "UOL-SPEND-001");
+    // a budget on another chain leaves this one alone, and no budget is no limit
+    let (out, _) = run_it(&program("budget \"btc-regtest\" 1", &send(900000)));
+    assert_eq!(out.unwrap(), vec!["0x01"]);
+    let (out, _) = run_it(&program("", &send(900000)));
+    assert!(out.is_ok());
+    // a wei amount larger than a 64-bit integer is written as a string
+    let (out, _) = run_it(&program("budget \"eth-devnet\" \"100000000000000000000\"", &send(900000)));
+    assert!(out.is_ok());
+    // on a budgeted chain, a signature whose amount cannot be read is refused:
+    // bytes carry none
+    let bytes = "  let m = sign(k, \"eth-devnet\", \"68656c6c6f\")";
+    let (out, _) = run_it(&program("budget \"eth-devnet\" 500000", bytes));
+    assert_eq!(out.expect_err("bytes").code, "UOL-SPEND-003");
+    let (out, _) = run_it(&program("", bytes));
+    assert!(out.is_ok(), "without a budget, bytes are signed as before");
+    // a PSBT is charged what leaves the wallet: outputs not marked change, and
+    // the fee (20000 + 1000 here)
+    let psbt = "  let p = sign(k, \"btc-regtest\", {\"psbt\": \"cHNidP8=\"})";
+    assert!(run_it(&program("budget \"btc-regtest\" 21000", psbt)).0.is_ok());
+    assert_eq!(run_it(&program("budget \"btc-regtest\" 20999", psbt)).0.expect_err("psbt").code, "UOL-SPEND-001");
+    // a sign request for an offline signer is charged when it is made
+    let req = format!("  let r = sign_request(eth, \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\", {{\"to\": \"{}\", \"value\": 600000}})", to);
+    assert_eq!(run_it(&program("budget \"eth-devnet\" 500000", &req)).0.expect_err("request").code, "UOL-SPEND-001");
+    // and try does not catch it: the budget is a rule the program set itself
+    let caught = format!(
+        "{}budget \"eth-devnet\" 500000\ntry\n  let r = sign_request(eth, \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\", {{\"to\": \"{}\", \"value\": 600000}})\ncatch e\n  print(\"caught\")\nend",
+        head, to
+    );
+    assert_eq!(run_it(&caught).0.expect_err("not caught").code, "UOL-SPEND-001");
+}
+
+#[test]
+fn a_budget_is_declared_once_at_the_top_in_a_known_chain_and_in_any_language() {
+    let wrap = |budget: &str| format!("mode sign\n{}\nprint(1)", budget);
+    analyze(&wrap("budget \"eth-devnet\" 10")).unwrap_or_else(|d| panic!("{}", d));
+    expect_refusal(&wrap("budget \"eth-devnet\" \"1.5\""), "UOL-SPEND-002");
+    expect_refusal(&wrap("budget \"eth-devnet\" \"\""), "UOL-SPEND-002");
+    expect_refusal(&wrap("budget \"eth-devnet\" 10\nbudget \"ETH-devnet\" 20"), "UOL-SPEND-004");
+    expect_refusal(&wrap("budget \"eth-nowhere\" 10"), "UOL-NODE-003");
+    expect_refusal(&wrap("budget \"eth\" 10"), "UOL-CHAIN-005");
+    expect_refusal("mode sign\nsecure {\n  budget \"eth-devnet\" 10\n}", "UOL-SPEND-002");
+    expect_refusal("mode sign\nif true then\n  budget \"eth-devnet\" 10\nend", "UOL-SPEND-002");
+    match uol_core::parser::parse("mode sign\nbudget \"eth-devnet\" 1.5") {
+        Err(d) => assert_eq!(d.code, "UOL-SPEND-002"),
+        Ok(_) => panic!("a float budget parsed"),
+    }
+    // the same declaration in French and Arabic is the same AST, and fmt keeps it
+    let en = parse_ok("mode sign\nbudget \"eth-devnet\" 10").to_json();
+    let fr = parse_ok("mode sign\nplafond \"eth-devnet\" 10").to_json();
+    let ar = parse_ok("mode sign\nميزانية \"eth-devnet\" 10").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+    let big = parse_ok("mode sign\nbudget \"eth-devnet\" \"100000000000000000000\"");
+    let printed = uol_core::print::program(&big);
+    assert!(printed.contains("budget \"eth-devnet\" \"100000000000000000000\""), "{}", printed);
+    assert_eq!(parse_ok(&printed).to_json(), big.to_json());
 }

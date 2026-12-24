@@ -383,7 +383,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 125 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 127 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -397,8 +397,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 779 Python tests: the demo in three languages, the chain table, the
-- 779 Python tests: the demo in three languages, the chain table, the
+- 780 Python tests: the demo in three languages, the chain table, the
+- 780 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

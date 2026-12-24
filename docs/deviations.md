@@ -4208,3 +4208,44 @@ call failed at the proxy.
 **What it is not.** A machine whose only way out is a proxy cannot reach a
 remote node through it, which is the egress rule's intent: UOL talks to the
 operator's own nodes.
+
+## 112. A spending budget per chain: `budget "eth-devnet" 3000000000000000`
+
+**What was missing.** Simulation, fee caps and approval checks bound each
+transaction, but nothing bounded a run: a loop, a bug or an agent's advice could
+sign one valid transfer after another until the key was empty. Specification
+v1.1 lists spending limits per program as missing.
+
+**What this build does.** `budget "chain" amount` (French `plafond`, Arabic
+`ميزانية`, the keyword agents already use for their steps) declares the most the
+run may sign away on that chain, in its smallest unit: wei, satoshis or
+lamports, as a number, or as a string of digits for an amount larger than a
+64-bit integer. Each signature is charged, before the program sees it, with:
+
+- the value it moves, as the signer reports it (so a sweep's real amount);
+  for a PSBT, the outputs not marked as change;
+- the most it can pay in fees: the stated fee on Bitcoin, gas times the
+  maximum fee per gas on an EVM chain, and Solana's base fee of 5000 lamports
+  per signature.
+
+`sign`, in every form (one key, several keys, a PSBT, an offline request) and
+`sign_request` are charged. A signature that would pass the budget is refused
+with `UOL-SPEND-001`: the signed transaction is not returned, so it cannot be
+broadcast, and `try` does not catch the refusal. On a budgeted chain, a
+signature whose amount cannot be read (bytes, EIP-712 typed data) is refused
+with `UOL-SPEND-003`, because a limit that cannot be checked is not one. The
+declaration is checked at check time: top level only, a known chain key with a
+network, a whole number, once per chain (`UOL-SPEND-002`, `UOL-SPEND-004`).
+
+The proofs: on anvil, `examples/budget.uol` sends two transfers of 0.001 ETH
+under a budget of 0.003 ETH and the third is refused, and the node's nonce shows
+exactly two transactions; in the conformance suite, the fee is counted, a second
+signature over the budget is refused, a budget on one chain leaves another
+alone, a PSBT is charged its non-change outputs and fee, a sign request is
+charged when it is made, bytes are refused on a budgeted chain, and the
+declaration's rules hold in all three languages.
+
+**What it is not.** It counts the chain's own coin. A token transfer moves no
+native value, so it is charged only its fee; token budgets are not built. The
+budget lasts one run: it is not a daily limit kept on disk. A key rotation's
+sweep goes to the program's own new key and is not charged.

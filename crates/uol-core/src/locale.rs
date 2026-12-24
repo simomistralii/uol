@@ -11,7 +11,7 @@
 /// Refusal groups whose every code has its own explanation: the ones that stand
 /// between a user and their money (addresses, fees, simulation, look-alikes,
 /// modes, secrets, keys, PSBT, SPV, reorgs). A test holds them complete.
-pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG", "SHARE", "FROST"];
+pub const PER_CODE_GROUPS: &[&str] = &["ADDR", "FEE", "SIM", "SCAM", "SEC", "MODE", "KEY", "PSBT", "SPV", "REORG", "MUSIG", "SHARE", "FROST", "SPEND"];
 
 /// One explanation per code, in French and Arabic. A code here wins over its
 /// group's line.
@@ -122,6 +122,14 @@ const CODES: &[(&str, &str, &str)] = &[
      "جزء مشفّر لا يُصادَق عليه: عُدّل، أو صُنع من ملفات أخرى للجولة الأولى. قارنوا البصمات وابدؤوا من جديد."),
     ("UOL-FROST-011", "Pas dans cet ordre : begin, puis round2 avec les fichiers du tour 1 de tous, puis finish avec ceux du tour 2 adressés à vous.",
      "ليس بهذا الترتيب: begin، ثم round2 بملفات الجولة الأولى للجميع، ثم finish بملفات الجولة الثانية الموجّهة إليك."),
+    ("UOL-SPEND-001", "Plafond de dépense dépassé : cette signature ferait signer plus que le budget déclaré pour cette chaîne (montant et frais). Rien n'est rendu ni envoyé.",
+     "تجاوز سقف الإنفاق: هذا التوقيع يجعل ما يُوقَّع أكثر من الميزانية المعلنة لهذه السلسلة (المبلغ والرسوم). لم يُعَد شيء ولم يُرسَل شيء."),
+    ("UOL-SPEND-002", "Budget mal écrit : un nombre entier dans la plus petite unité de la chaîne (wei, satoshi, lamport), déclaré en tête du programme.",
+     "ميزانية مكتوبة خطأ: عدد صحيح بأصغر وحدة للسلسلة (wei أو satoshi أو lamport)، يُعلَن في أول البرنامج."),
+    ("UOL-SPEND-003", "Cette chaîne a un budget, et le montant de cette signature ne peut pas être lu : seuls les transferts au montant connu y sont signés.",
+     "لهذه السلسلة ميزانية، ولا يمكن قراءة مبلغ هذا التوقيع: لا يُوقَّع عليها إلا تحويل معروف المبلغ."),
+    ("UOL-SPEND-004", "Deux budgets pour la même chaîne : gardez-en un seul.",
+     "ميزانيتان للسلسلة نفسها: احتفظ بواحدة فقط."),
     ("UOL-MUSIG-001", "Un des signataires a fourni une clé publique, un nonce ou une signature partielle invalide ; le message dit lequel. Rien n'est signé.",
      "قدّم أحد الموقّعين مفتاحاً عاماً أو رقماً عابراً أو توقيعاً جزئياً غير صالح؛ الرسالة تذكر أيّهم. لم يُوقَّع شيء."),
     ("UOL-MUSIG-002", "MuSig2 refusé : il faut au moins deux clés différentes, sur Bitcoin Taproot, et un nonce secret ne sert qu'une fois.",
@@ -221,6 +229,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "عنوان مرفوض: المجموع الاختباري أو الشبكة أو النوع لا يطابق السلسلة. تحقّق من العنوان قبل التوقيع."),
     ("ABI", "Appel de contrat refusé : signature ABI invalide, argument qui ne correspond pas à son type, réponse du nœud mal formée, contrat qui annule l'appel, chaîne sans contrats EVM, ou plage de blocs trop grande.",
      "استدعاء عقد مرفوض: توقيع ABI غير صالح، أو وسيط لا يطابق نوعه، أو رد عقدة مشوّه، أو عقد يلغي الاستدعاء، أو سلسلة بلا عقود EVM، أو نطاق كتل كبير جدًا."),
+    ("SPEND", "Plafond de dépense : budget dépassé, mal écrit, déclaré deux fois, ou signature au montant illisible sur une chaîne qui a un budget.",
+     "سقف الإنفاق: ميزانية متجاوزة أو مكتوبة خطأ أو معلنة مرتين، أو توقيع غير مقروء المبلغ على سلسلة لها ميزانية."),
     ("ATTEST", "Attestation refusée : fichier modifié depuis la signature, signataire ou clé ML-DSA non fiables, signature invalide, ou --strict-pqc sans clé ML-DSA de confiance.",
      "شهادة مرفوضة: ملف تغيّر بعد توقيعه، أو موقّع أو مفتاح ML-DSA غير موثوق، أو توقيع غير صالح، أو --strict-pqc دون مفتاح ML-DSA موثوق."),
     ("AGENT", "Agent refusé : budget dépassé, mode trop élevé, agent imbriqué, appel incorrect, ou mémoire d'agent hors d'un agent, avec un secret, ou illisible.",

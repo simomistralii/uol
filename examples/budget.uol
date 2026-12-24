@@ -1,0 +1,22 @@
+// budget.uol - a program that may sign away at most 0.003 ETH in one run.
+//
+// The budget counts what each signature moves and the most it can pay in fees
+// (gas times the maximum fee per gas), in wei. Two transfers of 0.001 ETH fit;
+// the third would pass the budget, so it is refused before the program sees
+// it, with UOL-SPEND-001, and the run stops there: nothing more is signed or
+// sent. Runs against anvil on 127.0.0.1:8545 with its public test account.
+
+mode sign
+
+budget "eth-devnet" 3000000000000000
+
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+secure {
+  @secret let phrase = "test test test test test test test test test test test junk"
+  for i in range(3) do
+    let signed = sign(phrase, "eth-devnet", {"to": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", "value": 1000000000000000})
+    let result = broadcast(eth, signed)
+    print("transfer " + str(i + 1) + " status " + str(result["status"]))
+  end
+}

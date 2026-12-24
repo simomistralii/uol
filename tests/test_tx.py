@@ -436,6 +436,23 @@ class Devnet(unittest.TestCase):
         self.assertIn("status 1", out["send.evm.uol"])
         self.assertIn("verified: storage_proof", out["account_proof.uol"])
 
+    def test_a_budget_stops_the_third_transfer_before_it_is_signed_away(self):
+        binary = next((os.path.join(ROOT, "target", p, "uol") for p in ("release", "debug")
+                       if os.path.exists(os.path.join(ROOT, "target", p, "uol"))), None)
+        if binary is None:
+            self.skipTest("build first: cargo build")
+        import uol_rpc
+        sender = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+        before = int(uol_rpc.rpc_call(self.urls[0], "eth_getTransactionCount", [sender, "latest"]), 16)
+        proc = subprocess.run([binary, "run", os.path.join(ROOT, "examples", "budget.uol")], capture_output=True,
+                              text=True, cwd=ROOT, timeout=120)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.stdout.strip().splitlines(), ["transfer 1 status 1", "transfer 2 status 1"])
+        self.assertIn("UOL-SPEND-001", proc.stderr)
+        # the node saw exactly the two transfers that fit, priced by its own fees
+        after = int(uol_rpc.rpc_call(self.urls[0], "eth_getTransactionCount", [sender, "latest"]), 16)
+        self.assertEqual(after - before, 2)
+
     def test_tokens_are_found_from_anvils_own_logs(self):
         import uol_abi
         import uol_rpc

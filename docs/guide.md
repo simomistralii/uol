@@ -44,7 +44,17 @@ mode audit   // no network, no signing: runnable on an air-gapped machine
 ```
 
 `UOL-MODE-001` (no mode declared), `UOL-MODE-002` (unknown mode) and
-`UOL-MODE-003` (a builtin outside the mode) are refusals, not warnings. The
+`UOL-MODE-003` (a builtin outside the mode) are refusals, not warnings.
+
+A sign program can also cap what it signs away on a chain in one run:
+
+```
+budget "eth-devnet" 3000000000000000   // wei: value and the most it can pay in fees
+```
+
+A signature that would pass it is refused with `UOL-SPEND-001` before the
+program sees it, and the run stops (`examples/budget.uol`, deviations section
+112). The
 addendum requirements, including the owner's own wording, are in
 [`SPEC.md`](SPEC.md); the phase plan is in [`ROADMAP.md`](../ROADMAP.md).
 

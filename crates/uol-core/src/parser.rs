@@ -392,6 +392,34 @@ impl Parser {
                 self.advance();
                 Ok(Stmt::Break(line))
             }
+            Tok::Kw("BUDGET") => {
+                // budget "chain" amount: the amount is a whole number in the
+                // chain's smallest unit, written as a number or as a string of
+                // digits (a wei amount can be larger than a 64-bit integer)
+                self.advance();
+                let chain = self.expect_string()?;
+                let amount = match self.peek().clone() {
+                    Tok::Int(v) => {
+                        self.advance();
+                        v.to_string()
+                    }
+                    Tok::Str(v) => {
+                        self.advance();
+                        v
+                    }
+                    other => {
+                        return Err(Diagnostic::new(
+                            "UOL-SPEND-002",
+                            format!("a budget is a whole number of the chain's smallest unit, got {}", describe(&other)),
+                            self.line(),
+                            self.col(),
+                        )
+                        .with_hint("write: budget \"eth-devnet\" 10000000000000000"))
+                    }
+                };
+                self.eat_punct(";");
+                Ok(Stmt::Budget { chain, amount, line })
+            }
             Tok::Kw("CONTINUE") => {
                 self.advance();
                 Ok(Stmt::Continue(line))
