@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-319 codes in 54 groups.
+321 codes in 54 groups.
 
 ## ABI
 
@@ -338,6 +338,7 @@ raises, both fail the build.
 | `UOL-PARSE-010` | unexpected {} in an annotation argument | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-011` | an annotation must precede let or fn, found {} | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-012` | expected a positive step budget, found {} | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-013` | this is nested more than {} deep | `crates/uol-core/src/parser.rs` |
 
 ## PATCH
 
@@ -462,6 +463,7 @@ raises, both fail the build.
 | `UOL-RUN-013` | signatures' second argument must be a list of transaction hashes, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-014` | account_proof's slots must be a list, got a {} | `crates/uol-core/src/interp.rs` |
 | `UOL-RUN-015` | integer overflow: {} {:?} {} does not fit in a 64-bit Int | `crates/uol-core/src/interp.rs` |
+| `UOL-RUN-016` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-RUN-020` | _(message assembled at run time)_ | `crates/uol-core/src/codegen_c.rs` |
 
 ## SCAM

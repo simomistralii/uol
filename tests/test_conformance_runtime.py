@@ -36,6 +36,8 @@ CASES = [
     ("UOL-RUN-011", "print(keys(5))"),
     ("UOL-RUN-013", "print(1 / 0)"),
     ("UOL-RUN-014", "print(true + 1)"),
+    ("UOL-RUN-015", "let a = 3037000500\nprint(a * a)"),
+    ("UOL-RUN-016", "fn f(n: int) -> int\n  return f(n + 1)\nend\nprint(f(0))"),
     ("UOL-LOOP-001", "let i = 0\nwhile i < 3 invariant i < 2 do\n  i = i + 1\nend\nprint(i)"),
     ("UOL-LOOP-002", 'let i = 0\nwhile i < 3 variant "x" do\n  i = i + 1\nend\nprint(i)'),
     ("UOL-LOOP-003", "let i = 0\nwhile i < 3 variant 5 do\n  i = i + 1\nend\nprint(i)"),

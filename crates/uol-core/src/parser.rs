@@ -8,11 +8,21 @@ use crate::lexer::{lex, Tok, Token};
 pub struct Parser {
     toks: Vec<Token>,
     pos: usize,
+    /// how deeply the construct being parsed is nested: parentheses, operators,
+    /// blocks. Every pass over the tree (checks, types, the interpreter, the
+    /// backends) recurses over it, so a source nested past `MAX_DEPTH` is
+    /// refused here (`UOL-PARSE-013`) rather than exhausting the stack later.
+    depth: usize,
 }
+
+/// The deepest nesting a source may have. A long sum such as `a + b + ... + z`
+/// nests one level per operator, so this is also the longest chain of one
+/// operator in one expression.
+pub const MAX_DEPTH: usize = 1000;
 
 pub fn parse(src: &str) -> Result<Program> {
     let toks = lex(src)?;
-    let mut p = Parser { toks, pos: 0 };
+    let mut p = Parser { toks, pos: 0, depth: 0 };
     p.parse_program()
 }
 
@@ -153,7 +163,34 @@ impl Parser {
         Ok(Program { body, mode, entropy })
     }
 
+    /// One more level of nesting, refused past `MAX_DEPTH`. The caller gives
+    /// the level back with `leave`.
+    fn enter(&mut self) -> Result<()> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(Diagnostic::new(
+                "UOL-PARSE-013",
+                format!("this is nested more than {} deep", MAX_DEPTH),
+                self.line(),
+                self.col(),
+            )
+            .with_hint("name a part of it with let, or add a long list of terms in a loop"));
+        }
+        Ok(())
+    }
+
+    fn leave(&mut self, levels: usize) {
+        self.depth -= levels;
+    }
+
     fn parse_block(&mut self) -> Result<Vec<Stmt>> {
+        self.enter()?;
+        let out = self.parse_block_inner();
+        self.leave(1);
+        out
+    }
+
+    fn parse_block_inner(&mut self) -> Result<Vec<Stmt>> {
         let mut out = Vec::new();
         while !self.check_kw("END")
             && !self.check_kw("ELSE")
@@ -629,29 +666,41 @@ impl Parser {
     }
 
     pub fn parse_expr(&mut self) -> Result<Expr> {
-        self.parse_or()
+        self.enter()?;
+        let expr = self.parse_or();
+        self.leave(1);
+        expr
     }
 
     fn parse_or(&mut self) -> Result<Expr> {
         let mut left = self.parse_and()?;
+        let mut built = 0;
         while self.eat_kw("OR") {
             let right = self.parse_and()?;
+            self.enter()?;
+            built += 1;
             left = Expr::Binary(BinOp::Or, Box::new(left), Box::new(right));
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_and(&mut self) -> Result<Expr> {
         let mut left = self.parse_equality()?;
+        let mut built = 0;
         while self.eat_kw("AND") {
             let right = self.parse_equality()?;
+            self.enter()?;
+            built += 1;
             left = Expr::Binary(BinOp::And, Box::new(left), Box::new(right));
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_equality(&mut self) -> Result<Expr> {
         let mut left = self.parse_comparison()?;
+        let mut built = 0;
         loop {
             let op = if self.eat_punct("==") {
                 Some(BinOp::Eq)
@@ -663,16 +712,20 @@ impl Parser {
             match op {
                 Some(op) => {
                     let right = self.parse_comparison()?;
+                    self.enter()?;
+                    built += 1;
                     left = Expr::Binary(op, Box::new(left), Box::new(right));
                 }
                 None => break,
             }
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_comparison(&mut self) -> Result<Expr> {
         let mut left = self.parse_additive()?;
+        let mut built = 0;
         loop {
             let op = if self.eat_punct("<=") {
                 Some(BinOp::Le)
@@ -688,16 +741,20 @@ impl Parser {
             match op {
                 Some(op) => {
                     let right = self.parse_additive()?;
+                    self.enter()?;
+                    built += 1;
                     left = Expr::Binary(op, Box::new(left), Box::new(right));
                 }
                 None => break,
             }
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_additive(&mut self) -> Result<Expr> {
         let mut left = self.parse_multiplicative()?;
+        let mut built = 0;
         loop {
             let op = if self.eat_punct("+") {
                 Some(BinOp::Add)
@@ -709,16 +766,20 @@ impl Parser {
             match op {
                 Some(op) => {
                     let right = self.parse_multiplicative()?;
+                    self.enter()?;
+                    built += 1;
                     left = Expr::Binary(op, Box::new(left), Box::new(right));
                 }
                 None => break,
             }
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_multiplicative(&mut self) -> Result<Expr> {
         let mut left = self.parse_unary()?;
+        let mut built = 0;
         loop {
             let op = if self.eat_punct("*") {
                 Some(BinOp::Mul)
@@ -732,28 +793,36 @@ impl Parser {
             match op {
                 Some(op) => {
                     let right = self.parse_unary()?;
+                    self.enter()?;
+                    built += 1;
                     left = Expr::Binary(op, Box::new(left), Box::new(right));
                 }
                 None => break,
             }
         }
+        self.leave(built);
         Ok(left)
     }
 
     fn parse_unary(&mut self) -> Result<Expr> {
         if self.eat_punct("-") {
-            let inner = self.parse_unary()?;
-            return Ok(Expr::Unary(UnOp::Neg, Box::new(inner)));
+            self.enter()?;
+            let inner = self.parse_unary();
+            self.leave(1);
+            return Ok(Expr::Unary(UnOp::Neg, Box::new(inner?)));
         }
         if self.eat_kw("NOT") {
-            let inner = self.parse_unary()?;
-            return Ok(Expr::Unary(UnOp::Not, Box::new(inner)));
+            self.enter()?;
+            let inner = self.parse_unary();
+            self.leave(1);
+            return Ok(Expr::Unary(UnOp::Not, Box::new(inner?)));
         }
         self.parse_postfix()
     }
 
     fn parse_postfix(&mut self) -> Result<Expr> {
         let mut base = self.parse_primary()?;
+        let mut built = 0;
         loop {
             if self.check_punct("(") {
                 self.advance();
@@ -789,17 +858,22 @@ impl Parser {
                 self.advance();
                 let idx = self.parse_expr()?;
                 self.expect_punct("]")?;
+                self.enter()?;
+                built += 1;
                 base = Expr::Index(Box::new(base), Box::new(idx));
                 continue;
             }
             if self.check_punct(".") {
                 self.advance();
                 let name = self.expect_ident()?;
+                self.enter()?;
+                built += 1;
                 base = Expr::Field(Box::new(base), name);
                 continue;
             }
             break;
         }
+        self.leave(built);
         Ok(base)
     }
 

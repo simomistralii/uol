@@ -86,6 +86,32 @@ class Bindings(unittest.TestCase):
         self.assertEqual(caught.exception.code, "UOL-ARITY-001")
         self.assertIn("takes 2 argument(s), got 1", caught.exception.message)
 
+    def test_a_recursion_without_end_is_refused_not_a_crash_of_the_host(self):
+        """The call runs on a thread with the stack the interpreter is sized for,
+        so a deep module is refused with a code even from a host thread with a
+        small stack, and the Python process goes on."""
+        module = uol.load_source(textwrap.dedent("""\
+            mode audit
+            fn down(n: int) -> int
+              if n == 0 then
+                return 0
+              end
+              return 1 + down(n - 1)
+            end
+            fn forever(n: int) -> int
+              return forever(n + 1)
+            end
+            """))
+        self.assertEqual(module.down(999), 999)
+        with self.assertRaises(uol.UolError) as caught:
+            module.forever(0)
+        self.assertEqual(caught.exception.code, "UOL-RUN-016")
+        # the module is still usable after the refusal
+        self.assertEqual(module.down(10), 10)
+        with self.assertRaises(uol.UolError) as caught:
+            uol.load_source("mode audit\nfn f() -> int\n  return " + "-" * 2000 + "1\nend\n")
+        self.assertEqual(caught.exception.code, "UOL-PARSE-013")
+
     def test_an_unknown_function_is_the_interpreters_code(self):
         module = uol.load(os.path.join(EXAMPLES, "bindings.uol"))
         with self.assertRaises(AttributeError):

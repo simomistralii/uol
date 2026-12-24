@@ -162,27 +162,55 @@ pub unsafe extern "C" fn uol_module_new(source: *const c_char, len: usize) -> *m
     // parse, then apply the bindings' own rules, then the language's checks: a
     // module with a chain is refused as a bindings module (UOL-BIND-004) rather
     // than as a program missing a nodes file, because that is the real reason
-    let program = match uol_core::parser::parse(text) {
-        Ok(p) => p,
+    let loaded = on_big_stack(|| -> uol_core::diag::Result<Module> {
+        let program = uol_core::parser::parse(text)?;
+        check_loadable(&program)?;
+        let report = uol_core::sema::check(&program)?;
+        let signatures = Interp::signatures(&program);
+        let mode = program.mode.clone().unwrap_or_else(|| report.mode.clone());
+        Ok(Module { program, mode, signatures })
+    });
+    match loaded {
+        Ok(module) => Box::into_raw(Box::new(module)),
         Err(d) => {
             set_last_error(&d);
-            return std::ptr::null_mut();
+            std::ptr::null_mut()
         }
-    };
-    if let Err(d) = check_loadable(&program) {
-        set_last_error(&d);
-        return std::ptr::null_mut();
     }
-    let report = match uol_core::sema::check(&program) {
-        Ok(r) => r,
-        Err(d) => {
-            set_last_error(&d);
-            return std::ptr::null_mut();
+}
+
+/// Run `work` on a thread with the stack the interpreter is sized for
+/// (`uol_core::interp::STACK_BYTES`), and wait for it. The caller's thread may
+/// have a small stack (a Go or Python thread), and a deep program must be
+/// refused with `UOL-PARSE-013` or `UOL-RUN-016` rather than overflow it. If no
+/// thread can be started, the work runs on the caller's thread.
+fn on_big_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    // the job waits in a slot both threads can reach, so that a thread that
+    // cannot be started leaves it here to be run on this one
+    let slot = std::sync::Mutex::new(Some(work));
+    let ran = std::thread::scope(|scope| {
+        let started = std::thread::Builder::new()
+            .name("uol-call".to_string())
+            .stack_size(uol_core::interp::STACK_BYTES)
+            .spawn_scoped(scope, || {
+                let job = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+                job.map(|job| job())
+            });
+        match started {
+            Ok(handle) => Some(handle.join()),
+            Err(_) => None,
         }
-    };
-    let signatures = Interp::signatures(&program);
-    let mode = program.mode.clone().unwrap_or_else(|| report.mode.clone());
-    Box::into_raw(Box::new(Module { program, mode, signatures }))
+    });
+    match ran {
+        Some(Ok(Some(value))) => value,
+        // a panic inside the interpreter is a bug; carry it to the caller as
+        // the same thread would have
+        Some(Err(panic)) => std::panic::resume_unwind(panic),
+        _ => {
+            let job = slot.into_inner().unwrap_or_else(|e| e.into_inner()).take();
+            (job.expect("the job did not run on the other thread"))()
+        }
+    }
 }
 
 /// Free a module returned by [`uol_module_new`].
@@ -286,20 +314,25 @@ pub unsafe extern "C" fn uol_module_call(
         }
     }
 
-    let mut backend = NoBackend;
-    let mut interp = Interp::new(&mut backend, &[]);
-    // top-level `let`s establish the module's constants; the load check already
-    // refused anything with an effect, so this cannot print or read a chain
-    if let Err(d) = interp.run(&m.program) {
-        return c_string(error_json(&d).to_string());
-    }
-    match interp.call_values(fn_name, values) {
-        Ok(v) => match value_to_json(&v) {
-            Ok(j) => c_string(json!({"ok": true, "value": j}).to_string()),
-            Err(d) => c_string(error_json(&d).to_string()),
-        },
-        Err(d) => c_string(error_json(&d).to_string()),
-    }
+    let program = &m.program;
+    let answer = on_big_stack(move || {
+        let mut backend = NoBackend;
+        let mut interp = Interp::new(&mut backend, &[]);
+        // top-level `let`s establish the module's constants; the load check
+        // already refused anything with an effect, so this cannot print or read
+        // a chain
+        if let Err(d) = interp.run(program) {
+            return error_json(&d).to_string();
+        }
+        match interp.call_values(fn_name, values) {
+            Ok(v) => match value_to_json(&v) {
+                Ok(j) => json!({"ok": true, "value": j}).to_string(),
+                Err(d) => error_json(&d).to_string(),
+            },
+            Err(d) => error_json(&d).to_string(),
+        }
+    });
+    c_string(answer)
 }
 
 /// The last load error, as JSON, or null if the last load succeeded. Consumes

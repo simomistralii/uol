@@ -397,8 +397,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 786 Python tests: the demo in three languages, the chain table, the
-- 786 Python tests: the demo in three languages, the chain table, the
+- 789 Python tests: the demo in three languages, the chain table, the
+- 789 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -414,6 +414,14 @@ Read this before believing anything above.
   inlining, and each refusal.
 
 ## What a compiled target adds to the limits
+
+Three limits hold on every target, because a program past them would otherwise
+exhaust the stack and abort with no code (deviations section 116): a chain of
+more than 1,000 function calls (`UOL-RUN-016`), a source nested more than 1,000
+deep, which includes a chain of more than 1,000 of one operator
+(`UOL-PARSE-013`), and, in the interpreter only, more than 20,000 expressions and
+blocks evaluated inside one another across calls (`UOL-RUN-016`).
+
 
 The C target allocates built strings from a fixed one-megabyte arena. A program
 that concatenates more than that stops with `UOL-RUN-020` and a non-zero exit;
