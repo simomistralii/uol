@@ -190,9 +190,11 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
-- **`try` catches refusals in the interpreter only.** The compiled targets
-  (JavaScript, WebAssembly, C) refuse a program with `try`
-  (`UOL-CODEGEN-033`), and so does `certify`. A broken rule is never caught,
+- **`try` catches refusals in the interpreter and in JavaScript only.**
+  WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and so
+  does `certify`. In JavaScript the caught map has the interpreter's code and
+  line; its message is that target's own wording, which differs for an Int past
+  2^53 - 1 (section 123). A broken rule is never caught,
   `try` and `secure` do not mix, and there is no `finally` and no way to raise
   a refusal of one's own (`docs/deviations.md` section 62).
 - **A contract's ABI is the one the program gives.** `read_contract`, `events`
@@ -397,8 +399,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 791 Python tests: the demo in three languages, the chain table, the
-- 791 Python tests: the demo in three languages, the chain table, the
+- 792 Python tests: the demo in three languages, the chain table, the
+- 792 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

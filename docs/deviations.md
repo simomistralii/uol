@@ -2003,8 +2003,8 @@ functions and agents defined there included (`UOL-TRY-001`).
 
 **What it is not.** Asynchrony and streaming, the other two parts of the
 requirement, are not built here; section 68 adds a bounded wait and section 71
-streams of blocks and events. The compiled targets do not catch: JavaScript,
-WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and
+streams of blocks and events. WebAssembly and C do not catch: they refuse a program with `try`
+(`UOL-CODEGEN-033`; JavaScript catches since section 123), and
 `certify` refuses it as outside the certified fragment. There is no `finally`,
 no typed catch by group, and no way to raise a refusal of one's own; a program
 compares `err["code"]` instead.
@@ -4558,3 +4558,33 @@ is evaluated, with every check it carries, and then the type's name is the
 value. Both shrunk programs are kept in `fuzz/cases/` as regression cases, and
 sweeps of 400 (seed 12345) and 500 (seed 777) generated programs show no
 divergence.
+
+## 123. `try` in the JavaScript target
+
+**What was missing.** `try ... catch` worked in the interpreter only. Every
+compiled target refused a program with it (`UOL-CODEGEN-033`), so a program
+that handled one refusal and went on could not reach JavaScript at all.
+
+**What this build does.** The JavaScript target compiles `try` to a JavaScript
+`try`/`catch`. The catch variable is the interpreter's map: `code`, `message`
+and `line`, in that order, so printing it prints the same thing. It is caught
+on the same terms: a refusal of an uncatchable group (a secret, a mode, a loop
+check, a capability and the rest of the interpreter's list, which the target
+reads from the same constant) goes through, and so does any error that is not a
+refusal. To give the interpreter's line, a program with a `try` records the line
+of each statement it runs and of each `while` condition it checks; a refusal
+keeps the line where it was raised, inside a call too, and a refusal after a
+call returns has the caller's line. A program without `try` records nothing and
+runs as before.
+
+**The proofs.** A test compiles six programs and diffs their output under node
+against `uol run`: a division by zero caught where it happens, one inside a
+call and one after it, one in a `while` condition, the whole map printed, a
+typed function that ends without `return`, and two nested `try`s. Another checks
+that a loop invariant that breaks is not caught in either, and that C and
+WebAssembly still refuse `try` with `UOL-CODEGEN-033`.
+
+**What it is not.** The message is the target's own words. They are the
+interpreter's for the refusals both raise the same way, but not for an Int past
+2^53 - 1, which this target refuses with its own explanation (section 115).
+C and WebAssembly do not catch yet.

@@ -744,6 +744,49 @@ class Codegen(unittest.TestCase):
         run_uol("build", source, "--target", "js", "--out", js)
         self.assertEqual(subprocess.run(["node", js], capture_output=True, text=True, timeout=60).stdout, interpreted)
 
+    def test_try_in_javascript_catches_what_the_interpreter_catches_with_the_same_code_and_line(self):
+        cases = {
+            "here": "let a = 1\ntry\n  let b = a / 0\n  print(\"not reached\")\ncatch e\n  print(e[\"code\"])\n"
+                    "  print(e[\"line\"])\n  print(e[\"message\"])\nend\nprint(\"after\")",
+            # a refusal inside a call carries the callee's line; after the call, the caller's
+            "callee": "fn f(n: int) -> int\n  return 10 / n\nend\ntry\n  print(f(5))\n  let y = f(0)\ncatch e\n"
+                      "  print(e[\"code\"] + \" \" + e[\"line\"])\nend\ntry\n  let z = f(5) / 0\ncatch e\n"
+                      "  print(e[\"line\"])\nend",
+            "condition": "let i = 3\ntry\n  while 10 / i > 0 do\n    i = i - 1\n  end\ncatch e\n"
+                         "  print(e[\"code\"] + \" at \" + e[\"line\"])\nend",
+            "map": "try\n  let xs = [1, 2]\n  print(xs[5])\ncatch e\n  print(e)\nend",
+            "typed": "fn f(n: int) -> int\n  if n > 0 then\n    return 1\n  end\nend\ntry\n  print(f(-1))\n"
+                     "catch e\n  print(e[\"message\"])\nend",
+            "nested": "try\n  try\n    print(int(\"abc\"))\n  catch inner\n    print(\"inner \" + inner[\"code\"])\n"
+                      "    print(1 / 0)\n  end\ncatch outer\n  print(\"outer \" + outer[\"code\"])\nend",
+        }
+        for name, body in cases.items():
+            source = self.write_numeric("try_" + name, body)
+            interpreted = run_uol("run", source).stdout
+            target = os.path.join(self.dir, "try_%s.mjs" % name)
+            run_uol("build", source, "--target", "js", "--out", target)
+            node = subprocess.run(["node", target], capture_output=True, text=True, timeout=60)
+            self.assertEqual(node.returncode, 0, "%s: %s" % (name, node.stderr))
+            self.assertEqual(node.stdout, interpreted, name)
+        # an uncatchable refusal goes through try in both
+        source = self.write_numeric("try_loop", "try\n  let i = 0\n  while i < 3 invariant i < 2 do\n    i = i + 1\n"
+                                                "  end\ncatch e\n  print(\"caught\")\nend")
+        interpreted = run_uol("run", source, expect_ok=False)
+        self.assertIn("UOL-LOOP-001", interpreted.stderr)
+        target = os.path.join(self.dir, "try_loop.mjs")
+        run_uol("build", source, "--target", "js", "--out", target)
+        node = subprocess.run(["node", target], capture_output=True, text=True, timeout=60)
+        self.assertNotEqual(node.returncode, 0)
+        self.assertNotIn("caught", node.stdout)
+        self.assertIn("UOL-LOOP-001", node.stderr)
+        # C and WebAssembly still refuse it by code
+        for target_name in ("c", "wasm"):
+            built = subprocess.run([BIN, "build", source, "--target", target_name, "--out",
+                                    os.path.join(self.dir, "try." + target_name)],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(built.returncode, 0, target_name)
+            self.assertIn("UOL-CODEGEN-033", built.stderr, target_name)
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")
