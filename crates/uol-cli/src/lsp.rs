@@ -44,6 +44,10 @@ fn client_language(locale: Option<&str>) -> &'static str {
     }
 }
 
+/// The longest message the server reads. A document is a few hundred lines,
+/// kilobytes; this leaves room for a very large one and no more.
+pub(crate) const MAX_MESSAGE: usize = 32 << 20;
+
 /// Read one LSP message: `Content-Length: N\r\n\r\n<N bytes>`.
 fn read_message(stdin: &mut impl Read) -> Option<Value> {
     let mut headers = Vec::new();
@@ -66,8 +70,18 @@ fn read_message(stdin: &mut impl Read) -> Option<Value> {
         .find(|l| l.to_ascii_lowercase().starts_with("content-length:"))
         .and_then(|l| l.split(':').nth(1))
         .and_then(|v| v.trim().parse().ok())?;
-    let mut body = vec![0u8; len];
-    stdin.read_exact(&mut body).ok()?;
+    // the length is the client's word: it is not allocated up front, and a
+    // length past MAX_MESSAGE ends the session. `vec![0; len]` with the length
+    // a client sent aborted the server on `Content-Length: 461168601842738790`
+    // (found by tools/covfuzz.py, fuzz/crashes/lsp/)
+    if len > MAX_MESSAGE {
+        return None;
+    }
+    let mut body = Vec::new();
+    (&mut *stdin).take(len as u64).read_to_end(&mut body).ok()?;
+    if body.len() != len {
+        return None;
+    }
     serde_json::from_slice(&body).ok()
 }
 
@@ -167,15 +181,20 @@ fn hover(text: &str, line: usize, character: usize, lang: &str) -> Option<Value>
 }
 
 pub fn run() -> Result<(), String> {
+    let stdin = std::io::stdin();
+    let stdout = std::io::stdout();
+    serve(&mut stdin.lock(), &mut stdout.lock())
+}
+
+/// The server over any pair of streams: `run` gives it stdio, and the
+/// coverage-guided fuzzer (crates/uol-covfuzz) gives it a byte string, so a
+/// whole session of messages is one input.
+pub(crate) fn serve(input: &mut impl Read, out: &mut impl Write) -> Result<(), String> {
     // The server keeps the text of each open document, which is what standard
     // LSP clients expect: formatting and hover name a document, not a string.
     let mut docs: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut client = "en";
-    let stdin = std::io::stdin();
-    let mut input = stdin.lock();
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
-    while let Some(msg) = read_message(&mut input) {
+    while let Some(msg) = read_message(input) {
         let method = msg.get("method").and_then(|m| m.as_str()).unwrap_or("");
         let id = msg.get("id").cloned();
         let params = msg.get("params").cloned().unwrap_or(json!({}));
@@ -191,7 +210,7 @@ pub fn run() -> Result<(), String> {
                     },
                     "serverInfo": {"name": "uol-lsp", "version": env!("CARGO_PKG_VERSION")}
                 }});
-                write_message(&mut out, &reply).map_err(|e| e.to_string())?;
+                write_message(out, &reply).map_err(|e| e.to_string())?;
             }
             "initialized" => {}
             "textDocument/didOpen" => {
@@ -199,7 +218,7 @@ pub fn run() -> Result<(), String> {
                 let text = params["textDocument"]["text"].as_str().unwrap_or("").to_string();
                 docs.insert(uri.clone(), text.clone());
                 let note = diagnostics(&uri, &text, language_for(&text, client));
-                write_message(&mut out, &note).map_err(|e| e.to_string())?;
+                write_message(out, &note).map_err(|e| e.to_string())?;
             }
             "textDocument/didChange" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("").to_string();
@@ -212,7 +231,7 @@ pub fn run() -> Result<(), String> {
                     .to_string();
                 docs.insert(uri.clone(), text.clone());
                 let note = diagnostics(&uri, &text, language_for(&text, client));
-                write_message(&mut out, &note).map_err(|e| e.to_string())?;
+                write_message(out, &note).map_err(|e| e.to_string())?;
             }
             "textDocument/formatting" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
@@ -224,7 +243,7 @@ pub fn run() -> Result<(), String> {
                     },
                     None => json!(null),
                 };
-                write_message(&mut out, &json!({"jsonrpc": "2.0", "id": id, "result": result}))
+                write_message(out, &json!({"jsonrpc": "2.0", "id": id, "result": result}))
                     .map_err(|e| e.to_string())?;
             }
             "textDocument/hover" => {
@@ -233,20 +252,20 @@ pub fn run() -> Result<(), String> {
                 let line = params["position"]["line"].as_u64().unwrap_or(0) as usize;
                 let ch = params["position"]["character"].as_u64().unwrap_or(0) as usize;
                 let result = hover(text, line, ch, language_for(text, client)).unwrap_or(Value::Null);
-                write_message(&mut out, &json!({"jsonrpc": "2.0", "id": id, "result": result}))
+                write_message(out, &json!({"jsonrpc": "2.0", "id": id, "result": result}))
                     .map_err(|e| e.to_string())?;
             }
             "uol/language" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
                 let text = docs.get(uri).map(|s| s.as_str()).unwrap_or("");
                 write_message(
-                    &mut out,
+                    out,
                     &json!({"jsonrpc": "2.0", "id": id, "result": detect_language(text)}),
                 )
                 .map_err(|e| e.to_string())?;
             }
             "shutdown" => {
-                write_message(&mut out, &json!({"jsonrpc": "2.0", "id": id, "result": null}))
+                write_message(out, &json!({"jsonrpc": "2.0", "id": id, "result": null}))
                     .map_err(|e| e.to_string())?;
             }
             "exit" => return Ok(()),
@@ -254,7 +273,7 @@ pub fn run() -> Result<(), String> {
                 if let Some(id) = id {
                     let reply = json!({"jsonrpc": "2.0", "id": id,
                         "error": {"code": -32601, "message": format!("unknown method {}", method)}});
-                    write_message(&mut out, &reply).map_err(|e| e.to_string())?;
+                    write_message(out, &reply).map_err(|e| e.to_string())?;
                 }
             }
         }

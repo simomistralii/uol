@@ -1,0 +1,4 @@
+target: lsp
+signature: allocation over the limit
+detail: one allocation of 4294967295 bytes
+size: 29

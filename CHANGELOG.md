@@ -44,6 +44,24 @@
 
 ### Fixed
 
+- **Found by the coverage-guided fuzzer: the language server trusted
+  `Content-Length`.** `uol lsp` allocated the length a client sent before
+  reading the body, so `Content-Length: 461168601842738790` aborted it. It now
+  reads at most what arrives, and a length over 32 MB ends the session.
+- **Found by the coverage-guided fuzzer: `uol fmt` printed another program.**
+  It refused to write each time (its round-trip check is why the files were
+  safe), but these sources could not be formatted: a field access `m.k` printed
+  as `m["k"]`, which is an error where `m.k` is null; `(1 == 1) > l` printed as
+  `1 == 1 > l`, as if equality and ordering bound alike; a string with a line
+  break swallowed the statement's trailing comment; and an annotation's string
+  was kept in Rust's `{:?}` form (`\u{3}`, also for Arabic vowel signs), which
+  UOL's lexer reads differently. Fixed with them, before the fuzzer reached
+  them: parentheses around an operand of `-`, `not`, `[...]` and `.` that binds
+  less tightly, floats written with a point and no exponent (`1e16` read back
+  as `1` and a name), and the quotes and line breaks in the strings of `budget`,
+  `node`, `model` and `entropy`. Annotation strings in `uol ast` now use the
+  lexer's escapes, which differ from before only for control characters and
+  combining marks.
 - **A storage slot of an account with no storage is proven zero.** The
   EIP-1186 check refused the empty trie's proof (no node, or its one node, the
   empty string), so `account_proof` failed for any slot of an ordinary
@@ -97,6 +115,20 @@
 
 ### Added
 
+- **Coverage-guided fuzzing, on stable Rust, with no new dependency.**
+  `tools/covfuzz.py` builds `crates/uol-covfuzz` into `target/covfuzz` with
+  LLVM's SanitizerCoverage (`-C passes=sancov-module`, 8-bit edge counters and
+  comparison tracing, added by a rustc wrapper to UOL's own crates only) and
+  runs a loop of its own, libFuzzer's idea without libFuzzer: a corpus, a havoc
+  mutator, the grammar's tokens and the constants the code compared, and a
+  forked child watched for panics, aborts, stack overflows, allocations over
+  512 MB, 2 GB of memory and inputs over 3 seconds, each minimised into
+  `fuzz/crashes/`. Twelve targets: the parser, the checks, `uol fmt`'s round
+  trip, the language server, the C ABI, addresses, `nodes.toml`, the signer's
+  texts, SLIP-39, its request protocol, post-quantum boxes and the light
+  client's JSON. Every push runs the fast checks of `tests/test_covfuzz.py`;
+  the weekly fuzz workflow builds it and fuzzes each target for four minutes
+  (`docs/fuzz.md`, `docs/deviations.md` section 131).
 - **A ctgrind-style check of every secret operation.** `uol-ctgrind` marks
   each secret undefined for Valgrind's memcheck (client requests issued with
   `asm!`, no new dependency), runs one secret operation and marks the result

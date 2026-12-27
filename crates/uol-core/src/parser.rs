@@ -220,7 +220,8 @@ impl Parser {
                         }
                         Tok::Str(v) => {
                             self.advance();
-                            args.push(format!("{:?}", v));
+                            // as the lexer reads it back, so `uol fmt` keeps it
+                            args.push(crate::lexer::quote(&v));
                         }
                         Tok::Punct(".") => {
                             self.advance();

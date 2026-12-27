@@ -1,0 +1,4 @@
+target: fmt
+signature: panic at crates/uol-covfuzz/src/lib.rs:159:9
+detail: UOL-FMT-001: the formatter changed the program
+size: 8

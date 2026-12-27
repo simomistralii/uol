@@ -176,5 +176,38 @@ class LspTests(unittest.TestCase):
         self.assertIn("result", self.client.request("initialize", {"capabilities": {}}))
 
 
+@unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
+class FramingTests(unittest.TestCase):
+    """The Content-Length a client sends is its word, not an allocation size.
+
+    `vec![0; len]` with the client's length aborted the server ("memory
+    allocation of 461168601842738790 bytes failed"); tools/covfuzz.py found it,
+    and the minimised input is fuzz/crashes/lsp/."""
+
+    def session(self, data: bytes):
+        proc = subprocess.run([BIN, "lsp"], input=data, capture_output=True, timeout=30)
+        return proc
+
+    def test_a_huge_content_length_ends_the_session_without_an_abort(self):
+        for length in (b"461168601842738790", b"18446744073709551615", b"%d" % ((32 << 20) + 1)):
+            proc = self.session(b"Content-Length: " + length + b"\r\n\r\n{}")
+            self.assertEqual(proc.returncode, 0, (length, proc.stderr[-300:]))
+            self.assertNotIn(b"memory allocation", proc.stderr)
+
+    def test_a_length_longer_than_the_body_is_not_read(self):
+        proc = self.session(b"Content-Length: 1000\r\n\r\n{\"jsonrpc\": \"2.0\"}")
+        self.assertEqual(proc.returncode, 0, proc.stderr[-300:])
+        self.assertEqual(proc.stdout, b"")
+
+    def test_the_minimised_input_from_the_fuzzer_still_passes(self):
+        d = os.path.join(ROOT, "fuzz", "crashes", "lsp")
+        names = sorted(n for n in os.listdir(d) if not n.endswith(".txt")) if os.path.isdir(d) else []
+        self.assertTrue(names, "fuzz/crashes/lsp/ holds the input the fuzzer found")
+        for name in names:
+            with open(os.path.join(d, name), "rb") as fh:
+                proc = self.session(fh.read())
+            self.assertEqual(proc.returncode, 0, (name, proc.stderr[-300:]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -40,6 +40,30 @@ fn is_ident_continue(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
 
+/// `s` as a string literal this lexer reads back as `s`: the escapes it knows
+/// (`\\`, `\"`, `\n`, `\r`, `\t`, `\0`) and every other character as it is.
+/// Rust's `{:?}` is not that: it writes `\u{3}` for a control character and for
+/// a combining mark (an Arabic vowel sign among them), which this lexer reads as
+/// `u{3}`, so a program printed with it was another program (found by
+/// tools/covfuzz.py). The printer and the parser's annotation arguments use this.
+pub fn quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\0' => out.push_str("\\0"),
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// One keyword as the author actually wrote it: which canonical keyword, and
 /// which surface form, on which line. This is what lets the printer give a
 /// French file French keywords and an Arabic file Arabic ones, without putting

@@ -1,0 +1,28 @@
+[package]
+name = "uol-covfuzz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Coverage-guided fuzzing of UOL's parsers of untrusted input, with no fuzzing library: LLVM SanitizerCoverage counters read by a loop of our own"
+
+# Not a default member of the workspace: `cargo build` and `cargo test` at the
+# root skip it. tools/covfuzz.py builds it into target/covfuzz with the
+# instrumentation flags added by a rustc wrapper, so the shipped binaries are
+# never instrumented. Its dependencies are UOL's own crates and serde_json,
+# which the workspace already uses: it adds no crate to Cargo.lock.
+
+[lib]
+name = "uol_covfuzz"
+path = "src/lib.rs"
+
+[[bin]]
+name = "uol-covfuzz"
+path = "src/main.rs"
+
+[dependencies]
+uol-core = { path = "../uol-core" }
+uol-signer = { path = "../uol-signer" }
+uol-abi = { path = "../uol-abi" }
+serde_json = "1"

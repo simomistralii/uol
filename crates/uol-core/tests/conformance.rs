@@ -3414,3 +3414,68 @@ fn a_range_too_long_to_hold_is_refused_before_it_is_built() {
     assert_eq!(run_err("mode audit\nprint(len(range(1000001)))").code, "UOL-RUN-017");
     assert_eq!(run("mode audit\nprint(len(range(1000000)))\nprint(len(range(5, -5)))"), vec!["1000000", "0"]);
 }
+
+// ---------------------------------------------------------------------------
+// What the coverage-guided fuzzer found in the formatter (tools/covfuzz.py,
+// docs/deviations.md section 131): each source printed, then read back, is the
+// same program with the same comments in the same places
+// ---------------------------------------------------------------------------
+
+fn formats_back(src: &str) {
+    let program = parser::parse(src).expect("parse");
+    let (_, comments, uses) = uol_core::lexer::lex_with_surfaces(src).expect("lex");
+    for surfaces in [uol_core::print::Surfaces::new(&uses), uol_core::print::Surfaces::empty()] {
+        let printed = uol_core::print::program_with(&program, &comments, &surfaces);
+        let again = parser::parse(&printed).unwrap_or_else(|d| panic!("{:?} printed as {:?}: {}", src, printed, d));
+        assert_eq!(again.to_json(), program.to_json(), "{:?} printed as {:?}", src, printed);
+        let (_, after) = uol_core::lexer::lex_with_comments(&printed).expect("lex the printed text");
+        let before: Vec<(&str, bool)> = comments.iter().map(|c| (c.text.as_str(), c.trailing)).collect();
+        let back: Vec<(&str, bool)> = after.iter().map(|c| (c.text.as_str(), c.trailing)).collect();
+        assert_eq!(before, back, "{:?} printed as {:?}", src, printed);
+    }
+}
+
+#[test]
+fn the_formatter_prints_what_the_coverage_fuzzer_found_as_the_same_program() {
+    for src in [
+        // a field stays a field: m.i is null on a value that is no map, m["i"] an error
+        "mode audit\nlet m = 1\nprint(m.i)\n",
+        // an operand that binds less tightly keeps its parentheses
+        "print((1 + 2)[0])\n",
+        "print((a + b).k)\n",
+        "print(-(a + b))\n",
+        "print(not (a and b))\n",
+        "print(-(-a))\n",
+        // equality binds less than ordering
+        "print((1 == 1) > l)\n",
+        "print(a == (b < c))\n",
+        // a line break in a string is escaped, so a trailing comment stays outside it
+        "let s = \"a\nb\"  // after\n",
+        "t // c\n/ \"\n\"\n",
+        // a float the lexer can read: digits, a point, digits
+        "let x = 10000000000000000.0\nlet y = 0.0000001\n",
+        // an annotation's string as the lexer reads it back: not Rust's \u{3}
+        "@t(\"\u{3}\") let n = a\n",
+        "@doc(\"مَرحبا\") let n = 1\n",
+        // strings in declarations are quoted like any other
+        "budget \"e\\\"th\" 5\n",
+    ] {
+        formats_back(src);
+    }
+}
+
+#[test]
+fn every_formatter_input_in_fuzz_crashes_formats_back() {
+    let dir = format!("{}/../../fuzz/crashes/fmt", env!("CARGO_MANIFEST_DIR"));
+    let mut seen = 0;
+    for entry in std::fs::read_dir(&dir).expect("fuzz/crashes/fmt") {
+        let path = entry.unwrap().path();
+        if path.extension().map(|e| e == "txt").unwrap_or(false) {
+            continue;
+        }
+        let src = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).to_string();
+        formats_back(&src);
+        seen += 1;
+    }
+    assert!(seen >= 5, "{} inputs in {}", seen, dir);
+}

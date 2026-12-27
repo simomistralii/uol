@@ -5244,3 +5244,262 @@ and reading what it reports.
 - Values declassified on purpose: a mistake in choosing what `declassify`
   marks public would hide a real leak, which is why each use is listed above
   and each one publishes a value the protocol publishes anyway.
+
+## 131. Coverage-guided fuzzing, on stable Rust with no fuzzing library
+
+**What the specification asks.** Production hardening before any production
+use, parser fuzzing first among it (`spec-v1.1.md`, step 9). Section 55 built a
+mutation fuzz of every parser of outside bytes, in Python, and the differential
+sweep (`fuzz.md`) checks that the targets agree. Both are blind: neither learns
+which inputs reached code that no input had reached before. `progress.md` listed
+"coverage-guided fuzzing" as missing from phase 6.
+
+**The constraint.** The usual tools are `cargo fuzz` (libFuzzer, through
+`libfuzzer-sys`) and `afl.rs`. Both are new dependencies, and `cargo fuzz` needs a
+nightly compiler for `-Zsanitizer`. The owner approves every dependency, and
+the toolchain is stable 1.97.0. So this build uses what stable rustc already
+carries: LLVM's SanitizerCoverage pass, and a loop written here.
+
+**How coverage is collected.**
+
+- *The flags.* Stable rustc accepts LLVM passes and LLVM options:
+  `-C passes=sancov-module -C llvm-args=-sanitizer-coverage-level=3
+  -C llvm-args=-sanitizer-coverage-inline-8bit-counters
+  -C llvm-args=-sanitizer-coverage-trace-compares`, checked on 1.97.0 here
+  (no `-Z` flag is involved). Level 3 puts an 8-bit counter on every edge of
+  the control-flow graph, incremented inline; trace-compares calls a function
+  before every integer comparison and every `switch`. UOL's crates are also
+  compiled with `-C overflow-checks=on -C debug-assertions=on`, so an overflow
+  that a release build would wrap is a finding, as it is in `target/debug/uol`.
+- *Only UOL's code.* `tools/covfuzz.py` is also the build's rustc wrapper
+  (`RUSTC_WRAPPER`): it adds the flags when the crate is `uol_core`,
+  `uol_signer`, `uol_abi` or the targets' library, and to nothing else. The
+  dependencies are compiled as usual, and so is the fuzzing loop, so the
+  coverage it reads is the targets' and not its own branches. 50,685 counters
+  in all. The build goes to `target/covfuzz` (`CARGO_TARGET_DIR`), about 20
+  seconds from nothing here; `target/release` and `target/debug` are never
+  touched, no profile or Cargo configuration changes, and
+  `crates/uol-covfuzz` is a workspace member left out of `default-members`, so
+  `cargo build` and `cargo test` do not build it. Its dependencies are UOL's
+  crates and `serde_json`: `Cargo.lock` gains the crate itself and nothing else.
+- *The callbacks.* No libFuzzer runtime is linked; `crates/uol-covfuzz/src/main.rs`
+  defines what the instrumented code calls. `__sanitizer_cov_8bit_counters_init(start, end)`
+  is called by each instrumented module before `main` with its counter array,
+  and the loop keeps the list. `__sanitizer_cov_trace_const_cmp{1,2,4,8}(constant, value)`
+  and `__sanitizer_cov_trace_switch(value, cases)` put the constant (a case, for
+  a switch) in a 1,024-slot table the mutator draws from: libFuzzer's "table of
+  recent compares", reduced to its constants. `__sanitizer_cov_trace_cmp{1,2,4,8}`
+  are empty, and `__sanitizer_cov_pcs_init` is defined so a build with
+  `-sanitizer-coverage-pc-table` still links.
+
+**The loop.** AFL's and libFuzzer's, written out:
+
+- *Corpus and feedback.* The seeds run first and all of them are kept. Then an
+  input is picked (half the time among those this run added), mutated, and
+  run in-process; the counters are cleared before and read after, each one
+  into AFL's hit-count buckets (1, 2, 3, 4-7, 8-15, 16-31, 32-127, 128+), and
+  the input is kept when it sets a bucket of a counter that no input set
+  before. "Edges" below counts the counters ever non-zero.
+- *Mutations.* One to eight stacked: a bit flipped, a byte set at random or to
+  an interesting value, a byte moved by up to 35, a span deleted, random bytes
+  inserted, a span copied elsewhere, two spans swapped, a splice with another
+  input of the corpus, and a token inserted or written over: half the time a
+  constant the code compared the input with (as its bytes, as the character it
+  encodes, or in decimal), otherwise from the dictionary. The dictionary is the
+  target's grammar (every keyword and built-in in English, French and Arabic
+  from `keyword.rs`, punctuation, JSON's tokens, address prefixes, path
+  syntax) and the words and quoted strings of the seeds.
+- *Findings.* A panic is caught with `catch_unwind` (the build is
+  `panic=unwind`) and named by its location. The rest kills a process, so the
+  loop runs in a forked child, and the parent watches it through memory both
+  share: the input being run, when it started, and the coverage so far. An
+  abort, a stack overflow (named from the message Rust's guard-page handler
+  prints, by running the input again alone), one allocation over 512 MB (a
+  global allocator that records the size and aborts, like libFuzzer's
+  `-malloc_limit_mb`), a resident size over 2 GB and an input that runs over 3
+  seconds are findings. The child is then started again from the corpus on
+  disk, with the coverage kept. Each target runs on the stack its real caller
+  gives it: 1 GB for what `uol` runs (its `main` runs everything on a thread
+  that size), 8 MB for what `uol-signer` and a host of the C ABI run.
+- *Minimising.* In forked runs of one input, keeping the same signature: the
+  shortest end that still fails, then the shortest start of that, then chunks
+  removed by halves down to one byte. The input is saved in
+  `fuzz/crashes/<target>/` with a `.txt` naming the signature and the detail.
+  A signature listed in `fuzz/crashes/known.json` with a reason is reported
+  as known and does not fail the run; the file is empty.
+
+**The targets.** Twelve Rust readers of input UOL did not write:
+
+| target | what one input is |
+| --- | --- |
+| `parse` | source text, through the lexer and the parser (and the keyword surfaces) |
+| `analyze` | source text, through the parser, the standard agents and the checks |
+| `fmt` | source text that parses, through `uol fmt`'s properties: what is printed parses back to the same canonical AST, keeps every comment's text in order, and prints the same again |
+| `lsp` | a whole language-server session: framed JSON-RPC messages through `serve` |
+| `abi` | a module's source for `uol_module_new`, or a call's JSON arguments for a function of `examples/bindings.uol` |
+| `address` | an address and a chain: `validate`, Bech32, Base58, look-alikes |
+| `nodes` | a `nodes.toml` file |
+| `signer-text` | a derivation path (then derived on both curves), hex, a BIP-39 phrase, a SLIP-39 share, a curve name |
+| `slip39` | SLIP-39 shares to combine |
+| `signer` | one request line of `uol-signer`'s protocol, through `handle` (the two requests that open a file named in them are skipped) |
+| `pqbox` | a post-quantum box to open with a vault's phrase, or a vault key to seal to |
+| `beacon` | a beacon node's light client data: a bootstrap and updates checked by sync committee signatures |
+
+The language server is part of the `uol` binary, so its one file is compiled
+into the targets' library too; `run` now hands stdio to a `serve` that takes any
+reader and writer, which is the only change it needed. The seeds are the
+repository's own: `examples/`, the standard agents and `fuzz/cases/` for the
+source targets, sessions built from twelve examples for `lsp`, every word of
+the examples and address tests that `validate` accepts for some chain, the
+SLIP-39 and light-client vectors in `tests/vectors/`, and requests and boxes
+built from a test phrase.
+
+**The budgets.** Every push runs only the fast half of `tests/test_covfuzz.py`
+(the wrapper's choices, the state of `fuzz/crashes/`; no build), so `core`
+takes the time it took. With `UOL_COVFUZZ=1` the test builds the fuzzer, replays
+every saved input and fuzzes each target for 2 seconds; the weekly fuzz workflow
+does that, then gives each target 4 minutes, three at a time, with the run
+number as the seed. Here each target ran guided and blind for 3 minutes, four
+at a time, after the runs of 1 to 5 minutes that found what is below.
+
+**Guidance against blind mutation.** The blind baseline is the same binary with
+`--blind`: the same seeds, mutator, dictionary, time and seed, but the corpus
+never grows and the compared constants are not used, which is what
+`fuzz/parsers.py` does. Coverage is counted the same way.
+
+*From the repository's seeds*, 3 minutes each, seed 7, four runs at a time on
+four cores (`python3 tools/covfuzz.py --compare --seconds 180 --seed 7`). "Seeds
+reach" is the edges the seeds alone set; the comparison that matters is what
+each mode reached beyond them:
+
+| target | seeds reach | guided | blind | beyond the seeds, guided / blind | execs/s guided / blind | corpus guided |
+| --- | ---: | ---: | ---: | --- | --- | ---: |
+| `parse` | 884 | 1623 | 1572 | +739 / +688 (1.1 x) | 6295 / 8072 | 1047 |
+| `analyze` | 2775 | 3893 | 3854 | +1118 / +1078 (1.0 x) | 8195 / 6543 | 1908 |
+| `fmt` | 2080 | 2863 | 2834 | +783 / +748 (1.0 x) | 5557 / 2968 | 1414 |
+| `lsp` | 3093 | 4503 | 4467 | +1410 / +1374 (1.0 x) | 12229 / 7470 | 1835 |
+| `abi` | 2105 | 3509 | 3267 | +1404 / +1157 (1.2 x) | 20299 / 37942 | 2259 |
+| `address` | 383 | 552 | 548 | +169 / +165 (1.0 x) | 10654 / 14703 | 525 |
+| `nodes` | 186 | 366 | 318 | +180 / +132 (1.4 x) | 70214 / 107919 | 417 |
+| `signer-text` | 422 | 565 | 556 | +143 / +134 (1.1 x) | 14860 / 16673 | 590 |
+| `slip39` | 454 | 525 | 517 | +71 / +63 (1.1 x) | 13979 / 9854 | 335 |
+| `signer` | 1678 | 2395 | 2287 | +717 / +609 (1.2 x) | 20207 / 29533 | 1007 |
+| `pqbox` | 903 | 1020 | 995 | +117 / +90 (1.3 x) | 33447 / 9952 | 213 |
+| `beacon` | 1093 | 1561 | 1538 | +468 / +445 (1.1 x) | 1577 / 915 | 696 |
+
+Guided reached 7,319 edges beyond the seeds, blind 6,683: 10 % more, between
+1.0 and 1.4 times per target. That is a modest gain, and the reason is
+measurable: the seeds are real programs, sessions and vectors (702 inputs
+across the twelve targets), and the
+blind baseline is not naive (it inserts the grammar's tokens and splices seeds
+together), so most of the reachable code is a few mutations from a seed. Blind
+mutation reaches, for instance, the refusals of the parser within seconds. What
+guidance adds is the code behind two or more steps: an input kept for reaching
+a new refusal is mutated again. The largest gains are where structure has to be
+built up (`nodes`: 1.4 times; `abi`, `signer`: 1.2). The five findings above
+came from guided runs; the baseline ran only after they were fixed, so this
+says nothing about whether it would have found them too.
+
+*From one empty input*, 2 minutes each, the same seed, the dictionary of the
+grammar only (`--empty-seed`):
+
+| target | seeds reach | guided | blind | beyond the seeds, guided / blind | execs/s guided / blind | corpus guided |
+| --- | ---: | ---: | ---: | --- | --- | ---: |
+| `parse` | 73 | 1430 | 1179 | +1357 / +1106 (1.2 x) | 30409 / 151990 | 1519 |
+| `analyze` | 200 | 1830 | 1593 | +1630 / +1393 (1.2 x) | 30131 / 158120 | 1719 |
+| `fmt` | 334 | 2245 | 1921 | +1911 / +1587 (1.2 x) | 10552 / 73077 | 1851 |
+| `lsp` | 21 | 529 | 62 | +508 / +41 (12.4 x) | 35959 / 299915 | 492 |
+| `abi` | 2 | 2727 | 2238 | +2725 / +2236 (1.2 x) | 33307 / 59632 | 1913 |
+| `address` | 2 | 429 | 421 | +427 / +419 (1.0 x) | 13047 / 69639 | 324 |
+| `nodes` | 30 | 382 | 221 | +352 / +191 (1.8 x) | 86820 / 271352 | 581 |
+| `signer-text` | 2 | 438 | 404 | +436 / +402 (1.1 x) | 14428 / 13535 | 573 |
+| `slip39` | 24 | 192 | 192 | +168 / +168 (1.0 x) | 14967 / 16437 | 325 |
+| `signer` | 15 | 531 | 434 | +516 / +419 (1.2 x) | 225644 / 302579 | 827 |
+| `pqbox` | 2 | 29 | 29 | +27 / +27 (1.0 x) | 284974 / 294482 | 4 |
+| `beacon` | 15 | 473 | 413 | +458 / +398 (1.2 x) | 213639 / 306348 | 875 |
+
+Guided reached 10,515 edges, blind 8,387: 25 % more, with the language server
+the clearest case (508 edges against 41): a session is framed, and blind
+mutation of an empty input almost never writes a `Content-Length` header that
+matches its body, while guidance keeps the first input that does and builds
+on it. Where an input is short and flat (`address`, `slip39`, `pqbox`), the two
+are equal: there is nothing to build up. Blind runs are up to five times faster
+here, because its inputs stay a few tokens long; guidance spends that speed on
+longer inputs and still reaches more. These are one seed and one machine; the
+weekly run's statistics (`target/covfuzz/runs.json`, in the artifact) add a
+point each week.
+
+**What it found, and what was done.** All in UOL's own code; nothing in a
+dependency. Each minimised input is in `fuzz/crashes/`, and each fix has a test
+that failed before it.
+
+- *The language server trusted `Content-Length`* (`lsp`, an allocation over the
+  limit, 29 bytes: `Content-Length:4294967295`, two line breaks). `read_message`
+  allocated the client's length before reading the body, so a large one
+  aborted the server ("memory allocation failed"). It now reads at most what
+  arrives (`take(len).read_to_end`), and a length over 32 MB ends the session.
+  `tests/test_lsp.py` sends three such lengths and the saved input.
+- *`uol fmt` printed another program, four ways* (`fmt`). Its round-trip check
+  refused to write each time, so no file was damaged, but these sources could
+  not be formatted:
+  - a field access, `m.i`, printed as `m["i"]` (`m.i\nif 7 then t((0))end`): on
+    a value that is not a map the first is null and the second an error, so
+    they are different programs;
+  - `print(1==1)//` then `>l` on the next line printed as `print(1 == 1 > l)`:
+    the printer gave equality and ordering one precedence where the parser
+    gives equality less, so the parentheses it needed were dropped;
+  - a string with a line break in it swallowed the statement's trailing
+    comment (`@t#"` / `let n="` / `"`, and `t//` / `/"` / `"`): the printer puts
+    the comment at the end of the statement's first line, which was inside the
+    string;
+  - an annotation's string argument kept in Rust's `{:?}` form (`@t("\x03")`
+    became `\u{3}`, as does an Arabic vowel sign), which UOL's lexer reads as
+    `u{3}`.
+
+  The fixes: a field prints as a field; the precedence table is the parser's;
+  `lexer::quote` writes a string with exactly the escapes the lexer reads
+  (`\\`, `\"`, `\n`, `\r`, `\t`, `\0`) and every other character as it is, and
+  the printer and the parser's annotations both use it. With them, the same
+  classes before the fuzzer reached them: an operand of `-`, `not`, `[...]` and
+  `.` that binds less tightly keeps its parentheses (`-(a + b)` printed as
+  `-a + b`), a float is written with a point and no exponent (`1e16` read back
+  as `1` and a name `e16`), and the strings of `budget`, `node`, `model` and
+  `entropy` are quoted like any other. `conformance.rs` formats each case and
+  every input in `fuzz/crashes/fmt/` back. Annotation strings in `uol ast` now
+  differ from before for control characters and combining marks only.
+- *Nothing* in the other ten targets in the budgets above: no panic, abort,
+  overflow, over-sized allocation or slow input in the parser, the checks, the
+  C ABI, addresses, `nodes.toml`, the signer's texts and protocol, SLIP-39, the
+  boxes or the light client.
+
+**What it cannot do.**
+
+- *No sanitizer.* AddressSanitizer, MemorySanitizer and UBSan need
+  `-Zsanitizer`, which is nightly. A memory error in `unsafe` code (the C ABI,
+  the locked memory, `ctgrind`'s requests) that does not crash is not seen;
+  safe Rust's bounds checks and the overflow checks are what make most bugs
+  crash here.
+- *The dependencies are not instrumented.* Coverage inside `serde_json`,
+  `k256`, `bls12_381` and the others does not guide it, and a finding there
+  would be documented, not patched; there was none.
+- *No structure.* The mutator works on bytes. A JSON target spends most of its
+  inputs in `serde_json`'s refusals, and the light client's signature checks
+  are reached only from inputs close to the vectors. Byte comparisons through
+  `memcmp` (string equality, keyword matching) are not traced; the
+  dictionary stands in for them.
+- *No corpus kept between runs* beyond what is committed: the corpus is in
+  `target/covfuzz/corpus/`, and the weekly run starts from the seeds again.
+- *One process per target, on Linux.* It uses `fork`, `mmap` and `/proc`; there
+  is no parallel fuzzing of one target and no persistent mode across machines.
+- *Greedy minimisation*, and signatures by panic location, so two bugs that
+  fail the same assertion are one finding until the first is fixed (the
+  formatter's four took four runs).
+- *Two documented `fmt` limits are left out of its properties*: a comment that
+  followed code on a statement's second or later line moves to its own line
+  (`UOL-FMT-003` refuses that, as section 23 says), so only the comments'
+  text and order are checked; and a line that mixes keywords of two languages
+  makes the printer guess the language of a block's closing word from the whole
+  line, which a second formatting can guess differently, so idempotence is not
+  checked on such sources.
+- *The Python sidecar's parsers* are not in it; `fuzz/parsers.py` covers them,
+  blind.
