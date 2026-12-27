@@ -160,6 +160,24 @@ class Addresses(unittest.TestCase):
         self.assertEqual(c.derive_account(HARDHAT, "eth-devnet")["path"], "m/44'/60'/0'/0/0")
         self.assertEqual(c.derive_account(HARDHAT, "sol-devnet")["path"], "m/44'/501'/0'/0'")
 
+    def test_test_networks_use_coin_type_one(self):
+        # SLIP-44 coin type 1' on every UTXO test network (deviations section 125)
+        for chain in ("btc-testnet", "btc-regtest", "ltc-testnet", "ltc-regtest"):
+            self.assertEqual(c.derive_account(MNEMONIC, chain)["path"], "m/84'/1'/0'/0/0", chain)
+        for chain in ("doge-testnet", "doge-regtest"):
+            self.assertEqual(c.derive_account(MNEMONIC, chain)["path"], "m/44'/1'/0'/0/0", chain)
+        # the vector Bitcoin Core and Electrum give for abandon ... about at m/84'/1'/0'/0/0
+        self.assertEqual(c.derive_account(MNEMONIC, "btc-testnet")["address"],
+                         "tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl")
+        self.assertEqual(c.derive_account(MNEMONIC, "btc-regtest")["address"],
+                         "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk")
+        # EVM and Solana test networks keep their wallets' coin types
+        self.assertEqual(c.derive_account(MNEMONIC, "eth-sepolia")["path"], "m/44'/60'/0'/0/0")
+        self.assertEqual(c.derive_account(MNEMONIC, "sol-devnet")["path"], "m/44'/501'/0'/0'")
+        # an old address stays reachable with its path
+        self.assertEqual(c.derive_account(MNEMONIC, "btc-regtest", "m/84'/0'/0'/0/0")["address"],
+                         "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx")
+
     def test_unknown_chain_and_bad_mnemonic(self):
         with self.assertRaises(ValueError):
             c.derive_account(HARDHAT, "shiba")

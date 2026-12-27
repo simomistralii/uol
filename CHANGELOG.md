@@ -4,6 +4,14 @@
 
 ### Changed
 
+- **Test networks use SLIP-44's coin type `1'`.** On Bitcoin, Litecoin and
+  Dogecoin testnet and regtest, `derive` with no path now uses
+  `m/84'/1'/0'/0/0` (Dogecoin `m/44'/1'/0'/0/0`), as Bitcoin Core's wallet
+  does, so a test key is never the same key as a mainnet one. **Addresses
+  derived on those networks change**: the demo's regtest address is now
+  `bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk`, the published testnet vector
+  for its phrase. An address made before stays reachable by passing its old
+  path, `m/84'/0'/0'/0/0`, to `derive` (`docs/deviations.md` section 125).
 - **A chain written in the program is checked before it runs.** `derive`,
   `sign`, `rotate` and `musig_key` with a chain given as text are refused by
   `uol check` when it names no network (`UOL-CHAIN-005`) or no chain

@@ -243,11 +243,14 @@ on Bitcoin regtest, `tb1...` on testnet, `bc1...` on mainnet).
 
 | chain | family | derivation path | address | balance call |
 | --- | --- | --- | --- | --- |
-| `btc` | secp256k1 | `m/84'/0'/0'/0/0` | bech32 P2WPKH (`bc1...`, `tb1...`, `bcrt1...`) | `scantxoutset start ["addr(...)"]` |
+| `btc` | secp256k1 | `m/84'/0'/0'/0/0`, `m/84'/1'/0'/0/0` on testnet and regtest | bech32 P2WPKH (`bc1...`, `tb1...`, `bcrt1...`) | `scantxoutset start ["addr(...)"]` |
 | `eth` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
 | `bnb` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
 | `polygon` | secp256k1 | `m/44'/60'/0'/0/0` | EIP-55 `0x...` | `eth_getBalance` |
 | `sol` | ed25519 | `m/44'/501'/0'/0'` | base58 public key | `getBalance` |
+
+Bitcoin, Litecoin and Dogecoin test networks use SLIP-44's test coin type
+`1'`, so a test key is never a mainnet key (deviations section 125).
 
 Ethereum, BNB and Polygon share one account by design: same seed, same path,
 same key, different network. The demo shows that, and a reader who expects three
