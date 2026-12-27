@@ -58,6 +58,41 @@ program sees it, and the run stops (`examples/budget.uol`, deviations section
 addendum requirements, including the owner's own wording, are in
 [`SPEC.md`](SPEC.md); the phase plan is in [`ROADMAP.md`](../ROADMAP.md).
 
+### Capabilities, per function and per agent
+
+A function or an agent can say what it may do, below what its mode allows:
+
+```
+@capability(net.read)
+fn funds(address)
+  return balance(eth, address)
+end
+
+@capability()                    // no effect at all
+fn enough(wei, floor)
+  return wei >= floor
+end
+
+@zone(secure) @capability(entropy, key.derive)
+fn fresh_account()               // a secure zone: called only from one
+  @secret let phrase = mnemonic(12)
+  return derive(phrase, "eth-devnet")
+end
+```
+
+There are nine capabilities: `net.read`, `net.write`, `wallet.sign`,
+`key.derive`, `key.material`, `entropy`, `model`, `agent.spawn` and `fs`; each
+builtin needs the ones in the table of `docs/deviations.md` section 134, which
+is also the mode table. The checker follows every call and spawn: a function
+that needs what it did not list is refused (`UOL-CAP-003`, naming the builtin
+and the calls that reach it), and what only the run decides, such as a
+computed `raw_rpc` method or the steps of an agent's plan, is refused as it runs
+(`UOL-CAP-004`). A capability its mode does not allow is `UOL-CAP-001`. A
+function with no `@capability` is bounded by the mode, as before. A
+`@zone(secure)` function's body is a secure zone, and it is called only from
+`secure { }` or another such function (`UOL-CAP-005`). `uol describe` lists
+what each function and agent declares and needs (`examples/capabilities.uol`).
+
 ## Chains
 
 Eleven, matching the explorerlab set: `btc`, `ltc`, `doge`, `eth`, `bnb`,

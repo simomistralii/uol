@@ -1,12 +1,13 @@
 //! Tree-walking interpreter for the Phase 1 subset.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::json;
 use serde_json::Value as J;
 
 use crate::address;
 use crate::ast::*;
+use crate::capability::Cap;
 use crate::diag::{Diagnostic, Result};
 use crate::nodes::NodeConfig;
 use crate::sidecar::Backend;
@@ -176,6 +177,11 @@ struct FnDef {
     /// each parameter's declared type and the result's, checked at the call
     types: Vec<Option<String>>,
     ret: Option<String>,
+    /// what `@capability(...)` lists; `None` when it lists nothing, and the
+    /// mode alone bounds the function
+    caps: Option<BTreeSet<Cap>>,
+    /// `@zone(secure)`: called only from a secure zone, and its body is one
+    zone: bool,
 }
 
 /// A declared type checked against a value. The six value types and `Node` are
@@ -235,6 +241,9 @@ struct AgentDef {
     mode: crate::sema::Mode,
     /// the agent runs in mode read, its own or the program's
     read: bool,
+    /// what `@capability(...)` before `agent` lists: its body, and every step
+    /// of a plan it proposes, stays inside it
+    caps: Option<BTreeSet<Cap>>,
 }
 
 /// The step budget an agent gets when it does not declare one.
@@ -314,6 +323,10 @@ pub struct Interp<'a> {
     /// set while `act` runs a plan's steps: the agent's mode, the ceiling of
     /// every builtin a step calls, directly or through a function
     acting: Option<crate::sema::Mode>,
+    /// the capabilities declared by every function and agent now running, the
+    /// innermost last, each with who declared them: a builtin they do not all
+    /// allow is refused where it is called (`UOL-CAP-004`)
+    cap_frames: Vec<(String, BTreeSet<Cap>)>,
     /// every plan this run proposed, in order: `act` runs these, not the value
     /// it is handed, and only once
     plans: Vec<StoredPlan>,
@@ -433,6 +446,7 @@ impl<'a> Interp<'a> {
             agent_name: None,
             proposing: false,
             acting: None,
+            cap_frames: Vec::new(),
             plans: Vec::new(),
             pending: Vec::new(),
             mailboxes: HashMap::new(),
@@ -462,7 +476,7 @@ impl<'a> Interp<'a> {
             }
         }
         for stmt in &prog.body {
-            if let Stmt::Agent { name, params, budget, body, mode, .. } = stmt {
+            if let Stmt::Agent { name, params, budget, body, mode, annotations, .. } = stmt {
                 self.agents.insert(
                     name.clone(),
                     AgentDef {
@@ -471,6 +485,7 @@ impl<'a> Interp<'a> {
                         body: body.clone(),
                         mode: mode_of(mode).unwrap_or(program_mode),
                         read: if mode.is_some() { mode_of(mode) == Some(crate::sema::Mode::Read) } else { self.read_mode },
+                        caps: crate::capability::declared(annotations).unwrap_or_default().caps,
                     },
                 );
             }
@@ -866,7 +881,8 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Flow::Normal)
             }
-            Stmt::Fn { name, params, body, ret, .. } => {
+            Stmt::Fn { name, params, body, ret, annotations, .. } => {
+                let declared = crate::capability::declared(annotations).unwrap_or_default();
                 self.functions.insert(
                     name.clone(),
                     FnDef {
@@ -874,6 +890,8 @@ impl<'a> Interp<'a> {
                         body: body.clone(),
                         types: params.iter().map(|(_, t)| t.clone()).collect(),
                         ret: ret.clone(),
+                        caps: declared.caps,
+                        zone: declared.secure_zone,
                     },
                 );
                 Ok(Flow::Normal)
@@ -1177,9 +1195,34 @@ impl<'a> Interp<'a> {
                 self.types.last_mut().expect("a scope").insert(p.clone(), t.clone());
             }
         }
+        // a secure-zone function is entered from a secure zone only, and its
+        // body is one; a function that declares capabilities runs inside them
+        if def.zone && self.secure_depth == 0 {
+            self.scopes.truncate(1);
+            self.types.truncate(1);
+            self.scopes.extend(caller_scopes);
+            self.types.extend(caller_types);
+            return Err(Diagnostic::new(
+                "UOL-CAP-005",
+                format!("{} is @zone(secure), and this call is outside a secure zone", name),
+                1,
+                1,
+            )
+            .with_hint("call it inside secure { ... } or from another @zone(secure) function"));
+        }
+        let zone = usize::from(def.zone);
+        self.secure_depth += zone;
+        let framed = def.caps.is_some();
+        if let Some(caps) = &def.caps {
+            self.cap_frames.push((format!("fn {}", name), caps.clone()));
+        }
         self.frames.push(name.to_string());
         let flow = self.exec_block(&def.body);
         self.frames.pop();
+        if framed {
+            self.cap_frames.pop();
+        }
+        self.secure_depth -= zone;
         // a refusal may leave scopes the body pushed: the function's own go
         self.scopes.truncate(1);
         self.types.truncate(1);
@@ -1249,6 +1292,9 @@ impl<'a> Interp<'a> {
     }
 
     fn check_method(&self, node: &str, method: &str) -> Result<()> {
+        if is_write_method(method) {
+            self.need(Cap::NetWrite, &format!("raw_rpc {:?}, which writes,", method))?;
+        }
         if let Some(Some(allowed)) = self.allow.get(node) {
             let star = allowed.iter().any(|m| m == "*");
             if !star && !allowed.iter().any(|m| m == method) {
@@ -1526,6 +1572,28 @@ impl<'a> Interp<'a> {
         }
     }
 
+    /// Refuse an effect that a function or agent now running did not declare:
+    /// what the static check could not see, because a plan's step, a computed
+    /// `raw_rpc` method or a computed `watch` argument decided it.
+    fn need(&self, cap: Cap, what: &str) -> Result<()> {
+        if let Some((who, caps)) = self.cap_frames.iter().rev().find(|(_, caps)| !caps.contains(&cap)) {
+            return Err(Diagnostic::new(
+                "UOL-CAP-004",
+                format!(
+                    "{} needs capability {}, and {} declares {}, so it was refused as it ran",
+                    what,
+                    cap.name(),
+                    who,
+                    crate::capability::listed(caps)
+                ),
+                1,
+                1,
+            )
+            .with_hint("add it to the @capability(...) of the function or agent, or do not do this there"));
+        }
+        Ok(())
+    }
+
     fn call_builtin(&mut self, name: &'static str, args: &[Expr]) -> Result<Value> {
         // while a plan acts, every builtin a step reaches is held to the
         // agent's mode, and none signs: the check before the plan ran read the
@@ -1534,6 +1602,9 @@ impl<'a> Interp<'a> {
             if let Some((code, why)) = act_refusal(name, mode) {
                 return Err(Diagnostic::new(code, format!("an act step {}", why), 1, 1));
             }
+        }
+        for cap in crate::capability::of_builtin(name) {
+            self.need(*cap, &name.to_lowercase())?;
         }
         if self.proposing && name == "REMEMBER" {
             return Err(Diagnostic::new(
@@ -2752,6 +2823,9 @@ impl<'a> Interp<'a> {
                     )
                     .with_hint("watch an address instead, or run without --read-only"));
                 }
+                if !by_address {
+                    self.need(Cap::KeyDerive, "watch of a phrase, which derives its addresses,")?;
+                }
                 if !by_address && self.secure_depth == 0 {
                     return Err(Diagnostic::new(
                         "UOL-SEC-003",
@@ -3289,6 +3363,7 @@ impl<'a> Interp<'a> {
             return Err(Diagnostic::new("UOL-AGENT-003", format!("agent body spawns {:?}", name), line, 1)
                 .with_hint("agents do not spawn agents"));
         }
+        self.need(Cap::AgentSpawn, &format!("spawn {}", name))?;
         let def = self.agents.get(name).cloned().ok_or_else(|| {
             Diagnostic::new("UOL-AGENT-004", format!("spawn of unknown agent {:?}", name), line, 1)
         })?;
@@ -3446,10 +3521,13 @@ impl<'a> Interp<'a> {
     /// A step's action, resolved and checked against the agent's mode before
     /// anything runs: a builtin `act` runs, or a function of the program whose
     /// body, and every function it calls, calls only such builtins.
-    fn act_action(&self, step: &PlanStep, mode: crate::sema::Mode) -> std::result::Result<Action, (&'static str, String)> {
+    fn act_action(&self, step: &PlanStep, mode: crate::sema::Mode, agent: &str) -> std::result::Result<Action, (&'static str, String)> {
         let given = step.args.len();
         if let Some(builtin) = crate::keyword::canonical_builtin(&step.action) {
             if let Some(refusal) = act_refusal(builtin, mode) {
+                return Err(refusal);
+            }
+            if let Some(refusal) = self.act_caps(builtin, agent) {
                 return Err(refusal);
             }
             let (min, max) = crate::sema::builtin_arity(builtin).unwrap_or((0, 0));
@@ -3471,7 +3549,7 @@ impl<'a> Interp<'a> {
             ));
         }
         let mut seen = Vec::new();
-        if let Some(refusal) = self.act_scan(&step.action, mode, &mut seen) {
+        if let Some(refusal) = self.act_scan(&step.action, mode, agent, &mut seen) {
             return Err(refusal);
         }
         Ok(Action::Function(step.action.clone()))
@@ -3479,7 +3557,24 @@ impl<'a> Interp<'a> {
 
     /// What a function would do if an act step called it, read from its body
     /// and the bodies of the functions it calls.
-    fn act_scan(&self, name: &str, mode: crate::sema::Mode, seen: &mut Vec<String>) -> Option<(&'static str, String)> {
+    /// Whether an act step may call this builtin under the capabilities its
+    /// agent declares: a plan does no more than the agent that proposed it.
+    fn act_caps(&self, builtin: &str, agent: &str) -> Option<(&'static str, String)> {
+        let caps = self.agents.get(agent).and_then(|d| d.caps.as_ref())?;
+        let cap = crate::capability::of_builtin(builtin).iter().find(|c| !caps.contains(c))?;
+        Some((
+            "UOL-CAP-004",
+            format!(
+                "{} needs capability {}, and agent {} declares {}",
+                builtin.to_lowercase(),
+                cap.name(),
+                agent,
+                crate::capability::listed(caps)
+            ),
+        ))
+    }
+
+    fn act_scan(&self, name: &str, mode: crate::sema::Mode, agent: &str, seen: &mut Vec<String>) -> Option<(&'static str, String)> {
         if seen.iter().any(|s| s == name) {
             return None;
         }
@@ -3510,19 +3605,19 @@ impl<'a> Interp<'a> {
             }
         }
         walk(&body, &mut builtins, &mut functions, &mut kinds);
-        if kinds.iter().any(|k| k == "secure" || k == "entropy") {
+        if def.zone || kinds.iter().any(|k| k == "secure" || k == "entropy") {
             return Some(("UOL-AGENT-017", format!("{} opens a secure zone, and nothing an agent acts handles key material", name)));
         }
         if kinds.iter().any(|k| k == "spawn") {
             return Some(("UOL-AGENT-018", format!("{} spawns an agent, and an act step does not", name)));
         }
         for b in &builtins {
-            if let Some((code, why)) = act_refusal(b, mode) {
+            if let Some((code, why)) = act_refusal(b, mode).or_else(|| self.act_caps(b, agent)) {
                 return Some((code, format!("{} calls {}", name, why)));
             }
         }
         for f in &functions {
-            if let Some(refusal) = self.act_scan(f, mode, seen) {
+            if let Some(refusal) = self.act_scan(f, mode, agent, seen) {
                 return Some(refusal);
             }
         }
@@ -3584,7 +3679,7 @@ impl<'a> Interp<'a> {
         let total = stored.steps.len();
         let mut actions = Vec::with_capacity(total);
         for (index, step) in stored.steps.iter().enumerate() {
-            match self.act_action(step, stored.mode) {
+            match self.act_action(step, stored.mode, &stored.agent) {
                 Ok(action) => actions.push(action),
                 Err((code, why)) => {
                     let message = format!("step {} of {} of plan {} ({}): {}", index + 1, total, id, step.action, why);
@@ -3592,6 +3687,8 @@ impl<'a> Interp<'a> {
                     let d = Diagnostic::new(code, message, 1, 1);
                     return Err(if code == "UOL-AGENT-017" {
                         d.with_hint("an agent acts within its mode and never signs: the program signs, outside the agent")
+                    } else if code == "UOL-CAP-004" {
+                        d.with_hint("a plan does no more than the agent's @capability(...): declare what the step needs, or propose another step")
                     } else {
                         d.with_hint("a step names a function of the program or a builtin that reads, with its arguments")
                     });
@@ -3642,6 +3739,11 @@ impl<'a> Interp<'a> {
         let saved_agent = self.agent_name.replace(name.clone());
         let saved_read = std::mem::replace(&mut self.read_mode, stored.mode == crate::sema::Mode::Read);
         let saved_acting = self.acting.replace(stored.mode);
+        // the steps run inside the agent's capabilities, as its body did
+        let agent_caps = self.agents.get(&name).and_then(|d| d.caps.clone());
+        if let Some(caps) = &agent_caps {
+            self.cap_frames.push((format!("agent {}", name), caps.clone()));
+        }
         let mut results = Vec::new();
         let mut output = Vec::new();
         let mut status = "acted";
@@ -3746,6 +3848,9 @@ impl<'a> Interp<'a> {
         let used = self.steps;
         self.depth -= 1;
         self.acting = saved_acting;
+        if agent_caps.is_some() {
+            self.cap_frames.pop();
+        }
         self.agent_name = saved_agent;
         self.read_mode = saved_read;
         self.scopes = saved_scopes;
@@ -3825,7 +3930,13 @@ impl<'a> Interp<'a> {
         for (p, v) in def.params.iter().zip(bound) {
             self.declare(p, v);
         }
+        if let Some(caps) = &def.caps {
+            self.cap_frames.push((format!("agent {}", name), caps.clone()));
+        }
         let flow = self.exec_block(&def.body);
+        if def.caps.is_some() {
+            self.cap_frames.pop();
+        }
         let used = self.steps;
         let captured = self.capture.take().unwrap_or_default();
         self.depth -= 1;

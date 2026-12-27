@@ -50,41 +50,11 @@ impl Mode {
         }
     }
 
-    /// Builtins this mode refuses, with the reason.
+    /// Builtins this mode refuses, with the reason: the first effect of the
+    /// builtin (`capability::of_builtin`) that this mode does not allow
+    /// (`Cap::refusal`). The capability table is the mode table.
     pub(crate) fn forbidden(&self, builtin: &str) -> Option<&'static str> {
-        match (self, builtin) {
-            (Mode::Read, "SIGN") => Some("read programs do not sign"),
-            (Mode::Sign, "ASK") => Some("a model's answer never decides what is signed: ask in a read program"),
-            (Mode::Audit, "ASK") => Some("audit programs have no network access"),
-            (Mode::Read, "BROADCAST") => Some("read programs never broadcast"),
-            (Mode::Audit, "SIGN") => Some("audit programs do not sign"),
-            (Mode::Audit, "BROADCAST") => Some("audit programs have no network access"),
-            (Mode::Audit, "BALANCE") => Some("audit programs have no network access"),
-            (Mode::Audit, "WATCH") => Some("audit programs have no network access"),
-            (Mode::Audit, "RAW_RPC") => Some("audit programs have no network access"),
-            (Mode::Audit, "QUORUM") => Some("audit programs have no network access"),
-            (Mode::Audit, "PSBT") => Some("audit programs have no network access"),
-            (Mode::Audit, "TIP") | (Mode::Audit, "REORG") | (Mode::Audit, "HEALTH") | (Mode::Audit, "INSPECT") | (Mode::Audit, "INCLUSION")
-            | (Mode::Audit, "ACCOUNT_PROOF") | (Mode::Audit, "LIGHT_CLIENT") | (Mode::Audit, "READ_CONTRACT") | (Mode::Audit, "EVENTS")
-            | (Mode::Audit, "WAIT_TX")
-            | (Mode::Audit, "STREAM")
-            | (Mode::Audit, "SIGN_REQUEST")
-            | (Mode::Audit, "TOKENS")
-            | (Mode::Audit, "APPROVALS")
-            | (Mode::Audit, "CHECKUP")
-            | (Mode::Audit, "EXPOSURE")
-            | (Mode::Audit, "SIGNATURES") => {
-                Some("audit programs have no network access")
-            }
-            (Mode::Audit, "MNEMONIC") => Some("audit programs do not create key material"),
-            (Mode::Audit, "SHAMIR_SPLIT") | (Mode::Audit, "SHAMIR_COMBINE") | (Mode::Audit, "GUARDIANS") => Some("audit programs do not handle key material"),
-            (Mode::Audit, "PQ_KEY") | (Mode::Audit, "PQ_SEAL") | (Mode::Audit, "PQ_OPEN") => Some("audit programs do not handle key material"),
-            (Mode::Read, "PQ_KEY") | (Mode::Read, "PQ_SEAL") | (Mode::Read, "PQ_OPEN") => Some("read programs do not handle key material"),
-            (Mode::Read, "SHAMIR_SPLIT") | (Mode::Read, "SHAMIR_COMBINE") | (Mode::Read, "GUARDIANS") => Some("read programs do not handle key material"),
-            (Mode::Read, "ROTATE") => Some("read programs do not sign"),
-            (Mode::Audit, "ROTATE") => Some("audit programs do not sign"),
-            _ => None,
-        }
+        crate::capability::of_builtin(builtin).iter().find_map(|c| c.refusal(*self))
     }
 }
 
@@ -104,6 +74,27 @@ pub struct Report {
     pub functions: Vec<String>,
     pub agents: Vec<String>,
     pub warnings: Vec<String>,
+    /// what each function, each agent and the program's own statements may
+    /// do: what they declare and what they need (deviations section 134)
+    pub capabilities: Vec<UnitCapabilities>,
+}
+
+/// One unit's capabilities, as `uol describe` and `uol check --json` print them.
+#[derive(Debug, Default, Clone)]
+pub struct UnitCapabilities {
+    /// "program", "fn" or "agent"
+    pub kind: &'static str,
+    pub name: String,
+    pub line: usize,
+    /// what `@capability(...)` lists; `None` when it is not written, and the
+    /// mode alone bounds the unit
+    pub declared: Option<Vec<String>>,
+    /// what the unit needs, each with the calls that reach it
+    pub inferred: Vec<(String, String)>,
+    /// `@zone(secure)`
+    pub secure_zone: bool,
+    /// the mode that bounds it: the program's, or the agent's own
+    pub mode: &'static str,
 }
 
 struct Ctx {
@@ -140,6 +131,8 @@ struct Ctx {
     /// names bound to a map literal, so a transaction written as
     /// `let tx = {"to": "..."}` has its recipient checked where it is signed
     map_literals: HashMap<String, Vec<(String, Expr)>>,
+    /// functions declared `@zone(secure)`: called only from a secure zone
+    secure_fns: HashSet<String>,
     report: Report,
 }
 
@@ -183,6 +176,7 @@ pub fn check(prog: &Program) -> Result<Report> {
         fn_bodies: HashMap::new(),
         fn_checked: HashSet::new(),
         map_literals: HashMap::new(),
+        secure_fns: HashSet::new(),
         report: Report::default(),
     };
     // pre-pass: nodes and function signatures are visible before use
@@ -201,6 +195,7 @@ pub fn check(prog: &Program) -> Result<Report> {
     for stmt in &prog.body {
         ctx.stmt(stmt)?;
     }
+    ctx.report.capabilities = capabilities(prog, mode)?;
     if ctx.uses_mnemonic && prog.entropy.is_none() {
         return Err(Diagnostic::new(
             "UOL-ENTROPY-001",
@@ -226,7 +221,10 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
                 Stmt::Model { name, .. } => {
                     ctx.models.insert(name.clone());
                 }
-                Stmt::Fn { name, params, body, line, .. } => {
+                Stmt::Fn { name, params, body, line, annotations, .. } => {
+                    if annotations.iter().any(|a| a == "zone(secure)") {
+                        ctx.secure_fns.insert(name.clone());
+                    }
                     if ctx.functions.contains_key(name) && ctx.twice.is_none() {
                         ctx.twice = Some((name.clone(), *line));
                     }
@@ -393,21 +391,42 @@ pub fn check_endpoint_literal(s: &str, line: usize, col: usize) -> Result<()> {
 }
 
 impl Ctx {
-    /// `@secret` and friends. `@capability(wallet.sign)` needs sign mode;
-    /// anything else is recorded and reported as accepted-but-not-enforced.
-    fn annotations(&mut self, annotations: &[String]) -> Result<()> {
-        for a in annotations {
-            if a.starts_with("capability(") && a.contains("wallet.sign") && self.mode != Mode::Sign {
+    /// `@secret` and friends, on a `let`, a `fn` or an `agent` (`what` names
+    /// it). Each capability `@capability(...)` lists must be one the ceiling
+    /// allows: the program's mode, or the agent's (`UOL-CAP-001`); a name
+    /// outside the closed set is refused (`UOL-CAP-002`), and so is a zone on
+    /// anything but a function (`UOL-CAP-006`).
+    fn annotations(
+        &mut self,
+        annotations: &[String],
+        line: usize,
+        what: &str,
+        ceiling: Mode,
+        zone_ok: bool,
+    ) -> Result<crate::capability::Declared> {
+        let declared = crate::capability::declared(annotations)
+            .map_err(|(code, message, hint)| Diagnostic::new(code, format!("{}: {}", what, message), line, 1).with_hint(hint))?;
+        if declared.secure_zone && !zone_ok {
+            return Err(Diagnostic::new(
+                "UOL-CAP-006",
+                format!("@zone(secure) is written on {}, and a zone is a function's", what),
+                line,
+                1,
+            )
+            .with_hint("mark the function that holds key material @zone(secure), or use a secure { ... } block"));
+        }
+        for cap in declared.caps.iter().flatten() {
+            if let Some(reason) = cap.refusal(ceiling) {
                 return Err(Diagnostic::new(
                     "UOL-CAP-001",
-                    format!("{} is declared but this program is mode {}", a, self.mode.name()),
-                    1,
+                    format!("{} declares capability {}, which mode {} does not allow: {}", what, cap.name(), ceiling.name(), reason),
+                    line,
                     1,
                 )
-                .with_hint("a capability that signs needs `mode sign`"));
+                .with_hint(&format!("{} needs mode {}", cap.name(), cap.modes().join(" or "))));
             }
         }
-        Ok(())
+        Ok(declared)
     }
 
     /// Whether a user function reads a secret it was not given as an argument:
@@ -478,12 +497,12 @@ impl Ctx {
     }
 
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
-        if let Stmt::Agent { name, params, mode, budget, body, line } = stmt {
-            return self.agent(name, params, mode.as_deref(), *budget, body, *line);
+        if let Stmt::Agent { name, params, mode, budget, body, annotations, line } = stmt {
+            return self.agent(name, params, mode.as_deref(), *budget, body, annotations, *line);
         }
         match stmt {
             Stmt::Let { name, ty, value, annotations, line } => {
-                self.annotations(annotations)?;
+                self.annotations(annotations, *line, &format!("let {}", name), self.mode, false)?;
                 if let Some(t) = ty {
                     check_type_name(t, *line)?;
                 }
@@ -579,21 +598,36 @@ impl Ctx {
                 }
                 self.scopes.pop();
             }
-            Stmt::Fn { params, body, annotations, ret, line, .. } => {
-                self.annotations(annotations)?;
+            Stmt::Fn { name, params, body, annotations, ret, line } => {
+                let declared = self.annotations(annotations, *line, &format!("fn {}", name), self.mode, true)?;
                 // a parameter's or a result's type is checked like a let's: a
                 // misspelt type would otherwise be a promise nothing keeps
                 for t in params.iter().filter_map(|(_, t)| t.as_ref()).chain(ret.iter()) {
                     check_type_name(t, *line)?;
                 }
+                // a secure-zone function's body is a secure zone: key material
+                // is handled in it as in a secure { } block
+                let zone = usize::from(declared.secure_zone);
+                self.secure_depth += zone;
                 self.scopes.push(HashSet::new());
+                let mut result = Ok(());
                 for (p, _) in params {
-                    self.declare(p, 1)?;
+                    if let Err(d) = self.declare(p, 1) {
+                        result = Err(d);
+                        break;
+                    }
                 }
-                for s in body {
-                    self.stmt(s)?;
+                if result.is_ok() {
+                    for s in body {
+                        if let Err(d) = self.stmt(s) {
+                            result = Err(d);
+                            break;
+                        }
+                    }
                 }
                 self.scopes.pop();
+                self.secure_depth -= zone;
+                result?;
             }
             Stmt::Return(e, _) => {
                 if let Some(e) = e {
@@ -793,6 +827,7 @@ impl Ctx {
         mode: Option<&str>,
         budget: Option<usize>,
         body: &[Stmt],
+        annotations: &[String],
         line: usize,
     ) -> Result<()> {
         if self.in_agent {
@@ -827,6 +862,8 @@ impl Ctx {
                 Diagnostic::new("UOL-MODE-002", format!("unknown mode {:?}; a program is read, sign or audit", m), line, 1)
             })?,
         };
+        // the agent's capabilities sit under its own ceiling, its mode
+        self.annotations(annotations, line, &format!("agent {}", name), agent_mode, false)?;
         if rank(agent_mode) > rank(self.mode) {
             return Err(Diagnostic::new(
                 "UOL-AGENT-002",
@@ -1003,6 +1040,15 @@ impl Ctx {
                                     1,
                                 ));
                             }
+                            if self.secure_fns.contains(name) && self.secure_depth == 0 {
+                                return Err(Diagnostic::new(
+                                    "UOL-CAP-005",
+                                    format!("{} is @zone(secure), and this call is outside a secure zone", name),
+                                    1,
+                                    1,
+                                )
+                                .with_hint("call it inside secure { ... } or from another @zone(secure) function"));
+                            }
                             let mask: Vec<bool> = args.iter().map(|a| self.carries_secret(a)).collect();
                             if mask.iter().any(|m| *m) {
                                 self.check_fn_with_secrets(name, mask)?;
@@ -1059,6 +1105,8 @@ impl Ctx {
         let saved_signed = self.signed.clone();
         let saved_rotated = self.rotated.clone();
         let saved_maps = self.map_literals.clone();
+        let zone = usize::from(self.secure_fns.contains(name));
+        self.secure_depth += zone;
         self.scopes.push(HashSet::new());
         let mut result = Ok(());
         for (p, secret) in params.iter().zip(&mask) {
@@ -1082,6 +1130,7 @@ impl Ctx {
             }
         }
         self.scopes.pop();
+        self.secure_depth -= zone;
         self.secrets = saved_secrets;
         self.signed = saved_signed;
         self.rotated = saved_rotated;
@@ -1596,6 +1645,79 @@ fn secret_in(e: &Expr, secrets: &HashSet<String>) -> Option<String> {
         Expr::Call(_, args) => args.iter().find_map(|a| secret_in(a, secrets)),
         _ => None,
     }
+}
+
+/// Every unit's capabilities: what it declares and what it needs, directly
+/// and through every function it calls and agent it spawns. A unit that
+/// declares `@capability(...)` and needs something it did not list is refused
+/// (`UOL-CAP-003`), naming the builtin and the calls that reach it. A unit
+/// that declares nothing is bounded by its mode alone, as before.
+fn capabilities(prog: &Program, mode: Mode) -> Result<Vec<UnitCapabilities>> {
+    use crate::capability::{declared, listed, names, Unit};
+    let inference = crate::capability::infer(prog);
+    let mut out = Vec::new();
+    let program_needs = inference.units.get(&Unit::Program).cloned().unwrap_or_default();
+    out.push(UnitCapabilities {
+        kind: "program",
+        name: String::new(),
+        line: 1,
+        declared: None,
+        inferred: program_needs.iter().map(|(c, p)| (c.name().to_string(), p.join(" -> "))).collect(),
+        secure_zone: false,
+        mode: mode.name(),
+    });
+    for (unit, line, annotations) in &inference.order {
+        let decl = declared(annotations).unwrap_or_default();
+        let needs = inference.units.get(unit).cloned().unwrap_or_default();
+        if let Some(caps) = &decl.caps {
+            for (cap, path) in &needs {
+                if !caps.contains(cap) {
+                    let builtin = path.last().cloned().unwrap_or_default();
+                    let route = if path.len() > 1 { format!(" through {}", path[..path.len() - 1].join(" -> ")) } else { String::new() };
+                    return Err(Diagnostic::new(
+                        "UOL-CAP-003",
+                        format!(
+                            "{} calls {}{}, which needs capability {}, and it declares {}",
+                            unit.label(),
+                            builtin,
+                            route,
+                            cap.name(),
+                            listed(caps)
+                        ),
+                        *line,
+                        1,
+                    )
+                    .with_hint(&format!("add {} to its @capability(...), or move the call out of it", cap.name())));
+                }
+            }
+        }
+        let (kind, name) = match unit {
+            Unit::Fn(n) => ("fn", n.clone()),
+            Unit::Agent(n) => ("agent", n.clone()),
+            Unit::Program => continue,
+        };
+        let ceiling = match unit {
+            Unit::Agent(n) => prog
+                .body
+                .iter()
+                .find_map(|s| match s {
+                    Stmt::Agent { name, mode: Some(m), .. } if name == n => Mode::parse(m),
+                    _ => None,
+                })
+                .unwrap_or(mode),
+            _ => mode,
+        };
+        out.push(UnitCapabilities {
+            kind,
+            name,
+            line: *line,
+            declared: decl.caps.as_ref().map(names),
+            inferred: needs.iter().map(|(c, p)| (c.name().to_string(), p.join(" -> "))).collect(),
+            secure_zone: decl.secure_zone,
+            mode: ceiling.name(),
+        });
+    }
+    Ok(out)
 }
 
 /// How many arguments each builtin takes, as (fewest, most). `None` is a name

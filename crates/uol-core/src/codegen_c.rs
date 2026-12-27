@@ -529,6 +529,14 @@ struct Emitter {
 
 /// Compile a whole program to one C translation unit.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    // a secure-zone function's body is a secure zone (deviations section 134)
+    if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-CODEGEN-004",
+            format!("a secure zone holds key material, which this backend never sees: fn {:?} is @zone(secure)", name),
+            line,
+        ));
+    }
     if mode == "sign" {
         return Err(refuse(
             "UOL-CODEGEN-005",

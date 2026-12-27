@@ -82,6 +82,13 @@ fn refuse(code: &'static str, message: &str) -> Diagnostic {
 /// Refuse a module the bindings cannot run: one that has effects at load time,
 /// or one that would need a chain, a key or a sandbox.
 fn check_loadable(program: &Program) -> Result<()> {
+    // a secure-zone function holds key material, as a secure block does
+    if let Some((name, _)) = uol_core::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-BIND-004",
+            &format!("fn {:?} is @zone(secure), and its key material is never held by the bindings", name),
+        ));
+    }
     for stmt in &program.body {
         match stmt {
             Stmt::Mode(..) | Stmt::Fn { .. } => {}

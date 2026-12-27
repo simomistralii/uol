@@ -117,6 +117,24 @@
 
 ### Added
 
+- **Capabilities per function and per agent, and the secure zone.**
+  `@capability(net.read, wallet.sign)` before a `fn` or an `agent` lists what it
+  may do, from nine capabilities (`net.read`, `net.write`, `wallet.sign`,
+  `key.derive`, `key.material`, `entropy`, `model`, `agent.spawn`, `fs`);
+  `@capability()` declares none. The checker infers what each function and
+  agent needs through every call and spawn and refuses what was not declared
+  (`UOL-CAP-003`, naming the builtin and the calls), and the interpreter
+  refuses what only the run decides, a computed `raw_rpc` method, a computed
+  `watch` phrase, or a step of an agent's plan (`UOL-CAP-004`). `UOL-CAP-001`
+  now covers every capability above the program's or the agent's mode, and an
+  unknown name is `UOL-CAP-002`. `@zone(secure)`, which did not even parse,
+  makes a function's body a secure zone that only a secure zone may call
+  (`UOL-CAP-005`; a zone elsewhere is `UOL-CAP-006`); the compiled targets and
+  the bindings refuse it as they refuse a secure block. The mode table is now
+  derived from the capability table, with every reason unchanged.
+  `uol describe` and `uol check --json` list what each unit declares and needs.
+  An annotated `fn` now takes `-> Type` as a plain one does
+  (`examples/capabilities.uol`, `docs/deviations.md` section 134).
 - **The curve audit runs through curvecheck.** The owner's `curvecheck` is
   vendored under `vendor/curvecheck` at `6d75c8c` (0.1.1), and `audit(curve)`
   runs its verdict beside the built-in checks for every curve it carries

@@ -283,7 +283,12 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
                 None => out.push_str(&format!("{}{}entropy {}\n", pad, ann, kind)),
             }
         }
-        Stmt::Agent { name, params, mode, budget, body, .. } => {
+        Stmt::Agent { name, params, mode, budget, body, annotations, .. } => {
+            let ann = if annotations.is_empty() {
+                String::new()
+            } else {
+                format!("{} ", annotations.iter().map(|a| format!("@{}", a)).collect::<Vec<_>>().join(" "))
+            };
             let ps: Vec<String> = params
                 .iter()
                 .map(|(n, t)| match t {
@@ -291,7 +296,7 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
                     None => n.clone(),
                 })
                 .collect();
-            out.push_str(&format!("{}{} {}({})", pad, kw("AGENT"), name, ps.join(", ")));
+            out.push_str(&format!("{}{}{} {}({})", pad, ann, kw("AGENT"), name, ps.join(", ")));
             if let Some(m) = mode {
                 out.push_str(&format!(" {} {}", kw("MODE"), m));
             }

@@ -172,6 +172,9 @@ one sat beside it: `let y = s` with no annotation gave a name the rules did not
 follow, so `if y == ...` passed the check. Both are closed (section 106).
 Timing is not modelled, and the sidecar is not constant-time. `@zone(secure)` is
 parsed and recorded but not enforced beyond the existing `secure { ... }` block.
+*Correction, 27 December 2026:* it was not parsed (`UOL-PARSE-010`); it is now
+parsed and enforced, and `@capability(...)` is checked per function and per
+agent (section 134).
 
 ## 13. Entropy: declared, never implicit
 
@@ -5732,3 +5735,138 @@ as the other vendored labs' suites are not.
 **What it is not.** curvecheck checks published parameters against published
 values and its criteria; it does not recount group orders at these sizes, and
 it does not audit an implementation. Nothing here checks BN254 or BLS12-381.
+
+## 134. Capabilities per function and per agent, and the secure zone
+
+**What the specification asks.** "Annotations and zones: `@secret`,
+`@capability(wallet.sign)`, `@zone(secure)`", for a language in which "a
+program states what it is allowed to do" (`SPEC.md` sections 1 and 2). Until
+now a program stated it once, with its mode, and an agent had a mode ceiling of
+its own. `@capability(wallet.sign)` was compared with the mode
+(`UOL-CAP-001`), any other name in it was accepted unread, and a function could
+do whatever its program's mode allowed. Section 12 said that `@zone(secure)` "is
+parsed and recorded": it was not parsed. `secure` is a keyword, the annotation
+reader took no keyword, and the line was refused with `UOL-PARSE-010`. That
+sentence was wrong.
+
+**Nine capabilities, from one table.** The set is closed; any other name is
+refused (`UOL-CAP-002`).
+
+| capability | what it allows | builtins | modes that allow it |
+| --- | --- | --- | --- |
+| `net.read` | asking a node | `balance`, `watch`, `raw_rpc`, `quorum`, `psbt`, `tip`, `reorg`, `health`, `inspect`, `inclusion`, `account_proof`, `light_client`, `read_contract`, `events`, `wait_tx`, `stream`, `sign_request`, `tokens`, `approvals`, `checkup`, `exposure`, `signatures` | read, sign |
+| `net.write` | changing state on a node | `broadcast`, and `raw_rpc` with a method that writes | sign |
+| `wallet.sign` | making a signature | `sign`, `rotate` | sign |
+| `key.derive` | deriving from key material it is given | `derive`, `key_handle`, `software_export` (always refused), and `watch` given a phrase | every mode |
+| `key.material` | splitting, combining, sealing or opening key material | `shamir_split`, `shamir_combine`, `guardians`, `pq_key`, `pq_seal`, `pq_open` | sign |
+| `entropy` | drawing fresh key material from the declared source | `mnemonic` | read, sign |
+| `model` | asking the local model | `ask` | read |
+| `agent.spawn` | starting an agent | `spawn`, `plan`, `act`, `schedule` | every mode |
+| `fs` | this machine's files | `remember`, `recall` (an agent's memory), `history` (the local index), `patch` (which may read a file) | every mode |
+
+Every other builtin is pure: it computes on its arguments and touches no node,
+key, model, file or agent. `crates/uol-core/src/capability.rs` holds the two
+tables, each builtin's effects (`of_builtin`) and each mode's refusal of each
+effect (`Cap::refusal`), and the mode check is now read from them:
+`Mode::forbidden`, which `UOL-MODE-003` and an act step's ceiling use, is the
+first effect of the builtin that the mode refuses, with the reason it gave
+before. Before the hand-written table was removed, a test compared it with the
+derived one for every builtin in every mode, and the two agreed on every pair,
+reasons included, so no program's mode check changed. The modes column records
+what the modes already allowed, not a new policy: a read program could already
+call `mnemonic`, and an audit program `derive`, `history` and the agents.
+`history` is `fs` and not `net.read` because it reads the local index and never
+asks a node.
+
+**Syntax.** `@capability(net.read, wallet.sign)` before `fn` or `agent`;
+repeated annotations are joined, and `@capability()` declares no effect at all.
+The names are English in every language, as `@secret` and the type names are.
+A part that is a keyword is read as the keyword's canonical name, so
+`agent.lance` and `agent.أطلق` are `agent.spawn`, `modèle` is `model`, and
+`@zone(sécurisé)` and `@zone(آمن)` are `@zone(secure)`: the three surfaces give
+one AST. The annotation reader took neither a comma nor a keyword before. An
+annotated `fn` now also takes `-> Type`, which only an unannotated one took:
+both are read by one function now.
+
+**Checked before the program runs.**
+
+- Each capability listed must be one the ceiling allows: the program's mode for
+  a function (or a `let`), the agent's own mode for an agent. Otherwise
+  `UOL-CAP-001`, which generalises the old check, naming the unit, the
+  capability, the mode and why.
+- The checker infers what every function and agent needs: the effects of each
+  builtin it calls; `net.write` for a `raw_rpc` whose method is written in the
+  program and writes; `key.derive` for `watch` given a phrase written in the
+  program or `mnemonic()`; `agent.spawn` and everything the agent needs for a
+  `spawn`; and everything a function it calls needs, through any depth of calls
+  and through recursion (a fixpoint). A unit that declares `@capability(...)` and
+  needs more is refused with `UOL-CAP-003`, naming it, the builtin and the calls
+  that reach it: `fn outer calls balance through middle -> inner, which needs
+  capability net.read, and it declares fs`. A spawner answers for its agents:
+  the agent's own ceiling still holds inside it.
+- A unit with no `@capability` keeps the rule it had, its mode alone, so every
+  existing program checks and runs as before; the program's own statements are
+  bounded by the mode, as always. A strict variant in which an undeclared
+  function may do nothing was not added: the mode already bounds it, and
+  `uol describe` shows what each one needs.
+
+**Checked as it runs.** The interpreter keeps the declared sets of every
+function and agent that is running, and each builtin call must be inside all of
+them (`UOL-CAP-004`), as must a `raw_rpc` method that writes, `watch` given a
+phrase, and a `spawn`. The checker has already proved most of this; the run
+catches what it cannot see: a method or a `watch` argument computed at run
+time, and the steps of a plan. `act` checks every step of a plan, before the
+first one runs, against the capabilities of the agent that proposed it, a
+builtin step by its effects and a function step through its body as `act`
+already reads it for the mode, and the steps run inside the agent's set: a plan
+does no more than its agent. A function called from another language through
+the bindings runs inside its own set. The `CAP` group was already one `try`
+cannot catch.
+
+**`@zone(secure)`.** A function marked `@zone(secure)` is a secure zone. Its
+body is checked as the inside of a `secure { }` block (key material needs no
+inner block, and `try` still does not mix with it, `UOL-TRY-001`), and it may be
+called only from a secure zone: inside `secure { }`, or from another
+`@zone(secure)` function. A call from anywhere else is `UOL-CAP-005`, when the
+program is checked, and when it runs for a call the checker does not see, from
+another language through the bindings. It is not sugar for a body wrapped in
+`secure { }`: a plain function with a secure block inside can be called from
+anywhere, so its caller does not show that key material is handled, while a
+zone function makes every call site show it. A zone on a `let` or an `agent`,
+or any zone other than `secure`, is `UOL-CAP-006`. The compiled targets refuse a
+program with one (`UOL-CODEGEN-004`, as for a secure block), the bindings refuse
+to load one (`UOL-BIND-004`), and an act step never calls one (`UOL-AGENT-017`,
+as for a function that opens a secure block). `examples/capabilities.uol`
+derives an address in one.
+
+**The compiled targets.** They compile programs with no node, no key, no model
+and no agent, and refuse every builtin with an effect, so a capability is
+vacuous there: an annotated function compiles to exactly what the unannotated
+one does, which a test compares for all four targets, and no annotation makes a
+target accept what it refused.
+
+**Reading it.** `uol describe` prints, for the program and for each function and
+agent, what it declares (or the mode that bounds it) and what it needs, each
+need with the calls that reach it. `uol check --json` has the same as a
+`capabilities` array: `kind`, `name`, `line`, `declared` (`null` when nothing is
+written), `mode`, `needs` (capability to calls) and `zone`.
+
+**The proofs.** Eight conformance tests (a declared capability allows the call;
+a missing one is refused with the function and the builtin, through two
+functions, recursion, an agent spawned and a written `raw_rpc` method; a
+capability above each mode, and an unknown one; a computed method, a computed
+phrase and a plan's step refused as they run; the zone, statically, at run time
+through the bindings, under `try` and in all four targets; the same AST in
+three languages; the report of the example), `tests/test_capabilities.py`
+(the same through the command line, `describe`, `check --json`, `fmt`, and the
+example run), and the unit tests of `capability.rs`.
+
+**What it is not.** The checks are the interpreter's, not the operating
+system's: the sidecar, which asks the nodes, and the signer run with the rights
+of the run, so a bug in these checks is not stopped by a second wall. `Capability` and `SecureZone` are still type names refused with
+`UOL-TYPE-002`: a capability is an annotation, not a value that can be passed,
+narrowed or revoked. A capability names no target: `net.read` is every node the
+program declares, and `fs` names no path. A function with no `@capability`, and
+the program's own statements, are bounded by the mode only. What the checker
+infers from an argument it infers from what is written; a computed one is
+refused when it runs, after the statements before it have run.

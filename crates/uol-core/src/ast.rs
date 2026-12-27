@@ -180,6 +180,9 @@ pub enum Stmt {
         mode: Option<String>,
         budget: Option<usize>,
         body: Vec<Stmt>,
+        /// `@capability(...)` written before `agent`: what its body, and the
+        /// steps of a plan it proposes, may do (deviations section 134)
+        annotations: Vec<String>,
         line: usize,
     },
 }
@@ -270,14 +273,21 @@ impl Stmt {
                 json!({"kind": "entropy", "source": kind, "arg": arg, "test_only": test_only})
             }
             Stmt::Budget { chain, amount, .. } => json!({"kind": "budget", "chain": chain, "amount": amount}),
-            Stmt::Agent { name, params, mode, budget, body, .. } => json!({
-                "kind": "agent",
-                "name": name,
-                "params": params.iter().map(|(n, t)| json!({"name": n, "type": t})).collect::<Vec<_>>(),
-                "mode": mode,
-                "budget": budget,
-                "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
-            }),
+            Stmt::Agent { name, params, mode, budget, body, annotations, .. } => {
+                let mut j = json!({
+                    "kind": "agent",
+                    "name": name,
+                    "params": params.iter().map(|(n, t)| json!({"name": n, "type": t})).collect::<Vec<_>>(),
+                    "mode": mode,
+                    "budget": budget,
+                    "body": body.iter().map(|s| s.to_json()).collect::<Vec<_>>()
+                });
+                // only when written, so an agent without them keeps the AST it had
+                if !annotations.is_empty() {
+                    j["annotations"] = json!(annotations);
+                }
+                j
+            }
         }
     }
 }
