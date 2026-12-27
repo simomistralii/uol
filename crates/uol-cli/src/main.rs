@@ -878,6 +878,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                 "statements": program.body.len(),
                 "nodes": report.nodes,
                 "functions": report.functions,
+                "capabilities": capabilities_json(&report),
                 "warnings": report.warnings,
             }))
             .unwrap()
@@ -893,6 +894,31 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+/// Each unit's capabilities as JSON: the program's own statements, then each
+/// function and agent, with what it declares (`null`: not written, so the mode
+/// alone bounds it) and what it needs, each need with the calls that reach it.
+fn capabilities_json(report: &uol_core::sema::Report) -> serde_json::Value {
+    serde_json::Value::Array(
+        report
+            .capabilities
+            .iter()
+            .map(|unit| {
+                let needs: serde_json::Map<String, serde_json::Value> =
+                    unit.inferred.iter().map(|(cap, via)| (cap.clone(), json!(via))).collect();
+                json!({
+                    "kind": unit.kind,
+                    "name": unit.name,
+                    "line": unit.line,
+                    "declared": unit.declared,
+                    "mode": unit.mode,
+                    "needs": needs,
+                    "zone": if unit.secure_zone { json!("secure") } else { serde_json::Value::Null },
+                })
+            })
+            .collect(),
+    )
 }
 
 fn cmd_ast(args: &[String]) -> Result<(), String> {
@@ -917,6 +943,28 @@ fn cmd_describe(args: &[String]) -> Result<(), String> {
         "functions: {}",
         if report.functions.is_empty() { "(none)".to_string() } else { report.functions.join(", ") }
     );
+    println!();
+    // what each unit may do: a reviewer, or a model, reads this rather than
+    // the whole program (deviations section 134)
+    println!("## capabilities (declared / needed, and the calls that need each)");
+    for unit in &report.capabilities {
+        let who = match unit.kind {
+            "program" => "program".to_string(),
+            kind => format!("{} {}", kind, unit.name),
+        };
+        let declared = match &unit.declared {
+            None => format!("nothing (mode {} bounds it)", unit.mode),
+            Some(list) if list.is_empty() => "none".to_string(),
+            Some(list) => list.join(", "),
+        };
+        let needed = if unit.inferred.is_empty() {
+            "none".to_string()
+        } else {
+            unit.inferred.iter().map(|(cap, via)| format!("{} ({})", cap, via)).collect::<Vec<_>>().join(", ")
+        };
+        let zone = if unit.secure_zone { " [zone secure]" } else { "" };
+        println!("{}{}: declared {}; needs {}", who, zone, declared, needed);
+    }
     println!();
     println!("## canonical AST");
     println!("{}", serde_json::to_string(&program.to_json()).unwrap());

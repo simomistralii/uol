@@ -69,6 +69,8 @@ can be argued with rather than discovered.
 | --- | --- | --- |
 | execution mode | `mode read` / `mode sign` / `mode audit` as the first statement | implemented |
 | annotation | `@secret let x = ...` and `@secret fn f(...)` | implemented; scope of enforcement in `docs/deviations.md` |
+| capability | `@capability(net.read, wallet.sign) fn f(...)` or before `agent`; nine names, `@capability()` for none | implemented, checked statically through calls and at run time (`docs/deviations.md` section 134) |
+| zone | `@zone(secure) fn f(...)`: its body is a secure zone, called only from one | implemented (`docs/deviations.md` section 134) |
 | entropy source | `entropy hardware` / `entropy seed_file("...")` / `@test-only entropy deterministic("...")` | implemented |
 | network selector | `network testnet` on a node, and a `Network` type on results | in progress |
 | finality | `Finality` value on every returned block, header and transaction | done for node reads |

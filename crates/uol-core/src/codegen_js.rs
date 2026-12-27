@@ -49,6 +49,14 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
 /// Compile a whole program. `mode` is the program's declared mode, used only to
 /// explain a refusal.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    // a secure-zone function's body is a secure zone (deviations section 134)
+    if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-CODEGEN-004",
+            format!("a secure zone holds key material, which this backend never sees: fn {:?} is @zone(secure)", name),
+            line,
+        ));
+    }
     let mut emitter = Emitter {
         out: String::new(),
         indent: 0,
@@ -89,6 +97,14 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
 /// module is imported rather than executed, and that is the same rule the
 /// Python bindings apply (`UOL-BIND-003`).
 pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
+    // a secure-zone function's body is a secure zone (deviations section 134)
+    if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-CODEGEN-004",
+            format!("a secure zone holds key material, which this backend never sees: fn {:?} is @zone(secure)", name),
+            line,
+        ));
+    }
     if mode == "sign" {
         return Err(refuse(
             "UOL-CODEGEN-005",

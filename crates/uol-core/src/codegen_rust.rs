@@ -661,6 +661,14 @@ fn expr_source(e: &Expr) -> String {
 
 /// Compile a whole program. `mode` is the program's declared mode.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    // a secure-zone function's body is a secure zone (deviations section 134)
+    if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-CODEGEN-004",
+            format!("a secure zone holds key material, which this backend never sees: fn {:?} is @zone(secure)", name),
+            line,
+        ));
+    }
     let mut globals: HashMap<String, usize> = HashMap::new();
     for stmt in &program.body {
         if let Stmt::Let { name, .. } = stmt {

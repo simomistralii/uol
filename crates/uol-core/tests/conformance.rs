@@ -3681,3 +3681,203 @@ fn compiled_targets_check_shaped_types_or_refuse_them() {
     let c = uol_core::codegen_c::compile(&program, "audit").expect_err("C has no Network type");
     assert_eq!(c.code, "UOL-CODEGEN-021");
 }
+
+// ------------------------------------------------- capabilities and the secure zone (section 134)
+
+const CAP_NODE: &str = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+
+#[test]
+fn a_declared_capability_allows_the_call() {
+    let out = run(&format!(
+        "mode read\n{}@capability(net.read) fn height()\n  return tip(eth)[\"height\"]\nend\n\
+         @capability() fn twice(x)\n  return x * 2\nend\nprint(twice(height()))",
+        CAP_NODE
+    ));
+    assert_eq!(out, vec!["200"]);
+    // a list may be written as repeated annotations too, and they are joined
+    let src = format!(
+        "mode sign\n{}@capability(net.read) @capability(fs) fn both(a)\n  return [tip(eth), history(eth, a)]\nend\nprint(1)",
+        CAP_NODE
+    );
+    analyze(&src).expect("net.read and fs together");
+}
+
+#[test]
+fn a_missing_capability_is_refused_naming_the_function_and_the_builtin() {
+    let d = analyze(&format!("mode read\n{}@capability() fn h()\n  return tip(eth)\nend\nprint(1)", CAP_NODE)).unwrap_err();
+    assert_eq!(d.code, "UOL-CAP-003");
+    assert_eq!(d.line, 3);
+    assert!(d.message.contains("fn h calls tip") && d.message.contains("net.read") && d.message.contains("declares none"), "{}", d.message);
+    // transitively, through a function that declares nothing, and through recursion
+    let d = analyze(&format!(
+        "mode sign\n{}fn inner(n)\n  if n > 0 then\n    return inner(n - 1)\n  end\n  return balance(eth, \"0x0000000000000000000000000000000000000000\")\nend\n\
+         fn middle()\n  return inner(3)\nend\n@capability(fs) fn outer()\n  return middle()\nend\nprint(1)",
+        CAP_NODE
+    ))
+    .unwrap_err();
+    assert_eq!(d.code, "UOL-CAP-003");
+    assert!(d.message.contains("fn outer calls balance through middle -> inner"), "{}", d.message);
+    // a spawn needs agent.spawn, and what the agent needs
+    let agent = format!("mode read\n{}agent peek(n: node) mode read\n  return tip(n)\nend\n", CAP_NODE);
+    let d = analyze(&format!("{}@capability(net.read) fn f()\n  return spawn peek(eth)\nend\nprint(1)", agent)).unwrap_err();
+    assert!(d.message.contains("calls spawn") && d.message.contains("agent.spawn"), "{}", d.message);
+    let d = analyze(&format!("{}@capability(agent.spawn) fn f()\n  return spawn peek(eth)\nend\nprint(1)", agent)).unwrap_err();
+    assert!(d.message.contains("calls tip through spawn peek"), "{}", d.message);
+    analyze(&format!("{}@capability(agent.spawn, net.read) fn f()\n  return spawn peek(eth)\nend\nprint(1)", agent)).expect("declared");
+    // a raw_rpc method written in the program that writes needs net.write
+    let d = analyze(&format!(
+        "mode sign\n{}@capability(net.read) fn w(tx)\n  return raw_rpc(eth, \"eth_sendRawTransaction\", [tx])\nend\nprint(1)",
+        CAP_NODE
+    ))
+    .unwrap_err();
+    assert!(d.code == "UOL-CAP-003" && d.message.contains("net.write"), "{}", d);
+    // a function without @capability keeps today's rule: the mode alone
+    analyze(&format!("mode read\n{}fn h()\n  return tip(eth)\nend\nprint(1)", CAP_NODE)).expect("mode only");
+}
+
+#[test]
+fn a_capability_above_the_mode_or_unknown_is_refused() {
+    for (mode, cap) in [("read", "wallet.sign"), ("read", "net.write"), ("read", "key.material"), ("sign", "model"), ("audit", "net.read"), ("audit", "entropy")] {
+        let d = analyze(&format!("mode {}\n@capability({}) fn f()\n  return 1\nend\nprint(f())", mode, cap)).unwrap_err();
+        assert_eq!(d.code, "UOL-CAP-001", "{} {}", mode, cap);
+        assert!(d.message.contains(cap) && d.message.contains(&format!("mode {}", mode)), "{}", d.message);
+    }
+    // an agent's ceiling is its own mode
+    let d = analyze("mode sign\n@capability(wallet.sign) agent a() mode read\n  return 1\nend\nprint(spawn a())").unwrap_err();
+    assert_eq!(d.code, "UOL-CAP-001");
+    assert!(d.message.contains("agent a"), "{}", d.message);
+    assert_eq!(analyze("mode sign\n@capability(net.raed) fn f()\n  return 1\nend\nprint(f())").unwrap_err().code, "UOL-CAP-002");
+    assert_eq!(analyze("mode sign\n@capability fn f()\n  return 1\nend\nprint(f())").unwrap_err().code, "UOL-CAP-002");
+    // what every mode allows, every mode allows
+    analyze("mode audit\n@capability(key.derive, agent.spawn, fs) fn f()\n  return 1\nend\nprint(f())").expect("audit");
+}
+
+#[test]
+fn what_the_static_check_cannot_see_is_refused_as_it_runs() {
+    // a raw_rpc method computed at run time
+    let src = format!(
+        "mode sign\n{}@capability(net.read) fn call(m)\n  return raw_rpc(eth, m, [])\nend\nprint(call(\"eth_blockNumber\"))\nprint(call(\"eth_sendRawTransaction\"))",
+        CAP_NODE
+    );
+    let (out, _, outcome) = run_with(&src);
+    assert_eq!(out.len(), 1, "the read ran: {:?}", out);
+    let d = outcome.expect_err("the write is refused");
+    assert_eq!(d.code, "UOL-CAP-004");
+    assert!(d.message.contains("eth_sendRawTransaction") && d.message.contains("net.write") && d.message.contains("fn call"), "{}", d.message);
+    // a phrase where an address was expected: watch derives, and key.derive was not declared
+    let d = run_err(&format!(
+        "mode read\n{}@capability(net.read) fn w(p)\n  return watch(p, [eth])\nend\nsecure {{\n  @secret let phrase = \"abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\"\n  print(w(phrase))\n}}",
+        CAP_NODE
+    ));
+    assert_eq!(d.code, "UOL-CAP-004");
+    assert!(d.message.contains("key.derive"), "{}", d.message);
+    // a step of a plan: the agent declares no effect, and its plan asks the node
+    let planner = format!(
+        "mode read\n{}@capability() agent proposer(n: node) mode read budget 10\n  return [{{\"action\": \"tip\", \"args\": [n]}}]\nend\n\
+         let p = plan(spawn proposer(eth))\nprint(p[\"status\"])\nlet r = act(p)\nprint(r[\"status\"])",
+        CAP_NODE
+    );
+    let (out, runs, outcome) = run_with(&planner);
+    assert_eq!(out, vec!["proposed"]);
+    let d = outcome.expect_err("the step is refused before it runs");
+    assert_eq!(d.code, "UOL-CAP-004");
+    assert!(d.message.contains("tip needs capability net.read") && d.message.contains("agent proposer"), "{}", d.message);
+    assert_eq!(runs.last().map(|r| r.status), Some("refused"));
+    // the same plan from an agent that declares net.read acts
+    let (out, _, outcome) = run_with(&planner.replace("@capability()", "@capability(net.read)"));
+    outcome.expect("acts");
+    assert_eq!(out, vec!["proposed", "acted"]);
+}
+
+#[test]
+fn a_secure_zone_function_is_called_from_a_secure_zone_only() {
+    let zone = "mode sign\n@test-only entropy deterministic(\"t\")\n@zone(secure) fn fresh()\n  @secret let p = mnemonic(12)\n  return derive(p, \"eth-devnet\")[\"address\"]\nend\n";
+    // its body is a secure zone: key material needs no inner secure block
+    let out = run(&format!("{}secure {{\n  print(len(fresh()))\n}}", zone));
+    assert_eq!(out, vec!["42"]);
+    // and it is called from a secure block or another secure-zone function only
+    let d = analyze(&format!("{}print(fresh())", zone)).unwrap_err();
+    assert_eq!(d.code, "UOL-CAP-005");
+    assert!(d.message.contains("fresh is @zone(secure)"), "{}", d.message);
+    analyze(&format!("{}@zone(secure) fn wrap()\n  return fresh()\nend\nsecure {{\n  print(wrap())\n}}", zone)).expect("zone to zone");
+    let d = analyze(&format!("{}fn plain()\n  return fresh()\nend\nprint(1)", zone)).unwrap_err();
+    assert_eq!(d.code, "UOL-CAP-005");
+    // without the zone, the same body is refused as before
+    let d = analyze(&format!("{}secure {{\n  print(fresh())\n}}", zone.replace("@zone(secure) ", ""))).unwrap_err();
+    assert_eq!(d.code, "UOL-SEC-003");
+    // a zone is a function's, and secure is the one zone
+    assert_eq!(analyze("mode sign\n@zone(secure) let x = 1\nprint(x)").unwrap_err().code, "UOL-CAP-006");
+    assert_eq!(analyze("mode sign\n@zone(public) fn f()\n  return 1\nend\nprint(f())").unwrap_err().code, "UOL-CAP-006");
+    // try and secure still do not mix inside a zone
+    let d = analyze("mode sign\n@zone(secure) fn f()\n  try\n    print(1)\n  catch e\n    print(e)\n  end\nend\nprint(1)").unwrap_err();
+    assert_eq!(d.code, "UOL-TRY-001");
+    // at run time: a host language calling it through the bindings is outside every zone
+    let (program, _) = analyze(&format!("{}print(1)", zone)).expect("checks");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).expect("runs");
+    let d = interp.call_values("fresh", Vec::new()).expect_err("refused");
+    assert_eq!(d.code, "UOL-CAP-005");
+    // no compiled target takes it: key material never reaches them
+    let (program, _) = analyze("mode audit\n@zone(secure) fn f()\n  return 1\nend\nprint(1)").expect("checks");
+    assert_eq!(uol_core::codegen_js::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+    assert_eq!(uol_core::codegen_js::compile_exports(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+    assert_eq!(uol_core::codegen_c::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+    assert_eq!(uol_core::codegen_rust::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+}
+
+#[test]
+fn a_capability_annotation_changes_nothing_a_target_emits() {
+    let plain = parse_ok("mode audit\nfn f(x: int) -> int\n  return x + 1\nend\nprint(f(1))");
+    let annotated = parse_ok("mode audit\n@capability() fn f(x: int) -> int\n  return x + 1\nend\nprint(f(1))");
+    let js = |p: &Program| uol_core::codegen_js::compile(p, "audit").expect("js");
+    let c = |p: &Program| uol_core::codegen_c::compile(p, "audit").expect("c");
+    let rust = |p: &Program| uol_core::codegen_rust::compile(p, "audit").expect("rust");
+    let wasm = |p: &Program| uol_core::codegen_wasm::compile(p, "audit").expect("wasm");
+    assert_eq!(js(&plain), js(&annotated));
+    assert_eq!(c(&plain), c(&annotated));
+    assert_eq!(rust(&plain), rust(&annotated));
+    assert_eq!(wasm(&plain), wasm(&annotated));
+}
+
+#[test]
+fn capabilities_and_zones_read_the_same_in_three_languages() {
+    let en = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n\
+              @capability(net.read, agent.spawn) fn f(a)\n  return balance(eth, a)\nend\n\
+              @zone(secure) fn g()\n  return 1\nend\n\
+              @capability(model) agent w() mode read\n  return 1\nend\nprint(1)";
+    // the mode is written as the program names it, so all three say read
+    let fr = "mode read\nnœud eth = rpc(\"http://127.0.0.1:8545\") chaîne \"eth-devnet\" réseau \"devnet\"\n\
+              @capability(net.read, agent.lance) fonction f(a)\n  retourner solde(eth, a)\nfin\n\
+              @zone(sécurisé) fonction g()\n  retourner 1\nfin\n\
+              @capability(modèle) agent w() mode read\n  retourner 1\nfin\nafficher(1)";
+    let ar = "mode read\nعقدة eth = rpc(\"http://127.0.0.1:8545\") سلسلة \"eth-devnet\" شبكة \"devnet\"\n\
+              @capability(net.read, agent.أطلق) دالة f(a)\n  أرجع رصيد(eth, a)\nنهاية\n\
+              @zone(آمن) دالة g()\n  أرجع 1\nنهاية\n\
+              @capability(نموذج) وكيل w() mode read\n  أرجع 1\nنهاية\nاطبع(1)";
+    let ast = |s: &str| parser::parse(s).unwrap_or_else(|d| panic!("{}", d)).to_json();
+    let want = ast(en);
+    assert_eq!(ast(fr)["body"], want["body"]);
+    assert_eq!(ast(ar)["body"], want["body"]);
+    let text = serde_json::to_string(&want).unwrap();
+    assert!(text.contains("\"capability(net.read, agent.spawn)\"") && text.contains("\"zone(secure)\"") && text.contains("\"capability(model)\""), "{}", text);
+}
+
+#[test]
+fn the_report_lists_what_each_unit_declares_and_needs() {
+    let (_, report) = analyze(&example("capabilities.uol")).expect("the example checks");
+    let unit = |name: &str| report.capabilities.iter().find(|u| u.name == name).unwrap_or_else(|| panic!("{}", name)).clone();
+    let ready = unit("ready");
+    assert_eq!(ready.declared, Some(vec!["net.read".to_string()]));
+    assert_eq!(ready.inferred, vec![("net.read".to_string(), "funds -> balance".to_string())]);
+    assert_eq!(unit("enough").declared, Some(Vec::new()));
+    assert!(unit("enough").inferred.is_empty());
+    let fresh = unit("fresh_account");
+    assert!(fresh.secure_zone);
+    assert_eq!(report.capabilities[0].kind, "program");
+    assert!(report.capabilities[0].inferred.iter().any(|(c, via)| c == "entropy" && via == "fresh_account -> mnemonic"));
+    // the example runs
+    let out = run(&example("capabilities.uol"));
+    assert_eq!(out.last().map(String::as_str), Some("true"));
+}

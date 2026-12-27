@@ -1,0 +1,39 @@
+// capabilities.uol - each function says what it may do, and the checker
+// holds it to that through every function it calls (docs/deviations.md
+// section 134). `uol describe examples/capabilities.uol` lists what each one
+// declares and what it needs. The entropy is @test-only: never hold funds.
+mode read
+@test-only entropy deterministic("uol-example-seed")
+node eth = rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+// reads the node, and nothing else: no signature, no key, no file
+@capability(net.read)
+fn funds(address)
+  return balance(eth, address)
+end
+
+// computes only: @capability() declares no effect at all
+@capability()
+fn enough(wei, floor)
+  return wei >= floor
+end
+
+// a check that calls both: it needs what they need, and says so
+@capability(net.read)
+fn ready(address, floor)
+  return enough(int(funds(address)["balance"]), floor)
+end
+
+// key material, in a secure zone: called only from a secure block or another
+// secure-zone function, and it draws entropy and derives, nothing more
+@zone(secure) @capability(entropy, key.derive)
+fn fresh_account()
+  @secret let phrase = mnemonic(12)
+  return derive(phrase, "eth-devnet")
+end
+
+secure {
+  let account = fresh_account()
+  print(account["address"])
+}
+print(enough(5, 3))

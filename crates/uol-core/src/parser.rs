@@ -403,7 +403,7 @@ impl Parser {
         Ok(out)
     }
 
-    /// `@secret`, `@capability(wallet.sign)`, `@zone(secure)`, `@test-only`.
+    /// `@secret`, `@capability(net.read, wallet.sign)`, `@zone(secure)`, `@test-only`.
     fn parse_annotations(&mut self) -> Result<Vec<String>> {
         let mut out = Vec::new();
         while self.check_punct("@") {
@@ -427,6 +427,19 @@ impl Parser {
                             self.advance();
                             args.push(".".to_string());
                         }
+                        // `@capability(net.read, wallet.sign)`: a list
+                        Tok::Punct(",") => {
+                            self.advance();
+                            args.push(", ".to_string());
+                        }
+                        // a part that is a keyword (`secure`, `agent`, `spawn`,
+                        // `model`, `entropy`) is read as that keyword's
+                        // canonical name, in every language: `@zone(sécurisé)`
+                        // and `@zone(آمن)` are `@zone(secure)`
+                        Tok::Kw(k) => {
+                            self.advance();
+                            args.push(k.to_lowercase());
+                        }
                         other => {
                             return Err(Diagnostic::new(
                                 "UOL-PARSE-010",
@@ -449,6 +462,95 @@ impl Parser {
             out.push(text);
         }
         Ok(out)
+    }
+
+    /// `fn name(params) [-> Type | : Type] ... end`, after the keyword, with
+    /// the annotations written before it. One reader for both, so an annotated
+    /// function takes `-> Type` as a plain one does.
+    fn fn_decl(&mut self, annotations: Vec<String>, line: usize) -> Result<Stmt> {
+        let name = self.expect_ident()?;
+        self.expect_punct("(")?;
+        let mut params = Vec::new();
+        if !self.check_punct(")") {
+            loop {
+                let pname = self.expect_ident()?;
+                let mut pty = None;
+                if self.eat_punct(":") {
+                    pty = Some(self.expect_ident()?);
+                }
+                params.push((pname, pty));
+                if !self.eat_punct(",") {
+                    break;
+                }
+            }
+        }
+        self.expect_punct(")")?;
+        let mut ret = None;
+        // both `: Type` and `-> Type` are accepted for a return annotation
+        let arrow = self.check_punct("-") && matches!(self.peek_at(1), Tok::Punct(">"));
+        if arrow {
+            self.advance();
+            self.advance();
+            ret = Some(self.expect_ident()?);
+        } else if self.eat_punct(":") {
+            ret = Some(self.expect_ident()?);
+        }
+        let body = self.parse_block()?;
+        self.expect_kw("END")?;
+        Ok(Stmt::Fn { name, params, ret, body, annotations, line })
+    }
+
+    /// `agent name(params) [mode m] [budget n] ... end`, after the keyword.
+    fn agent_decl(&mut self, annotations: Vec<String>, line: usize) -> Result<Stmt> {
+        let name = crate::stdlib::canonical_agent(&self.agent_name()?);
+        self.expect_punct("(")?;
+        let mut params = Vec::new();
+        if !self.check_punct(")") {
+            loop {
+                let pname = self.expect_ident()?;
+                let mut pty = None;
+                if self.eat_punct(":") {
+                    // `node` is a keyword, and the type an agent is given a node by
+                    pty = Some(if self.check_kw("NODE") {
+                        self.advance();
+                        "node".to_string()
+                    } else {
+                        self.expect_ident()?
+                    });
+                }
+                params.push((pname, pty));
+                if !self.eat_punct(",") {
+                    break;
+                }
+            }
+        }
+        self.expect_punct(")")?;
+        let mut agent_mode = None;
+        if self.check_kw("MODE") {
+            self.advance();
+            agent_mode = Some(self.expect_ident()?);
+        }
+        let mut budget = None;
+        if self.check_kw("BUDGET") {
+            self.advance();
+            match self.peek().clone() {
+                Tok::Int(v) if v > 0 => {
+                    self.advance();
+                    budget = Some(v as usize);
+                }
+                other => {
+                    return Err(Diagnostic::new(
+                        "UOL-PARSE-012",
+                        format!("expected a positive step budget, found {}", describe(&other)),
+                        line,
+                        self.col(),
+                    ))
+                }
+            }
+        }
+        let body = self.parse_block()?;
+        self.expect_kw("END")?;
+        Ok(Stmt::Agent { name, params, mode: agent_mode, budget, body, annotations, line })
     }
 
     fn parse_stmt(&mut self) -> Result<Stmt> {
@@ -480,34 +582,15 @@ impl Parser {
                 }
                 Tok::Kw("FN") => {
                     self.advance();
-                    let name = self.expect_ident()?;
-                    self.expect_punct("(")?;
-                    let mut params = Vec::new();
-                    if !self.check_punct(")") {
-                        loop {
-                            let pname = self.expect_ident()?;
-                            let mut pty = None;
-                            if self.eat_punct(":") {
-                                pty = Some(self.expect_ident()?);
-                            }
-                            params.push((pname, pty));
-                            if !self.eat_punct(",") {
-                                break;
-                            }
-                        }
-                    }
-                    self.expect_punct(")")?;
-                    let mut ret = None;
-                    if self.eat_punct(":") {
-                        ret = Some(self.expect_ident()?);
-                    }
-                    let body = self.parse_block()?;
-                    self.expect_kw("END")?;
-                    Ok(Stmt::Fn { name, params, ret, body, annotations, line })
+                    self.fn_decl(annotations, line)
+                }
+                Tok::Kw("AGENT") => {
+                    self.advance();
+                    self.agent_decl(annotations, line)
                 }
                 other => Err(Diagnostic::new(
                     "UOL-PARSE-011",
-                    format!("an annotation must precede let or fn, found {}", describe(&other)),
+                    format!("an annotation must precede let, fn or agent, found {}", describe(&other)),
                     line,
                     self.col(),
                 )),
@@ -580,36 +663,7 @@ impl Parser {
             }
             Tok::Kw("FN") => {
                 self.advance();
-                let name = self.expect_ident()?;
-                self.expect_punct("(")?;
-                let mut params = Vec::new();
-                if !self.check_punct(")") {
-                    loop {
-                        let pname = self.expect_ident()?;
-                        let mut pty = None;
-                        if self.eat_punct(":") {
-                            pty = Some(self.expect_ident()?);
-                        }
-                        params.push((pname, pty));
-                        if !self.eat_punct(",") {
-                            break;
-                        }
-                    }
-                }
-                self.expect_punct(")")?;
-                let mut ret = None;
-                // both `: Type` and `-> Type` are accepted for a return annotation
-                let arrow = self.check_punct("-") && matches!(self.peek_at(1), Tok::Punct(">"));
-                if arrow {
-                    self.advance();
-                    self.advance();
-                    ret = Some(self.expect_ident()?);
-                } else if self.eat_punct(":") {
-                    ret = Some(self.expect_ident()?);
-                }
-                let body = self.parse_block()?;
-                self.expect_kw("END")?;
-                Ok(Stmt::Fn { name, params, ret, body, annotations: Vec::new(), line })
+                self.fn_decl(Vec::new(), line)
             }
             Tok::Kw("RETURN") => {
                 self.advance();
@@ -681,55 +735,7 @@ impl Parser {
             }
             Tok::Kw("AGENT") => {
                 self.advance();
-                let name = crate::stdlib::canonical_agent(&self.agent_name()?);
-                self.expect_punct("(")?;
-                let mut params = Vec::new();
-                if !self.check_punct(")") {
-                    loop {
-                        let pname = self.expect_ident()?;
-                        let mut pty = None;
-                        if self.eat_punct(":") {
-                            // `node` is a keyword, and the type an agent is given a node by
-                            pty = Some(if self.check_kw("NODE") {
-                                self.advance();
-                                "node".to_string()
-                            } else {
-                                self.expect_ident()?
-                            });
-                        }
-                        params.push((pname, pty));
-                        if !self.eat_punct(",") {
-                            break;
-                        }
-                    }
-                }
-                self.expect_punct(")")?;
-                let mut agent_mode = None;
-                if self.check_kw("MODE") {
-                    self.advance();
-                    agent_mode = Some(self.expect_ident()?);
-                }
-                let mut budget = None;
-                if self.check_kw("BUDGET") {
-                    self.advance();
-                    match self.peek().clone() {
-                        Tok::Int(v) if v > 0 => {
-                            self.advance();
-                            budget = Some(v as usize);
-                        }
-                        other => {
-                            return Err(Diagnostic::new(
-                                "UOL-PARSE-012",
-                                format!("expected a positive step budget, found {}", describe(&other)),
-                                line,
-                                self.col(),
-                            ))
-                        }
-                    }
-                }
-                let body = self.parse_block()?;
-                self.expect_kw("END")?;
-                Ok(Stmt::Agent { name, params, mode: agent_mode, budget, body, line })
+                self.agent_decl(Vec::new(), line)
             }
             Tok::Kw("TRY") => {
                 self.advance();

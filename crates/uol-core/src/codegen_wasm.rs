@@ -706,6 +706,14 @@ fn helper(function: u64) -> Vec<u8> {
 /// WebAssembly function of i64s; a chain of more than `MAX_CALL_DEPTH` calls
 /// traps, where `uol run` refuses it with `UOL-RUN-016`.
 pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
+    // a secure-zone function's body is a secure zone (deviations section 134)
+    if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
+        return Err(refuse(
+            "UOL-CODEGEN-004",
+            format!("a secure zone holds key material, which this backend never sees: fn {:?} is @zone(secure)", name),
+            line,
+        ));
+    }
     // the signatures first, so that any body may call any function
     let mut fns = std::collections::HashMap::new();
     let mut order: Vec<&Stmt> = Vec::new();
