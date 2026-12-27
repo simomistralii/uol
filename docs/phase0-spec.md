@@ -360,7 +360,8 @@ keeps a memory from one run to the next with `remember(key, value)` and
 seven crypto agents of the specification ship with UOL, written in UOL:
 `propose_patch(program)` (`proposer_correctif`, `اقترح_رقعة`), section 105, `watch(address,
 nodes)` (`surveiller`, `راقب`, the builtin's own spellings), section 102,
-`audit_curve(curves)` (`auditer_courbe`, `دقق_المنحنى`), section 103,
+`audit_curve(curves)` (`auditer_courbe`, `دقق_المنحنى`), section 103, whose
+`audit` runs through curvecheck since section 133,
 `detect_attack(node, txs)` (`détecter_attaque`, `اكشف_الهجوم`), section 104,
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
 99, `scam_detector(node, address, known)` (`détecteur_arnaque`,

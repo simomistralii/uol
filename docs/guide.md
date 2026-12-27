@@ -342,7 +342,7 @@ it is enforced again on every call, not only at compile time.
 | `crates/uol-cli` | the `uol` binary |
 | `sidecar/uol_crypto.py` | BIP-39/32/44/84, SLIP-0010, secp256k1, ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55 |
 | `sidecar/uol_rpc.py` | node client: egress allowlist, sequential fallback, provenance |
-| `sidecar/uol_audit.py` | the `audit(curve)` report: parameters, primality, embedding degree, rho cost |
+| `sidecar/uol_audit.py` | the `audit(curve)` report: parameters, primality, embedding degree, rho cost, checked against the vendored curvecheck, whose SafeCurves criteria it adds |
 | `sidecar/uol_tx.py` | RLP, EIP-1559 construction, local signing, broadcast with the mainnet guard |
 | `sidecar/uol_btc.py` | Bitcoin P2WPKH construction, BIP-143 signatures, regtest broadcast |
 | `sidecar/uol_labs.py` | adapters to the published labs, with the disagreement check |

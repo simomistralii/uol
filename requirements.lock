@@ -8,4 +8,4 @@ chainlab==0.3.0
 watchlab==0.2.0
 hd-wallet-lab==0.1.0
 pcc-lab==0.2.0
-# curvecheck is not published on PyPI; the audit stays in uol_audit.py.
+# curvecheck is vendored (vendor/curvecheck, pinned in vendor/VENDOR.md), not installed from here.

@@ -117,6 +117,20 @@
 
 ### Added
 
+- **The curve audit runs through curvecheck.** The owner's `curvecheck` is
+  vendored under `vendor/curvecheck` at `6d75c8c` (0.1.1), and `audit(curve)`
+  runs its verdict beside the built-in checks for every curve it carries
+  (secp256k1, P-256, Ed25519, and `curve25519` in its Montgomery shape). The
+  parameters, the primality of the field and of the order, a small embedding
+  degree and the generic security in bits must agree; a disagreement is
+  `UOL-AUDIT-001`, in a new `AUDIT` group explained in French and Arabic, never
+  a tie-break. The result names its backend (`"curvecheck 0.1.1 @ 6d75c8c"`)
+  and adds what only curvecheck checks under `curvecheck`: all thirteen
+  SafeCurves criteria, the seed derivation, its cost model and its conclusion.
+  `audit_curve` is unchanged and runs through it. `uol sbom` now lists the four
+  vendored labs as components at their pinned commits. BN254 and BLS12-381 are
+  still not audited: curvecheck does not carry them (`docs/deviations.md`
+  section 133).
 - **Dotted constructors, as sugar (issue #6).** `Node.rpc(url)` after `node eth
   =` or `let eth =`, `EntropySource.hardware()`, `.seed_file(path)` and
   `.deterministic(seed)` on a line of their own (or after `entropy`),

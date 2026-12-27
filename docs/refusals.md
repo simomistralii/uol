@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-345 codes in 56 groups.
+346 codes in 57 groups.
 
 ## ABI
 
@@ -94,6 +94,12 @@ raises, both fail the build.
 | `UOL-ATTEST-002` | %s changed since it was signed (or the signature is for another file) | `sidecar/uol_attest.py` |
 | `UOL-ATTEST-003` | no trust anchor: pass the file of trusted keys (a key in the signature proves nothing) | `sidecar/uol_attest.py` |
 | `UOL-ATTEST-004` | --strict-pqc: %s names no ML-DSA key for %s | `sidecar/uol_attest.py` |
+
+## AUDIT
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-AUDIT-001` | curvecheck and the built-in audit disagree on %s's %s: curvecheck says %s, the built-in says %s; one of them, or UOL's table, is wrong | `sidecar/uol_audit.py` |
 
 ## BIND
 

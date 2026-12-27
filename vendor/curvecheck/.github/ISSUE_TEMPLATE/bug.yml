@@ -1,0 +1,23 @@
+name: Bug
+description: A crash, a traceback, or a command that does not do what its help says.
+labels: [bug]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: curvecheck bound P-521 --outcomes 8
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What happened
+      render: console
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `curvecheck --version` and `python --version`.

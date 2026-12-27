@@ -436,13 +436,18 @@ Read this before believing anything above.
   x86-64 by another compiler than the pinned Rust 1.97.0 (`docs/deviations.md`
   section 130). Without `uol-signer` built, the Python
   reference signs and says so. Do not sign real funds with this build.
-- **The labs are wired through the index, not vendored.** `requirements.lock`
+- **Most labs are wired through the index; four are vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
   `pcc-lab`. Derivation runs through `hd-wallet-lab` and, when it is installed,
   the built-in implementation runs too: a disagreement between them is an error,
-  never a tie-break. `curvecheck` is **not published on PyPI**, so the curve
-  audit stays local. Without the packages installed the sidecar still works and
-  reports `backend: "uol builtin"`.
+  never a tie-break. Without those packages installed the sidecar still works and
+  reports `backend: "uol builtin"`. `rpc-mesh`, `registry-lab`, `indexer-lab` and
+  `curvecheck` are vendored under `vendor/` at pinned commits. The curve audit
+  runs through `curvecheck` beside the built-in checks, and a disagreement on a
+  property both compute is `UOL-AUDIT-001`; curvecheck carries secp256k1,
+  Ed25519/Curve25519 and the NIST curves, not BN254 or BLS12-381, which `audit`
+  does not cover at all. It audits parameters, not the code that signs with
+  them.
 
 ## Tests, and what they prove
 
@@ -460,8 +465,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 855 Python tests: the demo in three languages, the chain table, the
-- 855 Python tests: the demo in three languages, the chain table, the
+- 873 Python tests: the demo in three languages, the chain table, the
+- 873 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

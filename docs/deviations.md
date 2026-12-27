@@ -30,6 +30,10 @@ reported by `sidecar health`, but the language builtins that use them are Phase
 4 work. `curvecheck` is not published on PyPI (404), so `audit.curve` stays in
 `sidecar/uol_audit.py`.
 
+*Update, 27 December 2026.* curvecheck is now vendored (`vendor/curvecheck`)
+and `audit.curve` runs through it beside the built-in checks; a disagreement is
+`UOL-AUDIT-001` (section 133).
+
 The built-in implementations of BIP-39/32/44/84, SLIP-0010, secp256k1,
 ed25519, keccak-256, RIPEMD-160, base58, bech32, EIP-55 and the node client
 remain as the fallback for a machine with no packages installed.
@@ -255,8 +259,10 @@ prints REPRODUCIBLE today (both builds hash to the same value), which is the
 only honest way to say it.
 
 `scripts/sbom.py` (also `uol sbom`) writes a CycloneDX JSON with the Rust crates
-from `Cargo.lock`, the Python packages from `requirements.lock`, the toolchain
-versions and a SHA-256 for every tracked source file, all sorted. CI generates
+from `Cargo.lock`, the Python packages from `requirements.lock`, the labs
+vendored under `vendor/` at the commit `vendor/VENDOR.md` pins (since section
+133), the toolchain versions and a SHA-256 for every tracked source file, all
+sorted. CI generates
 it twice and diffs it, so a nondeterministic SBOM fails the build.
 
 **The flags from the specification:** `--airgap` is real and refuses every node
@@ -1766,7 +1772,7 @@ agreed to follow the specification. The compiler, the CLI, the runtime and
 sidecar, `uol-signer`, the bindings, the tools and the documentation are now
 Apache-2.0 (`LICENSE`, `NOTICE`, and `license` in `Cargo.toml` and the Python
 binding). The standard library of the specification is the lab repositories
-used as backends; the three vendored under `vendor/` keep their own MIT
+used as backends; the four vendored under `vendor/` keep their own MIT
 licences. Every commit in the repository is the owner's, so no other
 contributor's consent was needed.
 
@@ -3923,8 +3929,9 @@ a curve with no parameters fails the run; the three names give one AST.
 
 **What it is not.** `audit` knows three curves (secp256k1, P-256, ed25519) and
 checks their parameters, not the code that signs with them: constant time,
-fault attacks and seed provenance are not evaluated (its report says so), and curvecheck
-itself is still not wired in. A changed report is noticed only when the agent
+fault attacks and seed provenance are not evaluated (its report says so). curvecheck
+was not wired in when this section was written; since section 133 `audit` runs
+through it, and the agent's checks are unchanged. A changed report is noticed only when the agent
 runs after the change.
 
 ## 104. The sixth crypto agent: `detect_attack`, on an account's own signatures
@@ -5625,3 +5632,103 @@ their predicates at the edges; the JavaScript and Rust checks emitted and C's
 refusal. `tests/test_dotted.py` does the same through the `uol` binary,
 `examples/dotted.uol` included, and the runtime conformance table runs
 `examples/typed_values.uol` through every target.
+
+## 133. `audit(curve)` runs through curvecheck, and the two audits must agree
+
+**What the specification asks.** `curvecheck` is the standard library's backend
+for the curve audit (section 1, specification v1.1's table of labs: "SafeCurves
+audit, `audit(curve)`"), and `audit_curve` is "a continuous audit via
+curvecheck" (requirement 9). Until now `audit` was UOL's own narrow check
+(`sidecar/uol_audit.py`): curvecheck was believed unpublished, and nothing
+called it.
+
+**Vendored, at a pinned commit.** curvecheck is the owner's lab, standard
+library only, and is vendored as rpc-mesh, registry-lab and indexer-lab are:
+`vendor/curvecheck` at `6d75c8cb86bb3250ed8f22be2732ca7ce760fe6a` (0.1.1), with
+its `LICENSE`, its tests and its `pyproject.toml`, without `docs/assets/` and
+`tools/` (`vendor/VENDOR.md` says why the pin is there). It is in fact on PyPI
+now (0.1.1); it is vendored anyway, so that the audit always runs through it,
+offline, at a commit UOL names, rather than through whatever is installed. No
+personal address is in the copied tree. `sidecar/uol_labs.py` adds
+`vendor/curvecheck/src` to `sys.path` as `uol_mesh.py` and `uol_indexer.py` do
+for theirs, and reads the pin from `vendor/VENDOR.md`, so the backend it reports
+cannot name another commit than the one the table pins. `uol sbom` lists the
+four vendored labs as components, each with its commit (it listed none before).
+
+**What runs.** For a curve curvecheck carries, `audit(curve)` runs the built-in
+checks on UOL's parameter table and curvecheck's whole verdict on curvecheck's
+own transcription of the standard (`curvecheck.resolve`, `verdict.build`), then
+compares every property both compute:
+
+| property | built-in | curvecheck |
+| --- | --- | --- |
+| the parameters | p, n, h (and a, b for a short Weierstrass curve) in UOL's table | the published values it carries |
+| `prime_field` | Miller-Rabin on p | its `field` criterion |
+| `prime_order` | Miller-Rabin on n | `order_is_prime` (part of its `base` criterion) |
+| `embedding_degree_le_64` | the smallest k <= 64 with p^k = 1 mod n, for a prime order | its embedding-degree search, which runs to 10,000 |
+| `security_bits_rho` | log2(sqrt(n)), one decimal | log2(n)/2, one decimal; one rounding step (0.1) apart is the same answer |
+
+Any difference is `UOL-AUDIT-001`, naming the curve, the property and both
+answers, and the audit returns nothing: either UOL's table or one of the two
+computations is wrong, and an audit that picked one would hide which. This is
+the rule `wallet.derive` follows with hd-wallet-lab (section 1). The code is in
+a new group, `AUDIT`, because no existing group is about a curve audit; it has
+its French and Arabic explanation in `locale.rs`, as every group does.
+
+The result keeps every field it had and adds `backend` (`"curvecheck 0.1.1 @
+6d75c8c"`, `"uol builtin"` when curvecheck does not carry the curve or is
+missing) and `curvecheck`: which properties were compared and agreed, all
+thirteen criteria with their status (base point, CM discriminant, rigidity,
+ladder, twist, complete formulas, Elligator, anomalous, supersingular, beside
+the ones UOL also checks), the failed and partial ones, the cost in its own
+model (0.886 sqrt(n) additions, `rho_bits`), its embedding degree up to 10,000,
+whether a seed applies and whether the X9.62 derivation reproduces it (P-256:
+it does), its conclusion (only for the published curve, never for a changed
+parameter set), and what it does not check. The note that sent the reader to
+curvecheck for constant time was wrong, and is gone: curvecheck judges
+parameter sets, not code, and the note now says neither evaluates
+implementations.
+
+**Which curves.** curvecheck carries P-256, P-384, P-521, secp256k1, Curve25519
+and Ed25519. UOL signs with secp256k1 and Ed25519 and audits P-256, so all
+three run through it; `curve25519` is audited by curvecheck in its own
+Montgomery shape, and by the built-in table's single entry for both. BN254
+(`zk_verify`) and BLS12-381 (the light client) are pairing curves: curvecheck
+does not carry them, and neither does the built-in table, so `audit` still
+refuses them as unknown curves. Their embedding degree is 12 by design, and a
+SafeCurves-style audit would fail them on transfer; auditing them needs other
+criteria, and is not done.
+
+**`audit_curve`.** The agent is unchanged: it calls `audit`, which now runs
+through curvecheck, so a disagreement makes its run fail with the code, and its
+pass criteria (prime field and order, no small embedding degree, 120 bits) are
+the properties both audits agree on. It does not fail a curve on curvecheck's
+own criteria: secp256k1 fails four of them (its discriminant, the ladder,
+complete formulas, Elligator) by SafeCurves' definition, and those are reasons
+to prefer another curve for a new protocol, not weaknesses that a continuous
+audit should alert on every run. They are in each run's `audit` result for a
+program that wants them.
+
+**The proofs.** `tests/test_curvecheck.py`: the vendored copy is the one
+imported, at the version its `pyproject.toml` gives; the backend names it at
+the pinned commit, for each curve and in `uol_labs.status()`; every
+shared property is compared; curvecheck's published verdicts reach the result
+(secp256k1 fails exactly `disc`, `ladder`, `complete` and `ind`, P-256's seed
+derives, Ed25519 passes all thirteen); `curve25519` is audited as Curve25519;
+two broken parameter sets given to both audits are flagged by both on the same
+property (a composite group order, and a prime order dividing p - 1, whose
+embedding degree is 1); a disagreement forced on each compared property, and a
+UOL table that is not the published curve, are refused with `UOL-AUDIT-001`;
+the built-in alone says `uol builtin`; the SBOM carries the four labs at their
+pins; and a UOL program reads curvecheck's verdict through the sidecar. The
+`audit_curve` example and its end-to-end tests pass unchanged. curvecheck's own
+suite, run from the vendored copy with `pytest`, passes 127 of its 167 tests;
+the other 40 are its four figure tests and its README-link test, which need the
+omitted `docs/assets/` and `tools/` (they pass in the upstream checkout at the
+same commit), and its 35 end-to-end tests, which run an installed package by
+design and are not run here. It is not part of UOL's suite, which is unittest,
+as the other vendored labs' suites are not.
+
+**What it is not.** curvecheck checks published parameters against published
+values and its criteria; it does not recount group orders at these sizes, and
+it does not audit an implementation. Nothing here checks BN254 or BLS12-381.

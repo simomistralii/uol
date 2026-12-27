@@ -98,6 +98,7 @@ Notes:
 | `rpc-mesh` | node transport: fallback, rotation, health, circuit breaker, quorum, safe send; and `from_registrylab`, the adapter that reads registry-lab's data | `138f90498bc146569890b5ecb8268ab19f7a78eb` | MIT |
 | `registry-lab` | chain identity: genesis hashes, chain IDs, network names, each with a pinned citation | `18df3e9e` | MIT |
 | `indexer-lab` | history reads: address history and coverage from a local index, for the EVM chains, the Bitcoin family and Solana | `ecd789c33b032fc768613e7c9c405c04be936ec6` | MIT |
+| `curvecheck` | curve audit: the thirteen SafeCurves criteria, the X9.62 seed derivation and the cost of the best known attack, run beside `audit(curve)`'s own checks, which must agree with it | `6d75c8cb86bb3250ed8f22be2732ca7ce760fe6a` | MIT |
 
 What stays UOL's own, and is not delegated: the language and its compiler, the
 egress rule, the mode system, the mainnet refusal, the sidecar's method surface,
@@ -106,4 +107,4 @@ the provenance shape printed to a program, and the wording of every refusal.
 Where each component is asked something, it is asked through its own API: the
 mesh through `Mesh.call`/`Mesh.send`/`Mesh.quorum`, the registry through
 `Registry.chain`/`by_chain_id`/`chains`, the indexer through `Store.history`/
-`Store.coverage`/`Store.meta`. No component's storage format is read directly.
+`Store.coverage`/`Store.meta`, curvecheck through `resolve` and `verdict.build`. No component's storage format is read directly.
