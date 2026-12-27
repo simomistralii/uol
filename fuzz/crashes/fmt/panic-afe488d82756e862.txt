@@ -1,0 +1,4 @@
+target: fmt
+signature: panic at crates/uol-covfuzz/src/lib.rs:157:23
+detail: UOL-FMT-001: the formatter produced text that does not parse: 6:3: UOL-LEX-001: unterminated string literal
+size: 14

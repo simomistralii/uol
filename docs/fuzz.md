@@ -60,12 +60,12 @@ same way.
 | every push (`tests/test_fuzz.py`) | 40 | 0 |
 | weekly (`.github/workflows/fuzz.yml`) | 1500 | the run number |
 
-The weekly campaign is not the same depth as a coverage-guided fuzzer: `sec-lab`
-fuzzes Python APIs in-process and gets coverage feedback, while each case here
+The sweep is not the same depth as a coverage-guided fuzzer: each case here
 costs a few processes per target (a build, a compile where there is one, and two
-runs), so the numbers stay honest rather
-than ambitious. What it does have is the property that matters: a case that
-disagrees with the interpreter can never pass unnoticed.
+runs), so the numbers stay honest rather than ambitious. What it does have is
+the property that matters: a case that disagrees with the interpreter can never
+pass unnoticed. The coverage-guided fuzzer is the next section; it runs inside
+one process and checks other properties.
 
 ## The parsers
 
@@ -83,3 +83,49 @@ $ python3 fuzz/parsers.py --cases 20000 --seed 7
 
 What it found and what it measured is in
 [`deviations.md`](deviations.md#55-parser-fuzzing-every-reader-of-outside-bytes-reads-or-refuses).
+
+## Coverage-guided, in Rust
+
+`fuzz/parsers.py` mutates blindly: it never learns which inputs reached new
+code. `tools/covfuzz.py` does, for UOL's Rust readers of input it did not write.
+It builds `crates/uol-covfuzz` into `target/covfuzz` with LLVM's
+SanitizerCoverage, on stable rustc and with no fuzzing library (the flags go to
+UOL's own crates only, through a rustc wrapper; the shipped binaries are never
+instrumented), and runs a loop of its own: a corpus, a havoc mutator, a
+dictionary of the grammar's tokens and of the constants the code compared the
+input with, and an input kept when it reaches a counter or a hit count never
+seen before.
+
+```console
+$ python3 tools/covfuzz.py --seconds 60                 # build, replay fuzz/crashes/, fuzz all 12 targets
+$ python3 tools/covfuzz.py --targets fmt,lsp --seconds 300
+$ python3 tools/covfuzz.py --compare --seconds 180      # each target guided, then blind
+```
+
+The targets: the lexer and parser (`parse`), the parser with the checks
+(`analyze`), `uol fmt`'s round trip (`fmt`: what is printed parses back to the
+same program, keeps every comment, and prints the same again), the language
+server (`lsp`, a whole session of framed messages), the C ABI (`abi`), addresses
+(`address`), `nodes.toml` (`nodes`), derivation paths, hex, BIP-39 phrases and
+SLIP-39 shares (`signer-text`), SLIP-39 combination (`slip39`), one request of
+`uol-signer`'s protocol (`signer`), post-quantum boxes and vault keys (`pqbox`),
+and Ethereum's light client fed a beacon node's JSON (`beacon`). A panic, an
+abort, a stack overflow, an allocation over 512 MB, a resident size over 2 GB
+and an input that runs over 3 seconds are findings; each is minimised and saved
+in `fuzz/crashes/<target>/` beside a `.txt` that says what it does.
+
+Every input saved there must pass now: `--replay` runs them, the weekly job
+runs them before it fuzzes, and the fixes have tests of their own
+(`crates/uol-core/tests/conformance.rs` for the formatter, `tests/test_lsp.py`
+for the server). A finding that is understood and kept goes in
+`fuzz/crashes/known.json` with its reason; that file is empty.
+
+| where | what |
+| --- | --- |
+| every push (`tests/test_covfuzz.py`) | which crates the wrapper instruments, and that `fuzz/crashes/` is in order; no build |
+| `UOL_COVFUZZ=1` (`tests/test_covfuzz.py`) | the instrumented build, every saved input replayed, 2 seconds per target |
+| weekly (`.github/workflows/fuzz.yml`) | the same, then 4 minutes per target, the run number as the seed |
+
+What it found, what it measured against the blind baseline and what it cannot
+do is in
+[`deviations.md`](deviations.md#131-coverage-guided-fuzzing-on-stable-rust-with-no-fuzzing-library).

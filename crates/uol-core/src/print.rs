@@ -155,26 +155,26 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
         Stmt::Mode(m, _) => out.push_str(&format!("{}{} {}\n", pad, kw("MODE"), m)),
         Stmt::Budget { chain, amount, .. } => {
             // a number when it fits a 64-bit integer, a string of digits otherwise
-            let shown = if amount.parse::<i64>().is_ok() { amount.clone() } else { format!("\"{}\"", amount) };
-            out.push_str(&format!("{}{} \"{}\" {}\n", pad, kw("BUDGET"), chain, shown))
+            let shown = if amount.parse::<i64>().is_ok() { amount.clone() } else { quote(amount) };
+            out.push_str(&format!("{}{} {} {}\n", pad, kw("BUDGET"), quote(chain), shown))
         }
         Stmt::Model { name, url, .. } => {
-            out.push_str(&format!("{}{} {} = local(\"{}\")\n", pad, kw("MODEL"), name, url))
+            out.push_str(&format!("{}{} {} = local({})\n", pad, kw("MODEL"), name, quote(url)))
         }
         Stmt::Node(n) => {
-            out.push_str(&format!("{}{} {} = rpc(\"{}\") {} \"{}\"", pad, kw("NODE"), n.name, n.urls.first().cloned().unwrap_or_default(), kw("CHAIN"), n.chain));
+            out.push_str(&format!("{}{} {} = rpc({}) {} {}", pad, kw("NODE"), n.name, quote(&n.urls.first().cloned().unwrap_or_default()), kw("CHAIN"), quote(&n.chain)));
             if !n.network.is_empty() {
-                out.push_str(&format!(" {} \"{}\"", kw("NETWORK"), n.network));
+                out.push_str(&format!(" {} {}", kw("NETWORK"), quote(&n.network)));
             }
             if !n.fallback.is_empty() {
-                let urls: Vec<String> = n.fallback.iter().map(|u| format!("\"{}\"", u)).collect();
+                let urls: Vec<String> = n.fallback.iter().map(|u| quote(u)).collect();
                 out.push_str(&format!(" {} [{}]", kw("FALLBACK"), urls.join(", ")));
             }
             if let Some(methods) = &n.allow {
                 if methods.len() == 1 && methods[0] == "*" {
                     out.push_str(&format!(" {} *", kw("ALLOW")));
                 } else {
-                    let names: Vec<String> = methods.iter().map(|m| format!("\"{}\"", m)).collect();
+                    let names: Vec<String> = methods.iter().map(|m| quote(m)).collect();
                     out.push_str(&format!(" {} {}", kw("ALLOW"), names.join(", ")));
                 }
             }
@@ -279,7 +279,7 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
         Stmt::Entropy { kind, arg, test_only, .. } => {
             let ann = if *test_only { "@test-only " } else { "" };
             match arg {
-                Some(a) => out.push_str(&format!("{}{}entropy {}(\"{}\")\n", pad, ann, kind, a)),
+                Some(a) => out.push_str(&format!("{}{}entropy {}({})\n", pad, ann, kind, quote(a))),
                 None => out.push_str(&format!("{}{}entropy {}\n", pad, ann, kind)),
             }
         }
@@ -307,25 +307,60 @@ fn stmt_body(out: &mut String, stmt: &Stmt, depth: usize, comments: &[Comment], 
     }
 }
 
+/// How tightly an expression binds, as the parser reads it: equality binds less
+/// than ordering (`a == b < c` is `a == (b < c)`). They shared one level here,
+/// so `(1 == 1) > l` printed as `1 == 1 > l`, another program (found by
+/// tools/covfuzz.py).
 fn prec(e: &Expr) -> u8 {
     match e {
         Expr::Binary(op, _, _) => match op {
             BinOp::Or => 1,
             BinOp::And => 2,
-            BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => 3,
-            BinOp::Add | BinOp::Sub => 4,
-            BinOp::Mul | BinOp::Div | BinOp::Mod => 5,
+            BinOp::Eq | BinOp::Ne => 3,
+            BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge => 4,
+            BinOp::Add | BinOp::Sub => 5,
+            BinOp::Mul | BinOp::Div | BinOp::Mod => 6,
         },
-        Expr::Unary(..) => 6,
-        _ => 7,
+        Expr::Unary(..) => 7,
+        _ => 8,
+    }
+}
+
+/// A string literal the lexer reads back as `s`, on one line: see
+/// [`crate::lexer::quote`]. A raw line break in a string put a statement's
+/// trailing comment inside the string (found by tools/covfuzz.py).
+fn quote(s: &str) -> String {
+    crate::lexer::quote(s)
+}
+
+/// A float as the lexer reads one: digits, a point, digits. `{:?}` writes 1e16
+/// and 1e-7, which the lexer reads as a number then a name (found by
+/// tools/covfuzz.py), and `{}` writes 1e16 without a point, which reads back as
+/// an integer.
+fn float(v: f64) -> String {
+    let text = format!("{}", v);
+    if text.contains('.') {
+        text
+    } else {
+        format!("{}.0", text)
+    }
+}
+
+/// An operand that binds less tightly than `min` is printed in parentheses.
+fn operand(e: &Expr, min: u8, lang: Lang) -> String {
+    let text = expr(e, lang);
+    if prec(e) < min {
+        format!("({})", text)
+    } else {
+        text
     }
 }
 
 fn expr(e: &Expr, lang: Lang) -> String {
     match e {
         Expr::Int(v) => v.to_string(),
-        Expr::Float(v) => format!("{:?}", v),
-        Expr::Str(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
+        Expr::Float(v) => float(*v),
+        Expr::Str(s) => quote(s),
         Expr::Bool(b) => word(if *b { "TRUE" } else { "FALSE" }, lang).to_string(),
         Expr::Var(n) => n.clone(),
         Expr::List(items) => format!("[{}]", items.iter().map(|e| expr(e, lang)).collect::<Vec<_>>().join(", ")),
@@ -333,13 +368,23 @@ fn expr(e: &Expr, lang: Lang) -> String {
             "{{{}}}",
             entries
                 .iter()
-                .map(|(k, v)| format!("\"{}\": {}", k, expr(v, lang)))
+                .map(|(k, v)| format!("{}: {}", quote(k), expr(v, lang)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        // the operand of a unary operator is a unary or tighter: `-(a + b)`
+        // printed as `-a + b` was a different program (found by covfuzz)
         Expr::Unary(op, inner) => match op {
-            UnOp::Neg => format!("-{}", expr(inner, lang)),
-            UnOp::Not => format!("{} {}", word("NOT", lang), expr(inner, lang)),
+            UnOp::Neg => {
+                let text = operand(inner, 7, lang);
+                // `--x` would not read back as two negations
+                if text.starts_with('-') {
+                    format!("-({})", text)
+                } else {
+                    format!("-{}", text)
+                }
+            }
+            UnOp::Not => format!("{} {}", word("NOT", lang), operand(inner, 7, lang)),
         },
         Expr::Binary(op, l, r) => {
             let opname = match op {
@@ -369,8 +414,11 @@ fn expr(e: &Expr, lang: Lang) -> String {
             };
             format!("{}({})", name, args.iter().map(|e| expr(e, lang)).collect::<Vec<_>>().join(", "))
         }
-        Expr::Index(base, idx) => format!("{}[{}]", expr(base, lang), expr(idx, lang)),
-        Expr::Field(base, name) => format!("{}[\"{}\"]", expr(base, lang), name),
+        // a field stays a field: `m.k` is null on a value that is not a map,
+        // where `m["k"]` is an error, so printing one as the other changed
+        // the program (found by tools/covfuzz.py)
+        Expr::Index(base, idx) => format!("{}[{}]", operand(base, 8, lang), expr(idx, lang)),
+        Expr::Field(base, name) => format!("{}.{}", operand(base, 8, lang), name),
         Expr::Spawn { name, args, .. } => {
             format!("{} {}({})", word("SPAWN", lang), name, args.iter().map(|e| expr(e, lang)).collect::<Vec<_>>().join(", "))
         }

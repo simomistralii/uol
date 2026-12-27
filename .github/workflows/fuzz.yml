@@ -1,9 +1,11 @@
 name: fuzz
 
-# The differential sweep and the parser fuzz, larger than what every push runs. A
-# push runs 40 programs in tests/test_fuzz.py and 250 inputs per parser in
-# tests/test_fuzz_parsers.py; this runs thousands over a different seed each week,
-# so the corpus keeps moving without making every push slow.
+# The differential sweep, the parser fuzz and the coverage-guided fuzz, larger
+# than what every push runs. A push runs 40 programs in tests/test_fuzz.py and 250
+# inputs per parser in tests/test_fuzz_parsers.py, and only the fast checks of
+# tests/test_covfuzz.py; this runs thousands over a different seed each week,
+# and four minutes of coverage-guided fuzzing per Rust target, so the corpus
+# keeps moving without making every push slow.
 
 on:
   schedule:
@@ -28,6 +30,18 @@ jobs:
         run: python3 fuzz/parsers.py --cases 20000 --seed ${{ github.run_number }}
       - name: Sweep
         run: python3 fuzz/run.py --cases 1500 --seed ${{ github.run_number }}
+      # tools/covfuzz.py: LLVM SanitizerCoverage on stable rustc and a loop of our
+      # own, no fuzzing library (docs/deviations.md section 131). The smoke run
+      # builds target/covfuzz and fuzzes each target for a few seconds; then each
+      # of the 12 targets gets four minutes, three at a time (about 17 minutes).
+      # A finding not in fuzz/crashes/known.json fails the job, and its
+      # minimised input is in the artifact below.
+      - name: Coverage-guided fuzz, smoke
+        env:
+          UOL_COVFUZZ: "1"
+        run: python3 -m unittest tests.test_covfuzz -v
+      - name: Coverage-guided fuzz
+        run: python3 tools/covfuzz.py --seconds 240 --jobs 3 --seed ${{ github.run_number }} --quiet --json target/covfuzz/runs.json
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
@@ -36,3 +50,5 @@ jobs:
           path: |
             fuzz/report.json
             fuzz/cases/
+            fuzz/crashes/
+            target/covfuzz/runs.json

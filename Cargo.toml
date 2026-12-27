@@ -1,5 +1,8 @@
 [workspace]
-members = ["crates/uol-core", "crates/uol-cli", "crates/uol-abi", "crates/uol-signer"]
+members = ["crates/uol-core", "crates/uol-cli", "crates/uol-abi", "crates/uol-signer", "crates/uol-covfuzz"]
+# uol-covfuzz is built only by tools/covfuzz.py, instrumented, into its own target
+# directory: a plain `cargo build` or `cargo test` at the root leaves it out
+default-members = ["crates/uol-core", "crates/uol-cli", "crates/uol-abi", "crates/uol-signer"]
 resolver = "2"
 
 [workspace.package]

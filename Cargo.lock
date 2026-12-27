@@ -934,6 +934,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "uol-covfuzz"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "uol-abi",
+ "uol-core",
+ "uol-signer",
+]
+
+[[package]]
 name = "uol-signer"
 version = "0.2.0"
 dependencies = [
