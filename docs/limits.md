@@ -402,8 +402,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 807 Python tests: the demo in three languages, the chain table, the
-- 807 Python tests: the demo in three languages, the chain table, the
+- 808 Python tests: the demo in three languages, the chain table, the
+- 808 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -490,9 +490,12 @@ levels deep, is refused when it is built (`UOL-CODEGEN-035`, deviations
 section 124).
 
 The addresses in the demo are checked against published vectors: the Bitcoin
-address is the BIP-84 test vector for that mnemonic, encoded for regtest
-(`bcrt1...`; the mainnet form is `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu`),
-and the Ethereum address is the well-known first account of the `test ... junk`
-mnemonic. Testnet and regtest derivations use the mainnet coin type in their
-paths (`m/84'/0'/...`), not SLIP-44's `1'`; that keeps one address set per seed
-across networks and is a choice, not a standard.
+address is the testnet vector of the `abandon ... about` mnemonic at
+`m/84'/1'/0'/0/0`, encoded for regtest (`bcrt1q6rz28...`; the testnet form is
+`tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl`, and BIP-84's own mainnet vector
+at `m/84'/0'/0'/0/0` is `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu`), and the
+Ethereum address is the well-known first account of the `test ... junk`
+mnemonic. Bitcoin, Litecoin and Dogecoin testnet and regtest derive with
+SLIP-44's test coin type `1'`, as Bitcoin Core does, so a test key is never a
+mainnet key. EVM and Solana test networks keep their
+mainnet coin type (60', 501'), as their wallets do (deviations section 125).

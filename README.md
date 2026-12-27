@@ -33,7 +33,7 @@ test (`uol-ct`), not proven.
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml
 UOL wallet demo: one mnemonic, five chains
-btc-regtest bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx m/84'/0'/0'/0/0
+btc-regtest bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk m/84'/1'/0'/0/0
 eth-devnet 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
 bnb-testnet 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
 polygon-amoy 0x9858EfFD232B4033E47d90003D41EC34EcaEda94 m/44'/60'/0'/0/0
