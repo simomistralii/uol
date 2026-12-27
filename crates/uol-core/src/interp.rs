@@ -302,6 +302,39 @@ pub struct Interp<'a> {
     /// which would abort the process with no code and no line
     calls: usize,
     nesting: usize,
+    /// a debugger asked before each statement whether to stop there; it sees
+    /// the program's names with every secret scrubbed (`uol dbg --break`)
+    pub debugger: Option<Box<dyn DebugHook + 'a>>,
+    /// the user functions running, outermost first, for the debugger's `where`
+    frames: Vec<String>,
+    /// how much of `output` the debugger has already shown
+    shown: usize,
+}
+
+/// What the debugger sees where the program stopped. Every value is the text
+/// `print` would show, with each secret the program bound replaced by
+/// `[secret]`, so a debugger can never be the way a phrase leaves the process.
+pub struct DebugView {
+    pub line: usize,
+    /// the functions running, outermost first; empty at the top level
+    pub frames: Vec<String>,
+    /// the names in sight, innermost scope first, each once
+    pub names: Vec<(String, String)>,
+    /// what the program printed since the last stop
+    pub output: Vec<String>,
+}
+
+/// What the program does after a stop.
+pub enum DebugAction {
+    Continue,
+    Quit,
+}
+
+/// A debugger: `wants` is asked before every statement and must be cheap;
+/// `stop` is called only where it said yes.
+pub trait DebugHook {
+    fn wants(&mut self, line: usize, depth: usize) -> bool;
+    fn stop(&mut self, view: &DebugView) -> DebugAction;
 }
 
 /// The most items a `range` may hold: it is a list in memory.
@@ -365,6 +398,9 @@ impl<'a> Interp<'a> {
             secure_depth: 0,
             calls: 0,
             nesting: 0,
+            debugger: None,
+            frames: Vec::new(),
+            shown: 0,
         }
     }
 
@@ -488,6 +524,9 @@ impl<'a> Interp<'a> {
 
     fn exec_block_inner(&mut self, stmts: &[Stmt]) -> Result<Flow> {
         for stmt in stmts {
+            if self.debugger.is_some() && !matches!(stmt, Stmt::Fn { .. }) {
+                self.debug_at(stmt.line())?;
+            }
             // a refusal raised without a position takes the line of the
             // statement that raised it: the innermost one, since it is set first
             let flow = self.exec_stmt(stmt).map_err(|mut d| {
@@ -502,6 +541,46 @@ impl<'a> Interp<'a> {
             }
         }
         Ok(Flow::Normal)
+    }
+
+    /// What the program printed that no debugger stop has shown yet, scrubbed.
+    pub fn unshown_output(&mut self) -> Vec<String> {
+        let start = self.shown.min(self.output.len());
+        self.shown = self.output.len();
+        self.output[start..].iter().map(|o| self.scrub(o)).collect()
+    }
+
+    /// Ask the debugger whether to stop before the statement at `line`, and
+    /// stop there if it says so.
+    fn debug_at(&mut self, line: usize) -> Result<()> {
+        let Some(mut hook) = self.debugger.take() else { return Ok(()) };
+        let mut quit = false;
+        if hook.wants(line, self.frames.len()) {
+            let mut names: Vec<(String, String)> = Vec::new();
+            for scope in self.scopes.iter().rev() {
+                let mut here: Vec<(&String, &Value)> = scope.iter().collect();
+                here.sort_by(|a, b| a.0.cmp(b.0));
+                for (name, value) in here {
+                    if !names.iter().any(|(n, _)| n == name) {
+                        let shown = match value {
+                            Value::KeyHandle { .. } => "KeyHandle".to_string(),
+                            other => self.scrub(&other.display()),
+                        };
+                        names.push((name.clone(), shown));
+                    }
+                }
+            }
+            let start = self.shown.min(self.output.len());
+            let output = self.output[start..].iter().map(|o| self.scrub(o)).collect();
+            self.shown = self.output.len();
+            let view = DebugView { line, frames: self.frames.clone(), names, output };
+            quit = matches!(hook.stop(&view), DebugAction::Quit);
+        }
+        self.debugger = Some(hook);
+        if quit {
+            return Err(Diagnostic::new("UOL-DBG-001", "the run was stopped from the debugger", line, 1));
+        }
+        Ok(())
     }
 
     fn exec_stmt(&mut self, stmt: &Stmt) -> Result<Flow> {
@@ -1192,7 +1271,9 @@ impl<'a> Interp<'a> {
                 self.types.last_mut().expect("a scope").insert(p.clone(), t.clone());
             }
         }
+        self.frames.push(name.to_string());
         let flow = self.exec_block(&def.body);
+        self.frames.pop();
         // a refusal may leave scopes the body pushed: the function's own go
         self.scopes.truncate(1);
         self.types.truncate(1);

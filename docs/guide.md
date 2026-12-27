@@ -111,6 +111,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol verify <proof.json>` | re-check a certificate against its source, independently of the run |
 | `uol fmt <file>` | print the program in canonical form, in the language it was written in; `--check` reports, `--write` rewrites, `--lang en` translates |
 | `uol dbg <file>` | run and print every binding with its line, the program's output, then the agent lifecycle record |
+| `uol dbg <file> --break N` | stop before line N (repeat `--break` for more) and take commands: `c`ontinue, `s`tep, `n`ext, `p`rint NAME, `l`ocals, `w`here, `b`reak N, `d`elete N, `q`uit |
 | `uol build <file> --target js` | compile a program with no chain to an ES module that runs under `node` |
 | `uol build <file> --target wasm --out <path>` | compile the numeric subset to a WebAssembly module |
 | `uol build <file> --target c --out <path>` | compile to one C11 translation unit, which you build with `cc` |
