@@ -11,6 +11,7 @@ pub mod codegen_js;
 pub mod codegen_rust;
 pub mod codegen_wasm;
 pub mod diag;
+pub mod explorer;
 pub mod interp;
 pub mod keyword;
 pub mod lexer;
