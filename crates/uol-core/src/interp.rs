@@ -304,7 +304,7 @@ pub struct Interp<'a> {
     nesting: usize,
     /// a debugger asked before each statement whether to stop there; it sees
     /// the program's names with every secret scrubbed (`uol dbg --break`)
-    pub debugger: Option<Box<dyn DebugHook + 'a>>,
+    pub debugger: Option<Box<dyn DebugHook>>,
     /// the user functions running, outermost first, for the debugger's `where`
     frames: Vec<String>,
     /// how much of `output` the debugger has already shown

@@ -231,6 +231,8 @@ const GROUPS: &[(&str, &str, &str)] = &[
      "استدعاء عقد مرفوض: توقيع ABI غير صالح، أو وسيط لا يطابق نوعه، أو رد عقدة مشوّه، أو عقد يلغي الاستدعاء، أو سلسلة بلا عقود EVM، أو نطاق كتل كبير جدًا."),
     ("SPEND", "Plafond de dépense : budget dépassé, mal écrit, déclaré deux fois, ou signature au montant illisible sur une chaîne qui a un budget.",
      "سقف الإنفاق: ميزانية متجاوزة أو مكتوبة خطأ أو معلنة مرتين، أو توقيع غير مقروء المبلغ على سلسلة لها ميزانية."),
+    ("DBG", "Exécution arrêtée depuis le débogueur (commande quit) : rien après cette ligne n'a été exécuté.",
+     "توقف التنفيذ من المنقّح (أمر quit): لم يُنفَّذ شيء بعد هذا السطر."),
     ("ATTEST", "Attestation refusée : fichier modifié depuis la signature, signataire ou clé ML-DSA non fiables, signature invalide, ou --strict-pqc sans clé ML-DSA de confiance.",
      "شهادة مرفوضة: ملف تغيّر بعد توقيعه، أو موقّع أو مفتاح ML-DSA غير موثوق، أو توقيع غير صالح، أو --strict-pqc دون مفتاح ML-DSA موثوق."),
     ("AGENT", "Agent refusé : budget dépassé, mode trop élevé, agent imbriqué, appel incorrect, ou mémoire d'agent hors d'un agent, avec un secret, ou illisible.",
