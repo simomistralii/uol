@@ -5698,7 +5698,7 @@ three run through it; `curve25519` is audited by curvecheck in its own
 Montgomery shape, and by the built-in table's single entry for both. BN254
 (`zk_verify`) and BLS12-381 (the light client) are pairing curves: curvecheck
 does not carry them, and neither does the built-in table, so `audit` still
-refuses them as unknown curves. Their embedding degree is 12 by design, and a
+refuses them as unknown curves. *Update, 27 December 2026:* the built-in table now carries both (section 135). Their embedding degree is 12 by design, and a
 SafeCurves-style audit would fail them on transfer; auditing them needs other
 criteria, and is not done.
 
@@ -5870,3 +5870,33 @@ program declares, and `fs` names no path. A function with no `@capability`, and
 the program's own statements, are bounded by the mode only. What the checker
 infers from an argument it infers from what is written; a computed one is
 refused when it runs, after the statements before it have run.
+
+## 135. BN254 and BLS12-381 in the curve audit, as pairing curves
+
+Until now `audit("bn254")` and `audit("bls12_381")` were refused as unknown
+curves, though UOL verifies with both: BN254 for Groth16 proofs (`zk_verify`)
+and BLS12-381 for Ethereum's sync committee (`light_client`). curvecheck does
+not carry them, so the built-in table does, alone (`backend: "uol builtin"`).
+
+Their parameters are computed in the table from each family's defining
+polynomials and seed (BN with u = 0x44e992b44a6909f1; BLS12 with
+x = -0xd201000000010000, the G1 group), not copied as long constants, and the
+tests compare the results with the published p, r and cofactor, and check
+that BLS12-381's G1 order h * r equals p + 1 - t.
+
+The audit computes what it computes for every curve: a prime field, a prime
+order, the generic rho cost, and the embedding degree, which is 12 for both. On
+any other curve a small embedding degree is a weakness. Here it is the point:
+the pairing is what verification uses. So these entries say so
+(`pairing_friendly: true`), check that the computed degree is the one the table
+declares (a difference is `UOL-AUDIT-001`), and give the security that matters
+for a pairing curve, the discrete log in the degree-12 extension field, as a
+**published estimate, not a computation**: about 100 bits for BN254 and about
+117 to 120 for BLS12-381 (Barbulescu and Duquesne, 2019, after the special
+tower number field sieve). The rho figure, about 127 bits, is reported as for
+every curve and is not the binding one.
+
+The `audit_curve` agent, which flags an embedding degree up to 64, still flags
+both when it is given them: it audits curves for signing, and neither is a
+curve UOL signs with. The report says that too.
+

@@ -117,6 +117,11 @@
 
 ### Added
 
+- **`audit` covers BN254 and BLS12-381**, the pairing curves UOL verifies with,
+  computed from each family's seed, with their embedding degree 12 reported as by
+  design and their pairing security as a published estimate (deviations section
+  135).
+
 - **Capabilities per function and per agent, and the secure zone.**
   `@capability(net.read, wallet.sign)` before a `fn` or an `agent` lists what it
   may do, from nine capabilities (`net.read`, `net.write`, `wallet.sign`,

@@ -218,5 +218,52 @@ class FromAProgram(unittest.TestCase):
                          ["curvecheck %s @ %s" % (vendored_version(), pinned_commit()[:7]), "true", "fail"])
 
 
+
+class PairingCurves(unittest.TestCase):
+    """BN254 and BLS12-381, the curves UOL verifies with (deviations section 135)."""
+
+    def test_the_parameters_are_the_published_ones(self):
+        # computed in the table from each family's seed; checked here against the published values
+        bn = uol_audit.CURVES["bn254"]
+        self.assertEqual(bn["p"], 21888242871839275222246405745257275088696311157297823662689037894645226208583)
+        self.assertEqual(bn["n"], 21888242871839275222246405745257275088548364400416034343698204186575808495617)
+        bls = uol_audit.CURVES["bls12_381"]
+        self.assertEqual(hex(bls["p"]), "0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241e"
+                                        "abfffeb153ffffb9feffffffffaaab")
+        self.assertEqual(hex(bls["n"]), "0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001")
+        self.assertEqual(hex(bls["h"]), "0x396c8c005555e1568c00aaab0000aaab")
+        # G1's order is h * r = p + 1 - t, with trace t = x + 1
+        self.assertEqual(bls["h"] * bls["n"], bls["p"] + 1 - (uol_audit._BLS_X + 1))
+
+    def test_both_are_audited_as_pairing_curves_with_embedding_degree_12(self):
+        for name in ("bn254", "alt_bn128", "bls12_381", "bls12-381"):
+            r = uol_audit.audit(name)
+            self.assertTrue(r["prime_field"] and r["prime_order"], name)
+            self.assertEqual(r["embedding_degree_le_64"], 12, name)
+            self.assertTrue(r["pairing_friendly"], name)
+            self.assertEqual(r["backend"], "uol builtin", name)  # curvecheck does not carry them
+            self.assertTrue(any("by design" in n for n in r["notes"]), name)
+            self.assertTrue(any("not a curve to sign with" in n for n in r["notes"]), name)
+        self.assertEqual(uol_audit.audit("bn254")["security_bits_pairing"], "about 100")
+        self.assertIsNone(uol_audit.audit("secp256k1")["security_bits_pairing"])
+
+    def test_a_table_whose_embedding_degree_is_wrong_is_refused(self):
+        broken = dict(uol_audit.CURVES["bn254"])
+        broken["pairing"] = dict(broken["pairing"], embedding_degree=6)
+        with self.assertRaises(uol_audit.AuditDisagreement) as caught:
+            uol_audit.audit_parameters("bn254", broken)
+        self.assertEqual(caught.exception.code, "UOL-AUDIT-001")
+
+    @unittest.skipIf(BINARY is None, "build uol first")
+    def test_a_program_audits_both(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".uol", delete=False, encoding="utf-8") as fh:
+            fh.write('mode audit\nprint(audit("bn254")["embedding_degree_le_64"])\n'
+                     'print(audit("bls12_381")["pairing_friendly"])\n')
+        self.addCleanup(os.unlink, fh.name)
+        out = subprocess.run([BINARY, "run", fh.name], capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.split(), ["12", "true"])
+
+
 if __name__ == "__main__":
     unittest.main()
