@@ -580,12 +580,13 @@ fn cmd_dbg(args: &[String]) -> Result<(), String> {
     }
     // the lifecycle record: every agent run, how it ended, and what it cost
     for run in &interp.lifecycle {
+        let what = run_label(&run.name, run.phase, run.action.as_deref());
         match (&run.code, &run.message) {
             (Some(code), Some(message)) => println!(
-                "agent {}: {} after {} steps ({code}: {message})",
-                run.name, run.status, run.steps
+                "{}: {} after {} steps ({code}: {message})",
+                what, run.status, run.steps
             ),
-            _ => println!("agent {}: {} after {} steps", run.name, run.status, run.steps),
+            _ => println!("{}: {} after {} steps", what, run.status, run.steps),
         }
     }
     Ok(())
@@ -676,6 +677,8 @@ fn write_agent_record(path: &str, runs: &[uol_core::interp::AgentRun]) -> Result
         let record = json!({
             "index": index,
             "agent": run.name,
+            "phase": run.phase,
+            "action": run.action,
             "status": run.status,
             "steps": run.steps,
             "code": run.code,
@@ -687,6 +690,17 @@ fn write_agent_record(path: &str, runs: &[uol_core::interp::AgentRun]) -> Result
             .map_err(|e| format!("UOL-AGENT-008: the agent record cannot be written: {}: {}", path, e))?;
     }
     Ok(())
+}
+
+/// How a record line names a run: `agent a` for a spawn, `agent a plan` for a
+/// proposal, `agent a act 2/3 tip` for one step of a plan.
+fn run_label(name: &str, phase: &str, action: Option<&str>) -> String {
+    match (phase, action) {
+        ("plan", _) => format!("agent {} plan", name),
+        ("act", Some(action)) => format!("agent {} act {}", name, action),
+        ("act", None) => format!("agent {} act", name),
+        _ => format!("agent {}", name),
+    }
 }
 
 /// Print an agent record file: the runs it holds, in the order they happened.
@@ -711,13 +725,15 @@ fn cmd_agents(args: &[String]) -> Result<(), String> {
     }
     for record in &records {
         let name = record["agent"].as_str().unwrap_or("?");
+        // a record written before plans existed has no phase: it was a spawn
+        let what = run_label(name, record["phase"].as_str().unwrap_or("spawn"), record["action"].as_str());
         let status = record["status"].as_str().unwrap_or("?");
         let steps = record["steps"].as_i64().unwrap_or(0);
         match (record["code"].as_str(), record["message"].as_str()) {
             (Some(code), Some(message)) => {
-                println!("agent {}: {} after {} steps ({}: {})", name, status, steps, code, message)
+                println!("{}: {} after {} steps ({}: {})", what, status, steps, code, message)
             }
-            _ => println!("agent {}: {} after {} steps", name, status, steps),
+            _ => println!("{}: {} after {} steps", what, status, steps),
         }
         if let Some(value) = record["value"].as_str() {
             if !value.is_empty() && value != "null" {
@@ -799,6 +815,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             .map(|run| {
                 json!({
                     "agent": run.name,
+                    "phase": run.phase,
+                    "action": run.action,
                     "status": run.status,
                     "steps": run.steps,
                     "code": run.code,

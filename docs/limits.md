@@ -50,8 +50,14 @@ Read this before believing anything above.
   `uol agents --record agents.jsonl` reads it back after the process is gone. What
   that is not: there is no scheduler in the sense of a clock or a queue - agents
   run in the order the program spawns them - nothing resumes a half-finished
-  agent, there is no inter-agent messaging, no concurrency and no self-modification,
-  and `plan` and `act` are not implemented. An agent keeps a memory between runs
+  agent, there is no inter-agent messaging, no concurrency and no self-modification.
+  `plan(spawn name(args))` hears what an agent proposes (it may read, not write
+  its memory) and `act(plan)` runs those steps in order, under the agent's mode
+  and budget, once: a plan changed after it was proposed (`UOL-AGENT-016`), a
+  step above the mode or one that signs (`UOL-AGENT-017`) is refused before any
+  step runs, and a budget that runs out stops the plan at that step
+  (`UOL-AGENT-019`, section 127). That is the schedule of one plan, not a
+  scheduler, and the approval is the program's code, not a person asked. An agent keeps a memory between runs
   (`remember`, `recall`): one JSON file per agent name in the user's state
   directory, at most 64 KiB, never a `@secret`, trusted as this machine's own
   record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
@@ -388,7 +394,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 134 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 143 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -402,8 +408,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 808 Python tests: the demo in three languages, the chain table, the
-- 808 Python tests: the demo in three languages, the chain table, the
+- 816 Python tests: the demo in three languages, the chain table, the
+- 816 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

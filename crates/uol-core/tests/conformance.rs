@@ -1384,6 +1384,288 @@ fn an_agent_body_cannot_see_the_callers_bindings() {
     );
 }
 
+// ------------------------------------------------- plan and act: propose, decide, act
+
+/// A program whose agent proposes two calls of `note`, one per word it is given.
+const PLANNER: &str = "mode audit\n\
+fn note(line: str) -> int\n\
+  print(\"note \" + line)\n\
+  return len(line)\n\
+end\n\
+agent planner(a: str, b: str) mode audit budget 20\n\
+  return [{\"action\": \"note\", \"args\": [a]}, {\"action\": \"len\", \"args\": [b]}]\n\
+end\n";
+
+fn run_with(src: &str) -> (Vec<String>, Vec<uol_core::interp::AgentRun>, Result<(), Diagnostic>) {
+    let (program, _) = analyze(&with_mode(src)).unwrap_or_else(|d| panic!("check failed: {}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    let outcome = interp.run(&program);
+    (interp.output.clone(), interp.lifecycle.clone(), outcome)
+}
+
+#[test]
+fn a_plan_is_proposed_then_acted_step_by_step() {
+    let (out, runs, outcome) = run_with(&format!(
+        "{}let p = plan(spawn planner(\"ab\", \"xyz\"))\n\
+         print(p[\"status\"])\n\
+         print(p[\"steps\"])\n\
+         print(len(p[\"digest\"]))\n\
+         print(\"nothing acted yet\")\n\
+         let r = act(p)\n\
+         print(r[\"status\"])\n\
+         print(r[\"done\"])\n\
+         print(r[\"results\"])\n\
+         print(r[\"output\"])\n",
+        PLANNER
+    ));
+    outcome.expect("runs");
+    assert_eq!(
+        out,
+        vec![
+            "proposed",
+            "[{action: note, args: [ab]}, {action: len, args: [xyz]}]",
+            "64",
+            "nothing acted yet",
+            "acted",
+            "2",
+            "[2, 3]",
+            "note ab",
+        ]
+    );
+    // the record: the proposal, then one entry per step, in order
+    let phases: Vec<(&str, &str, Option<&str>)> =
+        runs.iter().map(|r| (r.phase, r.status, r.action.as_deref())).collect();
+    assert_eq!(
+        phases,
+        vec![("plan", "proposed", None), ("act", "acted", Some("1/2 note")), ("act", "acted", Some("2/2 len"))]
+    );
+    assert_eq!(runs[1].output, vec!["note ab"]);
+    assert_eq!(runs[1].value, "2");
+    // a step that calls a function costs one step and the function's statements
+    assert_eq!(runs[1].steps, 3);
+    assert_eq!(runs[2].steps, 1);
+}
+
+#[test]
+fn a_plan_changed_after_it_was_proposed_is_refused_and_nothing_runs() {
+    // the same plan with another argument, keeping its digest
+    let forged = format!(
+        "{}let p = plan(spawn planner(\"ab\", \"xyz\"))\n\
+         let f = {{\"plan\": p[\"plan\"], \"agent\": p[\"agent\"], \"mode\": p[\"mode\"], \"budget\": p[\"budget\"], \"steps\": [{{\"action\": \"note\", \"args\": [\"other\"]}}, {{\"action\": \"len\", \"args\": [\"xyz\"]}}], \"digest\": p[\"digest\"]}}\n\
+         let r = act(f)\n",
+        PLANNER
+    );
+    let (_, runs, outcome) = run_with(&forged);
+    assert_eq!(outcome.expect_err("refused").code, "UOL-AGENT-016");
+    assert!(runs.iter().all(|r| r.status != "acted"), "a step ran: {:?}", runs);
+    assert_eq!(runs.last().map(|r| (r.phase, r.status)), Some(("act", "refused")));
+    // a budget raised after the proposal is a change too
+    let raised = format!(
+        "{}let p = plan(spawn planner(\"ab\", \"xyz\"))\n\
+         let f = {{\"plan\": p[\"plan\"], \"agent\": p[\"agent\"], \"mode\": p[\"mode\"], \"budget\": 1000, \"steps\": p[\"steps\"], \"digest\": p[\"digest\"]}}\n\
+         let r = act(f)\n",
+        PLANNER
+    );
+    assert_eq!(run_with(&raised).2.expect_err("refused").code, "UOL-AGENT-016");
+    // a value that is not a plan this run proposed
+    let fake = format!("{}let r = act({{\"plan\": 1, \"steps\": []}})\n", PLANNER);
+    assert_eq!(run_with(&fake).2.expect_err("refused").code, "UOL-AGENT-015");
+    // a plan is acted once
+    let twice = format!("{}let p = plan(spawn planner(\"ab\", \"xyz\"))\nlet r = act(p)\nlet s = act(p)\n", PLANNER);
+    let (_, runs, outcome) = run_with(&twice);
+    assert_eq!(outcome.expect_err("refused").code, "UOL-AGENT-015");
+    assert_eq!(runs.iter().filter(|r| r.status == "acted").count(), 2, "the second act ran a step");
+}
+
+#[test]
+fn a_step_above_the_agents_mode_is_refused_before_any_step_runs() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    let program = |steps: &str| {
+        format!(
+            "mode read\n{}fn note(line: str)\n  print(line)\n  return 1\nend\n\
+             fn look()\n  return inner()\nend\n\
+             fn inner()\n  return tip(eth)\nend\n\
+             agent auditor(n: node) mode audit budget 20\n  return [{{\"action\": \"note\", \"args\": [\"first\"]}}, {}]\nend\n\
+             let p = plan(spawn auditor(eth))\nlet r = act(p)\n",
+            node, steps
+        )
+    };
+    let cases = [
+        // a node read, which an audit agent does not make
+        ("{\"action\": \"tip\", \"args\": [n]}", "UOL-AGENT-017"),
+        // and the same read two functions down
+        ("{\"action\": \"look\", \"args\": []}", "UOL-AGENT-017"),
+        // a signature, in any language's spelling
+        ("{\"action\": \"signer\", \"args\": [\"m\", \"eth-devnet\", {}]}", "UOL-AGENT-017"),
+        ("{\"action\": \"broadcast\", \"args\": [n, \"0x00\"]}", "UOL-AGENT-017"),
+        // an action the program does not have
+        ("{\"action\": \"transfer\", \"args\": []}", "UOL-AGENT-018"),
+        // a builtin act does not run
+        ("{\"action\": \"address\", \"args\": [\"x\"]}", "UOL-AGENT-018"),
+        // a function given the wrong number of arguments
+        ("{\"action\": \"note\", \"args\": []}", "UOL-AGENT-018"),
+    ];
+    for (step, code) in cases {
+        let src = program(step);
+        let (program, _) = analyze(&src).unwrap_or_else(|d| panic!("{}: {}", step, d));
+        let mut backend = Fake::new();
+        let (runs, outcome) = {
+            let mut interp = Interp::new(&mut backend, &[]);
+            let outcome = interp.run(&program);
+            (interp.lifecycle.clone(), outcome)
+        };
+        assert_eq!(outcome.expect_err(step).code, code, "{}", step);
+        // the first step, which was fine, did not run either; the refusal is recorded
+        assert!(runs.iter().all(|r| r.status != "acted"), "{}: {:?}", step, runs);
+        assert_eq!(runs.last().map(|r| (r.status, r.code.as_deref())), Some(("refused", Some(code))), "{}", step);
+        assert!(backend.calls.is_empty(), "{}: the backend was called: {:?}", step, backend.calls);
+    }
+    // the same read is a step a read agent may act
+    let src = program("{\"action\": \"tip\", \"args\": [n]}").replace("mode audit budget 20", "mode read budget 20");
+    let (program, _) = analyze(&src).expect("checks");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.run(&program).expect("a read agent acts a read");
+    let acted: Vec<String> = interp.lifecycle.iter().filter(|r| r.status == "acted").flat_map(|r| r.output.clone()).collect();
+    assert_eq!(acted, vec!["first"]);
+    assert_eq!(interp.lifecycle.len(), 3);
+}
+
+#[test]
+fn a_plan_that_runs_out_of_budget_stops_and_runs_nothing_after() {
+    // the proposal and the plan each have the agent's budget. Each note costs
+    // 3 (the step, then print and return): a budget of 5 pays for the first
+    // and stops inside the second, after its print; the third never starts
+    let src = "mode audit\n\
+fn note(line: str)\n\
+  print(line)\n\
+  return 1\n\
+end\n\
+agent busy() mode audit budget 5\n\
+  return [{\"action\": \"note\", \"args\": [\"one\"]}, {\"action\": \"note\", \"args\": [\"two\"]}, {\"action\": \"note\", \"args\": [\"three\"]}]\n\
+end\n\
+let r = act(plan(spawn busy()))\n\
+print(r[\"status\"])\n\
+print(r[\"done\"])\n\
+print(r[\"error\"][\"code\"])\n\
+print(r[\"output\"])\n\
+print(\"the program goes on\")\n";
+    let (out, runs, outcome) = run_with(src);
+    outcome.expect("a plan that stops does not stop the program");
+    assert_eq!(out, vec!["stopped", "1", "UOL-AGENT-019", "one\ntwo", "the program goes on"]);
+    let acts: Vec<(&str, Option<&str>)> =
+        runs.iter().filter(|r| r.phase == "act").map(|r| (r.status, r.code.as_deref())).collect();
+    assert_eq!(acts, vec![("acted", None), ("stopped", Some("UOL-AGENT-019"))]);
+    assert!(runs.iter().all(|r| r.output.iter().all(|o| o != "three")));
+    // a budget spent exactly between two steps (len costs 1, note 3) stops
+    // before the next one starts
+    let exact = src.replace("budget 5", "budget 4").replace("note\", \"args\": [\"one\"]", "len\", \"args\": [\"one\"]");
+    let (out, runs, _) = run_with(&exact);
+    assert_eq!(out[..4], ["stopped".to_string(), "2".to_string(), "UOL-AGENT-019".to_string(), "two".to_string()]);
+    let last = runs.last().expect("a record");
+    assert_eq!((last.status, last.steps), ("stopped", 0));
+    assert!(last.message.as_deref().unwrap_or("").contains("step 3 did not run"), "{:?}", last.message);
+}
+
+#[test]
+fn a_run_wide_agent_budget_counts_the_acted_steps() {
+    let src = format!(
+        "{}let p = plan(spawn planner(\"ab\", \"xyz\"))\nlet q = plan(spawn planner(\"c\", \"d\"))\n\
+         let r = act(p)\nprint(r[\"status\"])\nprint(r[\"error\"][\"code\"])\n\
+         let s = act(q)\nprint(s[\"status\"])\nprint(s[\"error\"][\"code\"])\n",
+        PLANNER
+    );
+    let (program, _) = analyze(&src).expect("checks");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    // two proposals spend 2 of the run's 5; the first plan has 3 left, which
+    // pays for its first step (3) and not its second; the second plan has none
+    interp.agent_steps = Some(5);
+    interp.run(&program).expect("runs");
+    assert_eq!(interp.output, vec!["stopped", "UOL-AGENT-019", "skipped", "UOL-AGENT-009"]);
+    assert_eq!(interp.agent_steps_used, 5);
+}
+
+#[test]
+fn a_proposal_reads_and_does_not_write_the_agents_memory() {
+    // remember in a proposing agent fails the proposal, as a value
+    let out = run(
+        "mode audit\n\
+         agent keeper()\n\
+           remember(\"k\", 1)\n\
+           return []\n\
+         end\n\
+         let p = plan(spawn keeper())\n\
+         print(p[\"status\"])\n\
+         print(p[\"error\"][\"code\"])\n\
+         print(p[\"plan\"])\n",
+    );
+    assert_eq!(out, vec!["failed", "UOL-AGENT-020", "null"]);
+    // a proposal that is not a list of steps fails the same way
+    for bad in ["return 3", "return [1]", "return [{\"args\": []}]", "return [{\"action\": \"len\", \"args\": [1], \"also\": 2}]"] {
+        let out = run(&format!(
+            "mode audit\nagent odd()\n  {}\nend\nlet p = plan(spawn odd())\nprint(p[\"status\"])\nprint(p[\"error\"][\"code\"])\n",
+            bad
+        ));
+        assert_eq!(out, vec!["failed", "UOL-AGENT-018"], "{}", bad);
+    }
+    // and a failed proposal is not a plan
+    let d = run_err("mode audit\nagent odd()\n  return 3\nend\nlet r = act(plan(spawn odd()))\n");
+    assert_eq!(d.code, "UOL-AGENT-015");
+}
+
+#[test]
+fn only_the_program_plans_and_acts() {
+    // not in an agent's body, in any language
+    expect_refusal(
+        "mode audit\nagent inner()\n  return 1\nend\nagent outer()\n  let p = plan(spawn inner())\n  return p\nend\n",
+        "UOL-AGENT-013",
+    );
+    expect_refusal("mode audit\nagent outer(p: map)\n  return agir(p)\nend\n", "UOL-AGENT-013");
+    // plan hears an agent: its argument is a spawn
+    expect_refusal("mode audit\nlet p = plan([])\n", "UOL-AGENT-014");
+    // an agent that signs does not plan: agents read and audit (spec 1.1, section 9)
+    let d = run_err("mode sign\nagent signer_agent() mode sign\n  return []\nend\nlet p = plan(spawn signer_agent())\n");
+    assert_eq!(d.code, "UOL-AGENT-021");
+    // a function an act step calls cannot act either, checked when it runs
+    let d = run_err(&format!(
+        "{}fn again(p: map)\n  return act(p)\nend\nagent relay(p: map) mode audit\n  return [{{\"action\": \"again\", \"args\": [p]}}]\nend\nlet q = plan(spawn planner(\"a\", \"b\"))\nlet r = act(plan(spawn relay(q)))\nprint(r[\"error\"][\"code\"])\n",
+        PLANNER
+    ));
+    assert_eq!(d.code, "UOL-AGENT-018", "{}", d);
+}
+
+#[test]
+fn plan_and_act_have_one_ast_in_three_languages() {
+    let body = "agent triage(n: int) mode audit budget 20\n  return [{\"action\": \"len\", \"args\": [\"ab\"]}]\nend\n";
+    let en = parse_ok(&format!("mode audit\n{}let p = plan(spawn triage(1))\nlet r = act(p)\n", body)).to_json();
+    let fr = parse_ok(&format!("mode audit\n{}soit p = planifier(lance triage(1))\nsoit r = agir(p)\n", body)).to_json();
+    let ar = parse_ok(&format!("mode audit\n{}ليكن p = خطط(أطلق triage(1))\nليكن r = نفّذ(p)\n", body)).to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+    let ar_plain = parse_ok(&format!("mode audit\n{}ليكن p = خطط(أطلق triage(1))\nليكن r = نفذ(p)\n", body)).to_json();
+    assert_eq!(en, ar_plain);
+    // and the example runs
+    let out = run(&example("agent_plan.uol"));
+    assert_eq!(
+        out,
+        vec!["proposed: proposed, 2 step(s)", "acted: acted, 2 step(s)", "2 finding(s): review them\nrun the audit again after the fix"]
+    );
+    round_trip(&example("agent_plan.uol"));
+}
+
+#[test]
+fn no_target_compiles_plan_or_act() {
+    // act alone, with no agent in the program for the target to refuse first
+    let (program, report) = analyze("mode audit\nprint(act(1))\n").expect("checks");
+    assert_eq!(uol_core::codegen_js::compile(&program, &report.mode).expect_err("js").code, "UOL-CODEGEN-003");
+    assert_eq!(uol_core::codegen_c::compile(&program, &report.mode).expect_err("c").code, "UOL-CODEGEN-003");
+    assert_eq!(uol_core::codegen_rust::compile(&program, &report.mode).expect_err("rust").code, "UOL-CODEGEN-003");
+    let (program, _) = analyze("mode audit\nfn f(p: int) -> int\n  return act(p)\nend\n").expect("checks");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
+}
+
 // ------------------------------------------------------------------ addresses
 
 #[test]
