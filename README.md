@@ -28,7 +28,7 @@ Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decisi
 at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
 mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,
 and no external audit has been done; constant time is measured by a dudect-style
-test (`uol-ct`), not proven.
+test (`uol-ct`) and traced under Valgrind's memcheck (`uol-ctgrind`), not proven.
 
 ```
 $ uol run examples/wallet.en.uol --nodes nodes.toml

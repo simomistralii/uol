@@ -4,6 +4,8 @@ name: constant-time
 # (crates/uol-signer/src/ct.rs). Timing on a shared runner is noisy, so it runs
 # on a schedule and on demand rather than on every push; its noise is the same
 # for both classes of input, which is what makes the test usable there at all.
+# The ctgrind-style check, which is deterministic, runs on every push instead
+# (the `ctgrind` job of ci.yml).
 
 on:
   schedule:

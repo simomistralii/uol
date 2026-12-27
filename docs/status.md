@@ -31,7 +31,7 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace, or breakpoints and stepping with `--break`), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 156 Rust tests, 8 ABI
-tests and 830 Python tests; `python tools/counts.py --check` compares that
+tests and 836 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
@@ -74,6 +74,15 @@ so the list cannot drift.
   C, JavaScript and Rust targets, has to behave identically: same exit status, same code, same
   output. 40 cases on every push, 1500 a week, and a divergence is shrunk to a
   permanent case ([`fuzz.md`](fuzz.md)).
+- **Constant time, measured and traced, not proven.** A dudect-style timing
+  test of every secret operation runs weekly (`uol-ct`); a ctgrind-style check
+  runs on every push (`tools/ctgrind.py`): under Valgrind's memcheck, with the
+  secret marked undefined, `uol-signer`'s own code takes no branch and reads no
+  memory at an index that depends on a secret, and two leaky controls prove the
+  check sees one. The branches it finds in `k256`'s ECDSA and BIP-340 signing,
+  on whether a nonce is valid and on the published signature, are judged and
+  suppressed line by line; it cannot see instructions whose time depends on
+  their operands ([`deviations.md`](deviations.md) sections 63 and 130).
 - **Parsers do not crash.** Every reader of outside bytes (PSBT, transactions,
   merkle blocks, RLP, trie nodes, bytecode, addresses, mnemonics) reads an input
   or refuses it. 250 mutated and generated inputs per parser on every push,
@@ -119,6 +128,7 @@ python3 -m unittest discover -s tests       # the language, the targets, the cha
 python3 tools/refusals.py --check           # the refusal index matches the code
 python3 tools/counts.py --check             # the numbers on the pages match the tests
 python3 tools/targets.py --check            # the target table matches `uol build`
+python3 tools/ctgrind.py                    # no branch or index on a secret (needs valgrind)
 python3 fuzz/run.py --cases 40              # the differential sweep, small and seeded
 python3 fuzz/parsers.py --cases 300         # every parser reads or refuses, seeded
 ```

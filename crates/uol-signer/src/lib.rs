@@ -13,6 +13,7 @@
 //! nonces, low-s, with the recovery id, and Ed25519 (RFC 8032).
 
 pub mod ct;
+pub mod ctgrind;
 pub mod slip39;
 
 pub mod backup;
@@ -107,22 +108,36 @@ pub fn parse_path(path: &str) -> Result<Vec<u32>, String> {
     Ok(out)
 }
 
-fn scalar_from(bytes: &[u8; 32]) -> Option<Scalar> {
-    Option::from(Scalar::from_repr((*bytes).into()))
+/// A secret scalar from 32 big-endian bytes: `None` unless they are below the
+/// order and, with `nonzero`, not zero. The check itself runs in constant time;
+/// only its answer is made public ([`ctgrind::declassify`]), since the caller
+/// refuses an invalid key and so publishes that bit anyway.
+fn secret_scalar(bytes: &[u8; 32], nonzero: bool) -> Option<Scalar> {
+    let s = Scalar::from_repr((*bytes).into());
+    let value = s.unwrap_or(Scalar::ZERO);
+    let ok = s.is_some() & (k256::elliptic_curve::subtle::Choice::from(!nonzero as u8) | !value.is_zero());
+    if ctgrind::declassify(bool::from(ok)) {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+/// Whether a secret scalar is not zero, made public: the caller refuses a zero
+/// key, so the answer is published anyway.
+fn is_nonzero(s: &Scalar) -> bool {
+    ctgrind::declassify(bool::from(!s.is_zero()))
 }
 
 fn compressed(secret: &[u8; 32]) -> Result<[u8; 33], String> {
-    let sk = SigningKey::from_slice(secret).map_err(|_| "invalid secp256k1 key".to_string())?;
-    let point = sk.verifying_key().to_encoded_point(true);
-    let mut out = [0u8; 33];
-    out.copy_from_slice(point.as_bytes());
-    Ok(out)
+    let d = secret_scalar(secret, true).ok_or_else(|| "invalid secp256k1 key".to_string())?;
+    Ok(point_bytes(&(k256::ProjectivePoint::GENERATOR * d)))
 }
 
 /// BIP-32 private derivation on secp256k1.
 pub fn bip32_derive(seed: &[u8], path: &str) -> Result<Derived, String> {
     let master = split(&hmac512(b"Bitcoin seed", &[seed]));
-    if scalar_from(&master.secret).map(|s| bool::from(s.is_zero())).unwrap_or(true) {
+    if secret_scalar(&master.secret, true).is_none() {
         return Err("invalid master key".into());
     }
     let mut key = master;
@@ -135,11 +150,11 @@ pub fn bip32_derive(seed: &[u8], path: &str) -> Result<Derived, String> {
             hmac512(&key.chain_code[..], &[&pubkey, &ser])
         };
         let child = split(&i);
-        let il = scalar_from(&child.secret)
+        let il = secret_scalar(&child.secret, false)
             .ok_or_else(|| format!("invalid child key at index {}", index))?;
-        let parent = scalar_from(&key.secret).ok_or("invalid parent key")?;
+        let parent = secret_scalar(&key.secret, false).ok_or("invalid parent key")?;
         let k = il + parent;
-        if bool::from(k.is_zero()) {
+        if !is_nonzero(&k) {
             return Err(format!("invalid child key at index {}", index));
         }
         let mut secret = Zeroizing::new([0u8; 32]);
@@ -190,10 +205,15 @@ pub fn sign_ecdsa(secret: &[u8; 32], digest: &[u8]) -> Result<([u8; 32], [u8; 32
     if digest.len() != 32 {
         return Err(format!("an ECDSA digest is 32 bytes, not {}", digest.len()));
     }
-    let nz = NonZeroScalar::try_from(&secret[..]).map_err(|_| "invalid secp256k1 key".to_string())?;
-    let sk = SigningKey::from(nz);
+    let d = secret_scalar(secret, true).ok_or_else(|| "invalid secp256k1 key".to_string())?;
+    // d is not zero, so the fallback is never taken; `unwrap_or` selects in
+    // constant time where `unwrap` would branch on the secret
+    let one = NonZeroScalar::new(Scalar::ONE).unwrap();
+    let sk = SigningKey::from(NonZeroScalar::new(d).unwrap_or(one));
     let (sig, recid): (Signature, RecoveryId) =
         sk.sign_prehash_recoverable(digest).map_err(|e| format!("signing failed: {}", e))?;
+    // the signature and its recovery id are the result, and public
+    let (sig, recid) = ctgrind::declassify((sig, recid));
     // k256 already returns a low-s signature with the matching recovery id;
     // normalising again is a no-op that keeps the guarantee local to this file.
     let (sig, recid) = match sig.normalize_s() {
@@ -234,14 +254,11 @@ fn tagged_hash(tag: &str, parts: &[&[u8]]) -> [u8; 32] {
 /// The x-only internal key P of a secret, and the secret normalised so that P
 /// has an even y (BIP-340).
 fn even_secret(secret: &[u8; 32]) -> Result<(Scalar, [u8; 32]), String> {
-    use k256::elliptic_curve::sec1::ToEncodedPoint;
-    let d = Option::<Scalar>::from(Scalar::from_repr((*secret).into()))
-        .filter(|s| !bool::from(s.is_zero()))
-        .ok_or("invalid secp256k1 key")?;
-    let p = (k256::ProjectivePoint::GENERATOR * d).to_affine().to_encoded_point(true);
-    let odd = p.as_bytes()[0] == 0x03;
+    let d = secret_scalar(secret, true).ok_or("invalid secp256k1 key")?;
+    let p = point_bytes(&(k256::ProjectivePoint::GENERATOR * d));
+    let odd = p[0] == 0x03;
     let mut x = [0u8; 32];
-    x.copy_from_slice(&p.as_bytes()[1..33]);
+    x.copy_from_slice(&p[1..33]);
     Ok((if odd { -d } else { d }, x))
 }
 
@@ -252,7 +269,7 @@ pub fn taproot_tweak(secret: &[u8; 32]) -> Result<([u8; 32], [u8; 32], Zeroizing
     let t = tagged_hash("TapTweak", &[&internal]);
     let t = Option::<Scalar>::from(Scalar::from_repr(t.into())).ok_or("the taproot tweak is out of range")?;
     let tweaked = d + t;
-    if bool::from(tweaked.is_zero()) {
+    if !is_nonzero(&tweaked) {
         return Err("the tweaked taproot key is zero".into());
     }
     let mut sec = Zeroizing::new([0u8; 32]);
@@ -266,7 +283,10 @@ pub fn sign_schnorr(secret: &[u8; 32], msg: &[u8], aux: &[u8; 32]) -> Result<[u8
     if msg.len() != 32 {
         return Err(format!("a BIP-340 message here is 32 bytes, not {}", msg.len()));
     }
-    let sk = k256::schnorr::SigningKey::from_bytes(secret).map_err(|_| "invalid secp256k1 key".to_string())?;
+    let d = secret_scalar(secret, true).ok_or_else(|| "invalid secp256k1 key".to_string())?;
+    // as in `sign_ecdsa`: d is not zero, and `unwrap_or` does not branch on it
+    let one = NonZeroScalar::new(Scalar::ONE).unwrap();
+    let sk = k256::schnorr::SigningKey::from(NonZeroScalar::new(d).unwrap_or(one));
     let sig = sk.sign_raw(msg, aux).map_err(|e| format!("signing failed: {}", e))?;
     let mut out = [0u8; 64];
     out.copy_from_slice(&sig.to_bytes());
@@ -280,10 +300,14 @@ pub fn xonly_public_key(secret: &[u8; 32]) -> Result<[u8; 32], String> {
 
 // ---------------------------------------------------------------- MuSig2
 
+/// The 33-byte SEC1 encoding of a public point: a public key, a public nonce or
+/// a commitment. When it was computed from a secret, this is where it becomes
+/// public ([`ctgrind::declassify`]), so it must never encode a secret point.
 fn point_bytes(point: &k256::ProjectivePoint) -> [u8; 33] {
     use k256::elliptic_curve::sec1::ToEncodedPoint;
+    let affine = ctgrind::declassify(point.to_affine());
     let mut out = [0u8; 33];
-    out.copy_from_slice(point.to_affine().to_encoded_point(true).as_bytes());
+    out.copy_from_slice(affine.to_encoded_point(true).as_bytes());
     out
 }
 
@@ -351,7 +375,7 @@ pub fn musig_nonce_gen(
             ],
         ));
         let k = reduce(*h);
-        if bool::from(k.is_zero()) {
+        if !is_nonzero(&k) {
             return Err("a secret nonce is zero".into());
         }
         let at = 32 * i as usize;
@@ -382,15 +406,11 @@ pub fn musig_sign(
     let nonce = |at: usize| -> Result<Scalar, String> {
         let mut raw = Zeroizing::new([0u8; 32]);
         raw.copy_from_slice(&secnonce[at..at + 32]);
-        Option::<Scalar>::from(Scalar::from_repr((*raw).into()))
-            .filter(|k| !bool::from(k.is_zero()))
-            .ok_or_else(|| "first or second secret nonce value is out of range.".to_string())
+        secret_scalar(&raw, true).ok_or_else(|| "first or second secret nonce value is out of range.".to_string())
     };
     let k1_ = nonce(0)?;
     let k2_ = nonce(32)?;
-    let d_ = Option::<Scalar>::from(Scalar::from_repr((*sk).into()))
-        .filter(|d| !bool::from(d.is_zero()))
-        .ok_or("secret key value is out of range.")?;
+    let d_ = secret_scalar(sk, true).ok_or("secret key value is out of range.")?;
     let pk = point_bytes(&(k256::ProjectivePoint::GENERATOR * d_));
     if pk[..] != secnonce[64..97] {
         return Err("Public key does not match nonce_gen argument".into());
@@ -569,9 +589,7 @@ pub fn frost_commit(
     binding_rand: &[u8; 32],
     context: &str,
 ) -> Result<([u8; 32], [u8; 32], [u8; 33], [u8; 33]), String> {
-    let s = Option::<Scalar>::from(Scalar::from_repr((*share).into()))
-        .filter(|d| !bool::from(d.is_zero()))
-        .ok_or("the signing share is out of range")?;
+    let s = secret_scalar(share, true).ok_or("the signing share is out of range")?;
     let mut dst = context.as_bytes().to_vec();
     dst.extend_from_slice(b"nonce");
     let enc = Zeroizing::new(s.to_repr());
@@ -606,9 +624,7 @@ pub fn frost_sign(
     negate_nonces: bool,
 ) -> Result<[u8; 32], String> {
     let secret = |b: &[u8; 32], what: &str| -> Result<Scalar, String> {
-        Option::<Scalar>::from(Scalar::from_repr((*b).into()))
-            .filter(|d| !bool::from(d.is_zero()))
-            .ok_or_else(|| format!("the {} is out of range", what))
+        secret_scalar(b, true).ok_or_else(|| format!("the {} is out of range", what))
     };
     let s = secret(share, "signing share")?;
     let d = secret(hiding, "hiding nonce")?;
@@ -807,9 +823,7 @@ pub fn load_share(path: &str) -> Result<serde_json::Value, String> {
     let Some(k) = share else {
         return Ok(serde_json::json!({ "public": public, "handle": null }));
     };
-    let s = Option::<Scalar>::from(Scalar::from_repr((*k).into()))
-        .filter(|d| !bool::from(d.is_zero()))
-        .ok_or("the signing share is out of range")?;
+    let s = secret_scalar(&k, true).ok_or("the signing share is out of range")?;
     let point = point_bytes(&(k256::ProjectivePoint::GENERATOR * s));
     let mut map = shares();
     if map.len() >= MAX_OPEN_SEEDS {
@@ -1097,9 +1111,7 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                         d.copy_from_slice(&both[..32]);
                         e.copy_from_slice(&both[32..]);
                         for (n, at) in [(&d, 0usize), (&e, 33usize)] {
-                            let x = Option::<Scalar>::from(Scalar::from_repr((**n).into()))
-                                .filter(|x| !bool::from(x.is_zero()))
-                                .ok_or("the sealed nonces do not open to their commitments")?;
+                            let x = secret_scalar(n, true).ok_or("the sealed nonces do not open to their commitments")?;
                             if point_bytes(&(k256::ProjectivePoint::GENERATOR * x))[..] != commitment[at..at + 33] {
                                 return Err("the sealed nonces do not open to their commitments".into());
                             }
