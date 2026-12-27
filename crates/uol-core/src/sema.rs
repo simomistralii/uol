@@ -18,11 +18,11 @@ pub const PROVIDER_TOKENS: &[&str] = &[
 /// UOL-TYPE-002 so a program never fails with a confusing "unknown type".
 const SPEC_ONLY_TYPES: &[&str] = &[
     "psbt", "txbuilder", "feerate", "gasestimate", "computebudget", "merkleproof", "header",
-    "spvproof", "inclusionproof", "chainid", "genesishash", "fork", "forkpoint",
+    "spvproof", "inclusionproof", "chainid", "fork", "forkpoint",
     "thresholdsignature", "musignonce", "frostnonce", "shamirshare", "zkproof", "circuit",
     "witness", "prover", "verifier", "verifyingkey", "csprng", "seed", "capability",
     "signedpackage", "sbom", "provenance", "reorg", "syncstate", "nodehealth",
-    "entropysource", "auditlog", "securezone", "finality", "network", "csprng", "seed",
+    "entropysource", "auditlog", "securezone", "csprng", "seed",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +92,8 @@ const NOMINAL_TYPES: &[&str] = &[
     "int", "float", "str", "bool", "list", "map", "any", "mnemonic", "privatekey", "publickey", "keyhandle",
     "address", "signature", "curvepoint", "transaction", "block", "receipt", "log", "event", "proof",
     "certificate", "auditreport", "node", "chain", "balance",
+    // the shaped types, whose contents are checked too (deviations section 132)
+    "hash", "genesishash", "finality", "network", "amount",
 ];
 
 #[derive(Debug, Default)]
@@ -268,7 +270,7 @@ fn check_type_name(t: &str, line: usize) -> Result<()> {
     }
     if !NOMINAL_TYPES.contains(&lower.as_str()) {
         return Err(Diagnostic::new("UOL-TYPE-001", format!("unknown type {:?}", t), line, 1).with_hint(
-            "known types: Int, Float, Str, Bool, List, Map, Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain",
+            "known types: Int, Float, Str, Bool, List, Map, Hash, GenesisHash, Finality, Network, Amount, Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain",
         ));
     }
     Ok(())

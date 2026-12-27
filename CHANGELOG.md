@@ -44,6 +44,8 @@
 
 ### Fixed
 
+- The C target's refusal of a function's result type named the function twice
+  (`fn "Amount" returns "Amount"`); it names the function and its type.
 - **Found by the coverage-guided fuzzer: the language server trusted
   `Content-Length`.** `uol lsp` allocated the length a client sent before
   reading the body, so `Content-Length: 461168601842738790` aborted it. It now
@@ -115,6 +117,30 @@
 
 ### Added
 
+- **Dotted constructors, as sugar (issue #6).** `Node.rpc(url)` after `node eth
+  =` or `let eth =`, `EntropySource.hardware()`, `.seed_file(path)` and
+  `.deterministic(seed)` on a line of their own (or after `entropy`),
+  `Wallet.from_mnemonic(phrase, chain)` and `KeyHandle.software_export(handle)`
+  are read as `node eth = rpc(url)`, `entropy hardware`, `derive(phrase,
+  chain)` and `software_export(handle)`. The AST is byte for byte the
+  canonical one, in English, French (`Nœud`, `SourceEntropie`,
+  `Portefeuille.depuis_mnémonique`, `PorteClé`) and Arabic (`عقدة`,
+  `مصدر_العشوائية`, `محفظة.من_عبارة`, `مقبض_مفتاح`), and `uol fmt` prints the
+  canonical spelling. A dotted type with a method it does not have, or a
+  constructor where its canonical form cannot stand, is `UOL-PARSE-014`; any
+  other `x.f(...)` is still `UOL-PARSE-007`, now with a hint naming the
+  constructors. `uol keywords` lists the dotted names
+  (`docs/deviations.md` section 132, `examples/dotted.uol`).
+- **Five declared types check their contents.** `Hash` and `GenesisHash` (64
+  hex digits, `0x` optional), `Finality` (`pending`, `confirmed(n)`, `safe`,
+  `finalized`, `unfinalized`, `rooted`), `Network` (`mainnet`, `testnet`,
+  `regtest`, `devnet`, or a chain's own name for one) and `Amount` (an Int that
+  is not negative, or digits with at most one point, never a Float) are
+  refused with `UOL-TYPE-003` when a value of the wrong kind or shape is bound,
+  in the interpreter, the JavaScript target and the Rust target, with the same
+  messages; C and WebAssembly refuse a program that declares one. `Finality`,
+  `Network` and `GenesisHash` were `UOL-TYPE-002`, `Hash` and `Amount` unknown
+  (`examples/typed_values.uol`).
 - **Coverage-guided fuzzing, on stable Rust, with no new dependency.**
   `tools/covfuzz.py` builds `crates/uol-covfuzz` into `target/covfuzz` with
   LLVM's SanitizerCoverage (`-C passes=sancov-module`, 8-bit edge counters and

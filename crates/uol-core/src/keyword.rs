@@ -111,6 +111,59 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("SOFTWARE_EXPORT", &["software_export", "export_logiciel", "تصدير_برمجي"]),
 ];
 
+/// Dotted constructors (specification issue #6): `Node.rpc(url)`,
+/// `EntropySource.hardware()`, `Wallet.from_mnemonic(phrase, chain)` and
+/// `KeyHandle.software_export(handle)` are sugar. The parser rewrites each into
+/// the canonical form (`node n = rpc(url)`, `entropy hardware`,
+/// `derive(phrase, chain)`, `software_export(handle)`), so the AST, and every
+/// pass after it, cannot tell the two spellings apart, and `uol fmt` prints the
+/// canonical one. Type names are English in every language (`Int`, `Address`);
+/// a dotted type also takes its own French and Arabic names, and `Node` every
+/// spelling of the `node` keyword (`nœud`, `عقدة`), which the lexer reads as
+/// that keyword.
+const DOTTED_TYPES: &[(&str, &[&str])] = &[
+    ("NODE", &["Node", "Nœud", "Noeud"]),
+    ("ENTROPY_SOURCE", &["EntropySource", "SourceEntropie", "مصدر_العشوائية"]),
+    ("WALLET", &["Wallet", "Portefeuille", "محفظة"]),
+    ("KEY_HANDLE", &["KeyHandle", "PorteClé", "PorteCle", "مقبض_مفتاح"]),
+];
+
+/// The methods of a dotted type that have their own surface forms. `Node.rpc`
+/// is the `rpc` keyword, `rpc` in every language; an entropy source's method is
+/// its kind (`hardware`, `seed_file`, `deterministic`), written in English in
+/// every language as `entropy hardware` is; `KeyHandle.software_export` takes
+/// every spelling of the `software_export` builtin.
+const DOTTED_METHODS: &[(&str, &str, &[&str])] = &[(
+    "WALLET",
+    "FROM_MNEMONIC",
+    &["from_mnemonic", "depuis_mnémonique", "depuis_mnemonique", "من_عبارة"],
+)];
+
+/// The canonical dotted type a word names (`Portefeuille` -> `WALLET`), if any.
+/// The `node` keyword's spellings are not words here: the lexer makes them the
+/// keyword `NODE`, and the parser takes that keyword as the type `Node`.
+pub fn dotted_type(word: &str) -> Option<&'static str> {
+    DOTTED_TYPES.iter().find(|(_, forms)| forms.contains(&word)).map(|(c, _)| *c)
+}
+
+/// The canonical method a word names on a dotted type, for the methods that
+/// have surface forms of their own.
+pub fn dotted_method(ty: &str, word: &str) -> Option<&'static str> {
+    DOTTED_METHODS
+        .iter()
+        .find(|(t, _, forms)| *t == ty && forms.contains(&word))
+        .map(|(_, m, _)| *m)
+}
+
+/// Every dotted type and its surface forms, for docs, tests and `uol keywords`.
+pub fn dotted_type_table() -> Vec<(&'static str, Vec<&'static str>)> {
+    DOTTED_TYPES.iter().map(|(c, f)| (*c, f.to_vec())).collect()
+}
+
+pub fn dotted_method_table() -> Vec<(&'static str, &'static str, Vec<&'static str>)> {
+    DOTTED_METHODS.iter().map(|(t, m, f)| (*t, *m, f.to_vec())).collect()
+}
+
 fn index() -> &'static (HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>) {
     static IDX: OnceLock<(HashMap<&'static str, &'static str>, HashMap<&'static str, &'static str>)> =
         OnceLock::new();

@@ -102,6 +102,20 @@ fn uol_dict() -> Vec<Vec<u8>> {
             out.push(s.as_bytes().to_vec());
         }
     }
+    // the dotted constructors (issue #6), sugar the parser rewrites
+    for (_, surfaces) in uol_core::keyword::dotted_type_table() {
+        for s in surfaces {
+            out.push(s.as_bytes().to_vec());
+        }
+    }
+    for (_, _, surfaces) in uol_core::keyword::dotted_method_table() {
+        for s in surfaces {
+            out.push(s.as_bytes().to_vec());
+        }
+    }
+    for s in [".rpc(", ".hardware()", ".seed_file(", ".deterministic(", ".software_export("] {
+        out.push(s.as_bytes().to_vec());
+    }
     for p in [
         "(", ")", "[", "]", "{", "}", ",", ":", ".", "->", "=", "==", "!=", "<", "<=", ">", ">=", "+", "-", "*", "/", "%",
         "\"", "\"\"", "'", "//", "/*", "*/", "\n", "\n  ", "#", "@", "@test-only", "0x", "1e309", "9223372036854775807",

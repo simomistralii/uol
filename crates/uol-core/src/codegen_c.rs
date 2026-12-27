@@ -565,10 +565,10 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         if let Stmt::Fn { name, params, ret, line, .. } = stmt {
             let ret_ty = match ret.as_deref() {
                 None => Ty::Int,
-                Some(name) => Ty::named(name).ok_or_else(|| {
+                Some(declared) => Ty::named(declared).ok_or_else(|| {
                     refuse(
                         "UOL-CODEGEN-021",
-                        format!("fn {:?} returns {:?}, which has no C type here", name, name),
+                        format!("fn {:?} returns {:?}, which has no C type here", name, declared),
                         *line,
                     )
                 })?,

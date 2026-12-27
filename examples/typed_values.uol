@@ -1,0 +1,28 @@
+// typed_values.uol - declared types whose contents are checked.
+//
+// Hash and GenesisHash are 32 bytes of hex; Finality is one of the words a
+// read reports (pending, confirmed(n), safe, finalized, unfinalized, rooted);
+// Network is a network this build knows; Amount is a whole number that is not
+// negative, or digits with at most one point, never a Float. A value of the
+// right kind with the wrong contents is refused with UOL-TYPE-003, in the
+// interpreter, the JavaScript target and the Rust target alike
+// (docs/deviations.md section 132).
+mode audit
+
+let genesis: GenesisHash = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+let seen: Finality = "confirmed(3)"
+let net: Network = "regtest"
+
+fn total(a: Amount, b: Amount) -> Amount
+  return a + b
+end
+
+print("genesis " + genesis)
+print(seen + " on " + net)
+print("total " + str(total(1500, 250)))
+try
+  let wrong: Finality = "final"
+  print(wrong)
+catch e
+  print(e["code"])
+end

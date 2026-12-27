@@ -369,6 +369,12 @@ fn a_type(name: &str) -> String {
 /// A value checked against a declared type (UOL-TYPE-003); an Int given to a
 /// Float widens. `what` is the message up to the value's type.
 fn conform(v: V, declared: &str, what: &str) -> R<V> {
+    if matches!(declared, "hash" | "genesishash" | "finality" | "network" | "amount") {
+        return match shaped(declared, &v) {
+            None => Ok(v),
+            Some(wrong) => Err(mistyped(format!("{} {}", what, a_type(&wrong)))),
+        };
+    }
     let fits = match (declared, &v) {
         ("int", V::Int(_)) => true,
         ("float", V::Int(i)) => return Ok(V::Float(*i as f64)),
@@ -385,6 +391,47 @@ fn conform(v: V, declared: &str, what: &str) -> R<V> {
     } else {
         Err(mistyped(format!("{} {}", what, a_type(tname(&v)))))
     }
+}
+
+/// The shaped types (deviations section 132), by the interpreter's rules
+/// (uol-core's typing::shape_of_text): `None` when the value fits, else what
+/// it was given.
+fn shaped(declared: &str, v: &V) -> Option<String> {
+    let s: &str = match v {
+        V::Int(i) if declared == "amount" => return if *i < 0 { Some("negative Int".to_string()) } else { None },
+        V::Str(s) => s,
+        other => return Some(tname(other).to_string()),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let wrong = match declared {
+        "hash" | "genesishash" => {
+            let body = s.strip_prefix("0x").unwrap_or(s);
+            if body.len() == 64 && body.bytes().all(|b| b.is_ascii_hexdigit()) { None } else { Some("that is not 32 bytes of hex") }
+        }
+        "finality" => {
+            let confirmed = match s.strip_prefix("confirmed(").and_then(|r| r.strip_suffix(')')) {
+                Some(n) => digits(n) && !n.starts_with('0') && n.len() <= 18,
+                None => false,
+            };
+            if confirmed || ["pending", "safe", "finalized", "unfinalized", "rooted"].contains(&s) {
+                None
+            } else {
+                Some("that is not a finality (pending, confirmed(n), safe, finalized, unfinalized, rooted)")
+            }
+        }
+        "network" => {
+            let known = ["mainnet", "testnet", "regtest", "devnet", "sepolia", "holesky", "amoy", "fuji", "gethdev", "local"];
+            if known.contains(&s) { None } else { Some("that is not a network this build knows") }
+        }
+        _ => {
+            let ok = match s.split_once('.') {
+                Some((w, f)) => digits(w) && digits(f),
+                None => digits(s),
+            };
+            if ok { None } else { Some("that is not an amount (digits, at most one point)") }
+        }
+    };
+    wrong.map(|w| format!("Str {}", w))
 }
 
 fn mistyped(msg: String) -> Box<Fail> {
@@ -544,6 +591,7 @@ fn checked_type(t: &str) -> Option<String> {
     if matches!(
         lower.as_str(),
         "int" | "float" | "str" | "bool" | "list" | "map" | "node"
+            | "hash" | "genesishash" | "finality" | "network" | "amount"
     ) {
         Some(lower)
     } else {

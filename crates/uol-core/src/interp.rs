@@ -179,7 +179,8 @@ struct FnDef {
 }
 
 /// A declared type checked against a value. The six value types and `Node` are
-/// checked; the nominal ones (`Address`, `Signature`, ...) name what a value is
+/// checked, and so are the shaped types (`Hash`, `GenesisHash`, `Finality`,
+/// `Network`, `Amount`), contents included; the nominal ones (`Address`, `Signature`, ...) name what a value is
 /// for, and their contents are checked by the builtins that take them. An Int
 /// given to a Float widens, as arithmetic does. `Err` carries the value's type.
 fn conform(value: Value, declared: &str) -> std::result::Result<Value, String> {
@@ -193,6 +194,17 @@ fn conform(value: Value, declared: &str) -> std::result::Result<Value, String> {
         ("map", Value::Map(_)) => true,
         ("node", Value::NodeRef { .. }) => true,
         ("int" | "float" | "str" | "bool" | "list" | "map" | "node", _) => false,
+        // the shaped types (section 132): a string with the right contents,
+        // and for an amount also a whole number that is not negative
+        ("amount", Value::Int(i)) if *i < 0 => return Err("negative Int".to_string()),
+        ("amount", Value::Int(_)) => true,
+        (shaped, Value::Str(s)) if crate::typing::SHAPED_TYPES.contains(&shaped) => {
+            match crate::typing::shape_of_text(shaped, s) {
+                Some(wrong) => return Err(format!("Str {}", wrong)),
+                None => true,
+            }
+        }
+        (shaped, _) if crate::typing::SHAPED_TYPES.contains(&shaped) => false,
         _ => true,
     };
     if fits {

@@ -2,7 +2,7 @@
 
 use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
-use crate::keyword::canonical_builtin;
+use crate::keyword::{canonical_builtin, dotted_method, dotted_type};
 use crate::lexer::{lex, Tok, Token};
 
 pub struct Parser {
@@ -143,6 +143,206 @@ impl Parser {
         }
     }
 
+    /// `T . method (` ahead, where `T` names a dotted type (issue #6): the
+    /// canonical type. Any spelling of the `node` keyword names `Node`.
+    fn dotted_ahead(&self) -> Option<&'static str> {
+        let ty = match self.peek() {
+            Tok::Ident(w) => dotted_type(w)?,
+            Tok::Kw("NODE") => "NODE",
+            _ => return None,
+        };
+        let shaped = matches!(self.peek_at(1), Tok::Punct("."))
+            && matches!(self.peek_at(2), Tok::Ident(_) | Tok::Kw(_))
+            && matches!(self.peek_at(3), Tok::Punct("("));
+        if shaped {
+            Some(ty)
+        } else {
+            None
+        }
+    }
+
+    /// Consume `T . method`, leaving the `(`: how the call was written, for a
+    /// message, and the method's token.
+    fn take_dotted(&mut self) -> (String, Tok) {
+        let ty = match self.advance().tok {
+            Tok::Ident(w) => w,
+            _ => "Node".to_string(),
+        };
+        self.advance();
+        let method = self.advance().tok;
+        let name = match &method {
+            Tok::Ident(m) => m.clone(),
+            Tok::Kw(k) => k.to_lowercase(),
+            other => describe(other),
+        };
+        (format!("{}.{}", ty, name), method)
+    }
+
+    fn dotted_refusal(&self, message: String, hint: &str, line: usize) -> Diagnostic {
+        Diagnostic::new("UOL-PARSE-014", message, line, self.col()).with_hint(hint)
+    }
+
+    /// A dotted constructor where an expression stands: `Wallet.from_mnemonic`
+    /// and `KeyHandle.software_export` become the builtins they are sugar for.
+    /// `Node.rpc` and an entropy source are declarations, refused here with the
+    /// place they stand.
+    fn dotted_expr(&mut self, ty: &'static str) -> Result<Expr> {
+        let line = self.line();
+        let (written, method) = self.take_dotted();
+        let word = match &method {
+            Tok::Ident(m) => m.as_str(),
+            _ => "",
+        };
+        match ty {
+            "WALLET" if dotted_method(ty, word) == Some("FROM_MNEMONIC") => Ok(Expr::Var("derive".to_string())),
+            "KEY_HANDLE" if canonical_builtin(word) == Some("SOFTWARE_EXPORT") => {
+                Ok(Expr::Var("software_export".to_string()))
+            }
+            "NODE" if matches!(method, Tok::Kw("RPC")) => Err(self.dotted_refusal(
+                format!("{}(...) declares a node, and stands only where a node is declared", written),
+                "write: node eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" (or let eth = Node.rpc(...) ...)",
+                line,
+            )),
+            "ENTROPY_SOURCE" => Err(self.dotted_refusal(
+                format!("{}(...) declares the program's entropy source, and stands only as a statement of its own", written),
+                "write it on its own line: EntropySource.hardware(), or entropy hardware",
+                line,
+            )),
+            _ => Err(self.unknown_dotted(ty, &written, line)),
+        }
+    }
+
+    fn unknown_dotted(&self, ty: &str, written: &str, line: usize) -> Diagnostic {
+        let known = match ty {
+            "NODE" => "Node.rpc(url)",
+            "ENTROPY_SOURCE" => "EntropySource.hardware(), EntropySource.seed_file(path), EntropySource.deterministic(seed)",
+            "WALLET" => "Wallet.from_mnemonic(phrase, chain)",
+            _ => "KeyHandle.software_export(handle)",
+        };
+        self.dotted_refusal(
+            format!("{}(...) is not a dotted constructor UOL knows", written),
+            &format!("this type's dotted constructors: {}", known),
+            line,
+        )
+    }
+
+    /// After `entropy`, or at a statement that starts `EntropySource.`: the
+    /// source, `hardware`, `seed_file("path")`, `deterministic("seed")`, or the
+    /// same written `EntropySource.hardware()`, which is sugar for it.
+    fn entropy_decl(&mut self, test_only: bool, line: usize) -> Result<Stmt> {
+        let kind = match self.dotted_ahead() {
+            Some("ENTROPY_SOURCE") => {
+                let (written, method) = self.take_dotted();
+                match method {
+                    Tok::Ident(kind) => kind,
+                    _ => return Err(self.unknown_dotted("ENTROPY_SOURCE", &written, line)),
+                }
+            }
+            Some(_) => {
+                let (written, _) = self.take_dotted();
+                return Err(self.dotted_refusal(
+                    format!("{}(...) is not an entropy source", written),
+                    "write: entropy hardware, or EntropySource.hardware()",
+                    line,
+                ));
+            }
+            None => self.expect_ident()?,
+        };
+        let mut arg = None;
+        if self.eat_punct("(") {
+            if !self.check_punct(")") {
+                arg = Some(self.expect_string()?);
+            }
+            self.expect_punct(")")?;
+        }
+        self.eat_punct(";");
+        Ok(Stmt::Entropy { kind, arg, test_only, line })
+    }
+
+    /// After `node name =` (or `let name =` before `Node.rpc`): `rpc("url")`
+    /// or `Node.rpc("url")`, then the clauses in any order.
+    fn node_decl(&mut self, name: String, line: usize) -> Result<Stmt> {
+        match self.dotted_ahead() {
+            Some(ty) => {
+                let (written, method) = self.take_dotted();
+                if ty != "NODE" {
+                    return Err(self.dotted_refusal(
+                        format!("node {} = {}(...): a node is declared with rpc(url) or Node.rpc(url)", name, written),
+                        "write: node eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"",
+                        line,
+                    ));
+                }
+                if !matches!(method, Tok::Kw("RPC")) {
+                    return Err(self.unknown_dotted("NODE", &written, line));
+                }
+            }
+            None => match self.peek().clone() {
+                Tok::Kw("RPC") | Tok::Ident(_) => {
+                    self.advance();
+                }
+                other => {
+                    return Err(Diagnostic::new(
+                        "UOL-PARSE-005",
+                        format!("expected rpc(...) after node {}, found {}", name, describe(&other)),
+                        line,
+                        self.col(),
+                    ))
+                }
+            },
+        }
+        self.expect_punct("(")?;
+        let url = self.expect_string()?;
+        self.expect_punct(")")?;
+        let mut chain = String::new();
+        let mut network = String::new();
+        let mut fallback = Vec::new();
+        let mut allow: Option<Vec<String>> = None;
+        loop {
+            if self.check_kw("NETWORK") {
+                self.advance();
+                network = self.expect_string()?;
+                continue;
+            }
+            if self.check_kw("CHAIN") {
+                self.advance();
+                chain = self.expect_string()?;
+                continue;
+            }
+            if self.check_kw("ALLOW") {
+                self.advance();
+                let mut methods: Vec<String> = Vec::new();
+                if self.check_punct("*") {
+                    self.advance();
+                    methods.push("*".to_string());
+                } else {
+                    loop {
+                        methods.push(self.expect_string()?);
+                        if !self.eat_punct(",") {
+                            break;
+                        }
+                    }
+                }
+                allow = Some(methods);
+                continue;
+            }
+            if self.check_kw("FALLBACK") {
+                self.advance();
+                self.expect_punct("[")?;
+                while !self.check_punct("]") {
+                    fallback.push(self.expect_string()?);
+                    if !self.eat_punct(",") {
+                        break;
+                    }
+                }
+                self.expect_punct("]")?;
+                continue;
+            }
+            break;
+        }
+        self.eat_punct(";");
+        Ok(Stmt::Node(NodeDecl { name, chain, network, urls: vec![url], fallback, allow, line }))
+    }
+
     fn parse_program(&mut self) -> Result<Program> {
         let mut body = Vec::new();
         while !matches!(self.peek(), Tok::Eof) {
@@ -255,6 +455,11 @@ impl Parser {
         let line = self.line();
         if self.check_punct("@") {
             let annotations = self.parse_annotations()?;
+            // `@test-only EntropySource.deterministic("seed")`
+            if self.dotted_ahead() == Some("ENTROPY_SOURCE") {
+                let test_only = annotations.iter().any(|a| a == "test-only");
+                return self.entropy_decl(test_only, line);
+            }
             return match self.peek().clone() {
                 Tok::Kw("LET") => {
                     self.advance();
@@ -270,17 +475,8 @@ impl Parser {
                 }
                 Tok::Kw("ENTROPY") => {
                     self.advance();
-                    let kind = self.expect_ident()?;
-                    let mut arg = None;
-                    if self.eat_punct("(") {
-                        if !self.check_punct(")") {
-                            arg = Some(self.expect_string()?);
-                        }
-                        self.expect_punct(")")?;
-                    }
-                    self.eat_punct(";");
                     let test_only = annotations.iter().any(|a| a == "test-only");
-                    Ok(Stmt::Entropy { kind, arg, test_only, line })
+                    self.entropy_decl(test_only, line)
                 }
                 Tok::Kw("FN") => {
                     self.advance();
@@ -326,6 +522,17 @@ impl Parser {
                     ty = Some(self.expect_ident()?);
                 }
                 self.expect_punct("=")?;
+                // `let eth = Node.rpc(...)` declares a node, as `node eth = rpc(...)`
+                if self.dotted_ahead() == Some("NODE") {
+                    if let Some(t) = ty.as_deref().filter(|t| !t.eq_ignore_ascii_case("node")) {
+                        return Err(self.dotted_refusal(
+                            format!("{} is declared {}, and Node.rpc(...) declares a node", name, t),
+                            "drop the type, or write: let eth: Node = Node.rpc(...)",
+                            line,
+                        ));
+                    }
+                    return self.node_decl(name, line);
+                }
                 let value = self.parse_expr()?;
                 self.eat_punct(";");
                 Ok(Stmt::Let { name, ty, value, annotations: Vec::new(), line })
@@ -464,16 +671,7 @@ impl Parser {
             }
             Tok::Kw("ENTROPY") => {
                 self.advance();
-                let kind = self.expect_ident()?;
-                let mut arg = None;
-                if self.eat_punct("(") {
-                    if !self.check_punct(")") {
-                        arg = Some(self.expect_string()?);
-                    }
-                    self.expect_punct(")")?;
-                }
-                self.eat_punct(";");
-                Ok(Stmt::Entropy { kind, arg, test_only: false, line })
+                self.entropy_decl(false, line)
             }
             Tok::Kw("MODE") => {
                 self.advance();
@@ -574,76 +772,33 @@ impl Parser {
                 Ok(Stmt::Model { name, url, line })
             }
             Tok::Kw("NODE") => {
+                if self.dotted_ahead() == Some("NODE") {
+                    let (written, _) = self.take_dotted();
+                    return Err(self.dotted_refusal(
+                        format!("{}(...) declares a node, and a node needs a name", written),
+                        "write: node eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"",
+                        line,
+                    ));
+                }
                 self.advance();
                 let name = self.expect_ident()?;
                 self.expect_punct("=")?;
-                // rpc("url") [chain "x"] [fallback ["a","b"]]
-                match self.peek().clone() {
-                    Tok::Kw("RPC") | Tok::Ident(_) => {
-                        self.advance();
-                    }
-                    other => {
-                        return Err(Diagnostic::new(
-                            "UOL-PARSE-005",
-                            format!("expected rpc(...) after node {}, found {}", name, describe(&other)),
-                            line,
-                            self.col(),
-                        ))
-                    }
-                }
-                self.expect_punct("(")?;
-                let url = self.expect_string()?;
-                self.expect_punct(")")?;
-                let mut chain = String::new();
-                let mut network = String::new();
-                let mut fallback = Vec::new();
-                let mut allow: Option<Vec<String>> = None;
-                loop {
-                    if self.check_kw("NETWORK") {
-                        self.advance();
-                        network = self.expect_string()?;
-                        continue;
-                    }
-                    if self.check_kw("CHAIN") {
-                        self.advance();
-                        chain = self.expect_string()?;
-                        continue;
-                    }
-                    if self.check_kw("ALLOW") {
-                        self.advance();
-                        let mut methods: Vec<String> = Vec::new();
-                        if self.check_punct("*") {
-                            self.advance();
-                            methods.push("*".to_string());
-                        } else {
-                            loop {
-                                methods.push(self.expect_string()?);
-                                if !self.eat_punct(",") {
-                                    break;
-                                }
-                            }
-                        }
-                        allow = Some(methods);
-                        continue;
-                    }
-                    if self.check_kw("FALLBACK") {
-                        self.advance();
-                        self.expect_punct("[")?;
-                        while !self.check_punct("]") {
-                            fallback.push(self.expect_string()?);
-                            if !self.eat_punct(",") {
-                                break;
-                            }
-                        }
-                        self.expect_punct("]")?;
-                        continue;
-                    }
-                    break;
-                }
-                self.eat_punct(";");
-                Ok(Stmt::Node(NodeDecl { name, chain, network, urls: vec![url], fallback, allow, line }))
+                self.node_decl(name, line)
             }
             Tok::Ident(name) => {
+                // `EntropySource.hardware()` alone on its line is `entropy hardware`
+                match self.dotted_ahead() {
+                    Some("ENTROPY_SOURCE") => return self.entropy_decl(false, line),
+                    Some("NODE") => {
+                        let (written, _) = self.take_dotted();
+                        return Err(self.dotted_refusal(
+                            format!("{}(...) declares a node, and a node needs a name", written),
+                            "write: node eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"",
+                            line,
+                        ));
+                    }
+                    _ => {}
+                }
                 // assignment or expression statement
                 if matches!(self.peek_at(1), Tok::Punct("=")) {
                     self.advance();
@@ -822,7 +977,10 @@ impl Parser {
     }
 
     fn parse_postfix(&mut self) -> Result<Expr> {
-        let mut base = self.parse_primary()?;
+        let mut base = match self.dotted_ahead() {
+            Some(ty) => self.dotted_expr(ty)?,
+            None => self.parse_primary()?,
+        };
         let mut built = 0;
         loop {
             if self.check_punct("(") {
@@ -843,13 +1001,21 @@ impl Parser {
                         None => Callee::Fn(name.clone()),
                     },
                     other => {
+                        // `x.f(...)`: a method call, which UOL does not have; the
+                        // dotted constructors of the specification are sugar,
+                        // read before this point (issue #6)
+                        let hint = if matches!(other, Expr::Field(..)) {
+                            "UOL has no method calls; the dotted constructors are Node.rpc(url), EntropySource.hardware(), EntropySource.seed_file(path), EntropySource.deterministic(seed), Wallet.from_mnemonic(phrase, chain) and KeyHandle.software_export(handle)"
+                        } else {
+                            "Phase 1 does not support calling a value returned by an expression"
+                        };
                         return Err(Diagnostic::new(
                             "UOL-PARSE-007",
                             format!("call target must be a plain name, got {}", kind_of(other)),
                             self.line(),
                             self.col(),
                         )
-                        .with_hint("Phase 1 does not support calling a value returned by an expression"))
+                        .with_hint(hint))
                     }
                 };
                 base = Expr::Call(callee, args);

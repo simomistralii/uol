@@ -73,6 +73,14 @@ déclaré comme un nœud**, et c'est un module ultérieur.
 Solana). *Fait* sous le nom `finality_detail`, à côté de l'ancien champ. `sign(clé, tx)` et `broadcast(nœud, tx)` sont les formes canoniques ;
 les constructeurs pointés (`Node.rpc`, `Wallet.from_mnemonic`) n'en sont que du
 sucre (issue #6).
+*Fait :* l'analyseur lit `Node.rpc(url)`, `EntropySource.hardware()` (et
+`seed_file`, `deterministic`), `Wallet.from_mnemonic(phrase, chaîne)` et
+`KeyHandle.software_export(poignée)` comme `node n = rpc(url)`, `entropy
+hardware`, `derive(phrase, chaîne)` et `software_export(poignée)`, en anglais,
+en français (`Nœud.rpc`, `SourceEntropie`, `Portefeuille.depuis_mnémonique`) et
+en arabe, avec un AST identique ; `uol fmt` écrit la forme canonique.
+`Finality`, `Network`, `Hash`, `GenesisHash` et `Amount` sont des types déclarés
+dont le contenu est vérifié (écarts, section 132).
 
 **§4 Multi-chaîne.**
 - La méthode d'écriture de Solana est `sendTransaction`, avec une transaction en

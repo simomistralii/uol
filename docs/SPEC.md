@@ -98,7 +98,10 @@ a parameter and a function's result alike. The value types (`Int`, `Float`,
 `let`, a later assignment to it, each argument of a call and what a function
 returns, including a function with a declared result that ends without a
 `return`. A value of another type is refused with `UOL-TYPE-003`; an Int given
-to a `Float` widens, as arithmetic does. The nominal types (`Address`,
+to a `Float` widens, as arithmetic does. `Hash`, `GenesisHash`, `Finality`,
+`Network` and `Amount` are checked the same way, and their contents too: 32
+bytes of hex, a finality word, a known network, an amount that is not negative
+and never a Float (`docs/deviations.md` section 132). The nominal types (`Address`,
 `Signature`, ...) name what a value is for; the builtins that take one check its
 contents. Types that are recognised but not implemented are refused
 with `UOL-TYPE-002`, whose message says the type exists in the specification and

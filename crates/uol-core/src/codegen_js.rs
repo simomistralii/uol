@@ -25,7 +25,9 @@ fn has_try(body: &[Stmt]) -> bool {
 /// The declared types this target checks when a value is bound, as the
 /// interpreter does; the nominal ones (`Address`, ...) are not value types.
 fn checked_type(t: &str) -> bool {
-    matches!(t.to_lowercase().as_str(), "int" | "float" | "str" | "bool" | "list" | "map")
+    let lower = t.to_lowercase();
+    matches!(lower.as_str(), "int" | "float" | "str" | "bool" | "list" | "map")
+        || typing::SHAPED_TYPES.contains(&lower.as_str())
 }
 
 /// A value checked against its declared type at run time (`UOL-TYPE-003`).
@@ -273,7 +275,7 @@ impl Emitter {
     /// program is built, with the code the interpreter raises when it runs.
     fn static_conform(&mut self, expr: &Expr, t: &str, what: &str, line: usize) -> Result<()> {
         let ty = self.types.get(&typing::key(expr)).copied().unwrap_or(Ty::Unknown);
-        if t.eq_ignore_ascii_case("int") && ty == Ty::Float {
+        if (t.eq_ignore_ascii_case("int") || t.eq_ignore_ascii_case("amount")) && ty == Ty::Float {
             return Err(refuse("UOL-TYPE-003", format!("{} and is given a Float", what), line));
         }
         Ok(())
@@ -339,7 +341,10 @@ impl Emitter {
         ));
         self.line("const __caught = (e) => { const text = String(e.message); const at = text.indexOf(e.code + \": \"); return { code: e.code, message: at >= 0 ? text.slice(at + e.code.length + 2) : text, line: typeof e.uolLine === \"number\" ? e.uolLine : __line }; };");
         self.line("const __an = (t) => (/^[AEIOU]/.test(t) ? \"an \" : \"a \") + t;");
-        self.line("const __conform = (v, t, what) => { const ty = __type(v); const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); } return v; };");
+        // the shaped types (deviations section 132), by the rules of
+        // typing::shape_of_text: null when the value fits, else what it is
+        self.line("const __shaped = (v, t, ty) => { if (t === \"amount\" && ty === \"Int\") { return v < 0 ? \"negative Int\" : null; } if (ty !== \"Str\") { return ty; } if ((t === \"hash\" || t === \"genesishash\") && !/^(0x)?[0-9a-fA-F]{64}$/.test(v)) { return \"Str that is not 32 bytes of hex\"; } if (t === \"finality\" && !([\"pending\", \"safe\", \"finalized\", \"unfinalized\", \"rooted\"].includes(v) || /^confirmed\\([1-9][0-9]{0,17}\\)$/.test(v))) { return \"Str that is not a finality (pending, confirmed(n), safe, finalized, unfinalized, rooted)\"; } if (t === \"network\" && ![\"mainnet\", \"testnet\", \"regtest\", \"devnet\", \"sepolia\", \"holesky\", \"amoy\", \"fuji\", \"gethdev\", \"local\"].includes(v)) { return \"Str that is not a network this build knows\"; } if (t === \"amount\" && !/^[0-9]+(\\.[0-9]+)?$/.test(v)) { return \"Str that is not an amount (digits, at most one point)\"; } return null; };");
+        self.line("const __conform = (v, t, what) => { const ty = __type(v); if ([\"hash\", \"genesishash\", \"finality\", \"network\", \"amount\"].includes(t)) { const wrong = __shaped(v, t, ty); if (wrong !== null) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(wrong)); } return v; } const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); } return v; };");
         self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");

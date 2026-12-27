@@ -256,6 +256,25 @@ event as its Solidity signature, or by name in an ABI (`erc20:balanceOf`, or
 `out/Token.json:transfer` for a JSON ABI file), and encode and decode it locally
 (`examples/contract.uol`).
 
+The specification's dotted constructors are accepted as sugar: `Node.rpc(url)`
+(after `node eth =` or `let eth =`), `EntropySource.hardware()` (and
+`seed_file`, `deterministic`) on a line of its own, `Wallet.from_mnemonic(phrase,
+chain)` and `KeyHandle.software_export(handle)` are read as `node eth =
+rpc(url)`, `entropy hardware`, `derive(phrase, chain)` and
+`software_export(handle)`, in French (`Nœud`, `SourceEntropie`,
+`Portefeuille.depuis_mnémonique`) and Arabic (`عقدة`, `مصدر_العشوائية`,
+`محفظة.من_عبارة`) too. `uol ast` cannot tell the spellings apart and `uol fmt`
+prints the canonical one (`examples/dotted.uol`). Any other `x.f(...)` is
+refused: UOL has no method calls.
+
+Besides `Int`, `Float`, `Str`, `Bool`, `List`, `Map` and `Node`, five declared
+types are checked with their contents: `Hash` and `GenesisHash` (32 bytes of
+hex), `Finality` (`pending`, `confirmed(n)`, `safe`, `finalized`,
+`unfinalized`, `rooted`), `Network` (`mainnet`, `testnet`, `regtest`, `devnet`
+or a network a chain names, such as `amoy`) and `Amount` (an Int that is not
+negative, or digits with at most one point; never a Float). A wrong value is
+`UOL-TYPE-003` (`examples/typed_values.uol`).
+
 A node may declare what a program is allowed to ask it, and a run may be
 read-only:
 

@@ -963,6 +963,18 @@ fn cmd_keywords() -> Result<(), String> {
     for (canon, forms) in uol_core::keyword::builtin_table() {
         println!("{:<18}  {}", canon, forms.join("  "));
     }
+    println!();
+    println!("dotted type         surface forms (sugar: uol fmt prints the canonical form)");
+    for (canon, forms) in uol_core::keyword::dotted_type_table() {
+        let mut forms = forms.clone();
+        if canon == "NODE" {
+            forms.push("(every spelling of node)");
+        }
+        println!("{:<18}  {}", canon, forms.join("  "));
+    }
+    for (ty, method, forms) in uol_core::keyword::dotted_method_table() {
+        println!("{:<18}  {}", format!("{}.{}", ty, method), forms.join("  "));
+    }
     Ok(())
 }
 
