@@ -22,6 +22,7 @@ compiler enforces the mode rather than trusting the program.
 | build one | `uol build file.uol --target js\|wasm\|c\|rust` - Rust covers the whole fragment with no chain and JavaScript nearly all of it; C covers numbers, strings, lists, loops and printing; WebAssembly covers integers, booleans and functions of them |
 | call it from another language | Python, JavaScript and Go bindings over the C ABI |
 | read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
+| browse what it reads | `uol explorer file.uol` - an explorerlab configuration that reads exactly the nodes the program declares, with no key and no credential in it |
 | sign and send | EVM EIP-1559, Bitcoin P2WPKH, Solana transfer - each proven by a real node accepting the transaction |
 | trust an address | every address decoded in full before it is signed or read: checksum, network, type (`UOL-ADDR-*`) |
 | prove a program | `uol certify` / `uol verify` over the arithmetic fragment, with Farkas certificates |
@@ -29,12 +30,12 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace, or breakpoints and stepping with `--break`), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 134 Rust tests, 8 ABI
-tests and 801 Python tests; `python tools/counts.py --check` compares that
+tests and 808 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 326 of them, each with a code
+Refusals are the design, not the gaps. There are 329 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 

@@ -4732,3 +4732,37 @@ Tests: `tests/test_crypto.py` checks the default path and the published
 testnet vector on each network, the e2e demo prints the new regtest address,
 and `examples/psbt.uol` now spends from it.
 
+## 126. `uol explorer`: the explorer of a program is explorerlab, pointed at its nodes
+
+The specification asks for an explorer generated from `.uol`. explorerlab is
+already a block explorer that reads only from the nodes its configuration
+names, on the same eleven chains, and holds no key. Simo chose on 27 December
+2026 to link UOL to explorerlab first, read-only, and to leave walletlab alone.
+
+`uol explorer prog.uol [--out PATH]` writes an explorerlab configuration from
+the program's `node` declarations, and nothing else: each node becomes the
+explorerlab network of its family (`btc` is `bitcoin`, `sol` is `solana`), its
+URLs then its `fallback` become that network's endpoints, in order, and the
+`networks` list holds exactly those networks. `explorerlab serve --config PATH`
+then shows the chains the program reads, from the nodes it trusts.
+
+The file names the program it came from (`generated_by`: the file name and the
+SHA-256 of its source) and, for each network, the UOL node and chain it came
+from. It holds no key, no phrase and no credential: explorerlab reads its node
+credentials from its own environment, as `uol run` reads `UOL_RPC_AUTH`, and
+the tests check that no example's configuration has a word of one.
+
+Refusals, in a new group explained in French and Arabic:
+
+- `UOL-EXPL-001`: the program declares no node.
+- `UOL-EXPL-002`: a node is on a chain explorerlab does not read (none of
+  UOL's eleven families is, today; the check is there for the next one).
+- `UOL-EXPL-003`: two nodes are on one explorerlab network, such as Sepolia and
+  a devnet; explorerlab shows one node set per network, so the second is
+  refused by line rather than dropped.
+
+What it is not: the network a node declares is not passed on, because
+explorerlab asks the node itself what it is, and a mismatch between the two is
+for `uol doctor`; and explorerlab's pages are its own, not pages UOL generates.
+The wallet UI half of Phase 2 is still missing.
+

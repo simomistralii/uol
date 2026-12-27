@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-326 codes in 55 groups.
+329 codes in 56 groups.
 
 ## ABI
 
@@ -170,6 +170,14 @@ raises, both fail the build.
 | `UOL-ENTROPY-001` | this program generates key material without declaring an entropy source | `crates/uol-core/src/interp.rs` |
 | `UOL-ENTROPY-002` | deterministic entropy must be marked @test-only | `crates/uol-core/src/sema.rs` |
 | `UOL-ENTROPY-003` | unknown entropy source {:?} | `crates/uol-core/src/sema.rs` |
+
+## EXPL
+
+| code | message | raised in |
+| --- | --- | --- |
+| `UOL-EXPL-001` | this program declares no node, so there is nothing for an explorer to read | `crates/uol-core/src/explorer.rs` |
+| `UOL-EXPL-002` | node {} is on {:?}, a chain explorerlab does not read | `crates/uol-core/src/explorer.rs` |
+| `UOL-EXPL-003` | nodes {} (line {}) and {} are both {}; explorerlab shows one node set per network | `crates/uol-core/src/explorer.rs` |
 
 ## FEE
 

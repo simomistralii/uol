@@ -15,6 +15,7 @@ uol - Universal One Language (Phase 1)
   uol check <file.uol>    parse and run the semantic checks, execute nothing
   uol ast <file.uol>      print the canonical AST as JSON
   uol describe <file.uol> print the AI-facing description of the program
+  uol explorer <file.uol> [--out PATH]   an explorerlab config that reads only the nodes the program declares
   uol tokens <file.uol>   print the token stream (proves the lexer is language-blind)
   uol keywords            print the keyword table in every supported language
   uol doctor              [--nodes nodes.toml] ask each configured node what it is
@@ -94,6 +95,7 @@ fn real_main() -> ExitCode {
         "check" => cmd_check(rest),
         "ast" => cmd_ast(rest),
         "describe" => cmd_describe(rest),
+        "explorer" => cmd_explorer(rest),
         "tokens" => cmd_tokens(rest),
         "keywords" => cmd_keywords(),
         "doctor" => cmd_doctor(rest),
@@ -887,6 +889,27 @@ fn cmd_describe(args: &[String]) -> Result<(), String> {
     println!();
     println!("## canonical AST");
     println!("{}", serde_json::to_string(&program.to_json()).unwrap());
+    Ok(())
+}
+
+/// `uol explorer`: an explorerlab configuration that reads exactly the nodes the
+/// program declares. explorerlab holds no key; the file holds no credential.
+fn cmd_explorer(args: &[String]) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    let source = positional(args).ok_or_else(|| "usage: uol explorer <file.uol> [--out PATH]".to_string())?;
+    let src = std::fs::read_to_string(&source).map_err(|e| format!("{}: {}", source, e))?;
+    let (program, _report) = analyze(&src).map_err(|d| d.to_string())?;
+    let digest: String = Sha256::digest(src.as_bytes()).iter().map(|b| format!("{:02x}", b)).collect();
+    let name = std::path::Path::new(&source).file_name().and_then(|n| n.to_str()).unwrap_or(&source).to_string();
+    let config = uol_core::explorer::config(&program, &name, &digest).map_err(|d| d.to_string())?;
+    let text = serde_json::to_string_pretty(&config).unwrap() + "\n";
+    match flag_value(args, "--out") {
+        Some(path) => {
+            std::fs::write(&path, &text).map_err(|e| format!("{}: {}", path, e))?;
+            eprintln!("wrote {}: explorerlab serve --config {}", path, path);
+        }
+        None => print!("{}", text),
+    }
     Ok(())
 }
 
