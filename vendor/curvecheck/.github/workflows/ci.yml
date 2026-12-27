@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Unit, regression, README and end-to-end tests
+        run: python -m pytest --cov=curvecheck --cov-report=term-missing --cov-fail-under=90
+      - name: Lint
+        run: ruff check src tests tools
+      - name: Types
+        run: mypy
+
+  vectors:
+    name: published answers, offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: curvecheck selftest
+        run: python -m curvecheck selftest
+
+  reproducible:
+    name: the report, docs and figures regenerate byte for byte
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Generate the report twice and compare
+        run: |
+          python -m curvecheck report > "$RUNNER_TEMP/first.txt"
+          PYTHONHASHSEED=12345 python -m curvecheck report > "$RUNNER_TEMP/second.txt"
+          cmp "$RUNNER_TEMP/first.txt" "$RUNNER_TEMP/second.txt"
+          python -m curvecheck report --json > "$RUNNER_TEMP/first.json"
+          PYTHONHASHSEED=12345 python -m curvecheck report --json > "$RUNNER_TEMP/second.json"
+          cmp "$RUNNER_TEMP/first.json" "$RUNNER_TEMP/second.json"
+          echo "the report is deterministic"
+      - name: The generated docs are current
+        run: python tools/generate_docs.py --check
+      - name: The figures are current
+        run: python tools/figures.py --check
+
+  build:
+    name: package builds, and the wheel passes end to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Install the wheel in a clean environment and run it from outside the checkout
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          "$RUNNER_TEMP/wheel-env/bin/pip" install "$GITHUB_WORKSPACE"/dist/*.whl
+          cd "$RUNNER_TEMP"
+          bin="$RUNNER_TEMP/wheel-env/bin"
+          "$bin/curvecheck" --version
+          "$bin/curvecheck" selftest
+          "$bin/python" -m curvecheck report --json > report.json
+          "$bin/python" -c "import json; d=json.load(open('report.json')); assert len(d['curves']) == 6; print(len(d['curves']), 'curves')"
+          # Bad input must be an error message and exit 2, never a traceback.
+          if "$bin/curvecheck" curve P-999 2> err.txt; then exit 1; fi
+          grep -q "unknown curve" err.txt
+          if grep -q Traceback err.txt; then exit 1; fi
+      - name: End-to-end tests against the installed wheel
+        run: |
+          "$RUNNER_TEMP/wheel-env/bin/pip" install pytest
+          cd "$RUNNER_TEMP"
+          # CURVECHECK_E2E_INSTALLED makes the suite fail if it imported this
+          # checkout instead of the wheel, so a pass here is a pass for what users install.
+          CURVECHECK_E2E_INSTALLED=1 "$RUNNER_TEMP/wheel-env/bin/pytest" -q -p no:cacheprovider \
+            "$GITHUB_WORKSPACE/tests/test_e2e.py"

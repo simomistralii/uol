@@ -2,7 +2,8 @@
 """Generate a deterministic SBOM for this repository.
 
 Components: the Rust crates in Cargo.lock, the Python packages pinned in
-requirements.lock, the toolchain versions, and the source files that matter with
+requirements.lock, the labs vendored under vendor/ at the commit vendor/VENDOR.md
+pins, the toolchain versions, and the source files that matter with
 their SHA-256. Output is sorted, so two runs on the same tree produce identical
 bytes and CI can diff them.
 """
@@ -10,6 +11,7 @@ bytes and CI can diff them.
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -57,6 +59,33 @@ def python_components():
     return out
 
 
+def vendored_components():
+    """The labs under vendor/, each at the commit vendor/VENDOR.md pins.
+
+    They are part of what UOL runs (the mesh, the registry, the indexer, the
+    curve audit), so an SBOM that listed only installed packages would leave out
+    code that runs on every machine.
+    """
+    out = []
+    table = os.path.join(ROOT, "vendor", "VENDOR.md")
+    if not os.path.exists(table):
+        return out
+    row = re.compile(r"^\| `([^`/]+)/` \| (\S+) \| `([0-9a-f]{7,40})` \| ([^|]+) \|", re.M)
+    with open(table, encoding="utf-8") as fh:
+        rows = row.findall(fh.read())
+    for directory, repository, commit, licence in rows:
+        version = None
+        pyproject = os.path.join(ROOT, "vendor", directory, "pyproject.toml")
+        if os.path.exists(pyproject):
+            with open(pyproject, encoding="utf-8") as fh:
+                found = re.search(r'^version = "([^"]+)"', fh.read(), re.M)
+            version = found.group(1) if found else None
+        out.append({"type": "library", "name": directory, "version": version, "ecosystem": "vendored",
+                    "commit": commit, "repository": repository, "license": licence.strip(),
+                    "path": "vendor/%s" % directory})
+    return out
+
+
 def toolchain():
     info = {}
     try:
@@ -77,7 +106,7 @@ def main():
                 continue
             full = os.path.join(dirpath, name)
             files.append({"path": os.path.relpath(full, ROOT), "sha256": sha256(full)})
-    components = sorted(rust_components() + python_components(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or ""))
+    components = sorted(rust_components() + python_components() + vendored_components(), key=lambda c: (c["ecosystem"], c["name"], c["version"] or ""))
     sbom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",

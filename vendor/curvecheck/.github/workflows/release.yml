@@ -1,0 +1,67 @@
+name: release
+
+# Publishes curvecheck to PyPI when a GitHub release is published.
+#
+# The upload authenticates with the repository secret PYPI_API_TOKEN, a PyPI API
+# token scoped to the curvecheck project. The secret is referenced only here, in the
+# publish step's env, and never printed: twine reads it from the environment and
+# the log shows only the upload result.
+#
+# Run it by hand (workflow_dispatch) to build and check the package without
+# publishing anything: the publish step runs only for a release.
+#
+# Prepare the version with `python tools/bump.py X.Y.Z`, which writes pyproject,
+# the package, the CHANGELOG and the figures in one commit, so the two checks
+# below have nothing to catch on a well-prepared release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/p/curvecheck
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install build twine
+      - run: pip install -e ".[dev]"
+      - name: The generated figures match the code
+        run: python tools/figures.py --check
+      - name: The release tag, pyproject.toml, curvecheck.__version__ and the CHANGELOG agree
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'CHECK'
+          import os, pathlib, re, sys
+          tag = os.environ["RELEASE_TAG"].lstrip("v")
+          pyproject = re.search(r'^version = "([^"]+)"', pathlib.Path("pyproject.toml").read_text(), re.M).group(1)
+          package = re.search(r'^__version__ = "([^"]+)"', pathlib.Path("src/curvecheck/__init__.py").read_text(), re.M).group(1)
+          heading = re.search(r'^## \[?([0-9][^\s\]]*)', pathlib.Path("CHANGELOG.md").read_text(), re.M).group(1)
+          print("tag", tag, "pyproject", pyproject, "package", package, "changelog", heading)
+          if not tag == pyproject == package == heading:
+              sys.exit("release version mismatch")
+          CHECK
+      - run: python -m build
+      - run: python -m twine check dist/*
+      - name: Publish to PyPI
+        if: github.event_name == 'release'
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
+        run: python -m twine upload --skip-existing dist/*

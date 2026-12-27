@@ -1,0 +1,36 @@
+name: Wrong number or verdict
+description: A derivation, criterion, cost or cited value that does not match its source.
+labels: [correctness]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the most serious kind of bug this project can have, because a reader may act on it.
+        Please name the source the right value comes from.
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The exact `curvecheck ...` command.
+      placeholder: curvecheck curve P-521 --json
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What curvecheck printed
+      render: console
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should print, and where that value comes from
+      description: A standard (document and section), SafeCurves, or an independent computation (tool and version).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `curvecheck --version` and `python --version`.

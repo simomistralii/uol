@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security policy
+    url: https://github.com/simomistralii/curvecheck/blob/main/SECURITY.md
+    about: What to report here, and what to report to a curve's standards body instead.

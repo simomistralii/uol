@@ -17,7 +17,8 @@ Last updated with the addendum of 20 December 2026.
 - **Labs**: `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab`
   and `pcc-lab` wired through `requirements.lock`; derivation runs through
   `hd-wallet-lab` with a built-in cross-check that treats disagreement as an
-  error. `curvecheck` is not published on PyPI, so the curve audit stays local.
+  error. `curvecheck` is vendored, and the curve audit runs through it beside
+  the built-in checks, a disagreement being `UOL-AUDIT-001`.
 - **Phase 2, EVM**: EIP-1559 construction and broadcast, proven against anvil
   (accepted, mined, receipt read back). Mainnet refused by chain id.
 - **Phase 2, Solana**: single-signer transfer, proven on a real validator.

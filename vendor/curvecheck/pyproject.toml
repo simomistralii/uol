@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "curvecheck"
+version = "0.1.1"
+description = "Curve forensics: verify that elliptic-curve parameters follow from their seeds, run the SafeCurves criteria, and publish a verdict per curve."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Simo Ka" }]
+keywords = [
+  "elliptic-curves",
+  "cryptography",
+  "safecurves",
+  "seed-rigidity",
+  "ecdlp",
+  "p-521",
+  "secp256k1",
+  "curve25519",
+  "ed25519",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security :: Cryptography",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov", "ruff", "mypy"]
+
+[project.scripts]
+curvecheck = "curvecheck.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/simomistralii/curvecheck"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["E501"]
+# SVG markup is easier to read on one line than split mid-attribute.
+"tools/figures.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/curvecheck"]
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true

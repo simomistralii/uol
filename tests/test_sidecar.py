@@ -376,7 +376,7 @@ class ProvenanceDoc(unittest.TestCase):
     def test_every_component_pin_matches_the_vendor_file(self):
         import re
         pins = set(re.findall(r"`([0-9a-f]{40}|[0-9a-f]{8})`", self.vendor))
-        for name in ("rpc-mesh", "registry-lab", "indexer-lab"):
+        for name in ("rpc-mesh", "registry-lab", "indexer-lab", "curvecheck"):
             row = next((line for line in self.doc.splitlines() if "| `%s` |" % name in line), None)
             self.assertIsNotNone(row, "%s has no row in docs/PROVENANCE.md" % name)
             pin = re.search(r"`([0-9a-f]{8,40})`", row).group(1)
