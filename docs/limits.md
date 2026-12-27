@@ -273,8 +273,18 @@ Read this before believing anything above.
   cross-check against hd-wallet-lab does not run for it, and
   `UOL_SIGNER=python` keeps the old path on purpose (`docs/deviations.md`
   section 76). Every copy it frees is wiped first, and on Linux the process
-  writes no core file and no other process can read it, but its memory is not
-  locked, so a live copy can reach swap (section 81).
+  writes no core file and no other process can read it (section 81). Only the
+  seeds and FROST shares the signer keeps under a handle are in locked memory,
+  out of swap and out of core files (section 129): the phrase itself, and the
+  working copies made during one derivation or signature, are not locked, so a
+  live copy can still reach swap.
+- **Locked memory depends on the locked-memory limit, and on Linux.** The
+  signer's pool is 40 KiB. Where `RLIMIT_MEMLOCK` (`ulimit -l`) is smaller, or
+  off Linux, it is not locked: one warning on stderr, and `uol doctor` and
+  `uol run --json` (`locked_memory`) say so, but the program still runs unless
+  `--require-locked-memory` or `UOL_REQUIRE_MLOCK=1` asks for the refusal
+  (`UOL-KEY-017`). Locked pages still reach a hibernation image, and a virtual
+  machine's host can swap them (`docs/deviations.md` section 129).
 - **Approvals are found in a window of blocks too, and the check before
   signing reads calldata only.** `approvals` lists what is still in force among
   the approvals emitted in up to 10,000 blocks. The check refuses an unlimited
@@ -421,8 +431,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 825 Python tests: the demo in three languages, the chain table, the
-- 825 Python tests: the demo in three languages, the chain table, the
+- 830 Python tests: the demo in three languages, the chain table, the
+- 830 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

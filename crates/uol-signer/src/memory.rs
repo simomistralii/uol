@@ -14,6 +14,9 @@
 //! [`harden`] keeps the live ones out of reach of the rest of the machine on
 //! Linux: no core file is written, and no other process of the same user
 //! (a debugger included) may read this one's memory.
+//!
+//! [`crate::locked`] keeps the seeds and shares the signer holds under a
+//! handle out of swap and out of core files, in locked pages.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 

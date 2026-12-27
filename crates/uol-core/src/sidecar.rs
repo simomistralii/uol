@@ -95,8 +95,12 @@ impl Sidecar {
             return Ok(json!({ "seed": h }));
         }
         let seed = uol_signer::bip39_seed(phrase, "");
-        let handle = uol_signer::open_seed(seed)
-            .map_err(|e| Diagnostic::new("UOL-KEY-012", format!("uol-signer refused: {}", e), 0, 0))?;
+        let handle = uol_signer::open_seed(seed).map_err(|e| match e.strip_prefix("UOL-KEY-017: ") {
+            // UOL_REQUIRE_MLOCK=1 and the seed would sit in memory that is not locked
+            Some(why) => Diagnostic::new("UOL-KEY-017", format!("the signer holds no seed: {}", why), 0, 0)
+                .with_hint("raise the locked-memory limit (ulimit -l, or LimitMEMLOCK= in a systemd unit), or run without --require-locked-memory"),
+            None => Diagnostic::new("UOL-KEY-012", format!("uol-signer refused: {}", e), 0, 0),
+        })?;
         self.seeds.push((key, handle.clone()));
         Ok(json!({ "seed": handle }))
     }

@@ -88,6 +88,17 @@
 
 ### Added
 
+- **The seeds and shares the signer keeps are in locked memory.** On Linux,
+  each open seed and each FROST signing share now lives in one 40 KiB pool
+  that is mapped on its own, locked with `mlock` (never written to swap) and
+  marked `MADV_DONTDUMP` (left out of core files); a slot is wiped before it is
+  given back. Where `RLIMIT_MEMLOCK` is too small, or off Linux, the pool is
+  reported as not locked, never claimed: one warning on stderr, a first line in
+  `uol doctor`, `locked_memory` in `uol run --json` and in the signer's
+  `version`. `uol run --require-locked-memory` or `UOL_REQUIRE_MLOCK=1`
+  refuses to sign without it (`UOL-KEY-017`). The working copies made during
+  one operation and the phrase in the program are still not locked
+  (`docs/deviations.md` section 129).
 - **Messages between agents, and a bounded, deterministic schedule.**
   `send(agent, value)` (`envoyer`, `أرسل`) puts a plain value in another
   agent's mailbox, or the program's (`"program"`), and `receive()`

@@ -18,7 +18,7 @@ uol - Universal One Language (Phase 1)
   uol explorer <file.uol> [--out PATH]   an explorerlab config that reads only the nodes the program declares
   uol tokens <file.uol>   print the token stream (proves the lexer is language-blind)
   uol keywords            print the keyword table in every supported language
-  uol doctor              [--nodes nodes.toml] ask each configured node what it is
+  uol doctor              [--nodes nodes.toml] say whether secret memory is locked, ask each node what it is
   uol audit verify <file> recompute a hash-chained audit log and report the first break
   uol certify <file.uol> [--out proof.json]   certify the arithmetic fragment with pcc-lab
   uol verify <proof.json> [--source file.uol] re-check a certificate independently
@@ -46,6 +46,7 @@ Flags that exist as refusals, not features: --fuzz.
 --locale en|fr|ar adds, under a refusal, what it means in French or Arabic.
 --require-proof refuses a program without a current certificate.
 --airgap is real: it refuses every node call.
+--require-locked-memory (or UOL_REQUIRE_MLOCK=1) refuses to sign unless seeds and shares are in locked memory.
 Exit codes: 0 ok, 1 program error, 2 usage error.";
 
 // every freed block is wiped before it goes back to the allocator, so a
@@ -787,9 +788,15 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     if has_flag(args, "--airgap") {
         std::env::set_var("UOL_AIRGAP", "1");
     }
+    if has_flag(args, "--require-locked-memory") {
+        std::env::set_var(uol_signer::locked::REQUIRE_ENV, "1");
+    }
     let src = read_source(args)?;
     let config = load_nodes(args)?;
     let (program, _report) = analyze(&src).map_err(|d| d.to_string())?;
+    if program.mode.as_deref() == Some("sign") {
+        require_locked_memory()?;
+    }
     let language = flag_value(args, "--lang").unwrap_or_else(|| "auto".to_string());
     let detected = if language == "auto" { detect_language(&src) } else { language.as_str() };
     let path = sidecar_path(args)?;
@@ -835,6 +842,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             "sidecar": script,
             "output": interp.output,
             "agents": agents,
+            "locked_memory": uol_signer::locked::status().to_json(),
         });
         println!("{}", serde_json::to_string_pretty(&payload).unwrap());
     } else {
@@ -1251,7 +1259,26 @@ fn cmd_psbt(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// With `--require-locked-memory` or `UOL_REQUIRE_MLOCK=1`, a program that
+/// signs does not start unless the memory for seeds and shares is locked.
+fn require_locked_memory() -> Result<(), String> {
+    if !uol_signer::locked::required() {
+        return Ok(());
+    }
+    let st = uol_signer::locked::status();
+    if st.locked {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: refusing to start signing: locked memory is required, and the memory for seeds and shares could not be locked ({})\n  hint: raise the locked-memory limit (ulimit -l, or LimitMEMLOCK= in a systemd unit), or run without --require-locked-memory",
+        uol_signer::locked::REFUSAL,
+        st.detail
+    ))
+}
+
 fn cmd_doctor(args: &[String]) -> Result<(), String> {
+    // this process first: whether the secrets the signer keeps stay out of swap
+    println!("{}", uol_signer::locked::status().line());
     let config = load_nodes(args)?;
     if config.is_empty() {
         return Err("no nodes configured; pass --nodes nodes.toml".to_string());

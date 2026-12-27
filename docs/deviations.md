@@ -2942,6 +2942,7 @@ memory for as long as the program holds it, and the Python sidecar, which no
 longer sees a phrase (section 76), is not hardened in this way. Memory is not
 locked, so a live block can still be written to swap. Wiping every block costs a
 little time on each free. macOS and Windows get the wipe but not the hardening.
+(Section 129 now locks the seeds and shares the signer keeps.)
 
 ## 82. Animated QR codes: multi-part URs, with the fountain code of BCR-2020-005
 
@@ -5010,3 +5011,85 @@ refuses all three builtins, as it refuses `spawn` (`UOL-RPC-022`). The
 compiled targets refuse `send`, `receive` and `schedule` with
 `UOL-CODEGEN-003`, as they refuse `plan`, `act` and an agent. And an agent
 still writes no code (section 105).
+
+## 129. The seeds and shares the signer keeps are in locked memory
+
+**What the specification asks.** Secrets wiped from memory after use and kept
+from the rest of the machine (requirement 13); `progress.md` listed "locked
+memory" as missing from phase 3. Section 81 wiped every freed block and kept
+the live ones from other processes, and said what was left: memory is not
+locked, so a live block can be written to swap.
+
+**What this build does.** The secrets that live longest in `uol-signer` are
+the ones it keeps under a handle: the 64-byte seed of each open phrase (section
+69) and each FROST signing share read from its file (section 87), held from the
+moment they are opened until they are closed or the run ends. They now live in
+one pool (`crates/uol-signer/src/locked.rs`):
+
+- 640 slots of 64 bytes, one per secret, room for every seed and every share
+  the signer may keep open at once (256 of each) and 128 to spare: 40 KiB,
+  rounded up to whole pages;
+- mapped on its own (`mmap`), so no other data shares its pages, locked
+  (`mlock`), so the kernel never writes them to swap, and marked
+  `MADV_DONTDUMP`, so a core file leaves them out even where the core-file
+  limit could not be set to zero;
+- mapped and locked once, at the first secret it holds, and never unmapped. A
+  pool, rather than one lock per allocation, because several small secrets
+  share a page and per-page lock counts are easy to get wrong; a pool locks
+  each page once and never unlocks it.
+
+A slot is owned by one `Locked<N>` value, which reads as `[u8; N]`, cannot be
+cloned, and wipes the whole slot (with the same volatile writes as section 81)
+before the slot is given back. `open_seed` and `load_share` copy the secret into
+a slot and drop the copy they were given, which `Zeroizing` wipes.
+
+**When locking fails.** `mlock` is refused when `RLIMIT_MEMLOCK` is smaller
+than the pool (`ulimit -l`; many systems allow 64 KiB or 8 MiB, root with
+`CAP_IPC_LOCK` any amount), or by the system. The pool is then still mapped on
+its own and still left out of core files, but it is never claimed as locked:
+
+- the first secret placed in it prints one warning on stderr, naming the size,
+  the error and the limit;
+- `uol doctor` prints `locked memory: yes, ...` or `locked memory: no (why)` as
+  its first line, `uol run --json` carries `locked_memory` (`locked`,
+  `no_dump`, `bytes`, `in_use`, `required`, `detail`), and so does the signer's
+  `version` answer;
+- by default the program still runs: a machine with a small limit still signs,
+  and says so;
+- with `uol run --require-locked-memory`, or `UOL_REQUIRE_MLOCK=1` for any
+  process that holds the signer, a program in `mode sign` is refused before it
+  runs, and no seed or share is placed in memory that is not locked:
+  `UOL-KEY-017`, explained in French and Arabic as every `KEY` code is. A
+  program that holds no secret runs as before.
+
+**Off Linux.** The pool is heap memory and is reported as not locked ("memory
+locking is implemented on Linux only"); the strict mode refuses there.
+
+**The proofs.** In `uol-signer`'s own tests: the pool's mapping in
+`/proc/self/smaps` has every page counted under `Locked:` and the flags `lo`
+(locked) and `dd` (not dumped), and `VmLck` counts it, whenever the limit allows
+the pool; a secret reads back, and its slot is all zero once it is dropped; and
+the test binary runs itself again as a child under a one-page limit, without
+`CAP_IPC_LOCK` (dropped from the bounding set, so root cannot lock past the
+limit), where the pool reports `mlock refused 40960 bytes ... RLIMIT_MEMLOCK is
+4096 bytes`, the strict mode refuses to open a seed with `UOL-KEY-017`, the
+lenient mode opens one and signs with it, and the warning is printed once. From
+outside (`tests/test_locked_memory.py`): a signing program runs with
+`locked_memory.locked` true and no warning, `uol doctor` and the signer say so,
+and under the same one-page limit the program still signs with one warning and
+`locked: false`, while `--require-locked-memory` and `UOL_REQUIRE_MLOCK=1` refuse
+it with `UOL-KEY-017` before anything is derived, and a read program still
+runs.
+
+**What it is not.** Only the seeds and shares kept under a handle are locked.
+The working copies made during one derivation or one signature (a derived
+private key, an HMAC state, a secret nonce opened from its seal, the scalar
+inside `k256`) live on the stack or the heap for that operation; they are wiped
+(`Zeroizing`, section 81) but not locked. A phrase the program holds is a string
+in the interpreter's heap until the run ends (section 76), and so is a phrase
+in a request line: wiped when freed, not locked. The Python sidecar's memory is
+not locked, and it never sees a phrase or a seed in `uol run`, but it does on
+the reference path (`UOL_SIGNER=python`). Locked pages still go into a
+hibernation image, and a virtual machine's memory can be swapped by its host;
+neither is in a process's reach. macOS, Windows and Linux on other
+architectures get the pool unlocked, and say so.
