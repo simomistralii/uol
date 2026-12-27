@@ -37,6 +37,21 @@ Read this before believing anything above.
   written in. The canonical AST stays language-free, so `uol ast` still prints
   the same JSON for all three. `--lang en` is there when you want to translate a
   file to the English surface on purpose.
+- **Dotted constructors are sugar, not methods.** `Node.rpc(url)`,
+  `EntropySource.hardware()`, `Wallet.from_mnemonic(...)` and
+  `KeyHandle.software_export(...)` are read as their canonical spellings and
+  `uol fmt` prints the canonical one, so a file written with them comes back
+  without them. They stand only where the canonical form stands (`Node.rpc`
+  declares a node, an entropy source is a statement); there are no other
+  methods, and `x.f(...)` is refused (`UOL-PARSE-007`, `UOL-PARSE-014`).
+- **Most of the specification's type names are still refusals.** `Hash`,
+  `GenesisHash`, `Finality`, `Network` and `Amount` are checked with their
+  contents; `Address`, `Signature`, `PublicKey` and the other nominal types
+  name what a value is for and are checked by the builtins that take them, not
+  where they are bound (a declared `Address` has no chain to check it for); and
+  `ChainId`, `FeeRate`, `PSBT`, `ZKProof` and the rest of the owner's list are
+  `UOL-TYPE-002`. C and WebAssembly refuse a program that declares one of the
+  five (deviations section 132).
 - **What is next, and why.** [`roadmap.md`](roadmap.md) lists the decided pieces
   of work with their reasons; the signing path in C is first.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
@@ -431,7 +446,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 158 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 165 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -445,8 +460,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 847 Python tests: the demo in three languages, the chain table, the
-- 847 Python tests: the demo in three languages, the chain table, the
+- 855 Python tests: the demo in three languages, the chain table, the
+- 855 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

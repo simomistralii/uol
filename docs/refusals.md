@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-344 codes in 56 groups.
+345 codes in 56 groups.
 
 ## ABI
 
@@ -370,6 +370,7 @@ raises, both fail the build.
 | `UOL-PARSE-011` | an annotation must precede let or fn, found {} | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-012` | expected a positive step budget, found {} | `crates/uol-core/src/parser.rs` |
 | `UOL-PARSE-013` | this is nested more than {} deep | `crates/uol-core/src/parser.rs` |
+| `UOL-PARSE-014` | _(message assembled at run time)_ | `crates/uol-core/src/parser.rs` |
 
 ## PATCH
 

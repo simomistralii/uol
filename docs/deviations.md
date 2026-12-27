@@ -95,7 +95,9 @@ interpreter is the only execution path.
 `postfix` calls resolve a plain identifier: `derive(...)`, `myfn(...)`. Calling a
 value returned by an expression (`get_wallet().address(...)`) is rejected with
 `UOL-PARSE-007` and a hint. Method-call syntax needs a receiver model that the
-Phase 1 type system does not have.
+Phase 1 type system does not have. The specification's dotted constructors
+(`Node.rpc(url)`, `Wallet.from_mnemonic(...)`) are not method calls: they are
+sugar the parser rewrites into the canonical spelling (section 132).
 
 ## 6. Keywords are reserved in every language simultaneously
 
@@ -111,6 +113,9 @@ binding time. Nominal crypto types (`Mnemonic`, `Signature`, `Address`, ...) are
 accepted as annotations but not enforced at runtime, because a nominal type is a
 claim about provenance, not representation. The real enforcement for those is
 the security pass (`UOL-SEC-002`), not the type checker.
+Five types whose representation needs no chain to check (`Hash`,
+`GenesisHash`, `Finality`, `Network`, `Amount`) are enforced with their
+contents since section 132.
 
 ## 8. The end-to-end demo runs against a stub node
 
@@ -139,7 +144,9 @@ tested. Every example declares one, including the deliberately broken ones.
 `PSBT`, `KeyHandle`, `Finality`, `ZKProof`, `SBOM` and the rest of the owner's
 list are recognised by the type checker and refused with `UOL-TYPE-002` rather
 than failing to parse. That is a documented refusal, not an implementation: the
-README and ROADMAP say which of them do anything yet (none, at this commit).
+README and ROADMAP say which of them do anything yet (none, at this commit). Since then `KeyHandle` became a
+value (section 15), and `Finality`, `Network` and `GenesisHash` became checked
+types (section 132).
 
 ## 12. `@secret`: what is enforced, and what is not
 
@@ -5503,3 +5510,118 @@ that failed before it.
   checked on such sources.
 - *The Python sidecar's parsers* are not in it; `fuzz/parsers.py` covers them,
   blind.
+
+## 132. Dotted constructors are sugar, and five declared types check their contents
+
+**What the specification asks.** Its examples write `Node.rpc(url)`,
+`EntropySource.hardware()`, `EntropySource.seed_file(path)`,
+`EntropySource.deterministic(seed)`, `Wallet.from_mnemonic(...)` and
+`sign(KeyHandle.software_export())`, while its grammar has no method calls
+(issue #6, listed under "Contradicts itself" in `progress.md`). Specification
+v1.1 §3 settles it: the canonical spellings are the ones the grammar has, and
+the dotted constructors are sugar for them. Requirement 3 also lists typed
+values; this build had six value types checked and every other name either
+nominal (`Address`, accepted, not checked) or a documented refusal
+(`UOL-TYPE-002`).
+
+**The sugar.** The parser rewrites each dotted form into the canonical one
+before anything else sees it, so there is no new path in the checks, the
+interpreter or a backend, and `uol ast` prints the same bytes for both
+spellings:
+
+| dotted | where it stands | canonical AST of |
+| --- | --- | --- |
+| `node eth = Node.rpc(url) chain ... network ... fallback [...] allow ...` | a node declaration | `node eth = rpc(url) ...`, the clauses in any order |
+| `let eth = Node.rpc(url) ...`, `let eth: Node = Node.rpc(url) ...` | a statement | the same node declaration |
+| `EntropySource.hardware()`, `.seed_file("path")`, `.deterministic("seed")` | a statement of its own, `@test-only` before it if it needs one, or after `entropy` | `entropy hardware`, `entropy seed_file("path")`, `@test-only entropy deterministic("seed")` |
+| `Wallet.from_mnemonic(phrase, chain[, path])` | an expression | `derive(phrase, chain[, path])` |
+| `KeyHandle.software_export(handle)` | an expression | `software_export(handle)`, refused by `uol check` as before (`UOL-KEY-002`) |
+
+An entropy source's method is its kind, so `EntropySource.quantum()` is
+`entropy quantum` and is refused by the same check (`UOL-ENTROPY-003`). The
+specification's `KeyHandle.software_export()` passes no handle; written that
+way it is refused for its arity, as `software_export()` is.
+
+**Three languages.** Type names are English in every language (`Int`,
+`Address`), and the dotted types keep their English names everywhere; each
+also has a French and an Arabic name, like a keyword. `Node` is also every
+spelling of the `node` keyword, which the lexer already reads as that keyword,
+so `عقدة.rpc(...)` and `nœud.rpc(...)` are `Node.rpc(...)`. `rpc` stays `rpc`, and
+the entropy kinds stay English, as they are in `entropie hardware`.
+`from_mnemonic` and `software_export` take the builtins' own spellings. `uol
+keywords` lists them.
+
+| type | English | French | Arabic |
+| --- | --- | --- | --- |
+| node | `Node` | `Nœud`, `Noeud` (and `nœud`) | `عقدة` (the keyword) |
+| entropy source | `EntropySource` | `SourceEntropie` | `مصدر_العشوائية` |
+| wallet | `Wallet` | `Portefeuille` | `محفظة` |
+| key handle | `KeyHandle` | `PorteClé`, `PorteCle` | `مقبض_مفتاح` |
+| `from_mnemonic` | `from_mnemonic` | `depuis_mnémonique`, `depuis_mnemonique` | `من_عبارة` |
+| `software_export` | `software_export` | `export_logiciel` | `تصدير_برمجي` |
+
+**What is refused.** Only `Type . method (` is read as sugar, so a field access
+(`m.f`, `Wallet.x` on a map named `Wallet`) is what it was. A dotted type with a
+method it does not have (`Wallet.generate(12)`, `Node.local(...)`), and a
+constructor where its canonical form cannot stand (`print(Node.rpc(...))`, a
+`Node.rpc` with no name, `let s = EntropySource.hardware()`, `node e =
+Wallet.from_mnemonic(...)`, `let e: Int = Node.rpc(...)`), are `UOL-PARSE-014`,
+whose hint names the type's constructors or the place it stands. Any other
+`x.f(...)` is a method call, which UOL does not have: `UOL-PARSE-007` as before
+(section 5), now with a hint that lists the dotted constructors.
+`AuditLog.export()` is one of those: the audit log is exported by the CLI
+(`--audit-log`, `uol audit verify`), not by the language.
+
+**`uol fmt` prints the canonical spelling.** It prints the AST, and the AST
+holds no trace of the sugar; the keywords of the line keep their language
+(`soit eth = Nœud.rpc(...) chaîne ...` prints as `nœud eth = rpc(...) chaîne
+...`). The round trip it promises, parse(source) = parse(fmt(source)), holds
+because the printed text is the canonical spelling of the same AST; the
+coverage fuzzer's `fmt` target checks it on every input that parses, and its
+dictionary now has the dotted names.
+
+**Five declared types that check their contents.** `Hash`, `GenesisHash`,
+`Finality`, `Network` and `Amount` are checked where a value is bound (a `let`,
+an assignment, an argument, a result), as `Int` is, and the contents too:
+
+| type | a value fits when it is | was |
+| --- | --- | --- |
+| `Hash`, `GenesisHash` | a Str of 64 hex digits, with or without `0x` | `Hash` unknown (`UOL-TYPE-001`), `GenesisHash` `UOL-TYPE-002` |
+| `Finality` | `pending`, `confirmed(n)` (n from 1), `safe`, `finalized`, `unfinalized` or `rooted`: what a balance's `finality` and `finality_detail` hold | `UOL-TYPE-002` |
+| `Network` | `mainnet`, `testnet`, `regtest`, `devnet`, or a network a chain names for itself (`sepolia`, `holesky`, `amoy`, `fuji`, `gethdev`, `local`), lower case | `UOL-TYPE-002` |
+| `Amount` | an Int that is not negative, or a Str of digits with at most one point (a balance's `amount` and `raw`); never a Float | unknown |
+
+Anything else is `UOL-TYPE-003`, saying what was wrong: `h is declared Hash and
+is given a Str that is not 32 bytes of hex`, `a is declared Amount and is given
+a negative Int`. The rules are in `typing.rs` (`is_hash32`, `is_finality`,
+`is_network`, `is_amount_text`); the JavaScript and Rust targets emit the same
+checks with the same messages (JavaScript refuses a Float given to an `Amount`
+when the program is built, as it does for an `Int`), and C and WebAssembly,
+which have no such types, refuse a program that declares one
+(`UOL-CODEGEN-021`; WebAssembly refuses the strings they hold, `UOL-CODEGEN-012`,
+or the result type, `UOL-CODEGEN-011`). `examples/typed_values.uol`
+runs the same through the interpreter, JavaScript and Rust.
+
+**What stays as it was.** `Address`, `Signature`, `PublicKey` and the other
+nominal types are still not checked as values. An address is valid or not for
+a chain, and a declared `Address` carries no chain, so the honest check is the
+one every builtin that reads, signs or sends to an address already makes
+(section 40); a check against "some chain" would accept a Bitcoin address where
+an Ethereum one was meant. `ChainId`, `FeeRate`, `EntropySource`, `PSBT`,
+`ZKProof` and the rest of the owner's list are still `UOL-TYPE-002`: a `ChainId`
+is a number on EVM chains and a genesis hash elsewhere, and a `FeeRate` has a
+unit per family, so each needs a decision, not a shape. No operator was added:
+the specification's crypto operators are builtins here (`sign`, `derive`,
+`broadcast`), and `+` on two `Amount`s is Int or string addition as for any
+value.
+
+**The proofs.** `conformance.rs`: the canonical AST for six dotted sources in
+English, French and Arabic against one canonical program, and for the other
+entropy sources and every spelling of `KeyHandle.software_export`; `uol fmt`'s
+output and its round trip; twelve refused dotted calls with their codes and
+messages; field access and a map named `Wallet` unchanged; every dotted type
+with its three names; the shaped types accepted and refused sixteen ways, and
+their predicates at the edges; the JavaScript and Rust checks emitted and C's
+refusal. `tests/test_dotted.py` does the same through the `uol` binary,
+`examples/dotted.uol` included, and the runtime conformance table runs
+`examples/typed_values.uol` through every target.

@@ -248,3 +248,72 @@ impl Infer {
         ty
     }
 }
+
+// ------------------------------------------------------------------ shaped types
+
+/// The declared types whose contents are checked, not only their kind
+/// (docs/deviations.md section 132). Each is a string, or for `Amount` also an
+/// Int, and a value of the right kind with the wrong contents is refused with
+/// `UOL-TYPE-003` as a value of the wrong kind is. The interpreter, the
+/// JavaScript target and the Rust target check them with the same rules; C and
+/// WebAssembly have no such types and refuse a program that declares one.
+pub const SHAPED_TYPES: &[&str] = &["hash", "genesishash", "finality", "network", "amount"];
+
+/// The values of `Finality`: the owner's three words (`unfinalized`,
+/// `finalized`, `rooted`) and specification v1.1's (`pending`, `confirmed(n)`,
+/// `safe`, `finalized`), which is what a balance's `finality` and
+/// `finality_detail` hold.
+pub const FINALITIES: &[&str] = &["pending", "safe", "finalized", "unfinalized", "rooted"];
+
+/// The values of `Network`: the four a node's `network` clause names, and the
+/// test and development networks that chains name by their own names.
+pub const NETWORKS: &[&str] =
+    &["mainnet", "testnet", "regtest", "devnet", "sepolia", "holesky", "amoy", "fuji", "gethdev", "local"];
+
+/// 32 bytes of hex, with or without `0x`: a transaction id, a block hash, a
+/// genesis hash.
+pub fn is_hash32(s: &str) -> bool {
+    let body = s.strip_prefix("0x").unwrap_or(s);
+    body.len() == 64 && body.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// One of `FINALITIES`, or `confirmed(n)` with n a whole number from 1.
+pub fn is_finality(s: &str) -> bool {
+    if FINALITIES.contains(&s) {
+        return true;
+    }
+    match s.strip_prefix("confirmed(").and_then(|r| r.strip_suffix(')')) {
+        Some(n) => !n.is_empty() && !n.starts_with('0') && n.len() <= 18 && n.bytes().all(|b| b.is_ascii_digit()),
+        None => false,
+    }
+}
+
+pub fn is_network(s: &str) -> bool {
+    NETWORKS.contains(&s)
+}
+
+/// An amount written as text: whole digits, then at most one `.` and more
+/// digits (`"1.5"`, a balance's `amount`; `"1500000000000000000"`, its `raw`).
+/// No sign, no exponent: an amount is never negative and never approximate.
+pub fn is_amount_text(s: &str) -> bool {
+    let (whole, frac) = match s.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (s, None),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    digits(whole) && frac.map(digits).unwrap_or(true)
+}
+
+/// What is wrong with a string given to a shaped type, as the refusal names
+/// it after "is given a Str", or `None` when it fits.
+pub fn shape_of_text(declared: &str, s: &str) -> Option<&'static str> {
+    match declared {
+        "hash" | "genesishash" if !is_hash32(s) => Some("that is not 32 bytes of hex"),
+        "finality" if !is_finality(s) => {
+            Some("that is not a finality (pending, confirmed(n), safe, finalized, unfinalized, rooted)")
+        }
+        "network" if !is_network(s) => Some("that is not a network this build knows"),
+        "amount" if !is_amount_text(s) => Some("that is not an amount (digits, at most one point)"),
+        _ => None,
+    }
+}

@@ -31,7 +31,7 @@ section 3; `PUNCT` are the literal symbols listed in section 2.1.
 program     = { statement } EOF ;
 
 statement   = let | assign | if | while | for | fn | return | print
-            | assert | break | continue | secure | node | budget | expr-stmt ;
+            | assert | break | continue | secure | node | entropy | budget | expr-stmt ;
 
 let         = LET IDENT [ ":" type ] "=" expr [ ";" ] ;
 assign      = IDENT "=" expr [ ";" ] ;
@@ -51,8 +51,12 @@ print       = PRINT expr [ ";" ] ;
 assert      = ASSERT expr [ ";" ] ;
 secure      = SECURE "{" { statement } "}" ;
 budget      = BUDGET STRING ( INT | STRING ) [ ";" ] ;   (* top level only *)
-node        = NODE IDENT "=" RPC "(" STRING ")" [ CHAIN STRING ]
-              [ FALLBACK "[" [ STRING { "," STRING } ] "]" ] [ ";" ] ;
+node        = ( NODE | LET ) IDENT "=" [ DTYPE "." ] RPC "(" STRING ")"
+              { CHAIN STRING | NETWORK STRING | FALLBACK "[" [ STRING { "," STRING } ] "]"
+              | ALLOW ( "*" | STRING { "," STRING } ) } [ ";" ] ;
+              (* LET only before DTYPE "." RPC: let eth = Node.rpc(...) *)
+entropy     = [ "@test-only" ] ( ENTROPY [ DTYPE "." ] IDENT | DTYPE "." IDENT )
+              [ "(" [ STRING ] ")" ] [ ";" ] ;
 expr-stmt   = expr [ ";" ] ;
 
 expr        = or ;
@@ -63,7 +67,8 @@ comparison  = additive { ( "<" | ">" | "<=" | ">=" ) additive } ;
 additive    = multiplicative { ( "+" | "-" ) multiplicative } ;
 multiplicative = unary { ( "*" | "/" | "%" ) unary } ;
 unary       = ( "-" | NOT ) unary | postfix ;
-postfix     = primary { call | index | field } ;
+postfix     = ( dotted | primary ) { call | index | field } ;
+dotted      = DTYPE "." IDENT ;  (* sugar, rewritten by the parser: below *)
 call        = "(" [ expr { "," expr } ] ")" ;
 index       = "[" expr "]" ;
 field       = "." IDENT ;
@@ -74,6 +79,16 @@ map         = "{" [ key ":" expr { "," key ":" expr } ] "}" ;
 key         = IDENT | STRING ;
 type        = IDENT ;
 ```
+
+`DTYPE` is a dotted type: `Node`, `EntropySource`, `Wallet` or `KeyHandle`, or
+their French and Arabic names (`docs/deviations.md` section 132). The dotted
+constructors of the original specification are sugar the parser rewrites into
+the canonical form, so the AST cannot tell them apart and `uol fmt` prints the
+canonical one: `Node.rpc(url)` is `rpc(url)` in a node declaration,
+`EntropySource.hardware()` is `entropy hardware` (likewise `seed_file`,
+`deterministic`), `Wallet.from_mnemonic(p, c)` is `derive(p, c)` and
+`KeyHandle.software_export(h)` is `software_export(h)`. Any other `x.f(...)` is
+refused (`UOL-PARSE-007`, `UOL-PARSE-014`).
 
 ### 2.1 Lexical rules
 
@@ -196,7 +211,16 @@ Typing is gradual: annotations are optional and checked where they are given.
 Phase 1 enforces annotations for the primitive types (`Int`, `Float`, `Str`,
 `Bool`, `List`, `Map`) at binding time and accepts the nominal crypto types as
 annotations without runtime enforcement, because a nominal type is a claim about
-provenance, not about representation.
+provenance, not about representation. Five types have a representation that
+can be checked without knowing a chain, and are enforced with their contents
+(`UOL-TYPE-003`, deviations section 132):
+
+| type | meaning | runtime representation |
+| --- | --- | --- |
+| `Hash`, `GenesisHash` | a transaction, block or genesis hash | string, 64 hex digits, `0x` optional |
+| `Finality` | how final a read is | string: `pending`, `confirmed(n)`, `safe`, `finalized`, `unfinalized`, `rooted` |
+| `Network` | a network | string: `mainnet`, `testnet`, `regtest`, `devnet`, or a chain's own name for one (`sepolia`, `amoy`, ...) |
+| `Amount` | an amount in a chain's units | Int that is not negative, or a string of digits with at most one point |
 
 | type | meaning | runtime representation |
 | --- | --- | --- |

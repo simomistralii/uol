@@ -598,8 +598,13 @@ fn read_mode_still_reads() {
 
 #[test]
 fn spec_only_types_are_a_documented_refusal() {
-    // KeyHandle and Finality graduated to implemented types; the rest still refuse
-    for ty in ["PSBT", "ZKProof", "SBOM", "MuSigNonce", "VerifyingKey"] {
+    // KeyHandle graduated to an implemented type, and Finality, Network and
+    // GenesisHash to checked ones (deviations section 132); the rest still refuse
+    for ty in ["Finality", "Network", "GenesisHash"] {
+        let src = format!("mode sign\nlet x: {} = 1", ty);
+        assert!(analyze(&src).is_ok(), "{} is a declared type now", ty);
+    }
+    for ty in ["PSBT", "ZKProof", "SBOM", "MuSigNonce", "VerifyingKey", "EntropySource", "ChainId", "FeeRate"] {
         let src = format!("mode sign\nlet x: {} = 1", ty);
         match analyze(&src) {
             Ok(_) => panic!("{} should be refused", ty),
@@ -3478,4 +3483,201 @@ fn every_formatter_input_in_fuzz_crashes_formats_back() {
         seen += 1;
     }
     assert!(seen >= 5, "{} inputs in {}", seen, dir);
+}
+
+// ------------------------------------------------------------ dotted constructors
+
+/// The canonical AST of a source, serialised: what `uol ast` prints.
+fn ast_text(src: &str) -> String {
+    serde_json::to_string(&parse_ok(src).to_json()).unwrap()
+}
+
+#[test]
+fn dotted_constructors_are_sugar_for_the_canonical_ast_in_three_languages() {
+    let canonical = "mode sign\n\
+        @test-only entropy deterministic(\"seed\")\n\
+        node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" fallback [\"http://127.0.0.1:8546\"]\n\
+        secure {\n  @secret let p = mnemonic(12)\n  let a = derive(p, \"eth-devnet\")\n  print(a[\"address\"])\n}\n";
+    let sources = [
+        // English, three places a node may be declared from
+        "mode sign\n\
+         @test-only EntropySource.deterministic(\"seed\")\n\
+         node eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" fallback [\"http://127.0.0.1:8546\"]\n\
+         secure {\n  @secret let p = mnemonic(12)\n  let a = Wallet.from_mnemonic(p, \"eth-devnet\")\n  print(a[\"address\"])\n}\n",
+        "mode sign\n\
+         @test-only entropy EntropySource.deterministic(\"seed\")\n\
+         let eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\" fallback [\"http://127.0.0.1:8546\"]\n\
+         secure {\n  @secret let p = mnemonic(12)\n  let a = Wallet.from_mnemonic(p, \"eth-devnet\")\n  print(a[\"address\"])\n}\n",
+        "mode sign\n\
+         @test-only EntropySource.deterministic(\"seed\")\n\
+         let eth: Node = Node.rpc(\"http://127.0.0.1:8545\") network \"devnet\" chain \"eth-devnet\" fallback [\"http://127.0.0.1:8546\"]\n\
+         secure {\n  @secret let p = mnemonic(12)\n  let a = Wallet.from_mnemonic(p, \"eth-devnet\")\n  print(a[\"address\"])\n}\n",
+        // French
+        "mode sign\n\
+         @test-only SourceEntropie.deterministic(\"seed\")\n\
+         soit eth = Nœud.rpc(\"http://127.0.0.1:8545\") chaîne \"eth-devnet\" réseau \"devnet\" secours [\"http://127.0.0.1:8546\"]\n\
+         sécurisé {\n  @secret soit p = mnémonique(12)\n  soit a = Portefeuille.depuis_mnémonique(p, \"eth-devnet\")\n  afficher(a[\"address\"])\n}\n",
+        "mode sign\n\
+         @test-only entropie SourceEntropie.deterministic(\"seed\")\n\
+         nœud eth = Noeud.rpc(\"http://127.0.0.1:8545\") chaîne \"eth-devnet\" réseau \"devnet\" secours [\"http://127.0.0.1:8546\"]\n\
+         sécurisé {\n  @secret soit p = mnémonique(12)\n  soit a = Portefeuille.depuis_mnemonique(p, \"eth-devnet\")\n  afficher(a[\"address\"])\n}\n",
+        // Arabic: the node keyword is the type's name
+        "mode sign\n\
+         @test-only مصدر_العشوائية.deterministic(\"seed\")\n\
+         عقدة eth = عقدة.rpc(\"http://127.0.0.1:8545\") سلسلة \"eth-devnet\" شبكة \"devnet\" احتياطي [\"http://127.0.0.1:8546\"]\n\
+         آمن {\n  @secret ليكن p = عبارة(12)\n  ليكن a = محفظة.من_عبارة(p, \"eth-devnet\")\n  اطبع(a[\"address\"])\n}\n",
+    ];
+    let want = ast_text(canonical);
+    for src in sources {
+        assert_eq!(ast_text(src), want, "not the canonical AST:\n{}", src);
+        assert!(analyze(src).is_ok(), "{}", src);
+    }
+    // the other entropy sources, and the export a KeyHandle refuses, likewise
+    for (dotted, plain) in [
+        ("EntropySource.hardware()", "entropy hardware"),
+        ("entropy EntropySource.hardware()", "entropy hardware()"),
+        ("EntropySource.seed_file(\"/run/secrets/seed\")", "entropy seed_file(\"/run/secrets/seed\")"),
+        ("print(KeyHandle.software_export(h))", "print(software_export(h))"),
+        ("print(PorteClé.export_logiciel(h))", "print(software_export(h))"),
+        ("print(مقبض_مفتاح.تصدير_برمجي(h))", "print(software_export(h))"),
+    ] {
+        assert_eq!(ast_text(&format!("mode sign\n{}", dotted)), ast_text(&format!("mode sign\n{}", plain)), "{}", dotted);
+    }
+    // the same checks see the same program: an export is refused either way
+    let d = analyze("mode sign\nsecure {\n  @secret let h = key_handle(\"ledger\", \"main\")\n  print(KeyHandle.software_export(h))\n}")
+        .expect_err("an export is refused");
+    assert_eq!(d.code, "UOL-KEY-002");
+    // and an unknown source is refused by the entropy check, as `entropy quantum` is
+    assert_eq!(analyze("mode sign\nEntropySource.quantum()").unwrap_err().code, "UOL-ENTROPY-003");
+}
+
+#[test]
+fn uol_fmt_prints_the_canonical_spelling_of_a_dotted_constructor() {
+    let src = "mode sign\n@test-only EntropySource.deterministic(\"seed\")\nlet eth = Node.rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nsecure {\n  @secret let p = mnemonic(12)\n  print(Wallet.from_mnemonic(p, \"eth-devnet\")[\"address\"])\n}\n";
+    let program = parse_ok(src);
+    let printed = uol_core::print::program(&program);
+    assert_eq!(
+        printed,
+        "mode sign\n@test-only entropy deterministic(\"seed\")\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nsecure {\n  @secret let p = mnemonic(12)\n  print(derive(p, \"eth-devnet\")[\"address\"])\n}\n"
+    );
+    // parse(dotted) == parse(fmt(dotted)), the round trip uol fmt promises
+    assert_eq!(parser::parse(&printed).unwrap().to_json(), program.to_json());
+    // with the author's surfaces: a French line stays French
+    let fr = "mode sign\nsoit eth = Nœud.rpc(\"http://127.0.0.1:8545\") chaîne \"eth-devnet\" réseau \"devnet\"\n";
+    let (_, comments, uses) = uol_core::lexer::lex_with_surfaces(fr).unwrap();
+    let printed = uol_core::print::program_with(&parse_ok(fr), &comments, &uol_core::print::Surfaces::new(&uses));
+    assert!(printed.contains("nœud eth = rpc(\"http://127.0.0.1:8545\") chaîne \"eth-devnet\""), "{}", printed);
+}
+
+#[test]
+fn a_dotted_call_that_is_not_a_constructor_is_refused_with_its_code() {
+    for (src, code, what) in [
+        // a type UOL knows, a method it does not have
+        ("let w = Wallet.generate(12)", "UOL-PARSE-014", "Wallet.generate(...) is not a dotted constructor"),
+        ("node e = Node.local(\"http://127.0.0.1:1\") chain \"eth-devnet\"", "UOL-PARSE-014", "Node.local"),
+        ("print(KeyHandle.sign(1))", "UOL-PARSE-014", "KeyHandle.sign"),
+        // a constructor where its canonical form cannot stand
+        ("print(Node.rpc(\"http://127.0.0.1:1\"))", "UOL-PARSE-014", "stands only where a node is declared"),
+        ("Node.rpc(\"http://127.0.0.1:1\")", "UOL-PARSE-014", "a node needs a name"),
+        ("let s = EntropySource.hardware()", "UOL-PARSE-014", "statement of its own"),
+        ("node e = Wallet.from_mnemonic(\"x\", \"eth-devnet\")", "UOL-PARSE-014", "a node is declared with"),
+        ("entropy Wallet.from_mnemonic(\"x\")", "UOL-PARSE-014", "is not an entropy source"),
+        ("let e: Int = Node.rpc(\"http://127.0.0.1:1\") chain \"eth-devnet\"", "UOL-PARSE-014", "e is declared Int"),
+        ("print(عقدة.rpc(\"http://127.0.0.1:1\"))", "UOL-PARSE-014", "Node.rpc"),
+        // a name that is no dotted type: UOL has no method calls
+        ("let a = AuditLog.export()", "UOL-PARSE-007", "call target must be a plain name"),
+        ("let m = {f: 1}\nprint(m.f(1))", "UOL-PARSE-007", "call target must be a plain name"),
+    ] {
+        let d = parser::parse(&format!("mode sign\n{}", src)).expect_err(src);
+        assert_eq!(d.code, code, "{}: {}", src, d);
+        assert!(d.message.contains(what), "{}: {}", src, d.message);
+    }
+    let d = parser::parse("mode read\nlet a = AuditLog.export()").unwrap_err();
+    assert!(d.hint.as_deref().unwrap_or("").contains("Wallet.from_mnemonic"), "{:?}", d.hint);
+}
+
+#[test]
+fn field_access_and_names_like_the_types_are_unchanged() {
+    // `m.f` reads a field; a map called Wallet is still a map; `Node.x` with no
+    // call is field access on a name, which is unknown here as it was before
+    assert_eq!(
+        run("mode audit\nlet m = {f: 1, rpc_url: \"x\"}\nprint(m.f)\nlet Wallet = {from_mnemonic: 2}\nprint(Wallet.from_mnemonic)\nprint(m.rpc_url)"),
+        vec!["1", "2", "x"]
+    );
+    assert_eq!(
+        ast_text("mode audit\nlet m = {f: 1}\nprint(m.f)"),
+        "{\"body\":[{\"kind\":\"mode\",\"mode\":\"audit\"},{\"annotations\":[],\"kind\":\"let\",\"name\":\"m\",\"type\":null,\"value\":{\"entries\":[{\"key\":\"f\",\"value\":{\"kind\":\"int\",\"value\":1}}],\"kind\":\"map\"}},{\"kind\":\"print\",\"value\":{\"base\":{\"kind\":\"var\",\"name\":\"m\"},\"kind\":\"field\",\"name\":\"f\"}}],\"entropy\":null,\"kind\":\"program\",\"mode\":\"audit\"}"
+    );
+}
+
+#[test]
+fn every_dotted_type_has_three_surfaces() {
+    for (canon, forms) in uol_core::keyword::dotted_type_table() {
+        let arabic = forms.iter().any(|f| f.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)));
+        // Node's Arabic name is the node keyword, which the lexer reads as NODE
+        assert!(arabic || canon == "NODE", "{} has no Arabic name: {:?}", canon, forms);
+        assert!(forms.len() >= 3 || (canon == "NODE" && forms.len() >= 2), "{} has only {:?}", canon, forms);
+        for f in &forms {
+            assert_eq!(uol_core::keyword::dotted_type(f), Some(canon));
+            assert!(uol_core::keyword::canonical_keyword(f).is_none(), "{} is a keyword", f);
+        }
+    }
+    for (_, _, forms) in uol_core::keyword::dotted_method_table() {
+        assert!(forms.len() >= 3, "{:?}", forms);
+    }
+}
+
+// ------------------------------------------------------------ shaped types
+
+#[test]
+fn shaped_types_check_their_contents_where_the_value_is_bound() {
+    let hash = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f";
+    assert_eq!(
+        run(&format!(
+            "mode audit\nlet h: Hash = \"0x{h}\"\nlet g: GenesisHash = \"{h}\"\nlet f: Finality = \"confirmed(6)\"\nlet r: Finality = \"rooted\"\nlet n: Network = \"amoy\"\nlet a: Amount = \"0.000000000000000001\"\nlet w: Amount = 0\nfn fee(x: Amount) -> Amount\n  return x\nend\nprint(type(h))\nprint(f + \" \" + r + \" \" + n + \" \" + a + \" \" + str(fee(w)))",
+            h = hash
+        )),
+        vec!["Str", "confirmed(6) rooted amoy 0.000000000000000001 0"]
+    );
+    for (src, what) in [
+        ("let h: Hash = \"abc\"", "h is declared Hash and is given a Str that is not 32 bytes of hex"),
+        ("let h: Hash = \"0x0x00\"", "not 32 bytes of hex"),
+        ("let h: hash = 7", "h is declared hash and is given an Int"),
+        ("let g: GenesisHash = [1]", "is given a List"),
+        ("let f: Finality = \"final\"", "is given a Str that is not a finality"),
+        ("let f: Finality = \"confirmed(0)\"", "not a finality"),
+        ("let f: Finality = \"Finalized\"", "not a finality"),
+        ("let n: Network = \"moonnet\"", "is given a Str that is not a network this build knows"),
+        ("let a: Amount = -1", "a is declared Amount and is given a negative Int"),
+        ("let a: Amount = 1.5", "is given a Float"),
+        ("let a: Amount = \"-1\"", "not an amount"),
+        ("let a: Amount = \"1.\"", "not an amount"),
+        ("let a: Amount = \"1e18\"", "not an amount"),
+        ("let a: Amount = 1\na = \"x\"", "a is declared Amount and is given a Str that is not an amount"),
+        ("fn f(x: Network) -> int\n  return 1\nend\nprint(f(\"mars\"))", "argument 1 of f (x) is declared Network"),
+        ("fn f() -> Hash\n  return \"00\"\nend\nprint(f())", "f is declared to return Hash and returns a Str that is not 32 bytes of hex"),
+    ] {
+        let d = run_err(&format!("mode audit\n{}", src));
+        assert_eq!(d.code, "UOL-TYPE-003", "{}", src);
+        assert!(d.message.contains(what), "{}: {}", src, d.message);
+    }
+    // the predicates themselves, at their edges
+    use uol_core::typing::{is_amount_text, is_finality, is_hash32, is_network};
+    assert!(is_hash32(hash) && is_hash32(&format!("0x{}", hash.to_uppercase())) && !is_hash32(&hash[1..]));
+    assert!(is_finality("confirmed(1)") && is_finality("safe") && !is_finality("confirmed()") && !is_finality("confirmed(01)"));
+    assert!(is_network("regtest") && !is_network("btc-regtest"));
+    assert!(is_amount_text("0") && is_amount_text("10.25") && !is_amount_text("") && !is_amount_text(".5") && !is_amount_text("1.2.3"));
+}
+
+#[test]
+fn compiled_targets_check_shaped_types_or_refuse_them() {
+    let src = "mode audit\nlet n: Network = \"devnet\"\nlet f: Finality = \"bogus\"\nprint(n)";
+    let program = parse_ok(src);
+    let js = uol_core::codegen_js::compile(&program, "audit").expect("JavaScript checks shaped types");
+    assert!(js.contains("__shaped(v, t, ty)"), "the JavaScript check is emitted");
+    let rust = uol_core::codegen_rust::compile(&program, "audit").expect("Rust checks shaped types");
+    assert!(rust.contains("conform(") && rust.contains("\"finality\""), "the Rust check is emitted");
+    // C and WebAssembly have no such type, and say so by code
+    let c = uol_core::codegen_c::compile(&program, "audit").expect_err("C has no Network type");
+    assert_eq!(c.code, "UOL-CODEGEN-021");
 }

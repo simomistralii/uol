@@ -1,0 +1,19 @@
+// dotted.uol - the specification's dotted constructors, which are sugar.
+//
+// The parser reads each dotted form as its canonical spelling, so `uol ast`
+// prints the same tree for this file as for the canonical one, and `uol fmt`
+// prints the canonical spelling (docs/deviations.md section 132):
+//   EntropySource.deterministic("seed")   is  entropy deterministic("seed")
+//   let eth = Node.rpc(url) chain ...      is  node eth = rpc(url) chain ...
+//   Wallet.from_mnemonic(phrase, chain)    is  derive(phrase, chain)
+// The source is deterministic and marked @test-only: never hold funds with it.
+mode sign
+
+@test-only EntropySource.deterministic("uol-example-seed")
+let eth = Node.rpc("http://127.0.0.1:8545") chain "eth-devnet" network "devnet"
+
+secure {
+  @secret let phrase = mnemonic(12)
+  let account = Wallet.from_mnemonic(phrase, "eth-devnet")
+  print(account["address"])
+}

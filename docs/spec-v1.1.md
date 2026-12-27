@@ -70,6 +70,13 @@ a later module.
 *Built* as `finality_detail` on every balance, beside the old field.
 `sign(key, tx)` and `broadcast(node, tx)` are the canonical spellings; dotted
 constructors (`Node.rpc`, `Wallet.from_mnemonic`) are sugar for them (issue #6).
+*Built:* the parser reads `Node.rpc(url)`, `EntropySource.hardware()` (and
+`seed_file`, `deterministic`), `Wallet.from_mnemonic(phrase, chain)` and
+`KeyHandle.software_export(handle)` as `node n = rpc(url)`, `entropy hardware`,
+`derive(phrase, chain)` and `software_export(handle)`, in EN/FR/AR, with an
+identical AST; `uol fmt` prints the canonical spelling. `Finality`, `Network`,
+`Hash`, `GenesisHash` and `Amount` are declared types whose contents are
+checked (deviations section 132).
 
 **§4 Multi-chain.**
 - Solana's write method is `sendTransaction` with a base64 transaction (1.0 said
