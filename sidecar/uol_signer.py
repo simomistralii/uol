@@ -126,6 +126,9 @@ def call(op: str, **fields) -> dict:
         raise RuntimeError("UOL-KEY-011: uol-signer stopped answering")
     answer = json.loads(line)
     if "error" in answer:
+        if str(answer["error"]).startswith("UOL-KEY-017:"):
+            # locked memory is required (UOL_REQUIRE_MLOCK=1) and the signer has none
+            raise ValueError(answer["error"])
         raise ValueError("UOL-KEY-012: uol-signer refused: %s" % answer["error"])
     return answer
 

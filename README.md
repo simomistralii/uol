@@ -23,7 +23,7 @@ program decides to act (`plan`, `act`), that message each other and run in round
 `audit_curve`, `detect_attack`, `propose_patch`, `reorg_guardian`,
 `scam_detector`, `pqc_migrator`); and the `fmt`/`dbg`/`pkg`/`lsp` tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
 `ed25519-dalek`) for every secret. Every block the `uol` process frees is wiped
-first, and on Linux it writes no core file and no other process can read it.
+first; on Linux it writes no core file, no other process can read it, and the seeds and shares the signer keeps are in locked memory, out of swap.
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
 at a time, [`docs/limits.md`](docs/limits.md) as a list. Nothing here claims
 mainnet readiness: mainnet is refused by chain ID, network name and genesis hash,
@@ -99,7 +99,7 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 | [`docs/SPEC.md`](docs/SPEC.md) | the specification and its addenda |
 | [`docs/deviations.md`](docs/deviations.md) | every deviation, and why |
 | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | who decides each chain's identity, who carries it, what was proven |
-| [`docs/refusals.md`](docs/refusals.md) | all 343 refusal codes, generated from the code |
+| [`docs/refusals.md`](docs/refusals.md) | all 344 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
 | [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |

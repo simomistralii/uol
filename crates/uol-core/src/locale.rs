@@ -84,6 +84,8 @@ const CODES: &[(&str, &str, &str)] = &[
      "مفتاح منحنى لا يوقّع على منحنى آخر (secp256k1 وed25519 منفصلان)."),
     ("UOL-KEY-016", "Cette graine a été ouverte par uol, sans phrase de passe BIP-39 : seul le signataire dans uol la détient.",
      "هذه البذرة فتحها uol، بلا عبارة مرور BIP-39: لا يملكها إلا الموقّع داخل uol."),
+    ("UOL-KEY-017", "La mémoire verrouillée est exigée (--require-locked-memory ou UOL_REQUIRE_MLOCK=1), et celle des graines et des parts n'a pas pu être verrouillée : rien n'est signé. Relevez la limite (ulimit -l).",
+     "الذاكرة المقفلة مطلوبة (--require-locked-memory أو UOL_REQUIRE_MLOCK=1)، وتعذّر قفل ذاكرة البذور والحصص: لا يُوقَّع شيء. ارفع الحد (ulimit -l)."),
     ("UOL-PSBT-001", "PSBT illisible : ce n'est pas du base64, pas une PSBT, ou une PSBT version 2 que cette version ne lit pas encore.",
      "PSBT غير مقروءة: ليست base64، أو ليست PSBT، أو PSBT من النسخة 2 لا تقرؤها هذه النسخة بعد."),
     ("UOL-PSBT-002", "PSBT mal formée : une clé répétée, ou une transaction déjà signée à l'intérieur.",

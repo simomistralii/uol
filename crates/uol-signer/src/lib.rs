@@ -2,7 +2,9 @@
 //!
 //! Everything that touches a secret is done here with the RustCrypto `k256`
 //! crate (constant-time field and scalar arithmetic) and `ed25519-dalek`.
-//! Secrets live in `Zeroizing` buffers and are wiped when they go out of scope.
+//! Secrets live in `Zeroizing` buffers and are wiped when they go out of scope;
+//! the seeds and shares kept under a handle live in locked memory
+//! ([`locked`]), out of swap.
 //! The sidecar keeps what involves no secret (address encodings, transaction
 //! serialisation) and asks this crate for every derivation and signature.
 //!
@@ -18,6 +20,7 @@ pub mod pqbox;
 pub mod beacon;
 pub mod bip39;
 pub mod memory;
+pub mod locked;
 
 use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey};
@@ -703,10 +706,11 @@ fn key32(s: &str) -> Result<Zeroizing<[u8; 32]>, String> {
 /// soon as nothing in it refers to the seed any more, so a few are open at a time.
 pub const MAX_OPEN_SEEDS: usize = 256;
 
-static SEEDS: Mutex<BTreeMap<u64, Zeroizing<[u8; 64]>>> = Mutex::new(BTreeMap::new());
+/// Open seeds, by handle, in locked memory (see [`locked`]).
+static SEEDS: Mutex<BTreeMap<u64, locked::Locked<64>>> = Mutex::new(BTreeMap::new());
 static NEXT_SEED: AtomicU64 = AtomicU64::new(1);
 
-fn seeds() -> std::sync::MutexGuard<'static, BTreeMap<u64, Zeroizing<[u8; 64]>>> {
+fn seeds() -> std::sync::MutexGuard<'static, BTreeMap<u64, locked::Locked<64>>> {
     // a panic while the lock was held leaves the map whole, so it is still usable
     SEEDS.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -722,14 +726,17 @@ pub fn bip39_seed(mnemonic_nfkd: &str, passphrase_nfkd: &str) -> Zeroizing<[u8; 
     seed
 }
 
-/// Keep a seed and return its handle. The seed never leaves this process.
+/// Keep a seed and return its handle. The seed never leaves this process; it
+/// is copied into locked memory, and the copy given here is wiped.
 pub fn open_seed(seed: Zeroizing<[u8; 64]>) -> Result<String, String> {
     let mut map = seeds();
     if map.len() >= MAX_OPEN_SEEDS {
         return Err(format!("{} seeds are already open; close one first", MAX_OPEN_SEEDS));
     }
+    let kept = locked::Locked::<64>::copy_of(&seed[..])?;
+    drop(seed);
     let id = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
-    map.insert(id, seed);
+    map.insert(id, kept);
     Ok(format!("s{:016x}.{}", process_tag(), id))
 }
 
@@ -757,9 +764,9 @@ pub fn close_seed(handle: &str) -> Result<bool, String> {
 
 /// FROST signing shares read from their files by this process, by handle. A
 /// share is read here from the file and never sent back.
-static SHARES: Mutex<BTreeMap<u64, Zeroizing<[u8; 32]>>> = Mutex::new(BTreeMap::new());
+static SHARES: Mutex<BTreeMap<u64, locked::Locked<32>>> = Mutex::new(BTreeMap::new());
 
-fn shares() -> std::sync::MutexGuard<'static, BTreeMap<u64, Zeroizing<[u8; 32]>>> {
+fn shares() -> std::sync::MutexGuard<'static, BTreeMap<u64, locked::Locked<32>>> {
     SHARES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -808,8 +815,10 @@ pub fn load_share(path: &str) -> Result<serde_json::Value, String> {
     if map.len() >= MAX_OPEN_SEEDS {
         return Err(format!("{} shares are already open; close one first", MAX_OPEN_SEEDS));
     }
+    let kept = locked::Locked::<32>::copy_of(&k[..])?;
+    drop(k);
     let id = NEXT_SEED.fetch_add(1, Ordering::Relaxed);
-    map.insert(id, k);
+    map.insert(id, kept);
     Ok(serde_json::json!({ "public": public, "handle": format!("f{:016x}.{}", process_tag(), id),
                            "verifying_share": hex(&point) }))
 }
@@ -888,6 +897,8 @@ pub fn handle(req: &serde_json::Value) -> serde_json::Value {
                 "ed25519": "ed25519-dalek 2.1",
                 "ml-dsa": "ml-dsa 0.1 (FIPS 204, ML-DSA-65)",
                 "aead": "chacha20poly1305 0.10 (RFC 8439), for the sealed nonces",
+                // whether the seeds and shares kept under a handle are in locked memory
+                "locked_memory": locked::status().to_json(),
             })),
             "derive" => {
                 // from an open seed (`handle`), the answer is public keys only;
