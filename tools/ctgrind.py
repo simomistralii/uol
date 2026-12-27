@@ -138,7 +138,13 @@ def run(target: str, kind: str) -> dict:
         verdict = "branches by design" if not problems else "FAIL"
     else:
         for e in errors:
-            problems.append("%s at %s" % (e["kind"], where(e)))
+            # the whole stack, up to our own code: what a suppression would name
+            stack = []
+            for f in e["frames"]:
+                stack.append("%s (%s)" % (f["function"][:90], f["where"].rsplit("/", 2)[-2:] and "/".join(f["where"].rsplit("/", 2)[-2:])))
+                if "uol_signer::" in f["function"]:
+                    break
+            problems.append("%s at %s\n        %s" % (e["kind"], where(e), "\n        ".join(stack)))
         verdict = "nothing reported" if not problems else "FAIL"
     return {
         "target": target,

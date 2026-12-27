@@ -62,11 +62,14 @@
 # ecdsa 0.16.9 src/lib.rs:251 and 252, Signature::from_scalars: r and s, the
 # signature itself, are checked to be below n (elliptic-curve 0.13.8
 # src/scalar/primitive.rs:87, subtle 2.6.1 src/lib.rs:663). Both are published.
+# The inlined frame between the branch and its caller is named
+# UnknownInlinedFun by some valgrind builds and by its Rust name by others
+# (GitHub's runner), so it is matched as any one frame (fun:*), not as many.
 {
    uol-ecdsa-signature-below-order
    Memcheck:Cond
    src:src/lib.rs:663
-   fun:UnknownInlinedFun
+   fun:*
    fun:*Signature*from_scalars*
    fun:*hazmat*sign_prehashed*
    ...
@@ -86,11 +89,12 @@
 # when s is negated (ecdsa 0.16.9 src/lib.rs:306, Signature::s, unwraps s as a
 # NonZeroScalar; subtle 2.6.1 src/lib.rs:701). s and the recovery id are
 # published.
+# Same as above: one inlined frame, whatever name valgrind gives it.
 {
    uol-ecdsa-s-high-for-recovery-id
    Memcheck:Cond
    src:src/lib.rs:701
-   fun:UnknownInlinedFun
+   fun:*
    fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
    fun:*try_sign_prehashed_rfc6979*
    ...
