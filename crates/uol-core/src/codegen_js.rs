@@ -12,6 +12,16 @@ use crate::ast::*;
 use crate::diag::{Diagnostic, Result};
 use crate::typing::{self, Ty};
 
+/// Whether a block holds a `try`, at any depth.
+fn has_try(body: &[Stmt]) -> bool {
+    body.iter().any(|s| match s {
+        Stmt::Try { .. } => true,
+        Stmt::If { then_body, else_body, .. } => has_try(then_body) || has_try(else_body),
+        Stmt::While { body, .. } | Stmt::For { body, .. } | Stmt::Fn { body, .. } => has_try(body),
+        _ => false,
+    })
+}
+
 /// The declared types this target checks when a value is bound, as the
 /// interpreter does; the nominal ones (`Address`, ...) are not value types.
 fn checked_type(t: &str) -> bool {
@@ -44,6 +54,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         next: 0,
         typed: HashMap::new(),
         rets: Vec::new(),
+        track_lines: has_try(&program.body),
         exports: false,
         exported: Vec::new(),
         types: typing::infer_all(program),
@@ -92,6 +103,7 @@ pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
         next: 0,
         typed: HashMap::new(),
         rets: Vec::new(),
+        track_lines: has_try(&program.body),
         exports: true,
         exported: Vec::new(),
         types: typing::infer_all(program),
@@ -199,6 +211,9 @@ struct Emitter {
     next: usize,
     /// the declared type of each binding that has one, by its JavaScript name
     typed: HashMap<String, String>,
+    /// set when the program has a `try`: each statement records its line, so
+    /// that a refusal caught there carries the line the interpreter gives it
+    track_lines: bool,
     /// the function being emitted and its declared result, innermost last
     rets: Vec<(String, Option<String>)>,
     /// how many loops with checks have been emitted, so their labels are unique
@@ -311,12 +326,18 @@ impl Emitter {
         self.line("const __int_mod = (a, b) => { if (b === 0) { __loop_fail(\"UOL-RUN-013: modulo by zero\"); } return __int_zero(a % b); };");
         self.line("const __index = (c, at) => { if (Array.isArray(c) || typeof c === \"string\") { const n = c.length; if (typeof at !== \"number\" || !Number.isInteger(at)) { __loop_fail(\"UOL-RUN-005: cannot index a \" + __type(c) + \" with a \" + __type(at)); } if (at < 0 || at >= n) { __loop_fail(\"UOL-RUN-004: index \" + at + \" out of range for a list of \" + n); } return c[at]; } if (c && typeof c === \"object\") { const v = c[at]; return v === undefined ? null : v; } __loop_fail(\"UOL-RUN-004: index \" + at + \" of a value that cannot be indexed\"); };");
         self.line("const __int_of = (v) => { if (typeof v === \"string\") { const t = v.trim(); if (!/^[+-]?\\d+$/.test(t)) { __loop_fail(\"UOL-RUN-010: \" + JSON.stringify(v) + \" is not an integer\"); } return parseInt(t, 10); } if (typeof v === \"number\") { if (!Number.isFinite(v)) { __loop_fail(\"UOL-RUN-010: a number that is not finite has no integer form\"); } return Math.trunc(v); } __loop_fail(\"UOL-RUN-010: cannot convert \" + __type(v) + \" to Int\"); };");
-        self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; throw e; };");
+        self.line("let __line = 0;");
+        self.line("const __loop_fail = (message) => { const e = new Error(message); e.code = String(message).split(\":\")[0]; e.uolLine = typeof __line === \"number\" ? __line : 0; throw e; };");
         self.line("const __loop_int = (v, code, line) => { if (typeof v !== \"number\" || !Number.isInteger(v)) { __loop_fail(code + \": a loop variant must be an Int (line \" + line + \")\"); } return v; };");
         self.line("const __iter = (v) => Array.isArray(v) ? v : typeof v === \"string\" ? Array.from(v) : (typeof v === \"object\" && v !== null) ? Object.keys(v) : __loop_fail(\"UOL-RUN-002: cannot loop over a \" + __type(v));");
         self.line("const __keys = (v) => (typeof v === \"object\" && v !== null && !Array.isArray(v)) ? Object.keys(v) : __loop_fail(\"UOL-RUN-011: keys() expects a map, got a \" + __type(v));");
         self.line("const __int_zero = (v) => v === 0 ? 0 : v;  // an Int zero is 0, never -0");
         self.line(&format!("let __calls = 0; const __enter_call = (name) => {{ if (__calls >= {}) {{ __loop_fail(\"UOL-RUN-016: \" + name + \" is called more than {} calls deep\"); }} __calls += 1; }};", crate::interp::MAX_CALL_DEPTH, crate::interp::MAX_CALL_DEPTH));
+        self.line(&format!(
+            "const __catchable = (e) => {{ const c = e && typeof e.code === \"string\" ? e.code : \"\"; const g = c.startsWith(\"UOL-\") ? c.slice(4).split(\"-\")[0] : \"\"; return g !== \"\" && !{:?}.includes(g); }};",
+            crate::interp::UNCATCHABLE
+        ));
+        self.line("const __caught = (e) => { const text = String(e.message); const at = text.indexOf(e.code + \": \"); return { code: e.code, message: at >= 0 ? text.slice(at + e.code.length + 2) : text, line: typeof e.uolLine === \"number\" ? e.uolLine : __line }; };");
         self.line("const __an = (t) => (/^[AEIOU]/.test(t) ? \"an \" : \"a \") + t;");
         self.line("const __conform = (v, t, what) => { const ty = __type(v); const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); } return v; };");
         self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
@@ -331,7 +352,20 @@ impl Emitter {
         self.line("");
     }
 
+    /// `__line = N, ` before an expression that the interpreter evaluates at
+    /// that statement's line, when lines are tracked; nothing otherwise.
+    fn at_line(&self, line: usize) -> String {
+        if self.track_lines {
+            format!("__line = {}, ", line)
+        } else {
+            String::new()
+        }
+    }
+
     fn stmt(&mut self, stmt: &Stmt) -> Result<()> {
+        if self.track_lines && !matches!(stmt, Stmt::Fn { .. } | Stmt::Mode(..)) {
+            self.line(&format!("__line = {};", stmt.line()));
+        }
         match stmt {
             Stmt::Mode(_, _) => Ok(()),
             Stmt::Let { name, value: source, line, ty, .. } => {
@@ -420,9 +454,9 @@ impl Emitter {
                 let body_label = format!("__body{}", id);
                 let needs_body_label = wrapped && has_continue(body);
                 if wrapped {
-                    self.line(&format!("{}: while (__truthy({})) {{", label, cond));
+                    self.line(&format!("{}: while (__truthy({}({}))) {{", label, self.at_line(*line), cond));
                 } else {
-                    self.line(&format!("while (__truthy({})) {{", cond));
+                    self.line(&format!("while (__truthy({}({}))) {{", self.at_line(*line), cond));
                 }
                 self.loops.push(LoopCtx {
                     continue_label: if needs_body_label { Some(body_label.clone()) } else { None },
@@ -488,6 +522,7 @@ impl Emitter {
                 // calls (UOL-RUN-016); so does this target, and the count is
                 // given back however the call ends
                 self.line(&format!("__enter_call({:?});", name));
+                self.line("const __caller_line = __line;");
                 self.line("try {");
                 self.indent += 1;
                 // each argument is checked against its declared type, as the
@@ -515,7 +550,8 @@ impl Emitter {
                     ));
                 }
                 self.indent -= 1;
-                self.line("} finally { __calls -= 1; }");
+                // a refusal after the call returns is the caller's line again
+                self.line("} finally { __calls -= 1; __line = __caller_line; }");
                 self.indent -= 1;
                 self.line("}");
                 self.pop();
@@ -569,11 +605,25 @@ impl Emitter {
                 ),
                 node.line,
             )),
-            Stmt::Try { line, .. } => Err(refuse(
-                "UOL-CODEGEN-033",
-                "try runs in the interpreter only: the compiled targets do not catch refusals yet".to_string(),
-                *line,
-            )),
+            Stmt::Try { body, var, handler, .. } => {
+                // The interpreter catches a refusal as a map of its code, its
+                // message and its line, and lets the uncatchable groups through
+                // (a secret, a mode, a loop check): so does this, with the same
+                // list. An error that is not a refusal (no code) is a bug in the
+                // emitted program and goes through too.
+                self.line("try {");
+                self.block(body)?;
+                self.push();
+                let e = self.declare(var);
+                self.line(&format!(
+                    "}} catch (__err) {{ if (!__catchable(__err)) {{ throw __err; }} const {} = __caught(__err);",
+                    e
+                ));
+                self.block(handler)?;
+                self.pop();
+                self.line("}");
+                Ok(())
+            }
             Stmt::Secure(_, line) => Err(refuse(
                 "UOL-CODEGEN-004",
                 "a secure zone holds key material, which this backend never sees".to_string(),

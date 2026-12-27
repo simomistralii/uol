@@ -1957,9 +1957,12 @@ fn try_is_the_same_program_in_three_languages_and_formats_back() {
     let program = parse_ok("try\n  print(1 / 0)\ncatch e\n  print(e[\"code\"])\nend");
     let printed = uol_core::print::program(&program);
     assert_eq!(parse_ok(&printed).to_json(), program.to_json());
-    // the compiled targets refuse it rather than drop it
+    // JavaScript compiles it (deviations section 123); C and WebAssembly refuse
+    // it rather than drop it
     let (program, _) = analyze(&with_mode("try\n  print(1)\ncatch e\n  print(2)\nend")).unwrap();
-    assert_eq!(uol_core::codegen_js::compile(&program, "read").expect_err("refused").code, "UOL-CODEGEN-033");
+    assert!(uol_core::codegen_js::compile(&program, "read").expect("compiled").contains("catch (__err)"));
+    assert_eq!(uol_core::codegen_c::compile(&program, "read").expect_err("refused").code, "UOL-CODEGEN-033");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "read").expect_err("refused").code, "UOL-CODEGEN-033");
 }
 
 #[test]
