@@ -46,6 +46,20 @@ CASES = [
     ("UOL-ARITY-001", "fn double(x: int) -> int\n  return x + x\nend\nprint(double(1, 2))"),
 ]
 
+#: the file each compiled target writes
+EXTENSIONS = {"c": "c", "js": "mjs", "rust": "rs"}
+
+
+def run_rust(test, out, name):
+    """Build a generated Rust file with rustc, warning-free, and run it."""
+    binary = os.path.join(test.dir, name + ".rust-bin")
+    compiled = subprocess.run([test.rustc, "--edition", "2021", "-O", "--crate-name", "uol_program",
+                               "-o", binary, out],
+                              capture_output=True, text=True, timeout=300)
+    test.assertEqual(compiled.returncode, 0, compiled.stderr)
+    test.assertEqual(compiled.stderr, "", "%s: rustc warned" % name)
+    return subprocess.run([binary], capture_output=True, text=True, timeout=60)
+
 
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
 class RuntimeRefusals(unittest.TestCase):
@@ -53,6 +67,10 @@ class RuntimeRefusals(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.compiler = shutil.which("cc") or shutil.which("gcc")
         self.node = shutil.which("node")
+        self.rustc = shutil.which("rustc")
+
+    def has(self, target):
+        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
 
     def source(self, name, body):
         path = os.path.join(self.dir, name + ".uol")
@@ -62,7 +80,7 @@ class RuntimeRefusals(unittest.TestCase):
 
     def target_outcome(self, source, name, target):
         """("refused", code) when it will not build, else ("ran", result)."""
-        out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+        out = os.path.join(self.dir, "%s.%s" % (name, EXTENSIONS[target]))
         build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
                                capture_output=True, text=True, cwd=ROOT, timeout=120)
         if build.returncode != 0:
@@ -70,6 +88,8 @@ class RuntimeRefusals(unittest.TestCase):
             return "refused", found
         if target == "js":
             return "ran", subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
+        if target == "rust":
+            return "ran", run_rust(self, out, name)
         binary = os.path.join(self.dir, name)
         compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
                                    "-o", binary, out], capture_output=True, text=True, timeout=120)
@@ -83,10 +103,8 @@ class RuntimeRefusals(unittest.TestCase):
                                          cwd=ROOT, timeout=120)
             self.assertNotEqual(interpreted.returncode, 0, "%s: the interpreter accepted it" % code)
             self.assertIn(code, interpreted.stderr, code)
-            for target in ("c", "js"):
-                if target == "c" and self.compiler is None:
-                    continue
-                if target == "js" and self.node is None:
+            for target in ("c", "js", "rust"):
+                if not self.has(target):
                     continue
                 kind, outcome = self.target_outcome(source, code.lower(), target)
                 if kind == "refused":
@@ -97,6 +115,10 @@ class RuntimeRefusals(unittest.TestCase):
                 self.assertIn(code, outcome.stderr, "%s/%s: wrong code" % (code, target))
                 self.assertEqual(outcome.stdout, interpreted.stdout,
                                  "%s/%s: printed something else before stopping" % (code, target))
+                if target == "rust":
+                    # the Rust target prints the refusal as uol run does: line,
+                    # code, message and hint, byte for byte
+                    self.assertEqual(outcome.stderr, interpreted.stderr, "%s/rust: another refusal text" % code)
 
 
 if __name__ == "__main__":
@@ -117,11 +139,15 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.compiler = shutil.which("cc") or shutil.which("gcc")
         self.node = shutil.which("node")
+        self.rustc = shutil.which("rustc")
         self.examples = sorted(
             os.path.join(ROOT, "examples", "refused", name)
             for name in os.listdir(os.path.join(ROOT, "examples", "refused"))
             if name.endswith(".uol")
         )
+
+    def has(self, target):
+        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
 
     def test_every_refused_example_is_refused_by_every_target(self):
         import re
@@ -134,12 +160,10 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
             found = re.findall(r"UOL-[A-Z]+-\d{3}", interpreted.stderr)
             self.assertTrue(found, "%s: refused with no code" % name)
             code = found[0]
-            for target in ("c", "js"):
-                if target == "c" and self.compiler is None:
+            for target in ("c", "js", "rust"):
+                if not self.has(target):
                     continue
-                if target == "js" and self.node is None:
-                    continue
-                out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+                out = os.path.join(self.dir, "%s.%s" % (name, EXTENSIONS[target]))
                 build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
                                        capture_output=True, text=True, cwd=ROOT, timeout=120)
                 if build.returncode != 0:
@@ -149,6 +173,8 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
                 # it compiled: then it has to fail at run time with the same code
                 if target == "js":
                     ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
+                elif target == "rust":
+                    ran = run_rust(self, out, name)
                 else:
                     binary = os.path.join(self.dir, name)
                     compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
@@ -177,7 +203,7 @@ class NodeRefusals(unittest.TestCase):
                                      cwd=ROOT, timeout=120)
         self.assertEqual(interpreted.returncode, 1)
         self.assertIn("UOL-RPC-007", interpreted.stderr)
-        for target in ("c", "js"):
+        for target in ("c", "js", "rust"):
             build = subprocess.run([BIN, "build", source, "--target", target, "--out",
                                     os.path.join(self.dir, "dead." + target)],
                                    capture_output=True, text=True, cwd=ROOT, timeout=120)
@@ -200,11 +226,15 @@ class ExamplesAcrossTargets(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.compiler = shutil.which("cc") or shutil.which("gcc")
         self.node = shutil.which("node")
+        self.rustc = shutil.which("rustc")
         self.examples = sorted(
             os.path.join(ROOT, "examples", name)
             for name in os.listdir(os.path.join(ROOT, "examples"))
             if name.endswith(".uol")
         )
+
+    def has(self, target):
+        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
 
     def test_every_compiled_example_prints_what_the_interpreter_prints(self):
         import re
@@ -213,12 +243,10 @@ class ExamplesAcrossTargets(unittest.TestCase):
             name = os.path.basename(source)
             interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
                                          cwd=ROOT, timeout=120)
-            for target in ("c", "js"):
-                if target == "c" and self.compiler is None:
+            for target in ("c", "js", "rust"):
+                if not self.has(target):
                     continue
-                if target == "js" and self.node is None:
-                    continue
-                out = os.path.join(self.dir, "%s.%s" % (name, "mjs" if target == "js" else "c"))
+                out = os.path.join(self.dir, "%s.%s" % (name, EXTENSIONS[target]))
                 build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
                                        capture_output=True, text=True, cwd=ROOT, timeout=120)
                 if build.returncode != 0:
@@ -228,6 +256,8 @@ class ExamplesAcrossTargets(unittest.TestCase):
                 compiled_any += 1
                 if target == "js":
                     ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=120)
+                elif target == "rust":
+                    ran = run_rust(self, out, name)
                 else:
                     binary = os.path.join(self.dir, name)
                     built = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",

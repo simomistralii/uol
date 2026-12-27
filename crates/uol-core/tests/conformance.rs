@@ -505,6 +505,60 @@ fn codegen_refuses_what_it_cannot_emit() {
 }
 
 #[test]
+fn a_program_with_no_chain_compiles_to_rust() {
+    let src = "mode audit\nfn twice(n: int) -> int\n  return n + n\nend\nlet xs = [1, 2.5, \"s\"]\nprint(twice(21))\ntry\n  print(xs[9])\ncatch e\n  print(e[\"code\"])\nend\n";
+    let (program, report) = analyze(src).expect("checks");
+    let rust = uol_core::codegen_rust::compile(&program, &report.mode).expect("compiles");
+    // one self-contained file: a dynamic value type, a main, no crate
+    assert!(rust.contains("enum V {"), "{}", rust);
+    assert!(rust.contains("fn main()"), "{}", rust);
+    assert!(!rust.contains("extern crate"), "{}", rust);
+    // the interpreter's limits and its list of what try never catches, taken
+    // from the interpreter rather than copied
+    assert!(rust.contains(&format!(">= {}", uol_core::interp::MAX_CALL_DEPTH)), "{}", rust);
+    assert!(rust.contains(&format!("stack_size({})", uol_core::interp::STACK_BYTES)), "{}", rust);
+    for group in uol_core::interp::UNCATCHABLE {
+        assert!(rust.contains(&format!("{:?}", group)), "{} missing", group);
+    }
+    // a declared type is checked when the value arrives, as the interpreter checks it
+    assert!(rust.contains("argument 1 of twice (n) is declared int and is given"), "{}", rust);
+    assert!(rust.contains("catchable(e.code)"), "{}", rust);
+}
+
+#[test]
+fn the_rust_target_refuses_by_code_what_it_cannot_emit() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(1)\n",
+            "UOL-CODEGEN-001",
+        ),
+        ("mode audit\nprint(lookalike(\"a\", [\"b\"]))\n", "UOL-CODEGEN-002"),
+        ("mode audit\nagent a() budget 5\n  return 1\nend\nprint(1)\n", "UOL-CODEGEN-003"),
+        ("mode audit\nsecure {\n  print(1)\n}\n", "UOL-CODEGEN-004"),
+        ("mode audit\nbudget \"eth-devnet\" 1000\nprint(1)\n", "UOL-CODEGEN-006"),
+    ];
+    for (src, code) in cases {
+        let (program, report) = analyze(src).unwrap_or_else(|d| panic!("{}: {}", src, d));
+        let refusal = uol_core::codegen_rust::compile(&program, &report.mode).expect_err(src);
+        assert_eq!(refusal.code, *code, "{}", src);
+    }
+    let (program, _) = analyze("mode sign\nprint(1)\n").expect("checks");
+    assert_eq!(uol_core::codegen_rust::compile(&program, "sign").expect_err("sign").code, "UOL-CODEGEN-005");
+    // a recursion whose body nests so deep that the interpreter's nesting limit
+    // could stop it before its call limit does: refused, not approximated
+    let mut body = String::from("return deep(n - 1)");
+    for k in 0..25 {
+        body = format!("if n > -{} then\n{}\nend", k + 1, body);
+    }
+    let src = format!("mode audit\nfn deep(n: int) -> int\nif n == 0 then\nreturn 0\nend\n{}\nreturn 0\nend\nprint(deep(3))\n", body);
+    let (program, report) = analyze(&src).expect("checks");
+    assert_eq!(
+        uol_core::codegen_rust::compile(&program, &report.mode).expect_err("too deep").code,
+        "UOL-CODEGEN-035"
+    );
+}
+
+#[test]
 fn history_names_its_chain_and_takes_a_limit() {
     let base = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
     let ok = analyze(&format!("{}print(history(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", 10))", base));

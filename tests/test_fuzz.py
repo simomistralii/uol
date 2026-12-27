@@ -1,7 +1,7 @@
 """The differential sweep runs on every push, small and seeded.
 
 fuzz/run.py generates programs from a seed, runs each through the interpreter, the
-C binary and node, and shrinks anything that disagrees. This runs a bounded number
+C binary, node and the binary rustc builds from the Rust target, and shrinks anything that disagrees. This runs a bounded number
 of cases so a divergence fails CI instead of waiting for the weekly campaign; the
 weekly one is .github/workflows/fuzz.yml.
 """
@@ -28,7 +28,7 @@ class DifferentialSweep(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         report = json.load(open(REPORT, encoding="utf-8"))
         self.assertEqual(report["cases"], 40)
-        self.assertEqual(report["targets"], ["c", "js"])
+        self.assertEqual(report["targets"], ["c", "js", "rust"])
         self.assertEqual(report["new"], 0, report["divergences"])
 
     def test_every_committed_counterexample_agrees_or_is_a_listed_finding(self):
@@ -48,6 +48,7 @@ class DifferentialSweep(unittest.TestCase):
             return
         compiler = shutil.which("cc") or shutil.which("gcc")
         node = shutil.which("node")
+        rustc = shutil.which("rustc")
         workdir = tempfile.mkdtemp()
         checked = 0
         for name in sorted(os.listdir(cases)):
@@ -57,7 +58,7 @@ class DifferentialSweep(unittest.TestCase):
             source = os.path.join(cases, name)
             interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
                                          cwd=ROOT, timeout=120)
-            out = os.path.join(workdir, name + (".mjs" if target == "js" else ".c"))
+            out = os.path.join(workdir, name + {"js": ".mjs", "rust": ".rs"}.get(target, ".c"))
             build = subprocess.run([BIN, "build", source, "--target", target, "--out", out],
                                    capture_output=True, text=True, cwd=ROOT, timeout=120)
             signature = "%s:%s" % (target, name.split("-", 1)[1][:-4])
@@ -67,6 +68,12 @@ class DifferentialSweep(unittest.TestCase):
                 continue
             if target == "js":
                 ran = subprocess.run([node, out], capture_output=True, text=True, timeout=120)
+            elif target == "rust":
+                binary = os.path.join(workdir, name + ".bin")
+                compiled = subprocess.run([rustc, "--edition", "2021", "-O", "-o", binary, out],
+                                          capture_output=True, text=True, timeout=300)
+                self.assertEqual(compiled.returncode, 0, "%s: %s" % (name, compiled.stderr))
+                ran = subprocess.run([binary], capture_output=True, text=True, timeout=120)
             else:
                 binary = os.path.join(workdir, name)
                 compiled = subprocess.run([compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",

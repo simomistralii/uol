@@ -8,6 +8,7 @@ pub mod address;
 pub mod ast;
 pub mod codegen_c;
 pub mod codegen_js;
+pub mod codegen_rust;
 pub mod codegen_wasm;
 pub mod diag;
 pub mod interp;
