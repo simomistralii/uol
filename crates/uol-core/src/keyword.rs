@@ -77,6 +77,8 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("EXPOSURE", &["exposure", "exposition", "انكشاف"]),
     ("REMEMBER", &["remember", "mémoriser", "memoriser", "احفظ"]),
     ("RECALL", &["recall", "rappeler", "استرجع"]),
+    ("PLAN", &["plan", "planifier", "خطط"]),
+    ("ACT", &["act", "agir", "نفّذ", "نفذ"]),
     ("SHAMIR_SPLIT", &["shamir_split", "partager_phrase", "قسّم_العبارة", "قسم_العبارة"]),
     ("GUARDIANS", &["guardians", "gardiens", "أوصياء"]),
     ("SHAMIR_COMBINE", &["shamir_combine", "réunir_parts", "reunir_parts", "اجمع_الأجزاء"]),

@@ -1376,6 +1376,13 @@ impl Emitter {
                 }
                 (format!("uol_fn_{}({})", sanitize(name), parts.join(", ")), ret)
             }
+            Expr::Call(Callee::Builtin(name @ ("PLAN" | "ACT")), _) => {
+                return Err(refuse(
+                    "UOL-CODEGEN-003",
+                    format!("{} runs an agent's plan in a sandbox this backend does not emit", name.to_lowercase()),
+                    1,
+                ));
+            }
             Expr::Call(Callee::Builtin(name), args) => {
                 // the pure builtins the JavaScript target also implements; the
                 // rest need the sidecar, a node or a key

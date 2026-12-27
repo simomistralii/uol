@@ -389,7 +389,9 @@ What this is not:
   interrupt it.
 - **No scheduling, persistence, memory or inter-agent messaging.** The
   specification's lifecycle (`plan`, `act`, `memory`) is design, not code, and
-  the README says so.
+  the README says so. (*27 December 2026:* memory is built, section 99, and
+  `plan` and `act`, section 127; scheduling beyond one plan's steps and
+  messaging are not.)
 - **No self-modification.** `propose_patch` in the spec would need code
   generation and a second semantic pass; neither exists.
 - **Agents are outside the certified fragment.** `uol certify` refuses an agent
@@ -1133,7 +1135,8 @@ cannot see the caller's secrets.
 **Not built, and not claimed:** persistence across runs, scheduling, inter-agent
 messaging, and any form of concurrency. The specification's `plan`, `act` and
 `memory` phases are still not implemented; an agent is one construct with a real
-boundary and a recorded outcome, and this entry says exactly that.
+boundary and a recorded outcome, and this entry says exactly that. (*27 December
+2026:* `memory` is section 99, `plan` and `act` section 127.)
 
 **Surface.** Nothing here changes the language's grammar: `spawn` already existed
 and the map it returns gained two fields, which is additive to a value rather than
@@ -3759,7 +3762,8 @@ endpoint, the first that answers, so a node that lies about its chain is
 believed, as by `reorg`; `health(node)` compares endpoints. Solana is refused,
 as by `reorg` (`UOL-REORG-001`). The memory is trusted as this machine's own
 record: whoever can write the user's state directory can change it, and two
-programs that spawn agents of the same name share one memory. `plan` and `act`,
+programs that spawn agents of the same name share one memory. `plan` and `act`
+(*27 December 2026:* built, section 127),
 and the six other crypto agents (`watch`, `detect_attack`, `propose_patch`,
 `audit_curve`, `scam_detector`, `pqc_migrator`), are not built.
 
@@ -4766,3 +4770,98 @@ explorerlab asks the node itself what it is, and a mismatch between the two is
 for `uol doctor`; and explorerlab's pages are its own, not pages UOL generates.
 The wallet UI half of Phase 2 is still missing.
 
+
+## 127. `plan` and `act`: an agent proposes, the program decides, then it acts
+
+**What the specification asks.** Agents are values with a lifecycle, `plan`,
+`act` and `memory` (section 8 of `phase0-spec.md`), and specification 1.1
+limits them to `read` and `audit`: a signature an agent proposes needs a human
+confirmation outside the agent. Memory was built (section 99); `plan` and
+`act` were design.
+
+**The syntax, and why.** Two builtins, not keywords:
+
+```
+let p = plan(spawn triage(2))      // planifier(lance ...), خطط(أطلق ...)
+if p["status"] == "proposed" and len(p["steps"]) <= 3 then
+  let r = act(p)                   // agir(p), نفّذ(p) / نفذ(p)
+end
+```
+
+`plan` is a word programs already use as a variable (`pqc_migrator`,
+`examples/guardians.uol`), and a keyword would have taken it from them; a
+builtin is a name only where it is called. `plan`'s one argument must be a
+`spawn` (`UOL-AGENT-014`), so the agent, its arity and the secrets it may not
+be passed are checked exactly as for a spawn, and the three languages give one
+AST (`Call(PLAN, [Spawn ...])`, `Call(ACT, [...])`). No new AST node, no
+section inside the agent's body: an agent proposes by returning its steps, the
+way it already returns a value.
+
+**What `plan` does.** It runs the agent's body once in the usual sandbox (fresh
+scope, the agent's budget, its mode, no nesting, its prints captured), with one
+more limit: a proposing agent may read its memory and may not write it
+(`remember` is `UOL-AGENT-020`). An agent in mode `sign` does not plan
+(`UOL-AGENT-021`). What the body returns must be a list of steps, each a map
+with a text `action` and a list `args` and nothing else; anything else fails
+the proposal as a value, like any failing agent (`UOL-AGENT-018`). The result
+is a map: `plan` (its number in this run), `agent`, `mode`, `budget`,
+`status` (`proposed`, `failed`, or `skipped` when the run's `--agent-steps` is
+spent), `steps`, `digest`, `proposal_steps`, `output` and `error`. The digest
+is the SHA-256 of the plan's number, agent, mode, budget and steps written
+unambiguously (lengths before every string, sizes before every list and map,
+a map's order and any repeated key kept). The interpreter keeps its own copy of
+every proposed plan, out of the program's reach.
+
+**The decision** is the program's own code: it reads the plan and calls `act`
+or does not. Neither `plan` nor `act` runs in an agent's body
+(`UOL-AGENT-013`, at check time; and at run time in a function an act step
+calls).
+
+**What `act` enforces**, every refusal by code, each written to the run record:
+
+| rule | refusal |
+| --- | --- |
+| the value is a plan this run proposed, not yet acted (a plan is acted once) | `UOL-AGENT-015` |
+| the plan was not changed after it was proposed: its digest is recomputed from what the program hands back and compared with the one kept; the steps run are the kept ones, never the value handed in | `UOL-AGENT-016` |
+| no step signs, broadcasts or touches key material (`sign`, `sign_request`, `attach_signature`, `broadcast`, `rotate`, `psbt`, `musig_key`, `mnemonic`, `derive`, key handles, Shamir, post-quantum keys), and no step is above the agent's mode (an `audit` agent's plan does not read a node) | `UOL-AGENT-017` |
+| a step names one of the program's functions, with its arity, or a builtin on `act`'s list (the reads, `audit`, `patch`, `lookalike`, the pure builtins, `remember` and `recall`); a function is read with every function it calls, and one that spawns is refused | `UOL-AGENT-018` |
+| the plan's steps fit the agent's budget | `UOL-AGENT-019` |
+
+The first four are checked for every step **before the first step runs**: a
+plan that would be refused at step 3 does not run step 1. A function's text is
+read for the builtins it calls; while the steps run, every builtin they reach
+is checked again against the same rule, so a check of text is not the only
+wall. The steps run in order, in the agent's sandbox (fresh scope, the agent's
+name for `remember`/`recall`, its mode for `raw_rpc`'s read table, its prints
+captured), with the agent's budget: each step costs one, plus the statements of
+the function it calls. When the budget runs out the plan stops there,
+`status: "stopped"` with `UOL-AGENT-019`, and nothing after that step runs; a
+step that fails stops the plan the same way with its own code. Both are values
+the program branches on, as an agent's failure is; the refusals in the table
+above, which no step has passed, are errors it can catch with `try`. `act`
+returns `plan`, `agent`, `status` (`acted`, `stopped`, `skipped`), `done`,
+`steps`, `results` (each step's value), `output` and `error`. Proposal and plan
+each have the agent's budget, and both count toward `--agent-steps`.
+
+**The record.** Every run in the lifecycle (`uol dbg`, `uol run --json`,
+`--agent-record`, `uol agents`) now has a `phase`: `spawn`, `plan` or `act`,
+and an act entry names its step (`1/2 note`). A proposal is one entry
+(`proposed` or `failed`), each step one entry (`acted` or `stopped`), a plan
+refused before it ran one entry (`refused`, with its code). A record written
+before this has no phase, and `uol agents` reads it as spawns. The hash-chained
+audit log (`--audit-log`) still records what the sidecar does, each node read
+of an act step included, and has no entry of its own for a step.
+
+**Scheduling, honestly.** `act` is a bounded, deterministic schedule of one
+plan's steps: in order, one at a time, within a budget. That is all: there is no
+queue of plans, no clock, no concurrency, and no messages between agents; one
+agent's report can be passed to the next `spawn` or `plan` as an argument,
+which is the program carrying it, not a message. Those stay missing.
+
+**What it is not.** An approval is the program's code, run by whoever runs
+the program: `act` does not ask a person, it records. A person approves a plan
+by reading it before the program acts it (`uol run` prints whatever the
+program prints) or by writing the program so that it acts only plans it can
+check. A plan's steps are the agent's; an agent still writes no code (section
+105). The compiled targets refuse `plan` and `act` with `UOL-CODEGEN-003`, as
+they refuse an agent.

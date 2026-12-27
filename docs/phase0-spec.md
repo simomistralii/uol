@@ -148,6 +148,8 @@ Builtin names are localized by the same mechanism:
 | PATCH | patch | correctif | رقعة |
 | REMEMBER | remember | mémoriser | احفظ |
 | RECALL | recall | rappeler | استرجع |
+| PLAN | plan | planifier | خطط |
+| ACT | act | agir | نفّذ / نفذ |
 | LOOKALIKE | lookalike | ressemblante | مشابه |
 | INSPECT | inspect | inspecter | افحص |
 | WAIT_TX | wait_tx | attendre_tx | انتظر_المعاملة |
@@ -339,8 +341,15 @@ nodes)` (`surveiller`, `راقب`, the builtin's own spellings), section 102,
 `reorg_guardian(node, depth)` (`gardien_reorg`, `حارس_إعادة_التنظيم`), section
 99, `scam_detector(node, address, known)` (`détecteur_arnaque`,
 `كاشف_الاحتيال`), section 100, and `pqc_migrator(node, addresses)`
-(`migrateur_pqc`, `مهاجر_ما_بعد_الكم`), section 101. `plan`, `act`, scheduling and inter-agent messaging are still
-design, and no agent modifies a program: `propose_patch` only proposes.
+(`migrateur_pqc`, `مهاجر_ما_بعد_الكم`), section 101. `plan(spawn name(args))`
+(`planifier`, `خطط`) runs an agent to hear the steps it proposes, reading and
+writing nothing, and returns them with a digest; the program decides, and
+`act(plan)` (`agir`, `نفّذ`) runs the steps in order under the agent's mode and
+budget, refusing a plan changed since it was proposed, a step above the mode
+and any step that signs before the first step runs, and records each step
+(section 127). Scheduling beyond one plan's steps, and messaging between
+agents, are still design, and no agent modifies a program: `propose_patch`
+only proposes.
 
 ## 9. Certificate model *(designed, Phase 3)*
 

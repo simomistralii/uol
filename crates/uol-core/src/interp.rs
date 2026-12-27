@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde_json::json;
+use serde_json::Value as J;
 
 use crate::address;
 use crate::ast::*;
@@ -217,6 +218,9 @@ struct AgentDef {
     params: Vec<String>,
     budget: usize,
     body: Vec<Stmt>,
+    /// the agent's mode, its own or the program's: the ceiling of what it,
+    /// and every step of a plan it proposes, may do
+    mode: crate::sema::Mode,
     /// the agent runs in mode read, its own or the program's
     read: bool,
 }
@@ -230,6 +234,10 @@ const DEFAULT_AGENT_BUDGET: usize = 200;
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentRun {
     pub name: String,
+    /// `spawn`, `plan` (the agent proposed) or `act` (one step of a plan)
+    pub phase: &'static str,
+    /// for an act step: its number, of how many, and the action it names
+    pub action: Option<String>,
     pub status: &'static str,
     pub steps: usize,
     pub code: Option<String>,
@@ -286,6 +294,14 @@ pub struct Interp<'a> {
     depth: usize,
     /// the agent whose body is running, whose memory remember/recall reach
     agent_name: Option<String>,
+    /// set while an agent proposes a plan: it may read, and not write its memory
+    proposing: bool,
+    /// set while `act` runs a plan's steps: the agent's mode, the ceiling of
+    /// every builtin a step calls, directly or through a function
+    acting: Option<crate::sema::Mode>,
+    /// every plan this run proposed, in order: `act` runs these, not the value
+    /// it is handed, and only once
+    plans: Vec<StoredPlan>,
     /// the text of every @secret value bound so far, so that no diagnostic,
     /// trace or agent report repeats it
     secret_texts: Vec<String>,
@@ -392,6 +408,9 @@ impl<'a> Interp<'a> {
             capture: None,
             depth: 0,
             agent_name: None,
+            proposing: false,
+            acting: None,
+            plans: Vec::new(),
             secret_texts: Vec::new(),
             trace: None,
             output: Vec::new(),
@@ -406,8 +425,9 @@ impl<'a> Interp<'a> {
 
     pub fn run(&mut self, prog: &Program) -> Result<()> {
         self.entropy = prog.entropy.clone();
-        let is_read = |m: &Option<String>| m.as_deref().and_then(crate::sema::Mode::parse) == Some(crate::sema::Mode::Read);
-        self.read_mode = is_read(&prog.mode);
+        let mode_of = |m: &Option<String>| m.as_deref().and_then(crate::sema::Mode::parse);
+        let program_mode = mode_of(&prog.mode).unwrap_or(crate::sema::Mode::Read);
+        self.read_mode = mode_of(&prog.mode) == Some(crate::sema::Mode::Read);
         for stmt in &prog.body {
             if let Stmt::Budget { chain, amount, .. } = stmt {
                 if let Ok(limit) = amount.parse::<u128>() {
@@ -423,7 +443,8 @@ impl<'a> Interp<'a> {
                         params: params.iter().map(|(n, _)| n.clone()).collect(),
                         budget: budget.unwrap_or(DEFAULT_AGENT_BUDGET),
                         body: body.clone(),
-                        read: if mode.is_some() { is_read(mode) } else { self.read_mode },
+                        mode: mode_of(mode).unwrap_or(program_mode),
+                        read: if mode.is_some() { mode_of(mode) == Some(crate::sema::Mode::Read) } else { self.read_mode },
                     },
                 );
             }
@@ -942,148 +963,7 @@ impl<'a> Interp<'a> {
                 }
                 Ok(Value::Map(out))
             }
-            Expr::Spawn { name, args, line } => {
-                if self.read_only {
-                    return Err(Diagnostic::new(
-                        "UOL-RPC-023",
-                        format!("spawn {:?} is not a read, and this run is --read-only", name),
-                        *line,
-                        1,
-                    ));
-                }
-                if self.depth > 0 {
-                    return Err(Diagnostic::new(
-                        "UOL-AGENT-003",
-                        format!("agent body spawns {:?}", name),
-                        *line,
-                        1,
-                    )
-                    .with_hint("agents do not spawn agents"));
-                }
-                let def = self.agents.get(name).cloned().ok_or_else(|| {
-                    Diagnostic::new("UOL-AGENT-004", format!("spawn of unknown agent {:?}", name), *line, 1)
-                })?;
-                if def.params.len() != args.len() {
-                    return Err(Diagnostic::new(
-                        "UOL-AGENT-005",
-                        format!("agent {:?} takes {} argument(s), got {}", name, def.params.len(), args.len()),
-                        *line,
-                        1,
-                    ));
-                }
-                if let Some(budget) = self.agent_steps {
-                    if self.agent_steps_used >= budget {
-                        // The run's agent budget is spent. The agent does not run,
-                        // and it says so as a value with a code rather than
-                        // silently returning nothing: a caller can branch on it.
-                        let message = format!(
-                            "the run's agent budget is spent ({} of {} steps used), so {:?} did not run",
-                            self.agent_steps_used, budget, name
-                        );
-                        self.lifecycle.push(AgentRun {
-                            name: name.clone(),
-                            status: "skipped",
-                            steps: 0,
-                            code: Some("UOL-AGENT-009".to_string()),
-                            message: Some(message.clone()),
-                            output: Vec::new(),
-                            value: String::new(),
-                        });
-                        return Ok(Value::Map(vec![
-                            ("agent".to_string(), Value::Str(name.clone())),
-                            ("status".to_string(), Value::Str("skipped".to_string())),
-                            ("steps".to_string(), Value::Int(0)),
-                            ("output".to_string(), Value::Str(String::new())),
-                            ("value".to_string(), Value::Null),
-                            ("error".to_string(), Value::Map(vec![
-                                ("code".to_string(), Value::Str("UOL-AGENT-009".to_string())),
-                                ("message".to_string(), Value::Str(message)),
-                            ])),
-                        ]));
-                    }
-                }
-                let mut bound = Vec::with_capacity(args.len());
-                for a in args {
-                    bound.push(self.eval(a)?);
-                }
-                // the sandbox: a fresh scope stack, its own output buffer, its
-                // own step budget, and no way back into the caller's scopes
-                let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
-                let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
-                let saved_capture = self.capture.replace(Vec::new());
-                let saved_budget = self.budget.replace(def.budget);
-                let saved_steps = std::mem::replace(&mut self.steps, 0);
-                self.depth += 1;
-                let saved_agent = self.agent_name.replace(name.clone());
-                let saved_read = std::mem::replace(&mut self.read_mode, def.read);
-                for (p, v) in def.params.iter().zip(bound) {
-                    self.declare(p, v);
-                }
-                let flow = self.exec_block(&def.body);
-                let used = self.steps;
-                let captured = self.capture.take().unwrap_or_default();
-                self.depth -= 1;
-                self.agent_name = saved_agent;
-                self.read_mode = saved_read;
-                self.scopes = saved_scopes;
-                self.types = saved_types;
-                self.capture = saved_capture;
-                self.budget = saved_budget;
-                self.steps = saved_steps;
-                // A failure inside an agent is a value the caller can branch on,
-                // not an error that takes the program down: the sandbox exists so
-                // that a runaway or a broken agent is the agent's problem.
-                let (status, value, error) = match flow {
-                    Ok(Flow::Return(v)) => ("finished", v, Value::Null),
-                    Ok(_) => ("finished", Value::Null, Value::Null),
-                    Err(d) => (
-                        "failed",
-                        Value::Null,
-                        Value::Map(vec![
-                            ("code".to_string(), Value::Str(d.code.to_string())),
-                            ("message".to_string(), Value::Str(self.scrub(&d.message))),
-                        ]),
-                    ),
-                };
-                let code = match &error {
-                    Value::Map(fields) => fields
-                        .iter()
-                        .find(|(k, _)| k == "code")
-                        .and_then(|(_, v)| match v {
-                            Value::Str(s) => Some(s.clone()),
-                            _ => None,
-                        }),
-                    _ => None,
-                };
-                let returned = value.display();
-                self.agent_steps_used += used;
-                self.lifecycle.push(AgentRun {
-                    name: name.clone(),
-                    status,
-                    steps: used,
-                    code: code.clone(),
-                    output: captured.clone(),
-                    value: returned,
-                    message: match &error {
-                        Value::Map(fields) => fields
-                            .iter()
-                            .find(|(k, _)| k == "message")
-                            .and_then(|(_, v)| match v {
-                                Value::Str(s) => Some(s.clone()),
-                                _ => None,
-                            }),
-                        _ => None,
-                    },
-                });
-                Ok(Value::Map(vec![
-                    ("agent".to_string(), Value::Str(name.clone())),
-                    ("status".to_string(), Value::Str(status.to_string())),
-                    ("steps".to_string(), Value::Int(used as i64)),
-                    ("output".to_string(), Value::Str(captured.join("\n"))),
-                    ("value".to_string(), value),
-                    ("error".to_string(), error),
-                ]))
-            }
+            Expr::Spawn { name, args, line } => self.spawn(name, args, *line, false),
             Expr::Var(name) => {
                 if let Some(v) = self.lookup(name) {
                     return Ok(v);
@@ -1621,6 +1501,23 @@ impl<'a> Interp<'a> {
     }
 
     fn call_builtin(&mut self, name: &'static str, args: &[Expr]) -> Result<Value> {
+        // while a plan acts, every builtin a step reaches is held to the
+        // agent's mode, and none signs: the check before the plan ran read the
+        // functions' text, and this is the same rule where the call happens
+        if let Some(mode) = self.acting {
+            if let Some((code, why)) = act_refusal(name, mode) {
+                return Err(Diagnostic::new(code, format!("an act step {}", why), 1, 1));
+            }
+        }
+        if self.proposing && name == "REMEMBER" {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-020",
+                "remember writes the agent's memory, and an agent that proposes a plan only reads".to_string(),
+                1,
+                1,
+            )
+            .with_hint("propose a step {\"action\": \"remember\", \"args\": [key, value]}: it is written when the program acts the plan"));
+        }
         // `--read-only` is a closed boundary, not a filter on the obvious calls:
         // an allowlist of builtins, so a builtin added later is refused until
         // somebody decides it is a read. raw_rpc is the one exception, and it is
@@ -1675,6 +1572,29 @@ impl<'a> Interp<'a> {
             return Ok(signed);
         }
         match name {
+            "PLAN" => match &args[0] {
+                Expr::Spawn { name: agent, args: agent_args, line } => {
+                    if self.depth > 0 {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-013",
+                            "plan runs inside an agent or an act step, and only the program plans".to_string(),
+                            *line,
+                            1,
+                        ));
+                    }
+                    self.spawn(agent, agent_args, *line, true)
+                }
+                _ => Err(Diagnostic::new(
+                    "UOL-AGENT-014",
+                    "plan's argument is not a spawn: plan runs an agent to hear what it proposes".to_string(),
+                    1,
+                    1,
+                )),
+            },
+            "ACT" => {
+                let plan = self.eval(&args[0])?;
+                self.act(plan)
+            }
             "MNEMONIC" => {
                 let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
                 let source = match &self.entropy {
@@ -3104,6 +3024,733 @@ fn binary(op: &BinOp, l: Value, r: Value) -> Result<Value> {
 const MAX_STREAM_NODES: usize = 16;
 const MAX_STREAM_COUNT: i64 = 10_000;
 const MAX_STREAM_SECONDS: i64 = 3_600;
+
+/// One step of a plan, as `plan` checked it: the action it names and the
+/// arguments it passes.
+#[derive(Clone, Debug)]
+struct PlanStep {
+    action: String,
+    args: Vec<Value>,
+}
+
+/// A plan this run proposed, kept where the program cannot reach it: what the
+/// agent proposed, its digest, and whether it has been acted. `act` runs these
+/// steps, never the ones in the value it is handed, so a plan changed after it
+/// was proposed is refused rather than half-believed.
+#[derive(Clone, Debug)]
+struct StoredPlan {
+    agent: String,
+    mode: crate::sema::Mode,
+    budget: usize,
+    steps: Vec<PlanStep>,
+    digest: String,
+    acted: bool,
+}
+
+/// What an act step may call by itself: builtins that read a node, compute, or
+/// keep the agent's memory. A builtin added later is not on it until somebody
+/// decides that an agent may act it.
+const ACT_BUILTINS: &[&str] = &[
+    "LEN", "STR", "INT", "TYPE", "KEYS", "RANGE", "LOOKALIKE", "PATCH", "AUDIT", "BALANCE", "HISTORY", "TIP",
+    "REORG", "HEALTH", "INSPECT", "INCLUSION", "ACCOUNT_PROOF", "LIGHT_CLIENT", "READ_CONTRACT", "EVENTS",
+    "CALLDATA", "VERIFY_ROTATION", "ZK_VERIFY", "TOKENS", "APPROVALS", "CHECKUP", "EXPOSURE", "SIGNATURES",
+    "QUORUM", "RAW_RPC", "REMEMBER", "RECALL",
+];
+
+/// What no act step does, in any mode: sign, broadcast, or touch key
+/// material. Specification 1.1, section 9: a signature an agent proposes needs
+/// a human confirmation outside the agent, and `act` is inside it.
+const NEVER_ACTED: &[&str] = &[
+    "SIGN", "SIGN_REQUEST", "ATTACH_SIGNATURE", "BROADCAST", "ROTATE", "PSBT", "MUSIG_KEY", "MNEMONIC", "DERIVE",
+    "KEY_HANDLE", "SOFTWARE_EXPORT", "SHAMIR_SPLIT", "SHAMIR_COMBINE", "GUARDIANS", "PQ_KEY", "PQ_SEAL", "PQ_OPEN",
+];
+
+/// Why an act step may not call this builtin under this mode, with the code,
+/// or `None` when it may.
+fn act_refusal(name: &str, mode: crate::sema::Mode) -> Option<(&'static str, String)> {
+    let lower = name.to_lowercase();
+    if NEVER_ACTED.contains(&name) {
+        return Some((
+            "UOL-AGENT-017",
+            format!("{} signs, broadcasts or handles key material, and nothing an agent acts does", lower),
+        ));
+    }
+    if let Some(why) = mode.forbidden(name) {
+        return Some(("UOL-AGENT-017", format!("{} is above the agent's mode {}: {}", lower, mode.name(), why)));
+    }
+    if !ACT_BUILTINS.contains(&name) {
+        return Some(("UOL-AGENT-018", format!("{} is not an action act runs", lower)));
+    }
+    None
+}
+
+/// A plan's value, written so that two different values never write the same
+/// text: every string carries its length, every list and map its size, and a
+/// map keeps its order and any repeated key. The digest is over this.
+fn canonical(v: &Value, out: &mut String) {
+    use std::fmt::Write;
+    match v {
+        Value::Null => out.push('n'),
+        Value::Int(i) => {
+            let _ = write!(out, "i{};", i);
+        }
+        Value::Float(f) => {
+            let _ = write!(out, "f{};", f.to_bits());
+        }
+        Value::Bool(b) => out.push(if *b { 'T' } else { 'F' }),
+        Value::Str(s) => {
+            let _ = write!(out, "s{}:{}", s.len(), s);
+        }
+        Value::List(items) => {
+            let _ = write!(out, "l{}[", items.len());
+            items.iter().for_each(|item| canonical(item, out));
+            out.push(']');
+        }
+        Value::Map(entries) => {
+            let _ = write!(out, "m{}{{", entries.len());
+            for (k, item) in entries {
+                let _ = write!(out, "s{}:{}", k.len(), k);
+                canonical(item, out);
+            }
+            out.push('}');
+        }
+        Value::NodeRef { name, chain, network, urls } => {
+            let _ = write!(out, "r{}:{}{}:{}{}:{}", name.len(), name, chain.len(), chain, network.len(), network);
+            canonical(&Value::List(urls.iter().map(|u| Value::Str(u.clone())).collect()), out);
+        }
+        Value::KeyHandle { .. } => out.push('K'),
+        Value::Stream { spec } => {
+            let text = spec.to_string();
+            let _ = write!(out, "S{}:{}", text.len(), text);
+        }
+    }
+}
+
+/// The SHA-256 of a plan's identity and steps, as the program sees them.
+fn plan_digest(id: &Value, agent: &Value, mode: &Value, budget: &Value, steps: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    let mut text = String::from("uol-plan-v1:");
+    for part in [id, agent, mode, budget, steps] {
+        canonical(part, &mut text);
+    }
+    Sha256::digest(text.as_bytes()).iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn plan_steps_value(steps: &[PlanStep]) -> Value {
+    Value::List(
+        steps
+            .iter()
+            .map(|s| {
+                Value::Map(vec![
+                    ("action".to_string(), Value::Str(s.action.clone())),
+                    ("args".to_string(), Value::List(s.args.clone())),
+                ])
+            })
+            .collect(),
+    )
+}
+
+/// A value a plan may carry to a step: data and nodes, never a key handle or
+/// a stream, which have no form a person can read and approve.
+fn plain(v: &Value) -> bool {
+    match v {
+        Value::KeyHandle { .. } | Value::Stream { .. } => false,
+        Value::List(items) => items.iter().all(plain),
+        Value::Map(entries) => entries.iter().all(|(_, v)| plain(v)),
+        _ => true,
+    }
+}
+
+/// The steps an agent returned, checked: a list of maps, each with a text
+/// `action` and a list `args` (an empty list when it gives none), and nothing
+/// else. The error says which step is wrong and how.
+fn read_steps(value: &Value) -> std::result::Result<Vec<PlanStep>, String> {
+    let items = match value {
+        Value::List(items) => items,
+        other => return Err(format!("the agent returned {} where a plan is a list of steps", a_type(other.type_name()))),
+    };
+    let mut steps = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let n = index + 1;
+        let entries = match item {
+            Value::Map(entries) => entries,
+            other => return Err(format!("step {} is {}, not a map with an action", n, a_type(other.type_name()))),
+        };
+        let mut action = None;
+        let mut args = None;
+        for (key, v) in entries {
+            match (key.as_str(), v) {
+                ("action", Value::Str(a)) if action.is_none() && !a.is_empty() => action = Some(a.clone()),
+                ("args", Value::List(list)) if args.is_none() => args = Some(list.clone()),
+                ("action", _) | ("args", _) => {
+                    return Err(format!("step {} gives {:?} twice, or not as a name or a list", n, key))
+                }
+                (other, _) => return Err(format!("step {} has {:?}, and a step has only action and args", n, other)),
+            }
+        }
+        let action = action.ok_or_else(|| format!("step {} names no action", n))?;
+        let args = args.unwrap_or_default();
+        if !args.iter().all(plain) {
+            return Err(format!("step {} passes a key handle or a stream, which a plan does not carry", n));
+        }
+        steps.push(PlanStep { action, args });
+    }
+    Ok(steps)
+}
+
+/// A step's action, resolved: a builtin, or one of the program's functions.
+enum Action {
+    Builtin(&'static str),
+    Function(String),
+}
+
+fn error_part(error: &Value, key: &str) -> Option<String> {
+    match error.get(key) {
+        Some(Value::Str(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn error_value(code: &str, message: String) -> Value {
+    Value::Map(vec![
+        ("code".to_string(), Value::Str(code.to_string())),
+        ("message".to_string(), Value::Str(message)),
+    ])
+}
+
+/// "step 3 did not run", "steps 2 to 3 did not run"
+fn not_run(from: usize, total: usize) -> String {
+    if from == total {
+        format!("step {} did not run", from)
+    } else {
+        format!("steps {} to {} did not run", from, total)
+    }
+}
+
+/// The names a plan's arguments are bound to while a step runs: no program can
+/// write them, so no program text can reach or shadow them.
+fn act_arg(index: usize) -> String {
+    format!("#act{}", index)
+}
+
+impl<'a> Interp<'a> {
+    /// `spawn name(args)`, and the first half of `plan(spawn name(args))`:
+    /// run the agent's body once in its sandbox and report how it ended. When
+    /// `proposing`, the body may read but not write the agent's memory, and what
+    /// it returns is checked as a plan and kept.
+    fn spawn(&mut self, name: &str, args: &[Expr], line: usize, proposing: bool) -> Result<Value> {
+        if self.read_only {
+            return Err(Diagnostic::new(
+                "UOL-RPC-023",
+                format!("spawn {:?} is not a read, and this run is --read-only", name),
+                line,
+                1,
+            ));
+        }
+        if self.depth > 0 {
+            return Err(Diagnostic::new("UOL-AGENT-003", format!("agent body spawns {:?}", name), line, 1)
+                .with_hint("agents do not spawn agents"));
+        }
+        let def = self.agents.get(name).cloned().ok_or_else(|| {
+            Diagnostic::new("UOL-AGENT-004", format!("spawn of unknown agent {:?}", name), line, 1)
+        })?;
+        if def.params.len() != args.len() {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-005",
+                format!("agent {:?} takes {} argument(s), got {}", name, def.params.len(), args.len()),
+                line,
+                1,
+            ));
+        }
+        if proposing && def.mode == crate::sema::Mode::Sign {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-021",
+                format!("agent {:?} runs in mode sign, and an agent that plans reads or audits", name),
+                line,
+                1,
+            )
+            .with_hint("declare the agent mode read or mode audit: a signature stays outside agents (specification 1.1, section 9)"));
+        }
+        let phase = if proposing { "plan" } else { "spawn" };
+        if let Some(budget) = self.agent_steps {
+            if self.agent_steps_used >= budget {
+                // The run's agent budget is spent. The agent does not run,
+                // and it says so as a value with a code rather than
+                // silently returning nothing: a caller can branch on it.
+                let message = format!(
+                    "the run's agent budget is spent ({} of {} steps used), so {:?} did not run",
+                    self.agent_steps_used, budget, name
+                );
+                self.lifecycle.push(AgentRun {
+                    name: name.to_string(),
+                    phase,
+                    action: None,
+                    status: "skipped",
+                    steps: 0,
+                    code: Some("UOL-AGENT-009".to_string()),
+                    message: Some(message.clone()),
+                    output: Vec::new(),
+                    value: String::new(),
+                });
+                let mut report = vec![
+                    ("agent".to_string(), Value::Str(name.to_string())),
+                    ("status".to_string(), Value::Str("skipped".to_string())),
+                    ("steps".to_string(), Value::Int(0)),
+                    ("output".to_string(), Value::Str(String::new())),
+                    ("value".to_string(), Value::Null),
+                    ("error".to_string(), error_value("UOL-AGENT-009", message)),
+                ];
+                if proposing {
+                    report.push(("plan".to_string(), Value::Null));
+                }
+                return Ok(Value::Map(report));
+            }
+        }
+        let mut bound = Vec::with_capacity(args.len());
+        for a in args {
+            bound.push(self.eval(a)?);
+        }
+        // the sandbox: a fresh scope stack, its own output buffer, its
+        // own step budget, and no way back into the caller's scopes
+        let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
+        let saved_capture = self.capture.replace(Vec::new());
+        let saved_budget = self.budget.replace(def.budget);
+        let saved_steps = std::mem::replace(&mut self.steps, 0);
+        self.depth += 1;
+        let saved_agent = self.agent_name.replace(name.to_string());
+        let saved_read = std::mem::replace(&mut self.read_mode, def.read);
+        let saved_proposing = std::mem::replace(&mut self.proposing, proposing);
+        for (p, v) in def.params.iter().zip(bound) {
+            self.declare(p, v);
+        }
+        let flow = self.exec_block(&def.body);
+        let used = self.steps;
+        let captured = self.capture.take().unwrap_or_default();
+        self.depth -= 1;
+        self.proposing = saved_proposing;
+        self.agent_name = saved_agent;
+        self.read_mode = saved_read;
+        self.scopes = saved_scopes;
+        self.types = saved_types;
+        self.capture = saved_capture;
+        self.budget = saved_budget;
+        self.steps = saved_steps;
+        // A failure inside an agent is a value the caller can branch on,
+        // not an error that takes the program down: the sandbox exists so
+        // that a runaway or a broken agent is the agent's problem.
+        let (mut status, value, mut error) = match flow {
+            Ok(Flow::Return(v)) => ("finished", v, Value::Null),
+            Ok(_) => ("finished", Value::Null, Value::Null),
+            Err(d) => ("failed", Value::Null, error_value(d.code, self.scrub(&d.message))),
+        };
+        self.agent_steps_used += used;
+        if !proposing {
+            self.lifecycle.push(AgentRun {
+                name: name.to_string(),
+                phase,
+                action: None,
+                status,
+                steps: used,
+                code: error_part(&error, "code"),
+                output: captured.clone(),
+                value: value.display(),
+                message: error_part(&error, "message"),
+            });
+            return Ok(Value::Map(vec![
+                ("agent".to_string(), Value::Str(name.to_string())),
+                ("status".to_string(), Value::Str(status.to_string())),
+                ("steps".to_string(), Value::Int(used as i64)),
+                ("output".to_string(), Value::Str(captured.join("\n"))),
+                ("value".to_string(), value),
+                ("error".to_string(), error),
+            ]));
+        }
+        // A proposal: what the agent returned must be a list of steps. A
+        // proposal that is not one fails like any agent, as a value.
+        let mut steps = Vec::new();
+        if status == "finished" {
+            match read_steps(&value) {
+                Ok(read) => {
+                    steps = read;
+                    status = "proposed";
+                }
+                Err(why) => {
+                    status = "failed";
+                    error = error_value("UOL-AGENT-018", self.scrub(&format!("agent {:?} proposed no plan: {}", name, why)));
+                }
+            }
+        }
+        let steps_value = plan_steps_value(&steps);
+        let (id, digest) = if status == "proposed" {
+            let id = Value::Int(self.plans.len() as i64 + 1);
+            let digest = plan_digest(
+                &id,
+                &Value::Str(name.to_string()),
+                &Value::Str(def.mode.name().to_string()),
+                &Value::Int(def.budget as i64),
+                &steps_value,
+            );
+            self.plans.push(StoredPlan {
+                agent: name.to_string(),
+                mode: def.mode,
+                budget: def.budget,
+                steps: steps.clone(),
+                digest: digest.clone(),
+                acted: false,
+            });
+            (id, Value::Str(digest))
+        } else {
+            (Value::Null, Value::Null)
+        };
+        self.lifecycle.push(AgentRun {
+            name: name.to_string(),
+            phase,
+            action: None,
+            status,
+            steps: used,
+            code: error_part(&error, "code"),
+            message: error_part(&error, "message"),
+            output: captured.clone(),
+            value: steps_value.display(),
+        });
+        Ok(Value::Map(vec![
+            ("plan".to_string(), id),
+            ("agent".to_string(), Value::Str(name.to_string())),
+            ("mode".to_string(), Value::Str(def.mode.name().to_string())),
+            ("budget".to_string(), Value::Int(def.budget as i64)),
+            ("status".to_string(), Value::Str(status.to_string())),
+            ("steps".to_string(), steps_value),
+            ("digest".to_string(), digest),
+            ("proposal_steps".to_string(), Value::Int(used as i64)),
+            ("output".to_string(), Value::Str(captured.join("\n"))),
+            ("error".to_string(), error),
+        ]))
+    }
+
+    /// A step's action, resolved and checked against the agent's mode before
+    /// anything runs: a builtin `act` runs, or a function of the program whose
+    /// body, and every function it calls, calls only such builtins.
+    fn act_action(&self, step: &PlanStep, mode: crate::sema::Mode) -> std::result::Result<Action, (&'static str, String)> {
+        let given = step.args.len();
+        if let Some(builtin) = crate::keyword::canonical_builtin(&step.action) {
+            if let Some(refusal) = act_refusal(builtin, mode) {
+                return Err(refusal);
+            }
+            let (min, max) = crate::sema::builtin_arity(builtin).unwrap_or((0, 0));
+            if given < min || given > max {
+                return Err((
+                    "UOL-AGENT-018",
+                    format!("{} takes {} to {} argument(s), and the step gives {}", builtin.to_lowercase(), min, max, given),
+                ));
+            }
+            return Ok(Action::Builtin(builtin));
+        }
+        let def = self.functions.get(&step.action).ok_or_else(|| {
+            ("UOL-AGENT-018", format!("{:?} is neither a function of this program nor an action act runs", step.action))
+        })?;
+        if def.params.len() != given {
+            return Err((
+                "UOL-AGENT-018",
+                format!("{} takes {} argument(s), and the step gives {}", step.action, def.params.len(), given),
+            ));
+        }
+        let mut seen = Vec::new();
+        if let Some(refusal) = self.act_scan(&step.action, mode, &mut seen) {
+            return Err(refusal);
+        }
+        Ok(Action::Function(step.action.clone()))
+    }
+
+    /// What a function would do if an act step called it, read from its body
+    /// and the bodies of the functions it calls.
+    fn act_scan(&self, name: &str, mode: crate::sema::Mode, seen: &mut Vec<String>) -> Option<(&'static str, String)> {
+        if seen.iter().any(|s| s == name) {
+            return None;
+        }
+        seen.push(name.to_string());
+        let def = self.functions.get(name)?;
+        let body = J::Array(def.body.iter().map(|s| s.to_json()).collect());
+        let mut builtins = Vec::new();
+        let mut functions = Vec::new();
+        let mut kinds = Vec::new();
+        fn walk(j: &J, builtins: &mut Vec<String>, functions: &mut Vec<String>, kinds: &mut Vec<String>) {
+            match j {
+                J::Object(map) => {
+                    if let Some(J::String(kind)) = map.get("kind") {
+                        kinds.push(kind.clone());
+                    }
+                    if let Some(J::Object(callee)) = map.get("callee") {
+                        if let Some(J::String(b)) = callee.get("builtin") {
+                            builtins.push(b.clone());
+                        }
+                        if let Some(J::String(f)) = callee.get("fn") {
+                            functions.push(f.clone());
+                        }
+                    }
+                    map.values().for_each(|v| walk(v, builtins, functions, kinds));
+                }
+                J::Array(items) => items.iter().for_each(|v| walk(v, builtins, functions, kinds)),
+                _ => {}
+            }
+        }
+        walk(&body, &mut builtins, &mut functions, &mut kinds);
+        if kinds.iter().any(|k| k == "secure" || k == "entropy") {
+            return Some(("UOL-AGENT-017", format!("{} opens a secure zone, and nothing an agent acts handles key material", name)));
+        }
+        if kinds.iter().any(|k| k == "spawn") {
+            return Some(("UOL-AGENT-018", format!("{} spawns an agent, and an act step does not", name)));
+        }
+        for b in &builtins {
+            if let Some((code, why)) = act_refusal(b, mode) {
+                return Some((code, format!("{} calls {}", name, why)));
+            }
+        }
+        for f in &functions {
+            if let Some(refusal) = self.act_scan(f, mode, seen) {
+                return Some(refusal);
+            }
+        }
+        None
+    }
+
+    /// A plan `act` refused before any step ran: it is in the record too, so
+    /// the record says what was attempted as well as what ran.
+    fn record_refusal(&mut self, agent: &str, code: &str, message: &str) {
+        self.lifecycle.push(AgentRun {
+            name: agent.to_string(),
+            phase: "act",
+            action: None,
+            status: "refused",
+            steps: 0,
+            code: Some(code.to_string()),
+            message: Some(self.scrub(message)),
+            output: Vec::new(),
+            value: String::new(),
+        });
+    }
+
+    /// `act(plan)`: run an approved plan's steps in order, each under the
+    /// agent's mode and within its budget, each one recorded.
+    fn act(&mut self, presented: Value) -> Result<Value> {
+        if self.depth > 0 {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-013",
+                "act runs inside an agent or an act step, and only the program acts".to_string(),
+                1,
+                1,
+            ));
+        }
+        let not_a_plan = |why: String| {
+            Diagnostic::new("UOL-AGENT-015", why, 1, 1)
+                .with_hint("act takes what plan(spawn name(args)) returned when its status is proposed, once")
+        };
+        let field = |key: &str| presented.get(key).cloned().unwrap_or(Value::Null);
+        let id = match field("plan") {
+            Value::Int(i) if i >= 1 && (i as usize) <= self.plans.len() => i as usize,
+            _ => return Err(not_a_plan("act was given a value that is not a plan this run proposed".to_string())),
+        };
+        let stored = self.plans[id - 1].clone();
+        let presented_digest =
+            plan_digest(&field("plan"), &field("agent"), &field("mode"), &field("budget"), &field("steps"));
+        if presented_digest != stored.digest || field("digest") != Value::Str(stored.digest.clone()) {
+            let message = format!("plan {} was changed after agent {:?} proposed it", id, stored.agent);
+            self.record_refusal(&stored.agent, "UOL-AGENT-016", &message);
+            return Err(Diagnostic::new("UOL-AGENT-016", message, 1, 1)
+                .with_hint("act what the agent proposed, or ask it again with plan(spawn ...); a person approves the plan they read"));
+        }
+        if stored.acted {
+            let message = format!("plan {} was already acted, and a plan is acted once", id);
+            self.record_refusal(&stored.agent, "UOL-AGENT-015", &message);
+            return Err(not_a_plan(message));
+        }
+        // every step is checked before the first one runs: a plan that would
+        // stop halfway for a reason known now does not start
+        let total = stored.steps.len();
+        let mut actions = Vec::with_capacity(total);
+        for (index, step) in stored.steps.iter().enumerate() {
+            match self.act_action(step, stored.mode) {
+                Ok(action) => actions.push(action),
+                Err((code, why)) => {
+                    let message = format!("step {} of {} of plan {} ({}): {}", index + 1, total, id, step.action, why);
+                    self.record_refusal(&stored.agent, code, &message);
+                    let d = Diagnostic::new(code, message, 1, 1);
+                    return Err(if code == "UOL-AGENT-017" {
+                        d.with_hint("an agent acts within its mode and never signs: the program signs, outside the agent")
+                    } else {
+                        d.with_hint("a step names a function of the program or a builtin that reads, with its arguments")
+                    });
+                }
+            }
+        }
+        self.plans[id - 1].acted = true;
+        let name = stored.agent.clone();
+        let mut limit = stored.budget;
+        if let Some(budget) = self.agent_steps {
+            if self.agent_steps_used >= budget {
+                let message = format!(
+                    "the run's agent budget is spent ({} of {} steps used), so plan {} of {:?} did not run",
+                    self.agent_steps_used, budget, id, name
+                );
+                self.lifecycle.push(AgentRun {
+                    name: name.clone(),
+                    phase: "act",
+                    action: None,
+                    status: "skipped",
+                    steps: 0,
+                    code: Some("UOL-AGENT-009".to_string()),
+                    message: Some(message.clone()),
+                    output: Vec::new(),
+                    value: String::new(),
+                });
+                return Ok(Value::Map(vec![
+                    ("plan".to_string(), Value::Int(id as i64)),
+                    ("agent".to_string(), Value::Str(name)),
+                    ("status".to_string(), Value::Str("skipped".to_string())),
+                    ("done".to_string(), Value::Int(0)),
+                    ("steps".to_string(), Value::Int(0)),
+                    ("results".to_string(), Value::List(Vec::new())),
+                    ("output".to_string(), Value::Str(String::new())),
+                    ("error".to_string(), error_value("UOL-AGENT-009", message)),
+                ]));
+            }
+            limit = limit.min(budget - self.agent_steps_used);
+        }
+        // the agent's sandbox, as for a spawn, with the agent's mode as the
+        // ceiling of every call the steps make
+        let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
+        let saved_capture = self.capture.take();
+        let saved_budget = self.budget.replace(limit);
+        let saved_steps = std::mem::replace(&mut self.steps, 0);
+        self.depth += 1;
+        let saved_agent = self.agent_name.replace(name.clone());
+        let saved_read = std::mem::replace(&mut self.read_mode, stored.mode == crate::sema::Mode::Read);
+        let saved_acting = self.acting.replace(stored.mode);
+        let mut results = Vec::new();
+        let mut output = Vec::new();
+        let mut status = "acted";
+        let mut error = Value::Null;
+        for (index, (step, action)) in stored.steps.iter().zip(actions).enumerate() {
+            let label = format!("{}/{} {}", index + 1, total, step.action);
+            let before = self.steps;
+            if before + 1 > limit {
+                let message = format!(
+                    "the plan's budget of {} steps ran out before step {} of {} ({}); {}",
+                    limit,
+                    index + 1,
+                    total,
+                    step.action,
+                    not_run(index + 1, total)
+                );
+                self.lifecycle.push(AgentRun {
+                    name: name.clone(),
+                    phase: "act",
+                    action: Some(label),
+                    status: "stopped",
+                    steps: 0,
+                    code: Some("UOL-AGENT-019".to_string()),
+                    message: Some(message.clone()),
+                    output: Vec::new(),
+                    value: String::new(),
+                });
+                status = "stopped";
+                error = error_value("UOL-AGENT-019", message);
+                break;
+            }
+            self.steps += 1;
+            self.scopes = vec![HashMap::new()];
+            self.types = vec![HashMap::new()];
+            self.capture = Some(Vec::new());
+            let mut names = Vec::with_capacity(step.args.len());
+            for (k, v) in step.args.iter().enumerate() {
+                let arg = act_arg(k);
+                self.declare(&arg, v.clone());
+                names.push(Expr::Var(arg));
+            }
+            let call = match &action {
+                Action::Builtin(b) => Expr::Call(Callee::Builtin(b), names),
+                Action::Function(f) => Expr::Call(Callee::Fn(f.clone()), names),
+            };
+            let outcome = self.eval(&call);
+            let captured = self.capture.take().unwrap_or_default();
+            let cost = self.steps - before;
+            output.extend(captured.iter().cloned());
+            match outcome {
+                Ok(v) => {
+                    self.lifecycle.push(AgentRun {
+                        name: name.clone(),
+                        phase: "act",
+                        action: Some(label),
+                        status: "acted",
+                        steps: cost,
+                        code: None,
+                        message: None,
+                        output: captured,
+                        value: v.display(),
+                    });
+                    results.push(v);
+                }
+                Err(d) => {
+                    let (code, message) = if d.code == "UOL-AGENT-001" {
+                        (
+                            "UOL-AGENT-019".to_string(),
+                            format!(
+                                "the plan's budget of {} steps ran out inside step {} of {} ({}); {}",
+                                limit,
+                                index + 1,
+                                total,
+                                step.action,
+                                if index + 1 < total {
+                                    not_run(index + 2, total)
+                                } else {
+                                    "it was the last step".to_string()
+                                }
+                            ),
+                        )
+                    } else {
+                        (d.code.to_string(), self.scrub(&d.message))
+                    };
+                    self.lifecycle.push(AgentRun {
+                        name: name.clone(),
+                        phase: "act",
+                        action: Some(label),
+                        status: "stopped",
+                        steps: cost,
+                        code: Some(code.clone()),
+                        message: Some(message.clone()),
+                        output: captured,
+                        value: String::new(),
+                    });
+                    status = "stopped";
+                    error = error_value(&code, message);
+                    break;
+                }
+            }
+        }
+        let used = self.steps;
+        self.depth -= 1;
+        self.acting = saved_acting;
+        self.agent_name = saved_agent;
+        self.read_mode = saved_read;
+        self.scopes = saved_scopes;
+        self.types = saved_types;
+        self.capture = saved_capture;
+        self.budget = saved_budget;
+        self.steps = saved_steps;
+        self.agent_steps_used += used;
+        Ok(Value::Map(vec![
+            ("plan".to_string(), Value::Int(id as i64)),
+            ("agent".to_string(), Value::Str(name)),
+            ("status".to_string(), Value::Str(status.to_string())),
+            ("done".to_string(), Value::Int(results.len() as i64)),
+            ("steps".to_string(), Value::Int(used as i64)),
+            ("results".to_string(), Value::List(results)),
+            ("output".to_string(), Value::Str(output.join("\n"))),
+            ("error".to_string(), error),
+        ]))
+    }
+}
 
 fn is_read_builtin(name: &str) -> bool {
     matches!(name, "LEN" | "STR" | "INT" | "TYPE" | "KEYS" | "RANGE" | "LOOKALIKE" | "PATCH")

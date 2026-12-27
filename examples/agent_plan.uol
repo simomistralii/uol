@@ -1,0 +1,31 @@
+// agent_plan.uol - an agent proposes, the program decides, then it acts.
+//
+// plan(spawn name(args)) runs the agent's body to hear what it would do: it
+// may read, it does not write its memory, and what it returns is a list of
+// steps, each an action and its arguments. The plan comes back as a value with
+// a digest. The program reads it and decides; act(plan) then runs the steps in
+// order, each under the agent's mode and within its budget, and records each
+// one. A plan changed after it was proposed, a step above the agent's mode, or
+// a step that signs is refused before any step runs.
+mode audit
+
+fn note(line: str) -> int
+  print(line)
+  return len(line)
+end
+
+agent triage(findings: int) mode audit budget 20
+  if findings == 0 then
+    return [{"action": "note", "args": ["nothing to report"]}]
+  end
+  return [{"action": "note", "args": [str(findings) + " finding(s): review them"]}, {"action": "note", "args": ["run the audit again after the fix"]}]
+end
+
+let p = plan(spawn triage(2))
+print("proposed: " + p["status"] + ", " + str(len(p["steps"])) + " step(s)")
+// the decision is the program's: here, a plan of three steps or fewer
+if p["status"] == "proposed" and len(p["steps"]) <= 3 then
+  let r = act(p)
+  print("acted: " + r["status"] + ", " + str(r["done"]) + " step(s)")
+  print(r["output"])
+end

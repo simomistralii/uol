@@ -51,7 +51,7 @@ impl Mode {
     }
 
     /// Builtins this mode refuses, with the reason.
-    fn forbidden(&self, builtin: &str) -> Option<&'static str> {
+    pub(crate) fn forbidden(&self, builtin: &str) -> Option<&'static str> {
         match (self, builtin) {
             (Mode::Read, "SIGN") => Some("read programs do not sign"),
             (Mode::Sign, "ASK") => Some("a model's answer never decides what is signed: ask in a read program"),
@@ -955,6 +955,19 @@ impl Ctx {
                 }
             }
             Expr::Call(callee, args) => {
+                // an agent proposes; only the program that spawned it decides
+                // and acts, so neither half of the lifecycle runs in an agent
+                if let Callee::Builtin(name @ ("PLAN" | "ACT")) = callee {
+                    if self.in_agent {
+                        return Err(Diagnostic::new(
+                            "UOL-AGENT-013",
+                            format!("{} runs in an agent body, and only the program plans and acts", name.to_lowercase()),
+                            1,
+                            1,
+                        )
+                        .with_hint("return the steps from the agent; call plan(spawn name(args)) and act(plan) in the program"));
+                    }
+                }
                 for a in args {
                     self.expr(a)?;
                 }
@@ -1175,59 +1188,12 @@ impl Ctx {
     }
 
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Result<()> {
-        let (min, max) = match name {
-            "MNEMONIC" => (0, 1),
-            "DERIVE" => (2, 3),
-            "SIGN" => (3, 4),
-            "BROADCAST" => (2, 2),
-            "WATCH" => (2, 2),
-            "AUDIT" => (1, 1),
-            "BALANCE" => (2, 2),
-            "RAW_RPC" => (2, 3),
-            "QUORUM" => (2, 3),
-            "HISTORY" => (2, 3),
-            "PSBT" => (3, 3),
-            "TIP" | "HEALTH" => (1, 1),
-            "REMEMBER" => (2, 2),
-            "EXPOSURE" => (2, 2),
-            "SIGNATURES" => (2, 2),
-            "PATCH" => (1, 1),
-            "RECALL" => (1, 1),
-            "REORG" => (2, 2),
-            "LOOKALIKE" => (2, 2),
-            "INSPECT" => (2, 2),
-            "WAIT_TX" => (2, 4),
-            "INCLUSION" => (2, 3),
-            "ACCOUNT_PROOF" => (2, 4),
-            "LIGHT_CLIENT" => (2, 3),
-            "READ_CONTRACT" => (3, 4),
-            "EVENTS" => (5, 5),
-            "CALLDATA" => (1, 2),
-            "MUSIG_KEY" => (2, 2),
-            "SHAMIR_SPLIT" => (3, 4),
-            "SHAMIR_COMBINE" => (1, 2),
-            "GUARDIANS" => (2, 3),
-            "ROTATE" => (3, 4),
-            "STREAM" => (2, 3),
-            "SIGN_REQUEST" => (3, 3),
-            "TOKENS" => (2, 3),
-            "APPROVALS" => (2, 3),
-            "ASK" => (2, 3),
-            "CHECKUP" => (2, 3),
-            "ATTACH_SIGNATURE" => (2, 2),
-            "VERIFY_ROTATION" => (1, 1),
-            "ZK_VERIFY" => (3, 3),
-            "PQ_KEY" => (1, 2),
-            "PQ_SEAL" => (2, 2),
-            "PQ_OPEN" => (2, 3),
-            "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
-            "KEY_HANDLE" => (1, 2),
-            "SOFTWARE_EXPORT" => (1, 1),
-            "RANGE" => (1, 2),
-            other => {
+        let (min, max) = match builtin_arity(name) {
+            Some(range) => range,
+            None => {
                 return Err(Diagnostic::new(
                     "UOL-NAME-005",
-                    format!("unknown builtin {:?}", other),
+                    format!("unknown builtin {:?}", name),
                     1,
                     1,
                 ))
@@ -1248,6 +1214,15 @@ impl Ctx {
         }
         if name == "MNEMONIC" {
             self.uses_mnemonic = true;
+        }
+        if name == "PLAN" && !matches!(&args[0], Expr::Spawn { .. }) {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-014",
+                "plan's argument is not a spawn: plan runs an agent to hear what it proposes".to_string(),
+                1,
+                1,
+            )
+            .with_hint("write plan(spawn name(args))"));
         }
         // a chain written in the program is checked here, not when the call runs:
         // "eth" names no network, and "eht-devnet" no chain at all
@@ -1545,6 +1520,64 @@ fn secret_in(e: &Expr, secrets: &HashSet<String>) -> Option<String> {
         Expr::Call(_, args) => args.iter().find_map(|a| secret_in(a, secrets)),
         _ => None,
     }
+}
+
+/// How many arguments each builtin takes, as (fewest, most). `None` is a name
+/// that is not a builtin. The interpreter asks the same table before `act`
+/// calls a builtin a plan names, because a plan's step is not checked here.
+pub(crate) fn builtin_arity(name: &str) -> Option<(usize, usize)> {
+    Some(match name {
+        "MNEMONIC" => (0, 1),
+        "DERIVE" => (2, 3),
+        "SIGN" => (3, 4),
+        "BROADCAST" => (2, 2),
+        "WATCH" => (2, 2),
+        "AUDIT" => (1, 1),
+        "BALANCE" => (2, 2),
+        "RAW_RPC" => (2, 3),
+        "QUORUM" => (2, 3),
+        "HISTORY" => (2, 3),
+        "PSBT" => (3, 3),
+        "TIP" | "HEALTH" => (1, 1),
+        "REMEMBER" => (2, 2),
+        "EXPOSURE" => (2, 2),
+        "SIGNATURES" => (2, 2),
+        "PATCH" => (1, 1),
+        "RECALL" => (1, 1),
+        "REORG" => (2, 2),
+        "LOOKALIKE" => (2, 2),
+        "INSPECT" => (2, 2),
+        "WAIT_TX" => (2, 4),
+        "INCLUSION" => (2, 3),
+        "ACCOUNT_PROOF" => (2, 4),
+        "LIGHT_CLIENT" => (2, 3),
+        "READ_CONTRACT" => (3, 4),
+        "EVENTS" => (5, 5),
+        "CALLDATA" => (1, 2),
+        "MUSIG_KEY" => (2, 2),
+        "SHAMIR_SPLIT" => (3, 4),
+        "SHAMIR_COMBINE" => (1, 2),
+        "GUARDIANS" => (2, 3),
+        "ROTATE" => (3, 4),
+        "STREAM" => (2, 3),
+        "SIGN_REQUEST" => (3, 3),
+        "TOKENS" => (2, 3),
+        "APPROVALS" => (2, 3),
+        "ASK" => (2, 3),
+        "CHECKUP" => (2, 3),
+        "ATTACH_SIGNATURE" => (2, 2),
+        "VERIFY_ROTATION" => (1, 1),
+        "ZK_VERIFY" => (3, 3),
+        "PQ_KEY" => (1, 2),
+        "PQ_SEAL" => (2, 2),
+        "PQ_OPEN" => (2, 3),
+        "ADDRESS" | "LEN" | "STR" | "INT" | "KEYS" | "TYPE" => (1, 1),
+        "KEY_HANDLE" => (1, 2),
+        "SOFTWARE_EXPORT" => (1, 1),
+        "RANGE" => (1, 2),
+        "PLAN" | "ACT" => (1, 1),
+        _ => return None,
+    })
 }
 
 /// How much an agent is allowed to do, relative to the program that spawns it.

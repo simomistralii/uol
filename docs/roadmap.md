@@ -46,7 +46,9 @@ the claim that UOL follows it is untested.
 
 `agent` and `spawn` give a real sandbox, and a run can leave a terminal record
 that is written to a file and read back (`--agent-record`, `uol agents`). The
-lifecycle the specification describes (`plan`, `act`, `memory`) is not
-implemented: no scheduling, nothing resumes a half-finished agent, and no
-inter-agent messaging. That is a language feature and a runtime, and it is the
-largest open item in [`limits.md`](limits.md).
+lifecycle the specification describes (`plan`, `act`, `memory`) is built:
+an agent keeps a memory (section 99 of `deviations.md`), and `plan` and `act`
+let it propose steps that the program decides to run under the agent's mode
+and budget (section 127). What is not: no scheduling beyond one plan's steps,
+nothing resumes a half-finished agent, and no inter-agent messaging. Those are
+a runtime, and they stay open in [`limits.md`](limits.md).

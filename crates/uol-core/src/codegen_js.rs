@@ -815,6 +815,16 @@ impl Emitter {
                         "KEYS" => format!("__keys({})", parts.join(", ")),
                         "TYPE" => format!("__type({})", parts.join(", ")),
                         "RANGE" => format!("__range({})", parts.join(", ")),
+                        "PLAN" | "ACT" => {
+                            return Err(refuse(
+                                "UOL-CODEGEN-003",
+                                format!(
+                                    "{} runs an agent's plan in a sandbox this backend does not emit",
+                                    name.to_lowercase()
+                                ),
+                                1,
+                            ))
+                        }
                         other => {
                             return Err(refuse(
                                 "UOL-CODEGEN-002",

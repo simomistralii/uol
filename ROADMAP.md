@@ -37,7 +37,9 @@ Last updated with the addendum of 20 December 2026.
   a mode ceiling (`UOL-AGENT-002`), no nested agents and no spawning from an
   agent (`UOL-AGENT-003`), unknown agent (`UOL-AGENT-004`), arity
   (`UOL-AGENT-005`), and the agent's own prints captured instead of written to
-  the program's output. Not implemented: scheduling, persistence, inter-agent
+  the program's output. `plan(spawn ...)` and `act(plan)` add the lifecycle's
+  propose, decide, act (`UOL-AGENT-013` to `-021`, `docs/deviations.md` section
+  127). Not implemented: scheduling beyond one plan's steps, inter-agent
   messaging, self-modification.
 - **Loops you can prove**: `while cond invariant <expr> variant <expr> do ...
   end`. The invariant is the induction hypothesis, the variant the decreasing

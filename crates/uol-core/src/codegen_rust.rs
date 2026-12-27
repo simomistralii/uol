@@ -1590,6 +1590,16 @@ impl Emitter {
                             }
                         }
                     }
+                    Callee::Builtin(name @ ("PLAN" | "ACT")) => {
+                        return Err(refuse(
+                            "UOL-CODEGEN-003",
+                            format!(
+                                "{} runs an agent's plan in a sandbox this backend does not emit",
+                                name.to_lowercase()
+                            ),
+                            self.src_line,
+                        ))
+                    }
                     Callee::Builtin(other) => {
                         return Err(refuse(
                             "UOL-CODEGEN-002",

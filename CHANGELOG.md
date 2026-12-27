@@ -88,6 +88,22 @@
 
 ### Added
 
+- **`plan` and `act`: an agent proposes, the program decides, then it acts.**
+  `plan(spawn name(args))` (`planifier`, `خطط`) runs an agent to hear the
+  steps it would take, each an action (one of the program's functions, or a
+  builtin that reads) and its arguments; a proposing agent reads and does not
+  write its memory. The plan comes back with a digest, and the interpreter
+  keeps its own copy. `act(plan)` (`agir`, `نفّذ`) runs those steps in order,
+  in the agent's sandbox, under its mode and within its budget, once, and
+  records each one (`phase` and `action` in `--agent-record`, `uol agents`,
+  `uol dbg` and `--json`). A plan changed after it was proposed, a step above
+  the agent's mode, and any step that signs, broadcasts or touches key
+  material are refused before the first step runs; a budget that runs out
+  stops the plan at that step, and nothing after it runs
+  (`UOL-AGENT-013` to `-021`, `examples/agent_plan.uol`,
+  `docs/deviations.md` section 127). No compiled target emits them
+  (`UOL-CODEGEN-003`).
+
 - **A local language model, declared like a node.** `model m =
   local("http://127.0.0.1:11434")` (`modèle`, `نموذج`) names a model served on
   this machine through the OpenAI-style chat completions API (Ollama,
