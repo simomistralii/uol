@@ -6,7 +6,8 @@
  "seed": 0,
  "targets": [
   "c",
-  "js"
+  "js",
+  "rust"
  ],
  "tool": "fuzz/run.py"
 }

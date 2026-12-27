@@ -61,7 +61,7 @@ class EndToEnd(unittest.TestCase):
         lines = out.strip().splitlines()
         self.assertEqual(len(lines), 11)  # header + 5 addresses + 5 balances
         # the Bitcoin address is the published BIP-84 test vector for this mnemonic
-        self.assertIn("btc-regtest bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx m/84'/0'/0'/0/0", out)
+        self.assertIn("btc-regtest bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk m/84'/1'/0'/0/0", out)
         for chain in ("btc-regtest", "eth-devnet", "bnb-testnet", "polygon-amoy", "sol-devnet"):
             self.assertTrue(any(line.startswith(chain + " ") for line in lines[6:]), chain)
             self.assertTrue(any("via http://127.0.0.1" in line for line in lines[6:]), chain)
@@ -1533,7 +1533,7 @@ class ProvenChains(unittest.TestCase):
             out = run_uol("run", f.name, "--airgap").stdout.strip().splitlines()
         finally:
             os.unlink(f.name)
-        self.assertEqual(out, ["complete true fee 1000", "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk 20000"], out)
+        self.assertEqual(out, ["complete true fee 1000", "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx 20000"], out)
 
     def test_musig2_rounds_on_two_machines_each_with_its_own_key(self):
         # BIP-373: one PSBT goes from machine to machine; each holds one key and

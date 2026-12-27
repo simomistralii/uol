@@ -29,7 +29,7 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace, or breakpoints and stepping with `--break`), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 134 Rust tests, 8 ABI
-tests and 800 Python tests; `python tools/counts.py --check` compares that
+tests and 801 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why

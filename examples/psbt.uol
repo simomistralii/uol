@@ -8,7 +8,7 @@ mode read
 
 node btc = rpc("http://127.0.0.1:8332") chain "btc-regtest" network "regtest"
 
-let unsigned = psbt(btc, "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", {"to": "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk", "amount": 20000, "fee": 1000})
+let unsigned = psbt(btc, "bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk", {"to": "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx", "amount": 20000, "fee": 1000})
 print("inputs " + unsigned["inputs"] + ", outputs " + unsigned["outputs"] + ", fee " + unsigned["fee"] + " sats")
 print("amounts proven: " + unsigned["amounts_proven"])
 print(unsigned["psbt"])

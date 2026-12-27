@@ -674,16 +674,18 @@ NETWORKS = {
 
 #: how a network changes the encoding of its family
 NETWORK_SPEC = {
+    # SLIP-44 gives every test network coin type 1', as Bitcoin Core's wallet
+    # does on testnet and regtest, so a test key is never a mainnet key
     ("btc", "mainnet"): {"hrp": "bc"},
-    ("btc", "testnet"): {"hrp": "tb"},
-    ("btc", "regtest"): {"hrp": "bcrt"},
+    ("btc", "testnet"): {"hrp": "tb", "path": "m/84'/1'/0'/0/0"},
+    ("btc", "regtest"): {"hrp": "bcrt", "path": "m/84'/1'/0'/0/0"},
     ("ltc", "mainnet"): {"hrp": "ltc"},
-    ("ltc", "testnet"): {"hrp": "tltc"},
-    ("ltc", "regtest"): {"hrp": "rltc"},
+    ("ltc", "testnet"): {"hrp": "tltc", "path": "m/84'/1'/0'/0/0"},
+    ("ltc", "regtest"): {"hrp": "rltc", "path": "m/84'/1'/0'/0/0"},
     # Dogecoin has no segwit: the network is in the Base58 version byte
     ("doge", "mainnet"): {"p2pkh_version": 0x1E},
-    ("doge", "testnet"): {"p2pkh_version": 0x71},
-    ("doge", "regtest"): {"p2pkh_version": 0x6F},
+    ("doge", "testnet"): {"p2pkh_version": 0x71, "path": "m/44'/1'/0'/0/0"},
+    ("doge", "regtest"): {"p2pkh_version": 0x6F, "path": "m/44'/1'/0'/0/0"},
 }
 
 

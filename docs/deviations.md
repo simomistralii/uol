@@ -4700,3 +4700,35 @@ key or the sidecar is refused, as in every compiled target. `--exports` stays
 JavaScript's (`UOL-BIND-006`). A long chain of one operator (`a + b + ...`)
 is emitted as a sequence of steps rather than nested calls, because `rustc`
 takes minutes over a thousand nested calls; it is evaluated in the same order.
+
+## 125. Test networks derive with SLIP-44's coin type `1'`
+
+Before, `derive` on Bitcoin, Litecoin and Dogecoin testnet and regtest used the
+mainnet coin type (`m/84'/0'/0'/0/0` on Bitcoin), so one seed had the same keys
+on every network. That was a choice, and the specification left it open. Simo
+chose the standard on 27 December 2026: SLIP-44 registers coin type `1'` for
+every test network, and Bitcoin Core's wallet uses it on testnet and regtest.
+
+Now the default path on those six networks is `m/84'/1'/0'/0/0`
+(`m/44'/1'/0'/0/0` on Dogecoin, which has no segwit). A key used on a test
+network is then never the key of a mainnet address, so a test that leaks a key
+leaks nothing that holds real money. The `abandon ... about` phrase gives
+`tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl`, the vector other wallets publish
+for that path, and `bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk` on regtest.
+
+**What changes for an existing user.** Every address derived with no path on
+those networks changes. Funds at an old address are not lost: `derive(phrase,
+"btc-testnet", "m/84'/0'/0'/0/0")` still gives the old key, and `sign` takes
+the same path. A path given in the program is used as written on every network;
+only the default moved.
+
+**What does not change.** Mainnet paths, and the EVM and Solana test networks,
+which keep coin types 60' and 501' because MetaMask, Phantom and the other
+wallets of those families do, so an address on Sepolia or Solana devnet stays
+the address the same phrase has in those wallets. A Taproot or MuSig path is
+always given by the program and is not touched.
+
+Tests: `tests/test_crypto.py` checks the default path and the published
+testnet vector on each network, the e2e demo prints the new regtest address,
+and `examples/psbt.uol` now spends from it.
+
