@@ -1429,8 +1429,9 @@ proofs sign through it.
   path; the tests use it to compare the two.
 - `bitcoin` and `solana-sdk` are not used: transactions are still serialised by
   the sidecar, and the signer signs their digests.
-- No dudect or ctgrind measurement has been run on it yet. The constant-time
-  claim is the crates' own, not one this repository has measured.
+- No dudect or ctgrind measurement had been run on it then; the constant-time
+  claim was the crates' own. Section 63 added the timing test, section 130 the
+  ctgrind-style check.
 
 ## 46. PSBT: built online with no key, signed offline with no node
 
@@ -2066,7 +2067,7 @@ run, or a tracing tool, settles it.
 seen at this many measurements, not that none exists. It times whole
 operations, so a leak smaller than the run's noise at this count goes unseen,
 and it does not trace secret-dependent branches or memory addresses, which
-ctgrind-style tools do; that is still missing. SLIP-39's GF(256) arithmetic is
+ctgrind-style tools do; section 130 adds that check. SLIP-39's GF(256) arithmetic is
 known not to be constant time (section 59) and is not a target. The private
 key used to pass through the Python process before it reached `uol-signer`;
 since section 69 it does not.
@@ -5093,3 +5094,153 @@ the reference path (`UOL_SIGNER=python`). Locked pages still go into a
 hibernation image, and a virtual machine's memory can be swapped by its host;
 neither is in a process's reach. macOS, Windows and Linux on other
 architectures get the pool unlocked, and say so.
+
+## 130. A ctgrind-style check: memcheck sees every branch and index on a secret
+
+**What the specification asks.** Constant time for everything that touches a
+secret (requirement 13), checked with dudect and ctgrind (phase 3).
+`progress.md` listed "ctgrind-style tracing of secret-dependent branches and
+memory" as missing. Section 63 built the dudect half, a timing test, which is
+statistical and sees a leak only when it is larger than the machine's noise.
+
+**What this build does.** Adam Langley's ctgrind (2010) turns Valgrind's
+memcheck into a constant-time checker: memcheck already reports every
+conditional jump and every memory address computed from memory that was never
+written, so marking the secret's bytes as *undefined* makes it report every
+branch and every load or store whose address depends on the secret, wherever it
+happens, in this crate or a dependency, on the one run it watches.
+
+- **The marks.** `crates/uol-signer/src/ctgrind.rs` issues memcheck's client
+  requests with no new dependency: `core::arch::asm!` emits the magic sequence
+  of `valgrind.h` for x86-64 Linux, four rotations of `rdi` that add up to two
+  full turns (`rol rdi, 3; 13; 61; 51`) followed by `xchg rbx, rbx`, with the
+  request block's address in `rax` and the default answer in `rdx`. The codes
+  are memcheck.h's: `MAKE_MEM_UNDEFINED` (`0x4d430001`), `MAKE_MEM_DEFINED`
+  (`0x4d430002`), `GET_VBITS` (`0x4d430008`), and `RUNNING_ON_VALGRIND`
+  (`0x1001`). On the bare processor the sequence does nothing and answers the
+  default, which a unit test checks. Only x86-64 Linux is supported: the
+  binary refuses to run elsewhere rather than issue requests that would
+  silently do nothing (aarch64's sequence exists, but could not be tested here).
+- **The binary.** `uol-ctgrind` (next to `uol-ct`) runs one target per process:
+  it marks the secret bytes undefined, runs the operation once, checks with
+  `GET_VBITS` that the secret reached the result (so a target with nothing to
+  report did compute on the marked bytes; it exits 4 otherwise), then marks the
+  result defined. ECDSA is the exception: `sign_ecdsa` declassifies the
+  signature itself, and the reports its suppressions name show the secret
+  reached the signing; the runner fails when one of them stops matching. With `--require-valgrind` it exits 3 when not under Valgrind.
+  The targets are every operation `uol-ct` times and a few more: ECDSA and
+  BIP-340 signing, the BIP-86 Taproot tweak, Ed25519 signing, BIP-32 (hardened
+  and normal steps) and SLIP-10 derivation, ML-DSA-65 signing, FROST's commit
+  and signature share, MuSig2's nonce generation and partial signature, ML-KEM-768
+  decapsulation with implicit rejection (the decryption key, `z` and the
+  ciphertext's validity secret; the key rebuilt from its expanded form so only
+  `dk_pke` and `z` are marked, not the public matrix seed), the
+  ChaCha20-Poly1305 nonce seal, and the locked pool's copy and wipe (a slot must
+  read back all defined zeros after the wipe, or reading it is reported).
+- **The controls.** An early-exit compare (a branch on the secret) and a read
+  of a 256-byte table at a secret index must be reported, or the run saw
+  nothing; a constant-time compare must not be.
+- **The runner.** `tools/ctgrind.py` builds the binary in release mode, as
+  shipped, with debug information for the stack traces
+  (`CARGO_PROFILE_RELEASE_DEBUG=true`, in `target/ctgrind` so `target/release`
+  is not touched; no profile is changed), runs each target under
+  `valgrind --tool=memcheck --error-exitcode=99` with `tools/ctgrind.supp`, and
+  passes only if both controls are reported, ML-DSA's reports all lie inside the
+  `ml-dsa` crate, every other target reports nothing, and every suppression in
+  the file was used. `tests/test_ctgrind.py` runs it when valgrind is installed
+  and skips otherwise. The 17 runs take about 11 seconds here, 25 with a fresh
+  build.
+
+**What it found, and what was done.**
+
+- *In uol-signer's own code*: no branch or index on a secret in the arithmetic,
+  but branches on values that are public by design, derived from a secret: whether
+  a key, a share or a nonce is a valid scalar (BIP-32, FROST, MuSig2, Taproot,
+  the share loader; the caller refuses an invalid one, so it publishes that bit
+  anyway), and the y parity and length of a public key or commitment as `sec1`
+  encodes it. They are not hidden by suppressions: the code now marks each such
+  value public at the place it becomes public, with `ctgrind::declassify` (the
+  idea of BoringSSL's `constant_time_declassify`), so the check still sees
+  anything else. On the bare processor `declassify` is the same few
+  instructions that do nothing. The uses are: `secret_scalar` (one constant-time
+  range check whose answer alone is declassified, replacing seven
+  `Option::from(Scalar::from_repr(..)).filter(..)` chains and BIP-32's three
+  `scalar_from` calls, whose branches were on the secret), `is_nonzero` (a derived BIP-32 key, a Taproot tweak, a MuSig2
+  nonce), `point_bytes` (a point is declassified before it is encoded; it
+  encodes public keys, public nonces and commitments only), and the ECDSA
+  signature and recovery id once made. `compressed` now goes through
+  `secret_scalar` and `point_bytes`; `sign_ecdsa` and `sign_schnorr` build their
+  key with `secret_scalar` and `NonZeroScalar::new(d).unwrap_or(one)`, which
+  selects without a branch, instead of `try_from`, whose `Option` branched in
+  `elliptic-curve`. The answers and the errors are unchanged, which the
+  existing vector tests check.
+- *In the dependencies*: twelve branches in ECDSA signing (`k256` 0.13.4,
+  `ecdsa` 0.16.9, `rfc6979` 0.4.0, `elliptic-curve` 0.13.8, `subtle` 2.6.1) and
+  two in BIP-340 signing (`k256`), none of them in the field or scalar
+  arithmetic, the scalar multiplication or the inversion. Each is suppressed by
+  one entry naming the exact source line of the branch, the frames that called
+  it and the signer function it was reached from (`tools/ctgrind.supp`); none
+  covers a whole function or crate, and a version bump moves the lines, so the
+  entries stop matching and the check fails until the code is read again:
+  - RFC 6979's loop that rejects an HMAC_DRBG candidate outside [1, n)
+    (`rfc6979` `src/lib.rs:82`): it reveals whether a candidate was rejected,
+    probability about 2^-128 for secp256k1, nothing about the nonce kept;
+  - the nonce checked below n, not zero and invertible (`ecdsa`
+    `src/hazmat.rs:109`, `235`, `242`): it always is;
+  - r and s checked below n and not zero (`ecdsa` `src/lib.rs:251`, `252`,
+    `254`), s tested high for the recovery id (`k256` `src/ecdsa.rs:193`) and
+    low-s normalisation (`ecdsa` `src/lib.rs:319`, `321`, `323`): r, s and the
+    recovery id are the published signature;
+  - BIP-340's nonce parsed as a non-zero scalar and s checked not zero (`k256`
+    `src/schnorr/signing.rs:110` and `127`): a 2^-128 event, and the published
+    half of the signature.
+  
+  Ed25519 (`ed25519-dalek` 2.1.1, `curve25519-dalek` 4.1.3), ML-KEM-768
+  decapsulation, ChaCha20-Poly1305, HMAC-SHA-512 and SHA-256 report nothing.
+- *ML-DSA-65*: 61 branches and 2 indexes, all inside `ml-dsa` 0.1.3, as in
+  section 63 not failed: the rejection loop of signing (`src/signing.rs:356`
+  to `366`), the rejection sampling of the secret vectors when the key is
+  expanded from its seed (`src/sampling.rs:39`; `mldsa_sign` expands the key on
+  each call), and work on values the signature publishes: the challenge
+  (`sample_in_ball`, whose two indexes are at the published challenge's
+  positions), the hint and their encodings. FIPS 204 accepts this design; the
+  check only makes sure nothing is reported outside that crate.
+- The "possible leak" ECDSA showed in the timing test (section 63, |t| 5 to 6)
+  has no branch or index behind it beyond the list above, all on public or
+  2^-128 events; the timing test cannot tell where a difference comes from, and
+  this check cannot see one that comes from instruction timing.
+
+**Where it runs.** On every push and pull request, as the `ctgrind` job of
+`.github/workflows/ci.yml`, beside `core` and not in it: it installs valgrind
+with apt and runs `python3 tools/ctgrind.py`, which should take about a minute
+with the build (25 seconds here; the job's own time is not yet measured). It
+is deterministic, so unlike the timing test it needs no quiet machine. The job
+pins Rust 1.97.0, since the check reads this compiler's output and the
+suppressions name the frames it produces; moving the pin means running it again
+and reading what it reports.
+
+**What it cannot see.**
+
+- Instructions whose time depends on their operands: a division, a
+  multiplication on some processors, a variable shift on some others. memcheck
+  only reports where a secret decides a jump or an address; `k256` and
+  `curve25519-dalek` avoid such instructions on secrets by design, which is
+  their claim, not this check's.
+- Paths the chosen inputs did not take: one secret per target, one run.
+  A branch taken only for some keys is seen only when the run takes it (memcheck
+  reports the branch as it is evaluated, whichever way it goes, so a branch that
+  is reached is seen for any input; one that is never reached is not).
+- Other compilers and other targets: what is checked is the x86-64 code of
+  Rust 1.97.0 at `opt-level = 2` with debug information, which is not meant
+  to change the code generated. aarch64, another compiler version or another optimisation level
+  can introduce a branch that was not there.
+- What memcheck itself does not track precisely: it approximates the
+  definedness of some operations (it can miss a dependency through a few
+  instructions it models loosely), and the cache and the branch predictor's
+  state are outside what it sees.
+- Code that is not a target: the Python reference path (section 45), and
+  SLIP-39's GF(256) arithmetic, which is known not to be constant time
+  (section 59).
+- Values declassified on purpose: a mistake in choosing what `declassify`
+  marks public would hide a real leak, which is why each use is listed above
+  and each one publishes a value the protocol publishes anyway.

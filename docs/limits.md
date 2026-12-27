@@ -405,7 +405,19 @@ Read this before believing anything above.
   control, two classes of the same random keys, reaches |t| 32 on GitHub's
   runner and 8.3 on the development machine on its own, so a leak smaller than
   that would not be seen. The weekly test calls such a run inconclusive, never a
-  pass, and still fails on a leak well above its control (sections 94 and 96). Without `uol-signer` built, the Python
+  pass, and still fails on a leak well above its control (sections 94 and 96).
+  `uol-ctgrind`, a ctgrind-style check under Valgrind's memcheck run on every
+  push (`tools/ctgrind.py`), marks each secret undefined and sees no branch and
+  no memory index on it in `uol-signer`'s own code, in Ed25519, ML-KEM-768
+  decapsulation, ChaCha20-Poly1305 or the locked pool, and reports the branch
+  and the table read of its two leaky controls. In `k256`'s ECDSA and BIP-340
+  signing it sees fourteen branches, all on whether a nonce is valid (an event
+  of probability 2^-128) or on the published signature; they are suppressed
+  line by line, not removed. ML-DSA branches on its rejection sampling, inside
+  its crate. It cannot see an instruction whose time depends on its operands,
+  a path its inputs did not take, or code compiled for another target than
+  x86-64 by another compiler than the pinned Rust 1.97.0 (`docs/deviations.md`
+  section 130). Without `uol-signer` built, the Python
   reference signs and says so. Do not sign real funds with this build.
 - **The labs are wired through the index, not vendored.** `requirements.lock`
   pins `hd-wallet-lab`, `chainlab`, `watchlab`, `np-hard-lab`, `ecdlp-lab` and
@@ -431,8 +443,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 830 Python tests: the demo in three languages, the chain table, the
-- 830 Python tests: the demo in three languages, the chain table, the
+- 836 Python tests: the demo in three languages, the chain table, the
+- 836 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

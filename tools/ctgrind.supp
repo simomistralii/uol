@@ -1,0 +1,158 @@
+# Suppressions for tools/ctgrind.py: the branches memcheck reports inside the
+# dependencies on a value derived from a secret, each read and judged in
+# docs/deviations.md section 130. Every entry names the exact source line of
+# the branch in the version Cargo.lock pins (the crate is in the comment above
+# it, since memcheck matches a `src:` line on the path inside the crate, and
+# only on the innermost line at an address), the functions that called it,
+# and the function of uol-signer it was reached from.
+# No entry covers a whole function or a whole crate. A version bump moves the
+# lines: the entries then stop matching and the check fails, by design, until
+# the new code is read again.
+#
+# Our own code needs no entry: where it branches on such a value (whether a
+# key is valid, a public key or a commitment before it is encoded), it marks
+# the value public first with ctgrind::declassify.
+
+# ---------------------------------------------------------------- ECDSA
+# rfc6979 0.4.0 src/lib.rs:82, generate_k: RFC 6979 section 3.2 step h.3, the
+# loop that rejects an HMAC_DRBG candidate outside [1, n). It reveals whether a
+# candidate was rejected, which for secp256k1 happens with probability about
+# 2^-128, and nothing about the nonce that is kept.
+{
+   uol-ecdsa-rfc6979-rejection-sampling
+   Memcheck:Cond
+   src:src/lib.rs:82
+   fun:*try_sign_prehashed_rfc6979*
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# ecdsa 0.16.9 src/hazmat.rs:109: `Scalar::from_repr(k).unwrap()` (subtle 2.6.1
+# src/lib.rs:701), the nonce generate_k returned is below n, which it always
+# is; a failure would panic.
+{
+   uol-ecdsa-nonce-in-range
+   Memcheck:Cond
+   src:src/lib.rs:701
+   fun:*try_sign_prehashed_rfc6979*
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# ecdsa 0.16.9 src/hazmat.rs:235: `if k.is_zero()`, a zero nonce is refused.
+# generate_k never returns one.
+{
+   uol-ecdsa-nonce-not-zero
+   Memcheck:Cond
+   src:src/hazmat.rs:235
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# ecdsa 0.16.9 src/hazmat.rs:242: `Option::from(k.invert())` (subtle 2.6.1
+# src/lib.rs:663), whether the nonce has an inverse, that is, is not zero. The
+# inversion itself is constant time.
+{
+   uol-ecdsa-nonce-invertible
+   Memcheck:Cond
+   src:src/lib.rs:663
+   fun:*hazmat*sign_prehashed*
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# ecdsa 0.16.9 src/lib.rs:251 and 252, Signature::from_scalars: r and s, the
+# signature itself, are checked to be below n (elliptic-curve 0.13.8
+# src/scalar/primitive.rs:87, subtle 2.6.1 src/lib.rs:663). Both are published.
+# The inlined frame between the branch and its caller is named
+# UnknownInlinedFun by some valgrind builds and by its Rust name by others
+# (GitHub's runner), so it is matched as any one frame (fun:*), not as many.
+{
+   uol-ecdsa-signature-below-order
+   Memcheck:Cond
+   src:src/lib.rs:663
+   fun:*
+   fun:*Signature*from_scalars*
+   fun:*hazmat*sign_prehashed*
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# ecdsa 0.16.9 src/lib.rs:254, Signature::from_scalars: r and s are not zero.
+# Both are published.
+{
+   uol-ecdsa-signature-not-zero
+   Memcheck:Cond
+   src:src/lib.rs:254
+   fun:*hazmat*sign_prehashed*
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# k256 0.13.4 src/ecdsa.rs:193: `sig.s().is_high()`, to fix the recovery id
+# when s is negated (ecdsa 0.16.9 src/lib.rs:306, Signature::s, unwraps s as a
+# NonZeroScalar; subtle 2.6.1 src/lib.rs:701). s and the recovery id are
+# published.
+# Same as above: one inlined frame, whatever name valgrind gives it.
+{
+   uol-ecdsa-s-high-for-recovery-id
+   Memcheck:Cond
+   src:src/lib.rs:701
+   fun:*
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   fun:*try_sign_prehashed_rfc6979*
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+# k256 0.13.4 src/ecdsa.rs:194: `sig.normalize_s()` (ecdsa 0.16.9 src/lib.rs:319
+# to 323): low-s normalisation of the signature, which is published: it reads
+# s (319), tests whether s is high (321) and negates it (323).
+{
+   uol-ecdsa-normalize-s-reads-s
+   Memcheck:Cond
+   src:src/lib.rs:701
+   fun:s<k256::Secp256k1>
+   fun:*Signature*normalize_s*
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+{
+   uol-ecdsa-normalize-s-is-high
+   Memcheck:Cond
+   src:src/lib.rs:321
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+{
+   uol-ecdsa-normalize-s-negated
+   Memcheck:Cond
+   src:src/lib.rs:701
+   fun:*ScalarPrimitive*From*
+   fun:from<k256::Secp256k1>
+   fun:*Signature*normalize_s*
+   fun:try_sign_prehashed<k256::arithmetic::scalar::Scalar>
+   ...
+   fun:*uol_signer*sign_ecdsa
+}
+
+# ---------------------------------------------------------------- BIP-340
+# k256 0.13.4 src/schnorr/signing.rs:110: the nonce k = H(t || P || m) is
+# parsed as a NonZeroScalar (elliptic-curve 0.13.8 src/scalar/nonzero.rs:289,
+# subtle 2.6.1 src/lib.rs:663), and signing fails if it is zero or not below n
+# (BIP-340: "fail if k' = 0"). It reveals only that a 2^-128 event did not
+# happen.
+{
+   uol-bip340-nonce-in-range
+   Memcheck:Cond
+   src:src/lib.rs:663
+   fun:*NonZeroScalar*TryFrom*
+   fun:*SigningKey*sign_raw*
+   fun:*uol_signer*sign_schnorr
+}
+# k256 0.13.4 src/schnorr/signing.rs:127: s = k + e*d is checked not to be
+# zero (subtle 2.6.1 src/lib.rs:663); s is the published half of the signature.
+{
+   uol-bip340-s-not-zero
+   Memcheck:Cond
+   src:src/lib.rs:663
+   fun:*SigningKey*sign_raw*
+   fun:*uol_signer*sign_schnorr
+}

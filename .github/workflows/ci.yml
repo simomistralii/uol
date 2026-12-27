@@ -55,3 +55,24 @@ jobs:
           done
           diff /tmp/en.txt /tmp/fr.txt
           diff /tmp/en.txt /tmp/ar.txt
+
+  ctgrind:
+    # The ctgrind-style check of every secret operation in uol-signer
+    # (tools/ctgrind.py, docs/deviations.md section 130): memcheck reports each
+    # branch and each memory index on a secret. Unlike the timing test it is
+    # deterministic, so it runs on every push, as a job of its own beside core
+    # (about a minute: valgrind, one release build of uol-signer, 17 short runs).
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      # pinned: what memcheck checks is this compiler's output, and the
+      # suppressions name the frames it produces. Moving the pin means running
+      # the check again and reading what it reports.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+      - name: install valgrind
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
+      - name: no secret-dependent branch or index
+        run: python3 tools/ctgrind.py

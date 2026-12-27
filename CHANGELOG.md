@@ -4,6 +4,15 @@
 
 ### Changed
 
+- **The signer marks what it publishes from a secret.** Whether a key, share
+  or nonce is a valid scalar, a public key or commitment before it is encoded,
+  and an ECDSA signature once made are passed through `ctgrind::declassify`
+  (a few instructions that do nothing outside Valgrind), and the range checks
+  of BIP-32, FROST, MuSig2, Taproot and the share loader now go through one
+  constant-time `secret_scalar`, so the ctgrind-style check sees no branch on a
+  secret in the signer's own code. `sign_ecdsa` and `sign_schnorr` no longer
+  branch on the key inside `elliptic-curve` when they parse it. Answers and
+  errors are unchanged.
 - **Test networks use SLIP-44's coin type `1'`.** On Bitcoin, Litecoin and
   Dogecoin testnet and regtest, `derive` with no path now uses
   `m/84'/1'/0'/0/0` (Dogecoin `m/44'/1'/0'/0/0`), as Bitcoin Core's wallet
@@ -88,6 +97,19 @@
 
 ### Added
 
+- **A ctgrind-style check of every secret operation.** `uol-ctgrind` marks
+  each secret undefined for Valgrind's memcheck (client requests issued with
+  `asm!`, no new dependency), runs one secret operation and marks the result
+  public; memcheck then reports every branch and every memory index on the
+  secret. `tools/ctgrind.py` runs its 17 targets (ECDSA, BIP-340, the Taproot
+  tweak, Ed25519, BIP-32, SLIP-10, ML-DSA-65, FROST, MuSig2, ML-KEM-768
+  decapsulation, the ChaCha20-Poly1305 seal, the locked pool, and an early-exit
+  compare and a secret-indexed table read that must be reported) and runs on
+  every push in the `ctgrind` CI job. `uol-signer`'s own code reports nothing;
+  the branches of `k256`'s ECDSA and BIP-340 signing on whether a nonce is valid
+  and on the published signature are suppressed one source line at a time in
+  `tools/ctgrind.supp`; ML-DSA's rejection sampling is reported inside its crate
+  only (`docs/deviations.md` section 130).
 - **The seeds and shares the signer keeps are in locked memory.** On Linux,
   each open seed and each FROST signing share now lives in one 40 KiB pool
   that is mapped on its own, locked with `mlock` (never written to swap) and
