@@ -4626,6 +4626,81 @@ interpreter's for the refusals both raise the same way, but not for an Int past
 2^53 - 1, which this target refuses with its own explanation (section 115).
 C and WebAssembly do not catch yet.
 
+## 124. A Rust target
+
+**What was missing.** Requirement 6 lists Rust among the targets, and `uol
+build --target rust` answered `UOL-CODEGEN-000`, an unknown target.
+
+**What this build does.** `uol build prog.uol --target rust --out prog.rs`
+writes one Rust source file that needs the standard library and nothing else;
+`rustc --edition 2021 -O prog.rs` builds it without a warning. Unlike the C
+target, which types every expression before it runs, it carries the
+interpreter's dynamic values: the file starts with a prelude that defines a
+value (`Null`, `Int`, `Float`, `Bool`, `Str`, `List`, `Map`) and every operation
+on it as `interp.rs` defines it. Because the interpreter is itself Rust, the
+hard parts match by construction rather than by imitation: `f64`'s own
+formatting prints a float, `checked_add` and its siblings refuse an Int past 64
+bits (`UOL-RUN-015`, section 115), `str::parse` is `int()`, and an Int and a
+Float stay two types at run time, so `7 / 2` is `3` and `7.0 / 2` is `3.5`
+without the JavaScript target's static guess (`UOL-CODEGEN-027` has no
+counterpart here).
+
+What it compiles: every statement and expression of the fragment with no chain,
+no key and no network. That is `let` and assignment, with declared types checked
+as the interpreter checks them (`UOL-TYPE-003`, section 118); `if`, `while` with
+its invariant and variant checks (`UOL-LOOP-001` to `-003`), `for` over a list,
+a map's keys and a string's characters, `break`, `continue` and `return`
+anywhere the interpreter accepts them; functions, nested or not, recursive or
+not, which see their own names and the program's top-level names and never
+their caller's (section 119), and which are callable once their `fn` statement
+has run (`UOL-NAME-004` before); lists, maps (in their order, duplicate keys
+kept), indexing, fields, every operator, `assert`, `print`, and the builtins
+the JavaScript target compiles: `len`, `str`, `int`, `keys`, `type`, `range`
+(`UOL-RUN-017` past 1,000,000 items, section 120). `try ... catch` compiles as
+it does in JavaScript (section 123): the caught map is the interpreter's code,
+message and line, and the groups in the interpreter's `UNCATCHABLE` list go
+through. A chain of more than 1,000 calls is refused with `UOL-RUN-016`, and
+the program runs on a thread with the 1 GiB stack `uol run` uses, so a
+recursion 1,000 deep does not exhaust the native stack.
+
+A refusal at run time is printed the way `uol run` prints it: the same line,
+code, message and hint on stderr, with the text of an `@secret` value replaced
+by `[secret]`, and exit status 1, after everything the program printed before
+it. The tests compare stderr byte for byte, not only the code.
+
+What it refuses at build time, with the codes the JavaScript target uses: a
+node or a model (`UOL-CODEGEN-001`), a builtin that needs the sidecar, a node
+or a key (`UOL-CODEGEN-002`), an agent or `spawn` (`UOL-CODEGEN-003`), a secure
+zone or entropy (`UOL-CODEGEN-004`), `mode sign` (`UOL-CODEGEN-005`) and a
+`budget` declaration (`UOL-CODEGEN-006`). One code is new,
+`UOL-CODEGEN-035`: the interpreter also stops a program that has more than
+20,000 expressions and blocks evaluated inside one another across calls
+(section 116). The Rust file counts calls but not that nesting, so the build
+computes the deepest nesting the program could reach (the top level's depth,
+plus 1,000 times the deepest function body when a function can call itself,
+or the heaviest chain of calls when none can) and refuses the program when it
+could pass the limit. A recursive function would need a body nested about 20
+levels deep for that; such a program is refused rather than allowed to run
+where `uol run` would have stopped it.
+
+**The proofs.** The differential sweep (`fuzz/run.py`) runs every generated
+program through the Rust target beside C and JavaScript, and a warning from
+`rustc` counts as a divergence; 300 cases with seed 12345 and 300 with seed 777
+found none. The end-to-end tests build `examples/c.uol`, `pure.uol` and
+`numeric.uol` with `rustc` and diff their output with `uol run`, and compare
+output, exit status and stderr for arithmetic, loops, functions, strings and
+collections, each overflow, a recursion 999 and 1,000 deep, and `try` catching
+by code and line. `tests/test_conformance_runtime.py` runs the smallest
+program for each runtime refusal through it and compares stderr with `uol
+run`'s byte for byte, and compiles every example it can and diffs the output.
+The conformance tests check the build-time refusals by code.
+
+**What it is not.** A way to run a wallet: everything that touches a node, a
+key or the sidecar is refused, as in every compiled target. `--exports` stays
+JavaScript's (`UOL-BIND-006`). A long chain of one operator (`a + b + ...`)
+is emitted as a sequence of steps rather than nested calls, because `rustc`
+takes minutes over a thousand nested calls; it is evaluated in the same order.
+
 ## 125. Test networks derive with SLIP-44's coin type `1'`
 
 Before, `derive` on Bitcoin, Litecoin and Dogecoin testnet and regtest used the

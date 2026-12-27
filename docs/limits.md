@@ -24,8 +24,8 @@ Read this before believing anything above.
   commands from standard input (step, next, print, locals, where); it does not
   attach to an editor (no Debug Adapter Protocol), and it has no watchpoints.
   There is no package manager with a registry (see the `uol pkg` entry above).
-  Code generation exists for JavaScript, WebAssembly (integers, booleans and their functions) and C, and
-  bindings for Python and JavaScript; Kotlin and Swift refuse by name with the
+  Code generation exists for JavaScript, WebAssembly (integers, booleans and their functions), C and
+  Rust, and bindings for Python and JavaScript; Kotlin and Swift refuse by name with the
   reason, and there is no OCI codegen.
 - **The formatter keeps your language, and your comments.** Comments are kept
   (the lexer carries them as trivia and the printer puts each one back: a comment
@@ -192,11 +192,12 @@ Read this before believing anything above.
   delegatecall, upgradeable, owner controls, EIP-7702 delegation). Neither
   recompiles source, and the flags inform a program rather than stop a send
   (`docs/deviations.md` sections 49 and 50).
-- **`try` catches refusals in the interpreter and in JavaScript only.**
+- **`try` catches refusals in the interpreter, JavaScript and Rust only.**
   WebAssembly and C refuse a program with `try` (`UOL-CODEGEN-033`), and so
   does `certify`. In JavaScript the caught map has the interpreter's code and
   line; its message is that target's own wording, which differs for an Int past
-  2^53 - 1 (section 123). A broken rule is never caught,
+  2^53 - 1 (section 123). In Rust the map is the interpreter's, message
+  included (section 124). A broken rule is never caught,
   `try` and `secure` do not mix, and there is no `finally` and no way to raise
   a refusal of one's own (`docs/deviations.md` section 62).
 - **A contract's ABI is the one the program gives.** `read_contract`, `events`
@@ -387,7 +388,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 132 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 134 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -401,8 +402,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 795 Python tests: the demo in three languages, the chain table, the
-- 795 Python tests: the demo in three languages, the chain table, the
+- 801 Python tests: the demo in three languages, the chain table, the
+- 801 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -448,7 +449,7 @@ Every runtime refusal is checked the same way, and the programs nobody wrote by
 hand are checked by a seeded differential sweep ([`fuzz.md`](fuzz.md)). `tests/test_conformance_runtime.py`
 holds the smallest program that makes the interpreter stop with each code the
 compiled targets can reach - the `UOL-RUN-*` family, the loop checks and arity -
-and runs each one through the interpreter, the C binary and node, comparing the
+and runs each one through the interpreter, the C binary, node and the Rust binary, comparing the
 exit status, the code in the message and the output printed before stopping. A
 target may refuse a program when it is built, and then it has to name a code;
 what it may not do is run it and answer differently. That test is what found the
@@ -478,6 +479,15 @@ The JavaScript target decides integer versus float division from the types the
 source settles; a division whose sides it cannot type is refused with
 `UOL-CODEGEN-027` rather than guessed, because JavaScript has one number type and
 guessing would make the answer depend on the target.
+
+The Rust target carries the interpreter's own values (an Int and a Float stay two
+types, a map is a map), so it compiles every construct of the fragment with no
+chain, no key and no network, and prints a run-time refusal with the
+interpreter's line, code, message and hint. It counts calls (`UOL-RUN-016`) but
+not the interpreter's 20,000-deep nesting of expressions and blocks, so a program
+that could reach that nesting, a recursion whose body is nested about twenty
+levels deep, is refused when it is built (`UOL-CODEGEN-035`, deviations
+section 124).
 
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the testnet vector of the `abandon ... about` mnemonic at

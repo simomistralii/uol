@@ -552,6 +552,159 @@ class Codegen(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, interpreted)
 
+    def _rust(self, name, source):
+        """Build a program for Rust, compile it with rustc and run it: the finished process.
+
+        The generated file has to build without a warning, so rustc's stderr is
+        part of what is checked."""
+        rustc = shutil.which("rustc")
+        if rustc is None:
+            self.skipTest("no rustc on this machine")
+        target = os.path.join(self.dir, name + ".rs")
+        build = subprocess.run([BIN, "build", source, "--target", "rust", "--out", target],
+                               capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        binary = os.path.join(self.dir, name + ".rust-bin")
+        compiled = subprocess.run([rustc, "--edition", "2021", "-O", "--crate-name", "uol_program",
+                                   "-o", binary, target],
+                                  capture_output=True, text=True, timeout=300)
+        self.assertEqual(compiled.returncode, 0, compiled.stderr)
+        self.assertEqual(compiled.stderr, "", "the generated Rust builds without a warning")
+        return subprocess.run([binary], capture_output=True, text=True, timeout=120)
+
+    def _rust_agrees(self, name, body):
+        """The interpreter and the Rust binary: the same output, status and stderr."""
+        source = self.write_numeric(name, body)
+        interpreted = run_uol("run", source, expect_ok=False)
+        ran = self._rust(name, source)
+        self.assertEqual(ran.stdout, interpreted.stdout, name)
+        self.assertEqual(ran.returncode, interpreted.returncode, name)
+        self.assertEqual(ran.stderr, interpreted.stderr, name)
+        return interpreted
+
+    def test_the_rust_build_prints_what_the_interpreter_prints(self):
+        """The examples the C and JavaScript tests run, through rustc."""
+        for example in ("c.uol", "pure.uol", "numeric.uol"):
+            source = os.path.join(EXAMPLES, example)
+            interpreted = run_uol("run", source).stdout
+            ran = self._rust(example.split(".")[0], source)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertEqual(ran.stdout, interpreted, example)
+
+    def test_the_rust_target_computes_what_the_interpreter_computes(self):
+        body = textwrap.dedent("""\
+            fn fib(n: int) -> int
+              if n < 2 then
+                return n
+              end
+              return fib(n - 1) + fib(n - 2)
+            end
+            let total = 0
+            let i = 0
+            while i < 10 invariant i <= 10 variant 10 - i do
+              i = i + 1
+              if i % 3 == 0 then
+                continue
+              end
+              total = total + fib(i)
+            end
+            print(total)
+            print(7 / 2)
+            print(-7 % 3)
+            print(7.0 / 2)
+            print(1.5 + 2.5)
+            print(0.1 + 0.2)
+            print(1.0 / 0.0)
+            print([1, 2.5, "s", true] + "!")
+            let m = {"a": 1, "b": [2, 3]}
+            for k in m do
+              print(k + "=" + str(m[k]))
+            end
+            for c in "héllo" do
+              print(c)
+            end
+            print(keys(m))
+            print(type(m) + type(1.0) + type(""))
+            print(int(" 42 ") + int(-2.9) + len("héllo"))
+            print("abc" < "abd")
+            print([1] == [1.0])
+            print(range(2, 5))
+            let f: float = 3
+            print(f)
+        """)
+        interpreted = self._rust_agrees("rust-compute", body)
+        self.assertEqual(interpreted.returncode, 0, interpreted.stderr)
+
+    def test_an_int_past_64_bits_is_refused_in_rust_with_the_interpreters_code(self):
+        cases = [
+            ("add", "let a = 9223372036854775000\nprint(a + 807)\nprint(a + 808)"),
+            ("mul", "print(-3037000499 * 3037000499)\nprint(3037000500 * 3037000500)"),
+            ("div", "let m = -9223372036854775807 - 1\nprint(m % -1)\nprint(m / -1)"),
+            ("neg", "let m = -9223372036854775807 - 1\nprint(m)\nprint(-m)"),
+        ]
+        for name, body in cases:
+            interpreted = self._rust_agrees("rust-" + name, body)
+            self.assertEqual(interpreted.returncode, 1, name)
+            self.assertIn("UOL-RUN-015", interpreted.stderr, name)
+
+    def test_deep_recursion_is_refused_in_rust_where_the_interpreter_refuses_it(self):
+        down = ("fn down(n: int) -> int\n  if n == 0 then\n    return 0\n  end\n"
+                "  return 1 + down(n - 1)\nend\n")
+        interpreted = self._rust_agrees("rust-down999", down + "print(down(999))")
+        self.assertEqual(interpreted.stdout, "999\n")
+        interpreted = self._rust_agrees("rust-down1000", down + "print(down(5))\nprint(down(1000))")
+        self.assertEqual(interpreted.stdout, "5\n")
+        self.assertIn("UOL-RUN-016", interpreted.stderr)
+
+    def test_try_in_rust_catches_the_same_code_and_line(self):
+        body = textwrap.dedent("""\
+            fn risky(x)
+              return 10 / x
+            end
+            for a in ["10", "x", "0"] do
+              try
+                print(risky(int(a)))
+              catch err
+                print(err["code"] + " at line " + err["line"] + ": " + err["message"])
+              end
+            end
+            let t: str = "a"
+            try
+              t = 5
+            catch e
+              print(e)
+            end
+            let i = 0
+            while i < 3 invariant i < 2 do
+              try
+                i = i + 1
+              catch e
+                print("never")
+              end
+            end
+        """)
+        interpreted = self._rust_agrees("rust-try", body)
+        self.assertIn("UOL-RUN-010 at line 7", interpreted.stdout)
+        # raised inside the function: the line of the statement that raised it
+        self.assertIn("UOL-RUN-013 at line 3", interpreted.stdout)
+        self.assertIn("UOL-TYPE-003", interpreted.stdout)
+        # a loop check is never caught (UOL-LOOP-001), here or in the interpreter
+        self.assertIn("UOL-LOOP-001", interpreted.stderr)
+
+    def test_the_rust_target_refuses_by_code(self):
+        refused = [
+            ("node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(1)",
+             "UOL-CODEGEN-001"),
+            ("print(lookalike(\"a\", [\"b\"]))", "UOL-CODEGEN-002"),
+            ("agent a() budget 5\n  return 1\nend\nprint(1)", "UOL-CODEGEN-003"),
+        ]
+        for body, code in refused:
+            source = self.write_numeric("rust-refused", body)
+            built = subprocess.run([BIN, "build", source, "--target", "rust"],
+                                   capture_output=True, text=True, cwd=ROOT, timeout=120)
+            self.assertNotEqual(built.returncode, 0, body)
+            self.assertIn(code, built.stderr, body)
+
     def _wasm(self, name, body):
         """Build a numeric program for wasm and run it: (built, stdout, trapped)."""
         source = self.write_numeric(name, body)

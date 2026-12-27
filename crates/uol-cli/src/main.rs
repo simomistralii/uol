@@ -24,6 +24,7 @@ uol - Universal One Language (Phase 1)
   uol build <file.uol> --target js [--out PATH]   compile a program with no chain to JavaScript
   uol build <file.uol> --target wasm              compile a program with no chain to a WASM module
   uol build <file.uol> --target c [--out PATH]    compile a program with no chain to C
+  uol build <file.uol> --target rust [--out PATH] compile a program with no chain to Rust
   uol build <module.uol> --target js --exports    compile a module whose functions a host imports
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol attest sign <file> --key-file <seed>   sign a file (audit log, SBOM) with Ed25519 and ML-DSA-65
@@ -387,7 +388,7 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
 /// run. What it cannot compile it refuses by code; it never drops a call.
 fn cmd_build(args: &[String]) -> Result<(), String> {
     let source = positional(args).ok_or_else(|| {
-        "usage: uol build <file.uol> --target js|wasm|c [--out PATH]".to_string()
+        "usage: uol build <file.uol> --target js|wasm|c|rust [--out PATH]".to_string()
     })?;
     let target = flag_value(args, "--target").unwrap_or_else(|| "js".to_string());
     // A target either runs in CI or refuses by name with the reason. Kotlin and
@@ -395,12 +396,12 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     // are wanted, and the honest answer is that there is no toolchain for them
     // in this environment, so a backend would be code nobody has executed.
     match target.as_str() {
-        "js" | "wasm" | "c" => {}
+        "js" | "wasm" | "c" | "rust" => {}
         "kotlin" => {
             return Err(
                 "UOL-CODEGEN-030: --target kotlin is not implemented: there is no Kotlin toolchain \
                  in this environment, so a Kotlin backend could not be run here and would be a \
-                 claim rather than a feature. Targets that run in CI: js, wasm, c"
+                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust"
                     .to_string(),
             )
         }
@@ -408,13 +409,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             return Err(
                 "UOL-CODEGEN-031: --target swift is not implemented: there is no Swift toolchain \
                  in this environment, so a Swift backend could not be run here and would be a \
-                 claim rather than a feature. Targets that run in CI: js, wasm, c"
+                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust"
                     .to_string(),
             )
         }
         other => {
             return Err(format!(
-                "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c, and named refusals: kotlin, swift",
+                "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c, rust, and named refusals: kotlin, swift",
                 other
             ))
         }
@@ -438,6 +439,8 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     }
     let module = if target == "c" {
         uol_core::codegen_c::compile(&program, &report.mode).map_err(|d| d.to_string())?
+    } else if target == "rust" {
+        uol_core::codegen_rust::compile(&program, &report.mode).map_err(|d| d.to_string())?
     } else if has_flag(args, "--exports") {
         uol_core::codegen_js::compile_exports(&program, &report.mode).map_err(|d| d.to_string())?
     } else {

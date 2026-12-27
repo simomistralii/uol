@@ -115,6 +115,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol build <file> --target js` | compile a program with no chain to an ES module that runs under `node` |
 | `uol build <file> --target wasm --out <path>` | compile the numeric subset to a WebAssembly module |
 | `uol build <file> --target c --out <path>` | compile to one C11 translation unit, which you build with `cc` |
+| `uol build <file> --target rust --out <path>` | compile to one Rust file with no dependency, which you build with `rustc --edition 2021 -O` |
 | `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
 | `uol lsp` | the language server, over stdio |
 | `uol agents --record <file>` | read back the agent runs a previous `uol run --agent-record <file>` wrote |
@@ -203,6 +204,7 @@ clause behaves as it always has, and `--read-only` is off unless asked for.
 | interpreted | `uol run program.uol` |
 | native | `uol build program.uol --target c --out program.c && cc -O2 -o program program.c` |
 | JavaScript | `uol build program.uol --target js --out program.mjs && node program.mjs` |
+| Rust | `uol build program.uol --target rust --out program.rs && rustc --edition 2021 -O program.rs` |
 | WebAssembly (numbers) | `uol build program.uol --target wasm --out program.wasm`, instantiated by your host |
 | from Python | `import uol; uol.load("program.uol").my_fn(2, 3)` (see `docs/bindings.md`) |
 | from JavaScript | `uol build module.uol --target js --exports --out module.mjs`, then `import { my_fn }` |
