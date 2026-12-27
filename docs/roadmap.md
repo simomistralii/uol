@@ -49,6 +49,8 @@ that is written to a file and read back (`--agent-record`, `uol agents`). The
 lifecycle the specification describes (`plan`, `act`, `memory`) is built:
 an agent keeps a memory (section 99 of `deviations.md`), and `plan` and `act`
 let it propose steps that the program decides to run under the agent's mode
-and budget (section 127). What is not: no scheduling beyond one plan's steps,
-nothing resumes a half-finished agent, and no inter-agent messaging. Those are
-a runtime, and they stay open in [`limits.md`](limits.md).
+and budget (section 127). Agents send each other messages and run together in
+rounds, a bounded, deterministic schedule (section 128). What is not: no clock
+(a timer is the host's), no concurrency, and nothing resumes a half-finished
+agent or a schedule after the process ends. Those are a runtime, and they stay
+open in [`limits.md`](limits.md).

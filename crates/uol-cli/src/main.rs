@@ -693,9 +693,14 @@ fn write_agent_record(path: &str, runs: &[uol_core::interp::AgentRun]) -> Result
 }
 
 /// How a record line names a run: `agent a` for a spawn, `agent a plan` for a
-/// proposal, `agent a act 2/3 tip` for one step of a plan.
+/// proposal, `agent a act 2/3 tip` for one step of a plan, `agent a schedule
+/// round 2/3` for a turn, `agent a message to b` (or `program message to b`)
+/// for a message.
 fn run_label(name: &str, phase: &str, action: Option<&str>) -> String {
     match (phase, action) {
+        ("message", Some(action)) if name == "program" => format!("program message {}", action),
+        ("message", Some(action)) => format!("agent {} message {}", name, action),
+        ("schedule", Some(action)) => format!("agent {} schedule {}", name, action),
         ("plan", _) => format!("agent {} plan", name),
         ("act", Some(action)) => format!("agent {} act {}", name, action),
         ("act", None) => format!("agent {} act", name),

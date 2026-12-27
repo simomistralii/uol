@@ -39,8 +39,10 @@ Last updated with the addendum of 20 December 2026.
   (`UOL-AGENT-005`), and the agent's own prints captured instead of written to
   the program's output. `plan(spawn ...)` and `act(plan)` add the lifecycle's
   propose, decide, act (`UOL-AGENT-013` to `-021`, `docs/deviations.md` section
-  127). Not implemented: scheduling beyond one plan's steps, inter-agent
-  messaging, self-modification.
+  127). `send`, `receive` and `schedule([spawn ...], rounds)` add messages
+  between agents and a bounded, deterministic schedule in rounds
+  (`UOL-AGENT-022` to `-026`, section 128). Not implemented: a clock (the
+  host's job), concurrency, self-modification.
 - **Loops you can prove**: `while cond invariant <expr> variant <expr> do ...
   end`. The invariant is the induction hypothesis, the variant the decreasing
   measure; `pcc-lab` needs both and now gets both. The interpreter also checks

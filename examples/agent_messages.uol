@@ -1,0 +1,55 @@
+// agent_messages.uol - agents that talk to each other, on a bounded schedule.
+//
+// send(agent, value) puts a plain value in another agent's mailbox, or the
+// program's ("program"); receive() takes every message waiting, in the order
+// sent, each {from, value}. A message is a plain value: no secret, no key
+// handle, no stream; it costs its sender one step, and every message is in the
+// run record. schedule([spawn a(...), spawn b(...)], rounds) runs the agents in
+// the order written, one turn each per round, and delivers what a round sent
+// when it ends. Each agent's budget covers all its turns: one that runs out
+// stops, and the others go on. No clock, no thread: the same program gives the
+// same schedule. Running it every ten minutes is the host's job (cron, a timer).
+mode audit
+
+// reads one height per round from the list it is given, and tells the
+// collector when the chain jumped by more than `step`. It keeps its place by
+// sending itself the next index: a turn starts with a fresh scope.
+agent watcher(heights: list, step: int) mode audit budget 60
+  let at = 0
+  for m in receive() do
+    at = m["value"]
+  end
+  if at > 0 and at < len(heights) then
+    if heights[at] - heights[at - 1] > step then
+      send("collector", heights[at])
+    end
+  end
+  send("watcher", at + 1)
+  return at
+end
+
+// counts the alerts it has heard, across rounds, and passes each one on to
+// the program, which decides what to do with it
+agent collector() mode audit budget 60
+  let total = 0
+  let heard = 0
+  for m in receive() do
+    if m["from"] == "collector" then
+      total = m["value"]
+    else
+      heard = heard + 1
+      send("program", m["value"])
+    end
+  end
+  send("collector", total + heard)
+  return total + heard
+end
+
+let s = schedule([spawn watcher([100, 110, 111, 120, 130], 5), spawn collector()], 6)
+print("rounds: " + str(s["rounds"]) + ", messages: " + str(s["messages"]))
+let c = s["agents"]["collector"]
+print("collector: " + c["status"] + ", " + str(c["turns"]) + " turn(s), value " + str(c["value"]))
+let w = s["agents"]["watcher"]
+print("watcher: " + w["status"] + ", " + str(w["turns"]) + " turn(s)")
+let alerts = receive()
+print("the program heard: " + str(len(alerts)) + " alert(s), the last at height " + str(alerts[len(alerts) - 1]["value"]))

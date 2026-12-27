@@ -200,6 +200,43 @@ runs; it acts a plan once, runs the steps in order within the agent's budget
 one entry per step. In French `planifier`/`agir`, in Arabic `خطط`/`نفّذ`
 (`docs/deviations.md` section 127).
 
+Agents can talk to each other, and run together in rounds:
+
+```
+mode audit
+
+agent counter(start: int) mode audit budget 30
+  let n = start
+  for m in receive() do        // every message waiting, {from, value}, in order
+    n = m["value"]
+  end
+  send("echo", n + 1)          // to another agent, or to "program"
+  return n
+end
+
+agent echo() mode audit budget 30
+  for m in receive() do
+    send("program", m["value"])
+  end
+  return 0
+end
+
+let s = schedule([spawn counter(1), spawn echo()], 3)  // {rounds, messages, agents}
+print(s["agents"]["counter"]["status"])                 // finished, stopped, failed, skipped
+print(receive())                                        // what the agents sent the program
+```
+
+Each round, every agent still running gets one turn, in the order written; what
+a round sent is delivered when it ends, so it is read in the next. A message is
+a plain value: never a secret, a key handle or a stream (`UOL-AGENT-022`). It
+costs its sender one step, a mailbox holds 16 (`UOL-AGENT-024`), and every
+message is in the record. An agent's budget covers all its turns: one that runs
+out stops (`UOL-AGENT-001`) and the others go on. Agents in mode `sign` take no
+part (`UOL-AGENT-025`). There is no clock: to run a schedule every ten minutes,
+run the program from cron or a timer. In French `envoyer`/`recevoir`/
+`ordonnancer`, in Arabic `أرسل`/`استقبل`/`جدول` (`docs/deviations.md` section 128,
+`examples/agent_messages.uol`).
+
 ## What the language has
 
 Variables with optional type annotations, `if`/`then`/`else`, `while`, `for ...

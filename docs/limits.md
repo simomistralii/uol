@@ -50,7 +50,8 @@ Read this before believing anything above.
   `uol agents --record agents.jsonl` reads it back after the process is gone. What
   that is not: there is no scheduler in the sense of a clock or a queue - agents
   run in the order the program spawns them - nothing resumes a half-finished
-  agent, there is no inter-agent messaging, no concurrency and no self-modification.
+  agent, there is no concurrency and no self-modification (messages and a
+  bounded schedule in rounds are below).
   `plan(spawn name(args))` hears what an agent proposes (it may read, not write
   its memory) and `act(plan)` runs those steps in order, under the agent's mode
   and budget, once: a plan changed after it was proposed (`UOL-AGENT-016`), a
@@ -62,7 +63,19 @@ Read this before believing anything above.
   directory, at most 64 KiB, never a `@secret`, trusted as this machine's own
   record (section 99). `--agent-steps N` caps what every agent in a run may use together: a
   spawn past the cap does not run, returns `status: "skipped"` with
-  `UOL-AGENT-009`, and the program carries on.
+  `UOL-AGENT-009`, and the program carries on. Agents send each other plain
+  values: `send(agent, value)` and `receive()`, with `"program"` as the
+  program's own mailbox; a message carries no secret, key handle or stream
+  (`UOL-AGENT-022`), costs its sender one step, waits in a mailbox of at most 16
+  messages of at most 4096 bytes each (`UOL-AGENT-024`), is delivered when its
+  sender's turn ends, and is in the run record. `schedule([spawn a(...), spawn
+  b(...)], rounds)` runs agents in rounds, in the order written, at most 16
+  agents and 100 rounds, each agent's budget covering all its turns: one that
+  runs out stops and the others go on. That is a bounded, deterministic
+  schedule in one process, not concurrency and not a clock: running a program
+  every ten minutes is cron's or a service's job, and a mailbox lives for one
+  run. No message reaches or leaves an agent in mode `sign`, and a message never
+  lets an agent do what its own mode refuses (`UOL-AGENT-025`, section 128).
 - **The seven crypto agents ship, and they run when they are run.**
   `reorg_guardian(node, depth)` is written in UOL and added to a program that
   spawns it: each run compares the node's tip with the one it kept and alerts on
@@ -394,7 +407,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 143 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 156 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -408,8 +421,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 816 Python tests: the demo in three languages, the chain table, the
-- 816 Python tests: the demo in three languages, the chain table, the
+- 825 Python tests: the demo in three languages, the chain table, the
+- 825 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

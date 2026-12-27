@@ -391,7 +391,9 @@ What this is not:
   specification's lifecycle (`plan`, `act`, `memory`) is design, not code, and
   the README says so. (*27 December 2026:* memory is built, section 99, and
   `plan` and `act`, section 127; scheduling beyond one plan's steps and
-  messaging are not.)
+  messaging are not.) (*Later the same day:* messages between agents and a
+  bounded, deterministic schedule in rounds are built, section 128; a clock and
+  concurrency stay out, section 39.)
 - **No self-modification.** `propose_patch` in the spec would need code
   generation and a second semantic pass; neither exists.
 - **Agents are outside the certified fragment.** `uol certify` refuses an agent
@@ -1258,6 +1260,10 @@ request was actually about.
 **What would change this.** A durable runtime: a queue, a clock, and a record that
 can be resumed. That is not a language-surface change, but it is a different program
 with its own failure modes, and it would need its own RFC before it was built here.
+
+(*27 December 2026:* `schedule([spawn a(...), spawn b(...)], rounds)` runs agents
+in rounds, in a fixed order, with messages delivered between rounds (section 128).
+It keeps this boundary: no clock, no queue that outlives the process, no thread.)
 
 ## 40. Addresses are decoded in full before anything is signed or read
 
@@ -4857,6 +4863,8 @@ plan's steps: in order, one at a time, within a budget. That is all: there is no
 queue of plans, no clock, no concurrency, and no messages between agents; one
 agent's report can be passed to the next `spawn` or `plan` as an argument,
 which is the program carrying it, not a message. Those stay missing.
+(*Later the same day:* messages and a bounded schedule in rounds, section 128;
+a clock and concurrency stay out.)
 
 **What it is not.** An approval is the program's code, run by whoever runs
 the program: `act` does not ask a person, it records. A person approves a plan
@@ -4865,3 +4873,140 @@ program prints) or by writing the program so that it acts only plans it can
 check. A plan's steps are the agent's; an agent still writes no code (section
 105). The compiled targets refuse `plan` and `act` with `UOL-CODEGEN-003`, as
 they refuse an agent.
+
+## 128. Messages between agents, and a bounded, deterministic schedule
+
+**What the specification asks.** Agents with a lifecycle that runs, not only
+once per `spawn`: section 127 left "no queue of plans, no clock, no
+concurrency, and no messages between agents" open, and `progress.md` listed
+"agent scheduling and messaging" as missing from phase 4. Specification 1.1
+keeps agents to `read` and `audit`: a signature stays outside them.
+
+**The syntax, and why.** Three builtins, not keywords:
+
+```
+send("collector", 42)                       // envoyer, أرسل / ارسل
+let inbox = receive()                       // recevoir, استقبل
+let s = schedule([spawn watcher(h, 5), spawn collector()], 6)   // ordonnancer, جدول
+```
+
+`send`, `receive` and `schedule` occur in this repository only in comments, but
+a keyword would have taken the words from every program that uses them as a
+name (section 127 found `plan` used that way); a builtin is a name only where
+it is called. `schedule`'s first argument is a list of `spawn`s written where
+it is called, as `plan`'s is a `spawn`, so every agent, its arity and the
+secrets it may not be passed are checked as for a spawn, and the three
+languages give one AST (`Call(SEND, ...)`, `Call(RECEIVE, [])`,
+`Call(SCHEDULE, [List[Spawn ...], ...])`). No new AST node and no new
+statement.
+
+**Messages.** `send(to, value)` puts a value in the mailbox of `to`: an agent
+of this program, by name, or `"program"`, the program's own mailbox (no agent
+may take that name, `UOL-AGENT-023`). `receive()` takes every message waiting
+for the agent running, or for the program when the program calls it, in the
+order sent, each `{from, value}`, and empties the mailbox. Within one run only:
+mailboxes are not written to disk (an agent's memory is, section 99).
+
+| rule | refusal |
+| --- | --- |
+| a message carries no `@secret` and nothing made from one (checked when the program is checked), no text that holds a secret this run bound, no key handle and no stream (checked when it is sent) | `UOL-AGENT-022` |
+| it goes to an agent of this program or to `"program"`, by a name that is text | `UOL-AGENT-023` |
+| a mailbox holds at most 16 messages, delivered or waiting to be; a message's value is at most 4096 bytes, written as a plan's digest writes it | `UOL-AGENT-024` |
+| no message is sent by or to an agent in mode `sign`, and such an agent neither receives nor joins a schedule | `UOL-AGENT-025` |
+| an agent that proposes a plan neither sends nor receives: it only reads (it may propose a `send` step, sent when the program acts the plan) | `UOL-AGENT-020` |
+
+A message costs its sender one step of its budget, on top of the statement that
+sends it; the program has no budget and pays nothing. Every message is in the
+run record as its own entry: phase `message`, the sender as `agent`
+(`program` for the program), `to <recipient>` as `action`, `sent` with the
+value shown and secrets scrubbed, or `refused` with its code and no value
+(`--agent-record`, `uol agents`, `uol dbg`, `--json`).
+
+**When a message arrives.** A message is delivered when its sender's turn
+ends: at the end of a `spawn`, at the end of an `act`, at the end of a
+schedule's round, and at once when the program sends. So an agent does not
+read in round 2 what another sent in round 2, whichever of the two runs first:
+the order of agents within a round changes the order of their prints, never
+what their mailboxes hold. A message sent before an agent fails or runs out is
+still delivered: it was sent, and the record says so.
+
+**The schedule.** `schedule(spawns, rounds)` checks every agent first (known,
+its arity, not in mode `sign`, each named once since its mailbox is keyed by
+its name, 1 to 16 agents, 1 to 100 rounds; `UOL-AGENT-004`, `-005`, `-025`,
+`-026`), evaluates their arguments once, in order, in the program's scope,
+then runs round after round: in each, every agent still running gets one turn,
+in the order written, and the round's messages are delivered when it ends. A
+turn is the agent's body run once in the usual sandbox (fresh scope, its mode,
+its name for `remember`/`recall` and for its mailbox, no nesting, its prints
+captured). The agent's budget covers all its turns: one that runs out is
+`stopped` (`UOL-AGENT-001`) and gets no more, one that fails is `failed` with
+its own code, and the others go on, as an agent's failure never stops the
+program. `--agent-steps` is counted across turns; when it is spent, the agents
+left are `skipped` (`UOL-AGENT-009`). The schedule ends after `rounds` rounds,
+or earlier when no agent is still running. It returns `rounds` (how many ran),
+`messages` (how many were sent during it) and `agents`, a map from each name, in
+the order written, to its `status` (`finished`, `stopped`, `failed`,
+`skipped`), `turns`, `steps`, `value` (what its last turn returned), `output`
+(its prints, every turn) and `unread` (messages left in its mailbox) and
+`error`. Each turn is one record entry, phase `schedule`, action
+`round 2/3`, status `ran`, `stopped`, `failed` or `skipped`.
+
+State across turns is what the agent keeps: its memory (`remember`/`recall`,
+written to disk), or a message it sends itself, read in its next turn. A turn's
+local names do not survive it.
+
+**Deterministic.** No clock, no thread, no randomness: one process runs one
+turn at a time, in a fixed order, and the mailboxes are lists in sending order.
+The same program, with the same answers from its nodes, gives the same output
+and the same record; a test runs a schedule twice and compares both.
+
+**Time-based scheduling belongs to the host.** There is no `every 10 minutes`.
+A language that keeps time would need a process that stays up, a clock it
+trusts, a policy for a run that overruns the next one, for a machine that
+sleeps, and for a run missed while it was down; and a program would no longer
+end, so it could not be certified, compared run to run, or bounded by a step
+budget. cron, a systemd timer or a service already does each of these, and does
+them better: run `uol run program.uol` from it, and the agents' memory carries
+what one run tells the next (sections 39 and 99).
+
+**Plans and acts.** Neither `send` nor `receive` runs while an agent proposes
+(above). An act step may be `{"action": "send", "args": [to, value]}` or
+`{"action": "receive", "args": []}`, or call a function that sends: the program
+approved the step by reading it, the step sends as the agent that proposed it,
+under the same rules and the same cost, and what it sends is delivered when the
+plan ends. `schedule` is not an action `act` runs (`UOL-AGENT-018`), and, like
+`plan` and `act`, it is the program's alone (`UOL-AGENT-013`, in an agent's
+body when the program is checked, and when it runs).
+
+**Why a message cannot lift an agent above its mode.** A message is a value,
+and UOL has no value that is code or authority: no function value, no
+`eval`, and the two values that carry authority, a key handle and a stream,
+are refused in a message, as is anything secret. A message can change which
+branch an agent's own body takes, never which builtins that body calls, and
+every builtin is checked against the mode of the agent whose body calls it:
+when the program is checked (`UOL-MODE-003`), and while it runs (`raw_rpc`'s
+read table, an act step's ceiling). So an `audit` agent that asks another
+`audit` agent to read a node gets nothing: the second agent's body cannot read
+a node, and the program is refused before it runs. An `audit` agent that asks a
+`read` agent gets the read only if that agent's body, written in the program and
+checked under `read`, chooses to read on such a message; the read is then the
+`read` agent's, with the authority the program gave it by declaring it `read`
+and scheduling it, exactly as if the program had spawned it with the request as
+an argument, and the record names the agent that read. What all the agents of
+a run can do together is the union of what their own bodies may do under their
+own modes, each no more than the program's (`UOL-AGENT-002`). Messages
+neither reach nor leave an agent in mode `sign`, so no chain of messages ends
+in a signature (specification 1.1, section 9).
+
+What a message does carry is information: an `audit` agent may be told what a
+`read` agent read. A mode limits what an agent does, not what it is told; the
+program could pass the same value as a `spawn` argument.
+
+**What it is not.** Not concurrency: turns run one after another in one
+process, and a turn that waits on a node waits for everyone. Not a clock, as
+above. Not durable: a mailbox lives for one run, and nothing resumes a
+schedule after the process ends. Not between processes or machines. `--read-only`
+refuses all three builtins, as it refuses `spawn` (`UOL-RPC-022`). The
+compiled targets refuse `send`, `receive` and `schedule` with
+`UOL-CODEGEN-003`, as they refuse `plan`, `act` and an agent. And an agent
+still writes no code (section 105).
