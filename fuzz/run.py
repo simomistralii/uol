@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Differential sweep: the same program through the interpreter, C and JavaScript.
+"""Differential sweep: the same program through the interpreter, C, JavaScript and Rust.
 
 Every case is generated from a seed, so a failure reproduces exactly. A divergence
 is one of:
@@ -40,6 +40,8 @@ KNOWN = os.path.join(FUZZ, "known.json")
 REPORT = os.path.join(FUZZ, "report.json")
 BIN = os.environ.get("UOL_BIN") or os.path.join(ROOT, "target", "debug", "uol")
 CODE = re.compile(r"UOL-[A-Z]+-\d{3}")
+#: every compiled target the sweep runs against the interpreter
+TARGETS = ("c", "js", "rust")
 
 
 def run(command, **kwargs):
@@ -47,22 +49,31 @@ def run(command, **kwargs):
 
 
 class Harness:
-    def __init__(self, compiler: str, node: str):
+    def __init__(self, compiler: str, node: str, rustc: str | None = None):
         self.compiler = compiler
         self.node = node
+        self.rustc = rustc
         self.dir = tempfile.mkdtemp()
 
     def interpreter(self, source: str):
         return run([BIN, "run", source], cwd=ROOT)
 
     def target(self, source: str, target: str):
-        out = os.path.join(self.dir, "case.%s" % ("mjs" if target == "js" else "c"))
+        out = os.path.join(self.dir, "case.%s" % {"js": "mjs", "rust": "rs"}.get(target, "c"))
         built = run([BIN, "build", source, "--target", target, "--out", out], cwd=ROOT)
         if built.returncode != 0:
             codes = CODE.findall(built.stderr)
             return ("refused", codes, None, None)
         if target == "js":
             ran = run([self.node, out])
+        elif target == "rust":
+            # the generated file is meant to build without a warning, so one
+            # is a divergence too
+            binary = os.path.join(self.dir, "case-rs")
+            compiled = run([self.rustc, "--edition", "2021", "-O", "-o", binary, out])
+            if compiled.returncode != 0 or compiled.stderr.strip():
+                return ("cc", [], None, compiled.stderr or "rustc failed")
+            ran = run([binary])
         else:
             binary = os.path.join(self.dir, "case")
             compiled = run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
@@ -80,7 +91,8 @@ class Harness:
         interpreted = self.interpreter(source)
         kind, codes, status, output = self.target(source, target)
         if kind == "cc":
-            return "the generated C does not compile: %s" % output.strip().splitlines()[0]
+            first = (output.strip().splitlines() or ["(no output)"])[0]
+            return "the generated %s does not compile cleanly: %s" % ("Rust" if target == "rust" else "C", first)
         if kind == "refused":
             if not codes:
                 return "refused at build with no code"
@@ -130,18 +142,19 @@ def main(argv: list[str] | None = None) -> int:
 
     compiler = shutil.which("cc") or shutil.which("gcc")
     node = shutil.which("node")
-    if not compiler or not node:
-        sys.exit("this needs a C compiler and node on PATH")
+    rustc = shutil.which("rustc")
+    if not compiler or not node or not rustc:
+        sys.exit("this needs a C compiler, node and rustc on PATH")
     if not os.path.exists(BIN):
         sys.exit("build first: cargo build")
 
-    harness = Harness(compiler, node)
+    harness = Harness(compiler, node, rustc)
     accepted = {entry["signature"] for entry in known()}
     findings = []
     for case in range(args.cases):
         rng = random.Random((args.seed << 20) + case)
         text = generate.program(rng)
-        for target in ("c", "js"):
+        for target in TARGETS:
             reason = harness.divergence(text, target)
             if reason is None:
                 continue
@@ -168,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         "tool": "fuzz/run.py",
         "seed": args.seed,
         "cases": args.cases,
-        "targets": ["c", "js"],
+        "targets": list(TARGETS),
         "divergences": findings,
         "new": len(new),
         "known": len(findings) - len(new),
