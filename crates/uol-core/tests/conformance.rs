@@ -1666,6 +1666,343 @@ fn no_target_compiles_plan_or_act() {
     assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
 }
 
+// ------------------------------------- messages between agents, and a schedule
+
+/// Two agents that pass a number back and forth through their mailboxes:
+/// `counter` takes the last number it was sent and sends it on plus one;
+/// `echo` sends ten times what it got back, and a copy to the program.
+const PING: &str = "mode audit\n\
+agent counter(start: int) mode audit budget 30\n\
+  let n = start\n\
+  for m in receive() do\n\
+    n = m[\"value\"]\n\
+  end\n\
+  send(\"echo\", n + 1)\n\
+  return n\n\
+end\n\
+agent echo() mode audit budget 30\n\
+  let got = receive()\n\
+  for m in got do\n\
+    send(m[\"from\"], m[\"value\"] * 10)\n\
+    send(\"program\", m[\"value\"])\n\
+  end\n\
+  return len(got)\n\
+end\n";
+
+#[test]
+fn messages_are_delivered_between_rounds_in_the_order_sent() {
+    let (out, runs, outcome) = run_with(&format!(
+        "{}send(\"counter\", 5)\n\
+         let s = schedule([spawn counter(1), spawn echo()], 3)\n\
+         print(s[\"rounds\"])\n\
+         print(s[\"messages\"])\n\
+         print(s[\"agents\"][\"counter\"][\"value\"])\n\
+         print(s[\"agents\"][\"echo\"][\"value\"])\n\
+         print(s[\"agents\"][\"counter\"][\"unread\"])\n\
+         print(receive())\n\
+         print(receive())\n",
+        PING
+    ));
+    outcome.expect("runs");
+    // round 1: counter reads the program's 5 and sends 6; echo, which runs
+    // after it in the same round, does not see the 6 until round 2
+    assert_eq!(
+        out,
+        vec!["3", "7", "60", "1", "1", "[{from: echo, value: 6}, {from: echo, value: 2}]", "[]"]
+    );
+    let turns: Vec<(&str, &str, Option<&str>)> =
+        runs.iter().filter(|r| r.phase == "schedule").map(|r| (r.name.as_str(), r.status, r.action.as_deref())).collect();
+    assert_eq!(
+        turns,
+        vec![
+            ("counter", "ran", Some("round 1/3")),
+            ("echo", "ran", Some("round 1/3")),
+            ("counter", "ran", Some("round 2/3")),
+            ("echo", "ran", Some("round 2/3")),
+            ("counter", "ran", Some("round 3/3")),
+            ("echo", "ran", Some("round 3/3")),
+        ]
+    );
+    // every message is in the record, its sender as the name, its value shown
+    let sent: Vec<(&str, Option<&str>, &str)> = runs
+        .iter()
+        .filter(|r| r.phase == "message")
+        .map(|r| (r.name.as_str(), r.action.as_deref(), r.value.as_str()))
+        .collect();
+    assert_eq!(
+        sent,
+        vec![
+            ("program", Some("to counter"), "5"),
+            ("counter", Some("to echo"), "6"),
+            ("counter", Some("to echo"), "2"),
+            ("echo", Some("to counter"), "60"),
+            ("echo", Some("to program"), "6"),
+            ("counter", Some("to echo"), "61"),
+            ("echo", Some("to counter"), "20"),
+            ("echo", Some("to program"), "2"),
+        ]
+    );
+    assert!(runs.iter().filter(|r| r.phase == "message").all(|r| r.status == "sent"));
+}
+
+#[test]
+fn a_schedule_is_deterministic() {
+    let src = format!("{}send(\"counter\", 5)\nprint(schedule([spawn counter(1), spawn echo()], 4))\nprint(receive())\n", PING);
+    let (first_out, first_runs, _) = run_with(&src);
+    let (second_out, second_runs, _) = run_with(&src);
+    assert_eq!(first_out, second_out);
+    assert_eq!(first_runs, second_runs);
+}
+
+#[test]
+fn a_mailbox_and_a_message_are_bounded() {
+    // sixteen messages wait for one agent; the seventeenth is refused
+    let d = run_err(
+        "mode audit\nagent idle()\n  return 0\nend\nfor i in range(17) do\n  send(\"idle\", i)\nend\n",
+    );
+    assert_eq!(d.code, "UOL-AGENT-024", "{}", d);
+    assert!(d.message.contains("holds 16 messages"), "{}", d);
+    // receiving empties the mailbox, so sixteen more fit
+    let out = run(
+        "mode audit\nagent drain() mode audit budget 10\n  return len(receive())\nend\n\
+         for i in range(16) do\n  send(\"drain\", i)\nend\nprint(spawn drain()[\"value\"])\n\
+         for i in range(16) do\n  send(\"drain\", i)\nend\nprint(\"sixteen more\")\n",
+    );
+    assert_eq!(out, vec!["16", "sixteen more"]);
+    // an agent that floods another fails as a value, not the program
+    let out = run(
+        "mode audit\nagent idle()\n  return 0\nend\n\
+         agent flood() mode audit budget 100\n  for i in range(20) do\n    send(\"idle\", i)\n  end\n  return 1\nend\n\
+         let r = spawn flood()\nprint(r[\"status\"])\nprint(r[\"error\"][\"code\"])\n",
+    );
+    assert_eq!(out, vec!["failed", "UOL-AGENT-024"]);
+    // and a message over 4096 bytes is refused
+    let d = run_err("mode audit\nagent idle()\n  return 0\nend\nlet big = \"\"\nfor i in range(500) do\n  big = big + \"0123456789\"\nend\nsend(\"idle\", big)\n");
+    assert_eq!(d.code, "UOL-AGENT-024", "{}", d);
+    assert!(d.message.contains("over the limit of 4096 bytes"), "{}", d);
+}
+
+#[test]
+fn a_message_costs_its_sender_a_step() {
+    // a budget of 3: the first send is its statement and the message (2), the
+    // second would be 4. The message already sent is still delivered
+    let out = run(
+        "mode audit\nagent chatty() mode audit budget 3\n  send(\"program\", 1)\n  send(\"program\", 2)\n  return 0\nend\n\
+         let r = spawn chatty()\nprint(r[\"status\"])\nprint(r[\"error\"][\"code\"])\nprint(receive())\n",
+    );
+    assert_eq!(out, vec!["failed", "UOL-AGENT-001", "[{from: chatty, value: 1}]"]);
+}
+
+#[test]
+fn an_agent_out_of_budget_stops_and_the_others_go_on() {
+    // greedy's budget of 8 covers one turn of 5 steps and not a second; it is
+    // stopped in round 2, and steady runs all three rounds
+    let (out, runs, outcome) = run_with(
+        "mode audit\n\
+         agent greedy() mode audit budget 8\n\
+           let i = 0\n\
+           while i < 2 do\n\
+             i = i + 1\n\
+           end\n\
+           return i\n\
+         end\n\
+         agent steady() mode audit budget 50\n\
+           send(\"program\", \"tick\")\n\
+           return 1\n\
+         end\n\
+         let s = schedule([spawn greedy(), spawn steady()], 3)\n\
+         print(s[\"agents\"][\"greedy\"][\"status\"])\n\
+         print(s[\"agents\"][\"greedy\"][\"turns\"])\n\
+         print(s[\"agents\"][\"greedy\"][\"steps\"])\n\
+         print(s[\"agents\"][\"greedy\"][\"error\"][\"code\"])\n\
+         print(s[\"agents\"][\"greedy\"][\"value\"])\n\
+         print(s[\"agents\"][\"steady\"][\"status\"])\n\
+         print(s[\"agents\"][\"steady\"][\"turns\"])\n\
+         print(len(receive()))\n",
+    );
+    outcome.expect("a stopped agent does not stop the program");
+    assert_eq!(out, vec!["stopped", "2", "8", "UOL-AGENT-001", "2", "finished", "3", "3"]);
+    let greedy: Vec<(&str, Option<&str>)> =
+        runs.iter().filter(|r| r.name == "greedy").map(|r| (r.status, r.code.as_deref())).collect();
+    assert_eq!(greedy, vec![("ran", None), ("stopped", Some("UOL-AGENT-001"))]);
+    // a failure is the agent's own too
+    let out = run(
+        "mode audit\nagent broken() mode audit budget 10\n  return 1 / 0\nend\nagent fine() mode audit budget 10\n  return 2\nend\n\
+         let s = schedule([spawn broken(), spawn fine()], 2)\nprint(s[\"agents\"][\"broken\"][\"status\"])\nprint(s[\"agents\"][\"broken\"][\"turns\"])\nprint(s[\"agents\"][\"fine\"][\"turns\"])\n",
+    );
+    assert_eq!(out, vec!["failed", "1", "2"]);
+}
+
+#[test]
+fn a_run_wide_agent_budget_counts_scheduled_turns() {
+    let src = "mode audit\nagent a() mode audit budget 10\n  return 1\nend\nagent b() mode audit budget 10\n  return 2\nend\n\
+               let s = schedule([spawn a(), spawn b()], 5)\nprint(s[\"agents\"][\"a\"][\"turns\"])\nprint(s[\"agents\"][\"b\"][\"status\"])\nprint(s[\"agents\"][\"b\"][\"error\"][\"code\"])\n";
+    let (program, _) = analyze(src).expect("checks");
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.agent_steps = Some(3);
+    interp.run(&program).expect("runs");
+    // a, b, a use the three steps; b's second turn is skipped, then a's third
+    assert_eq!(interp.output, vec!["2", "skipped", "UOL-AGENT-009"]);
+    assert_eq!(interp.agent_steps_used, 3);
+}
+
+#[test]
+fn a_message_carries_no_secret_key_or_stream() {
+    // a secret, or a value made from one, at check time, from the program or an agent
+    expect_refusal("mode audit\n@secret let p = \"abandon abandon abandon\"\nsend(\"program\", p)\n", "UOL-AGENT-022");
+    expect_refusal("mode audit\n@secret let p = \"abandon abandon abandon\"\nsend(\"program\", [len(p), p + \"x\"])\n", "UOL-AGENT-022");
+    expect_refusal(
+        "mode sign\nagent leaky() mode read\n  @secret let k = \"abandon abandon abandon\"\n  send(\"program\", {\"k\": k})\n  return 0\nend\n",
+        "UOL-AGENT-022",
+    );
+    // a stream, at run time: it has no form a person can read
+    let d = run_err(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nsend(\"program\", stream(eth, \"blocks\"))\n",
+    );
+    assert_eq!(d.code, "UOL-AGENT-022", "{}", d);
+    // the refusal is in the record, without the value
+    let (_, runs, _) = run_with(
+        "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nsend(\"program\", [stream(eth, \"blocks\")])\n",
+    );
+    let last = runs.last().expect("recorded");
+    assert_eq!((last.phase, last.status, last.code.as_deref(), last.value.as_str()), ("message", "refused", Some("UOL-AGENT-022"), ""));
+}
+
+#[test]
+fn a_message_does_not_lift_an_agent_above_its_mode() {
+    let node = "node eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
+    // an audit agent that would read a node when asked is refused when the
+    // program is checked: what a message asks for, the body must be allowed to do
+    let d = analyze(&format!(
+        "mode read\n{}agent asker() mode audit budget 10\n  send(\"doer\", \"tip\")\n  return 0\nend\n\
+         agent doer(n: node) mode audit budget 10\n  for m in receive() do\n    if m[\"value\"] == \"tip\" then\n      return tip(n)\n    end\n  end\n  return 0\nend\n",
+        node
+    ))
+    .expect_err("an audit agent does not read a node");
+    assert_eq!(d.code, "UOL-MODE-003", "{}", d);
+    // a read agent asked by an audit agent reads under its own mode: the
+    // read is the read agent's, granted by the program that declared it
+    let src = format!(
+        "mode read\n{}agent asker() mode audit budget 10\n  send(\"reader\", \"tip\")\n  return 0\nend\n\
+         agent reader(n: node) mode read budget 10\n  for m in receive() do\n    if m[\"value\"] == \"tip\" then\n      return tip(n)[\"height\"]\n    end\n  end\n  return 0\nend\n\
+         let s = schedule([spawn asker(), spawn reader(eth)], 2)\nprint(s[\"agents\"][\"reader\"][\"value\"])\n",
+        node
+    );
+    let (program, _) = analyze(&src).expect("checks");
+    let mut backend = Fake::new();
+    let output = {
+        let mut interp = Interp::new(&mut backend, &[]);
+        interp.run(&program).expect("runs");
+        interp.output.clone()
+    };
+    assert_eq!(output, vec!["100"]);
+    assert_eq!(backend.calls.iter().filter(|(m, _)| m == "node.tip").count(), 1);
+    // no message reaches or leaves an agent that signs, so no chain of
+    // messages ends in a signature
+    let signer = "mode sign\nagent signer_agent() mode sign\n  return len(receive())\nend\nagent helper() mode read\n  send(\"signer_agent\", \"please sign\")\n  return 0\nend\n";
+    let d = run_err(&format!("{}send(\"signer_agent\", 1)\n", signer));
+    assert_eq!(d.code, "UOL-AGENT-025", "{}", d);
+    let out = run(&format!("{}let r = spawn helper()\nprint(r[\"error\"][\"code\"])\nlet q = spawn signer_agent()\nprint(q[\"error\"][\"code\"])\n", signer));
+    assert_eq!(out, vec!["UOL-AGENT-025", "UOL-AGENT-025"]);
+    let d = run_err(&format!("{}let s = schedule([spawn helper(), spawn signer_agent()], 1)\n", signer));
+    assert_eq!(d.code, "UOL-AGENT-025", "{}", d);
+}
+
+#[test]
+fn messages_name_an_agent_of_the_program() {
+    let d = run_err("mode audit\nsend(\"nobody\", 1)\n");
+    assert_eq!(d.code, "UOL-AGENT-023", "{}", d);
+    let d = run_err("mode audit\nsend(3, 1)\n");
+    assert_eq!(d.code, "UOL-AGENT-023", "{}", d);
+    // "program" is the program's mailbox, and no agent takes that name
+    expect_refusal("mode audit\nagent program()\n  return 1\nend\n", "UOL-AGENT-023");
+}
+
+#[test]
+fn a_proposal_moves_no_message_and_an_act_step_may() {
+    // a proposing agent only reads: sending or taking a message fails the proposal
+    for body in ["send(\"program\", 1)", "let m = receive()"] {
+        let out = run(&format!(
+            "mode audit\nagent proposer()\n  {}\n  return []\nend\nlet p = plan(spawn proposer())\nprint(p[\"status\"])\nprint(p[\"error\"][\"code\"])\n",
+            body
+        ));
+        assert_eq!(out, vec!["failed", "UOL-AGENT-020"], "{}", body);
+    }
+    // a step the program approved may send: it reaches the mailbox when the plan ends
+    let (out, runs, outcome) = run_with(
+        "mode audit\nagent notifier() mode audit budget 10\n  return [{\"action\": \"send\", \"args\": [\"program\", \"done\"]}, {\"action\": \"receive\", \"args\": []}]\nend\n\
+         send(\"notifier\", \"hello\")\nlet r = act(plan(spawn notifier()))\nprint(r[\"status\"])\nprint(r[\"results\"])\nprint(receive())\n",
+    );
+    outcome.expect("runs");
+    assert_eq!(out, vec!["acted", "[true, [{from: program, value: hello}]]", "[{from: notifier, value: done}]"]);
+    assert!(runs.iter().any(|r| r.phase == "message" && r.name == "notifier" && r.status == "sent"));
+}
+
+#[test]
+fn only_the_program_schedules_a_list_of_distinct_spawns() {
+    expect_refusal(
+        "mode audit\nagent a()\n  return 1\nend\nagent b()\n  let s = schedule([spawn a()], 1)\n  return s\nend\n",
+        "UOL-AGENT-013",
+    );
+    expect_refusal("mode audit\nagent a()\n  return 1\nend\nlet s = schedule([1], 1)\n", "UOL-AGENT-026");
+    expect_refusal("mode audit\nagent a()\n  return 1\nend\nlet l = [spawn a()]\nlet s = schedule(l, 1)\n", "UOL-AGENT-026");
+    expect_refusal("mode audit\nagent a()\n  return 1\nend\nlet s = schedule([spawn a(), spawn a()], 1)\n", "UOL-AGENT-026");
+    expect_refusal("mode audit\nagent a()\n  return 1\nend\nlet s = schedule([spawn a()], 0)\n", "UOL-AGENT-026");
+    expect_refusal("mode audit\nlet s = schedule([], 1)\n", "UOL-AGENT-026");
+    // rounds computed at run time are bounded too
+    let d = run_err("mode audit\nagent a()\n  return 1\nend\nlet n = 101\nlet s = schedule([spawn a()], n)\n");
+    assert_eq!(d.code, "UOL-AGENT-026", "{}", d);
+    // a function an act step calls cannot schedule either
+    let d = run_err(
+        "mode audit\nagent a()\n  return 1\nend\nfn again()\n  return schedule([spawn a()], 1)\nend\n\
+         agent relay() mode audit\n  return [{\"action\": \"again\", \"args\": []}]\nend\nlet r = act(plan(spawn relay()))\n",
+    );
+    assert_eq!(d.code, "UOL-AGENT-018", "{}", d);
+}
+
+#[test]
+fn send_receive_and_schedule_have_one_ast_in_three_languages() {
+    let body = "agent a(n: int) mode audit budget 20\n  return n\nend\n";
+    let en = parse_ok(&format!("mode audit\n{}send(\"a\", 1)\nlet m = receive()\nlet s = schedule([spawn a(1)], 2)\n", body)).to_json();
+    let fr = parse_ok(&format!("mode audit\n{}envoyer(\"a\", 1)\nsoit m = recevoir()\nsoit s = ordonnancer([lance a(1)], 2)\n", body)).to_json();
+    let ar = parse_ok(&format!("mode audit\n{}أرسل(\"a\", 1)\nليكن m = استقبل()\nليكن s = جدول([أطلق a(1)], 2)\n", body)).to_json();
+    let ar_plain = parse_ok(&format!("mode audit\n{}ارسل(\"a\", 1)\nليكن m = استقبل()\nليكن s = جدول([أطلق a(1)], 2)\n", body)).to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+    assert_eq!(en, ar_plain);
+    let text = en.to_string();
+    for name in ["SEND", "RECEIVE", "SCHEDULE"] {
+        assert!(text.contains(name), "{} not in {}", name, text);
+    }
+    // and the example runs
+    let out = run(&example("agent_messages.uol"));
+    assert_eq!(
+        out,
+        vec![
+            "rounds: 6, messages: 18",
+            "collector: finished, 6 turn(s), value 3",
+            "watcher: finished, 6 turn(s)",
+            "the program heard: 3 alert(s), the last at height 130",
+        ]
+    );
+    round_trip(&example("agent_messages.uol"));
+}
+
+#[test]
+fn no_target_compiles_send_receive_or_schedule() {
+    for src in ["mode audit\nprint(send(\"program\", 1))\n", "mode audit\nprint(receive())\n"] {
+        let (program, report) = analyze(src).expect("checks");
+        assert_eq!(uol_core::codegen_js::compile(&program, &report.mode).expect_err("js").code, "UOL-CODEGEN-003");
+        assert_eq!(uol_core::codegen_c::compile(&program, &report.mode).expect_err("c").code, "UOL-CODEGEN-003");
+        assert_eq!(uol_core::codegen_rust::compile(&program, &report.mode).expect_err("rust").code, "UOL-CODEGEN-003");
+    }
+    let (program, _) = analyze("mode audit\nfn f(p: int) -> int\n  return receive()\nend\n").expect("checks");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
+    let (program, _) = analyze("mode audit\nfn f(p: int) -> int\n  return send(\"program\", p)\nend\n").expect("checks");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
+}
+
 // ------------------------------------------------------------------ addresses
 
 #[test]

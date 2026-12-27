@@ -413,10 +413,10 @@ impl Encoder {
                 self.call(index);
                 Repr::I64
             }
-            Expr::Call(Callee::Builtin(name @ ("PLAN" | "ACT")), _) => {
+            Expr::Call(Callee::Builtin(name @ ("PLAN" | "ACT" | "SEND" | "RECEIVE" | "SCHEDULE")), _) => {
                 return Err(refuse(
                     "UOL-CODEGEN-003",
-                    format!("{} runs an agent's plan in a sandbox this backend does not emit", name.to_lowercase()),
+                    format!("{} belongs to the agent sandbox (plans, messages, schedules), which this backend does not emit", name.to_lowercase()),
                     1,
                 ))
             }

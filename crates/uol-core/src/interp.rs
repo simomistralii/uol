@@ -234,9 +234,12 @@ const DEFAULT_AGENT_BUDGET: usize = 200;
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentRun {
     pub name: String,
-    /// `spawn`, `plan` (the agent proposed) or `act` (one step of a plan)
+    /// `spawn`, `plan` (the agent proposed), `act` (one step of a plan),
+    /// `schedule` (one turn of a scheduled agent) or `message` (one message,
+    /// whose `name` is its sender)
     pub phase: &'static str,
-    /// for an act step: its number, of how many, and the action it names
+    /// for an act step: its number, of how many, and the action it names; for
+    /// a turn, its round (`round 2/3`); for a message, `to` and its recipient
     pub action: Option<String>,
     pub status: &'static str,
     pub steps: usize,
@@ -302,6 +305,14 @@ pub struct Interp<'a> {
     /// every plan this run proposed, in order: `act` runs these, not the value
     /// it is handed, and only once
     plans: Vec<StoredPlan>,
+    /// messages sent in the turn now running, delivered when it ends: the end
+    /// of a spawn, of an act, or of a schedule's round
+    pending: Vec<Message>,
+    /// messages delivered and not yet received, by the agent they are for
+    /// (`program` for the program's own)
+    mailboxes: HashMap<String, Vec<Message>>,
+    /// how many messages this run has sent
+    messages_sent: usize,
     /// the text of every @secret value bound so far, so that no diagnostic,
     /// trace or agent report repeats it
     secret_texts: Vec<String>,
@@ -411,6 +422,9 @@ impl<'a> Interp<'a> {
             proposing: false,
             acting: None,
             plans: Vec::new(),
+            pending: Vec::new(),
+            mailboxes: HashMap::new(),
+            messages_sent: 0,
             secret_texts: Vec::new(),
             trace: None,
             output: Vec::new(),
@@ -1518,6 +1532,15 @@ impl<'a> Interp<'a> {
             )
             .with_hint("propose a step {\"action\": \"remember\", \"args\": [key, value]}: it is written when the program acts the plan"));
         }
+        if self.proposing && matches!(name, "SEND" | "RECEIVE") {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-020",
+                format!("{} moves a message, and an agent that proposes a plan only reads", name.to_lowercase()),
+                1,
+                1,
+            )
+            .with_hint("propose a step {\"action\": \"send\", \"args\": [agent, value]}: it is sent when the program acts the plan"));
+        }
         // `--read-only` is a closed boundary, not a filter on the obvious calls:
         // an allowlist of builtins, so a builtin added later is refused until
         // somebody decides it is a read. raw_rpc is the one exception, and it is
@@ -1595,6 +1618,9 @@ impl<'a> Interp<'a> {
                 let plan = self.eval(&args[0])?;
                 self.act(plan)
             }
+            "SEND" => self.send(args),
+            "RECEIVE" => self.receive(),
+            "SCHEDULE" => self.schedule(args),
             "MNEMONIC" => {
                 let words = if args.is_empty() { 12 } else { self.eval(&args[0])?.as_int()? };
                 let source = match &self.entropy {
@@ -3054,7 +3080,7 @@ const ACT_BUILTINS: &[&str] = &[
     "LEN", "STR", "INT", "TYPE", "KEYS", "RANGE", "LOOKALIKE", "PATCH", "AUDIT", "BALANCE", "HISTORY", "TIP",
     "REORG", "HEALTH", "INSPECT", "INCLUSION", "ACCOUNT_PROOF", "LIGHT_CLIENT", "READ_CONTRACT", "EVENTS",
     "CALLDATA", "VERIFY_ROTATION", "ZK_VERIFY", "TOKENS", "APPROVALS", "CHECKUP", "EXPOSURE", "SIGNATURES",
-    "QUORUM", "RAW_RPC", "REMEMBER", "RECALL",
+    "QUORUM", "RAW_RPC", "REMEMBER", "RECALL", "SEND", "RECEIVE",
 ];
 
 /// What no act step does, in any mode: sign, broadcast, or touch key
@@ -3310,32 +3336,9 @@ impl<'a> Interp<'a> {
         for a in args {
             bound.push(self.eval(a)?);
         }
-        // the sandbox: a fresh scope stack, its own output buffer, its
-        // own step budget, and no way back into the caller's scopes
-        let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
-        let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
-        let saved_capture = self.capture.replace(Vec::new());
-        let saved_budget = self.budget.replace(def.budget);
-        let saved_steps = std::mem::replace(&mut self.steps, 0);
-        self.depth += 1;
-        let saved_agent = self.agent_name.replace(name.to_string());
-        let saved_read = std::mem::replace(&mut self.read_mode, def.read);
-        let saved_proposing = std::mem::replace(&mut self.proposing, proposing);
-        for (p, v) in def.params.iter().zip(bound) {
-            self.declare(p, v);
-        }
-        let flow = self.exec_block(&def.body);
-        let used = self.steps;
-        let captured = self.capture.take().unwrap_or_default();
-        self.depth -= 1;
-        self.proposing = saved_proposing;
-        self.agent_name = saved_agent;
-        self.read_mode = saved_read;
-        self.scopes = saved_scopes;
-        self.types = saved_types;
-        self.capture = saved_capture;
-        self.budget = saved_budget;
-        self.steps = saved_steps;
+        let (flow, used, captured) = self.turn(name, &def, bound, def.budget, proposing);
+        // what the agent sent reaches its recipients when its run ends
+        self.deliver();
         // A failure inside an agent is a value the caller can branch on,
         // not an error that takes the program down: the sandbox exists so
         // that a runaway or a broken agent is the agent's problem.
@@ -3739,6 +3742,8 @@ impl<'a> Interp<'a> {
         self.budget = saved_budget;
         self.steps = saved_steps;
         self.agent_steps_used += used;
+        // a message a step sent reaches its recipient when the plan ends
+        self.deliver();
         Ok(Value::Map(vec![
             ("plan".to_string(), Value::Int(id as i64)),
             ("agent".to_string(), Value::Str(name)),
@@ -3748,6 +3753,468 @@ impl<'a> Interp<'a> {
             ("results".to_string(), Value::List(results)),
             ("output".to_string(), Value::Str(output.join("\n"))),
             ("error".to_string(), error),
+        ]))
+    }
+}
+
+/// A message between agents, or between an agent and the program: who sent
+/// it, who it is for, and the plain value it carries.
+#[derive(Clone, Debug)]
+struct Message {
+    from: String,
+    to: String,
+    value: Value,
+}
+
+/// What a message costs its sender's budget, on top of the statement that
+/// sends it.
+const SEND_COST: usize = 1;
+/// The most messages waiting for one recipient, delivered or not yet.
+const MAILBOX_LIMIT: usize = 16;
+/// The most bytes one message's value may take, written as a plan's digest
+/// writes it.
+const MESSAGE_LIMIT: usize = 4096;
+
+/// One agent of a schedule, between its turns.
+struct Slot {
+    name: String,
+    def: AgentDef,
+    args: Vec<Value>,
+    status: &'static str,
+    turns: usize,
+    used: usize,
+    value: Value,
+    output: Vec<String>,
+    error: Value,
+}
+
+impl<'a> Interp<'a> {
+    /// Run an agent's body once in its sandbox: a fresh scope holding its
+    /// parameters, its own output buffer and step budget, its mode, its name
+    /// for its memory and its messages, and no way back into the caller's
+    /// scopes. What it sent waits in `pending` until the caller delivers it.
+    fn turn(
+        &mut self,
+        name: &str,
+        def: &AgentDef,
+        bound: Vec<Value>,
+        limit: usize,
+        proposing: bool,
+    ) -> (Result<Flow>, usize, Vec<String>) {
+        let saved_scopes = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        let saved_types = std::mem::replace(&mut self.types, vec![HashMap::new()]);
+        let saved_capture = self.capture.replace(Vec::new());
+        let saved_budget = self.budget.replace(limit);
+        let saved_steps = std::mem::replace(&mut self.steps, 0);
+        self.depth += 1;
+        let saved_agent = self.agent_name.replace(name.to_string());
+        let saved_read = std::mem::replace(&mut self.read_mode, def.read);
+        let saved_proposing = std::mem::replace(&mut self.proposing, proposing);
+        for (p, v) in def.params.iter().zip(bound) {
+            self.declare(p, v);
+        }
+        let flow = self.exec_block(&def.body);
+        let used = self.steps;
+        let captured = self.capture.take().unwrap_or_default();
+        self.depth -= 1;
+        self.proposing = saved_proposing;
+        self.agent_name = saved_agent;
+        self.read_mode = saved_read;
+        self.scopes = saved_scopes;
+        self.types = saved_types;
+        self.capture = saved_capture;
+        self.budget = saved_budget;
+        self.steps = saved_steps;
+        (flow, used, captured)
+    }
+
+    /// Hand every message sent in the turn that just ended to its recipient's
+    /// mailbox, in the order they were sent.
+    fn deliver(&mut self) {
+        for message in std::mem::take(&mut self.pending) {
+            self.mailboxes.entry(message.to.clone()).or_default().push(message);
+        }
+    }
+
+    /// Whether any text in this value is, or holds, a secret this run bound.
+    fn holds_secret(&self, v: &Value) -> bool {
+        let text = |s: &str| self.secret_texts.iter().any(|t| s.contains(t.as_str()));
+        match v {
+            Value::Str(s) => text(s),
+            Value::List(items) => items.iter().any(|i| self.holds_secret(i)),
+            Value::Map(entries) => entries.iter().any(|(k, v)| text(k) || self.holds_secret(v)),
+            _ => false,
+        }
+    }
+
+    /// Why this message may not be sent, with the code, or `None` when it may.
+    fn message_refusal(&self, from: &str, to: &str, value: &Value) -> Option<(&'static str, String)> {
+        let program = crate::sema::PROGRAM_MAILBOX;
+        if to != program && !self.agents.contains_key(to) {
+            return Some((
+                "UOL-AGENT-023",
+                format!("a message is sent to {:?}, which is neither an agent of this program nor the program", to),
+            ));
+        }
+        for (who, role) in [(from, "sent by"), (to, "sent to")] {
+            if self.agents.get(who).map(|d| d.mode == crate::sema::Mode::Sign).unwrap_or(false) {
+                return Some((
+                    "UOL-AGENT-025",
+                    format!("a message is {} agent {:?}, which runs in mode sign, and agents that message read or audit", role, who),
+                ));
+            }
+        }
+        if !plain(value) {
+            return Some(("UOL-AGENT-022", "a message carries a key handle or a stream, and a message is a plain value".to_string()));
+        }
+        if self.holds_secret(value) {
+            return Some(("UOL-AGENT-022", "a message carries a secret, and a message is a plain value".to_string()));
+        }
+        let mut text = String::new();
+        canonical(value, &mut text);
+        if text.len() > MESSAGE_LIMIT {
+            return Some((
+                "UOL-AGENT-024",
+                format!("a message of {} bytes is over the limit of {} bytes a message carries", text.len(), MESSAGE_LIMIT),
+            ));
+        }
+        let waiting = self.mailboxes.get(to).map(|m| m.len()).unwrap_or(0)
+            + self.pending.iter().filter(|m| m.to == to).count();
+        if waiting >= MAILBOX_LIMIT {
+            return Some((
+                "UOL-AGENT-024",
+                format!("the mailbox of {:?} holds {} messages, and a mailbox holds at most {}", to, waiting, MAILBOX_LIMIT),
+            ));
+        }
+        None
+    }
+
+    /// `send(to, value)`: put a plain value in another agent's mailbox, or the
+    /// program's. It costs the sender one step, it is written to the run
+    /// record, and it is delivered when the sender's turn ends (at once when
+    /// the program sends).
+    fn send(&mut self, args: &[Expr]) -> Result<Value> {
+        let to = match self.eval(&args[0])? {
+            Value::Str(s) => s,
+            other => {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-023",
+                    format!("a message is sent to an agent's name, and this is {}", a_type(other.type_name())),
+                    1,
+                    1,
+                ))
+            }
+        };
+        let value = self.eval(&args[1])?;
+        let from = self.agent_name.clone().unwrap_or_else(|| crate::sema::PROGRAM_MAILBOX.to_string());
+        if let Some((code, why)) = self.message_refusal(&from, &to, &value) {
+            let why = self.scrub(&why);
+            self.lifecycle.push(AgentRun {
+                name: from,
+                phase: "message",
+                action: Some(format!("to {}", to)),
+                status: "refused",
+                steps: 0,
+                code: Some(code.to_string()),
+                message: Some(why.clone()),
+                output: Vec::new(),
+                value: String::new(),
+            });
+            return Err(Diagnostic::new(code, why, 1, 1)
+                .with_hint("a message is a plain value, to an agent of this program in mode read or audit, or to \"program\""));
+        }
+        let mut cost = 0;
+        if let Some(limit) = self.budget {
+            self.steps += SEND_COST;
+            cost = SEND_COST;
+            if self.steps > limit {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-001",
+                    format!("an agent used more than its budget of {} steps", limit),
+                    1,
+                    1,
+                )
+                .with_hint("raise it with: agent name(...) budget N"));
+            }
+        }
+        self.messages_sent += 1;
+        self.lifecycle.push(AgentRun {
+            name: from.clone(),
+            phase: "message",
+            action: Some(format!("to {}", to)),
+            status: "sent",
+            steps: cost,
+            code: None,
+            message: None,
+            output: Vec::new(),
+            value: self.scrub(&value.display()),
+        });
+        let message = Message { from, to, value };
+        if self.depth == 0 {
+            self.mailboxes.entry(message.to.clone()).or_default().push(message);
+        } else {
+            self.pending.push(message);
+        }
+        Ok(Value::Bool(true))
+    }
+
+    /// `receive()`: every message delivered to the agent running, or to the
+    /// program, in the order sent, each `{from, value}`; the mailbox is then
+    /// empty.
+    fn receive(&mut self) -> Result<Value> {
+        let me = self.agent_name.clone().unwrap_or_else(|| crate::sema::PROGRAM_MAILBOX.to_string());
+        if self.agents.get(&me).map(|d| d.mode == crate::sema::Mode::Sign).unwrap_or(false) && self.depth > 0 {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-025",
+                format!("agent {:?} runs in mode sign, and agents that message read or audit", me),
+                1,
+                1,
+            ));
+        }
+        let taken = self.mailboxes.remove(&me).unwrap_or_default();
+        Ok(Value::List(
+            taken
+                .into_iter()
+                .map(|m| Value::Map(vec![("from".to_string(), Value::Str(m.from)), ("value".to_string(), m.value)]))
+                .collect(),
+        ))
+    }
+
+    /// `schedule([spawn a(...), spawn b(...)], rounds)`: run the agents in the
+    /// order written, one turn each per round, for at most `rounds` rounds,
+    /// delivering the messages a round sent when it ends. Each agent's budget
+    /// covers all its turns; one that runs out or fails gets no more turns,
+    /// and the others go on. No clock and no thread: the same program gives
+    /// the same schedule.
+    fn schedule(&mut self, args: &[Expr]) -> Result<Value> {
+        if self.depth > 0 {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-013",
+                "schedule runs inside an agent or an act step, and only the program schedules".to_string(),
+                1,
+                1,
+            ));
+        }
+        let not_a_schedule = |why: String| {
+            Diagnostic::new(
+                "UOL-AGENT-026",
+                format!("schedule's first argument is not a list of spawns of distinct agents: {}", why),
+                1,
+                1,
+            )
+            .with_hint("write schedule([spawn a(...), spawn b(...)], rounds)")
+        };
+        let items = match &args[0] {
+            Expr::List(items) if !items.is_empty() && items.len() <= crate::sema::MAX_SCHEDULED => items.clone(),
+            _ => return Err(not_a_schedule(format!("a schedule names 1 to {} agents", crate::sema::MAX_SCHEDULED))),
+        };
+        let rounds = self.eval(&args[1])?.as_int()?;
+        if rounds < 1 || rounds > crate::sema::MAX_ROUNDS as i64 {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-026",
+                format!("a schedule runs 1 to {} rounds, and this one asks for {}", crate::sema::MAX_ROUNDS, rounds),
+                1,
+                1,
+            ));
+        }
+        let rounds = rounds as usize;
+        // every agent is checked before any of them runs
+        let mut wanted = Vec::with_capacity(items.len());
+        for item in &items {
+            let (name, agent_args, line) = match item {
+                Expr::Spawn { name, args, line } => (name.clone(), args.clone(), *line),
+                _ => return Err(not_a_schedule("an item of its list is not a spawn".to_string())),
+            };
+            if wanted.iter().any(|(n, _, _): &(String, AgentDef, Vec<Expr>)| *n == name) {
+                return Err(not_a_schedule(format!("it names agent {:?} twice, and an agent has one mailbox", name)));
+            }
+            let def = self.agents.get(&name).cloned().ok_or_else(|| {
+                Diagnostic::new("UOL-AGENT-004", format!("spawn of unknown agent {:?}", name), line, 1)
+            })?;
+            if def.params.len() != agent_args.len() {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-005",
+                    format!("agent {:?} takes {} argument(s), got {}", name, def.params.len(), agent_args.len()),
+                    line,
+                    1,
+                ));
+            }
+            if def.mode == crate::sema::Mode::Sign {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-025",
+                    format!("agent {:?} runs in mode sign, and a schedule runs agents that read or audit", name),
+                    line,
+                    1,
+                )
+                .with_hint("declare the agent mode read or mode audit: a signature stays outside agents (specification 1.1, section 9)"));
+            }
+            wanted.push((name, def, agent_args));
+        }
+        // the arguments are the program's values, evaluated once, in order,
+        // before the first turn
+        let mut slots = Vec::with_capacity(wanted.len());
+        for (name, def, agent_args) in wanted {
+            let mut bound = Vec::with_capacity(agent_args.len());
+            for a in &agent_args {
+                bound.push(self.eval(a)?);
+            }
+            slots.push(Slot {
+                name,
+                def,
+                args: bound,
+                status: "running",
+                turns: 0,
+                used: 0,
+                value: Value::Null,
+                output: Vec::new(),
+                error: Value::Null,
+            });
+        }
+        let sent_before = self.messages_sent;
+        let mut ran = 0;
+        for round in 1..=rounds {
+            if slots.iter().all(|s| s.status != "running") {
+                break;
+            }
+            ran = round;
+            for slot in slots.iter_mut() {
+                if slot.status != "running" {
+                    continue;
+                }
+                let label = format!("round {}/{}", round, rounds);
+                if slot.used >= slot.def.budget {
+                    // the last turn spent the budget exactly: no statement is left
+                    let message = format!(
+                        "agent {:?} used its budget of {} steps for the schedule before round {} of {}; it gets no more turns",
+                        slot.name, slot.def.budget, round, rounds
+                    );
+                    self.lifecycle.push(AgentRun {
+                        name: slot.name.clone(),
+                        phase: "schedule",
+                        action: Some(label),
+                        status: "stopped",
+                        steps: 0,
+                        code: Some("UOL-AGENT-001".to_string()),
+                        message: Some(message.clone()),
+                        output: Vec::new(),
+                        value: String::new(),
+                    });
+                    slot.status = "stopped";
+                    slot.error = error_value("UOL-AGENT-001", message);
+                    continue;
+                }
+                let mut limit = slot.def.budget - slot.used;
+                let mut run_wide = false;
+                if let Some(budget) = self.agent_steps {
+                    let left = budget.saturating_sub(self.agent_steps_used);
+                    if left == 0 {
+                        let message = format!(
+                            "the run's agent budget is spent ({} of {} steps used), so {:?} did not run in round {} of {}",
+                            self.agent_steps_used, budget, slot.name, round, rounds
+                        );
+                        self.lifecycle.push(AgentRun {
+                            name: slot.name.clone(),
+                            phase: "schedule",
+                            action: Some(label),
+                            status: "skipped",
+                            steps: 0,
+                            code: Some("UOL-AGENT-009".to_string()),
+                            message: Some(message.clone()),
+                            output: Vec::new(),
+                            value: String::new(),
+                        });
+                        slot.status = "skipped";
+                        slot.error = error_value("UOL-AGENT-009", message);
+                        continue;
+                    }
+                    if left < limit {
+                        limit = left;
+                        run_wide = true;
+                    }
+                }
+                let def = slot.def.clone();
+                let (flow, used, captured) = self.turn(&slot.name, &def, slot.args.clone(), limit, false);
+                // a turn that ran out is charged what it had, not the step it
+                // was refused
+                let used = used.min(limit);
+                slot.used += used;
+                slot.turns += 1;
+                self.agent_steps_used += used;
+                slot.output.extend(captured.iter().cloned());
+                let (status, code, message, shown) = match flow {
+                    Ok(flow) => {
+                        slot.value = match flow {
+                            Flow::Return(v) => v,
+                            _ => Value::Null,
+                        };
+                        ("ran", None, None, slot.value.display())
+                    }
+                    Err(d) if d.code == "UOL-AGENT-001" => {
+                        let (code, message) = if run_wide {
+                            (
+                                "UOL-AGENT-009",
+                                format!(
+                                    "the run's agent budget ran out inside {:?}'s turn in round {} of {}; it gets no more turns",
+                                    slot.name, round, rounds
+                                ),
+                            )
+                        } else {
+                            (
+                                "UOL-AGENT-001",
+                                format!(
+                                    "agent {:?} used its budget of {} steps for the schedule in round {} of {}; it gets no more turns",
+                                    slot.name, slot.def.budget, round, rounds
+                                ),
+                            )
+                        };
+                        slot.status = "stopped";
+                        slot.error = error_value(code, message.clone());
+                        ("stopped", Some(code.to_string()), Some(message), String::new())
+                    }
+                    Err(d) => {
+                        let message = self.scrub(&d.message);
+                        slot.status = "failed";
+                        slot.error = error_value(d.code, message.clone());
+                        ("failed", Some(d.code.to_string()), Some(message), String::new())
+                    }
+                };
+                self.lifecycle.push(AgentRun {
+                    name: slot.name.clone(),
+                    phase: "schedule",
+                    action: Some(label),
+                    status,
+                    steps: used,
+                    code,
+                    message,
+                    output: captured,
+                    value: shown,
+                });
+            }
+            // what a round sent is read in the next one, whatever the order
+            // of the agents within the round
+            self.deliver();
+        }
+        let mut agents = Vec::with_capacity(slots.len());
+        for slot in slots {
+            let status = if slot.status == "running" { "finished" } else { slot.status };
+            let unread = self.mailboxes.get(&slot.name).map(|m| m.len()).unwrap_or(0);
+            agents.push((
+                slot.name,
+                Value::Map(vec![
+                    ("status".to_string(), Value::Str(status.to_string())),
+                    ("turns".to_string(), Value::Int(slot.turns as i64)),
+                    ("steps".to_string(), Value::Int(slot.used as i64)),
+                    ("value".to_string(), slot.value),
+                    ("output".to_string(), Value::Str(slot.output.join("\n"))),
+                    ("unread".to_string(), Value::Int(unread as i64)),
+                    ("error".to_string(), slot.error),
+                ]),
+            ));
+        }
+        Ok(Value::Map(vec![
+            ("rounds".to_string(), Value::Int(ran as i64)),
+            ("messages".to_string(), Value::Int((self.messages_sent - sent_before) as i64)),
+            ("agents".to_string(), Value::Map(agents)),
         ]))
     }
 }

@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-338 codes in 56 groups.
+343 codes in 56 groups.
 
 ## ABI
 
@@ -36,7 +36,7 @@ raises, both fail the build.
 
 | code | message | raised in |
 | --- | --- | --- |
-| `UOL-AGENT-001` | an agent used more than its budget of {} steps | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-001` | agent {:?} used its budget of {} steps for the schedule in round {} of {}; it gets no more turns | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-002` | agent {:?} runs in mode {} but the program is {} | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-003` | agent {:?} declares another agent | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-004` | {:?} is already a function; an agent needs its own name | `crates/uol-core/src/sema.rs` |
@@ -44,11 +44,11 @@ raises, both fail the build.
 | `UOL-AGENT-006` | agent body reads {:?}, which is @secret outside it | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-007` | an agent needs a budget above zero | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-008` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
-| `UOL-AGENT-009` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-009` | the run's agent budget ran out inside {:?}'s turn in round {} of {}; it gets no more turns | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-010` | {} keeps an agent's memory, and this is not inside an agent | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-011` | a secret may not be used in an agent's memory, which is written to disk | `crates/uol-core/src/sema.rs` |
 | `UOL-AGENT-012` | agent {:?} would keep {} bytes, and an agent keeps at most {} | `crates/uol-core/src/interp.rs` |
-| `UOL-AGENT-013` | plan runs inside an agent or an act step, and only the program plans | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-013` | schedule runs inside an agent or an act step, and only the program schedules | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-014` | plan's argument is not a spawn: plan runs an agent to hear what it proposes | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-015` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-016` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
@@ -57,6 +57,11 @@ raises, both fail the build.
 | `UOL-AGENT-019` | _(message assembled at run time)_ | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-020` | remember writes the agent's memory, and an agent that proposes a plan only reads | `crates/uol-core/src/interp.rs` |
 | `UOL-AGENT-021` | agent {:?} runs in mode sign, and an agent that plans reads or audits | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-022` | a message carries a key handle or a stream, and a message is a plain value | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-023` | a message is sent to {:?}, which is neither an agent of this program nor the program | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-024` | a message of {} bytes is over the limit of {} bytes a message carries | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-025` | a message is {} agent {:?}, which runs in mode sign, and agents that message read or audit | `crates/uol-core/src/interp.rs` |
+| `UOL-AGENT-026` | schedule's first argument is not a list of spawns of distinct agents: {} | `crates/uol-core/src/interp.rs` |
 
 ## AIRGAP
 
@@ -140,7 +145,7 @@ raises, both fail the build.
 | `UOL-CODEGEN-000` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 | `UOL-CODEGEN-001` | model {:?} is asked over the network: this backend compiles programs with no network | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-002` | {} needs the sidecar, a node or a key, so it has no JavaScript form | `crates/uol-core/src/codegen_js.rs` |
-| `UOL-CODEGEN-003` | {} runs an agent's plan in a sandbox this backend does not emit | `crates/uol-core/src/codegen_c.rs` |
+| `UOL-CODEGEN-003` | {} belongs to the agent sandbox (plans, messages, schedules), which this backend does not emit | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-004` | a secure zone holds key material, which this backend never sees | `crates/uol-core/src/codegen_c.rs` |
 | `UOL-CODEGEN-005` | mode sign programs sign and broadcast, and this backend has no key and no chain; \
              compile a mode read or mode audit program instead | `crates/uol-core/src/codegen_c.rs` |

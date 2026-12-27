@@ -347,9 +347,14 @@ writing nothing, and returns them with a digest; the program decides, and
 `act(plan)` (`agir`, `نفّذ`) runs the steps in order under the agent's mode and
 budget, refusing a plan changed since it was proposed, a step above the mode
 and any step that signs before the first step runs, and records each step
-(section 127). Scheduling beyond one plan's steps, and messaging between
-agents, are still design, and no agent modifies a program: `propose_patch`
-only proposes.
+(section 127). `send(agent, value)` (`envoyer`, `أرسل`) and `receive()`
+(`recevoir`, `استقبل`) pass plain values between agents and the program, never a
+secret, key handle or stream, bounded and recorded, and
+`schedule([spawn a(...), spawn b(...)], rounds)` (`ordonnancer`, `جدول`) runs
+agents in rounds, in a fixed order, delivering messages between rounds, each
+agent within its own budget; an agent in mode `sign` takes no part (section
+128). A clock and concurrency are not built, by design: a timer is the host's.
+No agent modifies a program: `propose_patch` only proposes.
 
 ## 9. Certificate model *(designed, Phase 3)*
 

@@ -88,6 +88,25 @@
 
 ### Added
 
+- **Messages between agents, and a bounded, deterministic schedule.**
+  `send(agent, value)` (`envoyer`, `أرسل`) puts a plain value in another
+  agent's mailbox, or the program's (`"program"`), and `receive()`
+  (`recevoir`, `استقبل`) takes every message waiting, in the order sent. A
+  message never carries a secret, a key handle or a stream (`UOL-AGENT-022`),
+  goes to an agent of the program (`UOL-AGENT-023`), costs its sender one
+  step, waits in a mailbox of at most 16 messages of at most 4096 bytes
+  (`UOL-AGENT-024`), is delivered when its sender's turn ends, and is in the run
+  record (phase `message`). `schedule([spawn a(...), spawn b(...)], rounds)`
+  (`ordonnancer`, `جدول`) runs up to 16 agents for up to 100 rounds, in the
+  order written, one turn each per round, delivering a round's messages when it
+  ends; each agent's budget covers all its turns, and one that runs out or
+  fails stops without stopping the others (`UOL-AGENT-026`, phase `schedule`
+  in the record). No message reaches or leaves an agent in mode `sign`, which
+  joins no schedule (`UOL-AGENT-025`); a proposing agent neither sends nor
+  receives (`UOL-AGENT-020`), and an act step may. No clock and no thread:
+  a timer is the host's (`examples/agent_messages.uol`, `docs/deviations.md`
+  section 128). No compiled target emits them (`UOL-CODEGEN-003`).
+
 - **`plan` and `act`: an agent proposes, the program decides, then it acts.**
   `plan(spawn name(args))` (`planifier`, `خطط`) runs an agent to hear the
   steps it would take, each an action (one of the program's functions, or a

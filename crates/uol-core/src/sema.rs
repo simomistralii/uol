@@ -802,6 +802,15 @@ impl Ctx {
             )
             .with_hint("agents do not spawn agents: that is how a sandbox turns into a fork bomb"));
         }
+        if name == PROGRAM_MAILBOX {
+            return Err(Diagnostic::new(
+                "UOL-AGENT-023",
+                format!("an agent is named {:?}, which is the program's own mailbox", name),
+                line,
+                1,
+            )
+            .with_hint("give the agent another name: send(\"program\", value) reaches the program"));
+        }
         if self.functions.contains_key(name) {
             return Err(Diagnostic::new(
                 "UOL-AGENT-004",
@@ -956,12 +965,13 @@ impl Ctx {
             }
             Expr::Call(callee, args) => {
                 // an agent proposes; only the program that spawned it decides
-                // and acts, so neither half of the lifecycle runs in an agent
-                if let Callee::Builtin(name @ ("PLAN" | "ACT")) = callee {
+                // and acts, so neither half of the lifecycle runs in an agent,
+                // and an agent schedules no agents, as it spawns none
+                if let Callee::Builtin(name @ ("PLAN" | "ACT" | "SCHEDULE")) = callee {
                     if self.in_agent {
                         return Err(Diagnostic::new(
                             "UOL-AGENT-013",
-                            format!("{} runs in an agent body, and only the program plans and acts", name.to_lowercase()),
+                            format!("{} runs in an agent body, and only the program plans, acts and schedules", name.to_lowercase()),
                             1,
                             1,
                         )
@@ -1362,6 +1372,70 @@ impl Ctx {
                 }
             }
         }
+        if name == "SEND" {
+            // a message is a plain value handed to another agent: a secret
+            // never travels in one, as it never reaches an agent through spawn
+            for a in args {
+                if self.carries_secret(a) {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-022",
+                        "a message carries a secret, and a message is a plain value".to_string(),
+                        1,
+                        1,
+                    )
+                    .with_hint("send what the other agent needs to read, never key material: a signature stays outside agents"));
+                }
+            }
+        }
+        if name == "SCHEDULE" {
+            // the agents a schedule runs are written where it is called, as
+            // plan's agent is: each one checked as a spawn, each one once,
+            // since its mailbox is keyed by its name
+            let why = match &args[0] {
+                Expr::List(items) if items.is_empty() => Some("it names no agent".to_string()),
+                Expr::List(items) if items.len() > MAX_SCHEDULED => {
+                    Some(format!("it names {} agents, and a schedule runs at most {}", items.len(), MAX_SCHEDULED))
+                }
+                Expr::List(items) => {
+                    let mut seen: Vec<&str> = Vec::new();
+                    let mut why = None;
+                    for item in items {
+                        match item {
+                            Expr::Spawn { name: agent, .. } if seen.contains(&agent.as_str()) => {
+                                why = Some(format!("it names agent {:?} twice, and an agent has one mailbox", agent));
+                                break;
+                            }
+                            Expr::Spawn { name: agent, .. } => seen.push(agent),
+                            _ => {
+                                why = Some("an item of its list is not a spawn".to_string());
+                                break;
+                            }
+                        }
+                    }
+                    why
+                }
+                _ => Some("its first argument is not a list written where it is called".to_string()),
+            };
+            if let Some(why) = why {
+                return Err(Diagnostic::new(
+                    "UOL-AGENT-026",
+                    format!("schedule's first argument is not a list of spawns of distinct agents: {}", why),
+                    1,
+                    1,
+                )
+                .with_hint("write schedule([spawn a(...), spawn b(...)], rounds)"));
+            }
+            if let Expr::Int(n) = &args[1] {
+                if *n < 1 || *n > MAX_ROUNDS as i64 {
+                    return Err(Diagnostic::new(
+                        "UOL-AGENT-026",
+                        format!("a schedule runs 1 to {} rounds, and this one asks for {}", MAX_ROUNDS, n),
+                        1,
+                        1,
+                    ));
+                }
+            }
+        }
         if name == "REMEMBER" || name == "RECALL" {
             // an agent's memory belongs to the agent: a program has no name to
             // file it under, and a secret never goes to disk this way
@@ -1576,9 +1650,17 @@ pub(crate) fn builtin_arity(name: &str) -> Option<(usize, usize)> {
         "SOFTWARE_EXPORT" => (1, 1),
         "RANGE" => (1, 2),
         "PLAN" | "ACT" => (1, 1),
+        "SEND" | "SCHEDULE" => (2, 2),
+        "RECEIVE" => (0, 0),
         _ => return None,
     })
 }
+
+/// The name an agent sends to when it writes to the program that runs it.
+pub(crate) const PROGRAM_MAILBOX: &str = "program";
+/// The most agents one schedule runs, and the most rounds.
+pub(crate) const MAX_SCHEDULED: usize = 16;
+pub(crate) const MAX_ROUNDS: usize = 100;
 
 /// How much an agent is allowed to do, relative to the program that spawns it.
 fn rank(m: Mode) -> u8 {
