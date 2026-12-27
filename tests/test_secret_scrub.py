@@ -52,6 +52,22 @@ class Scrub(unittest.TestCase):
         self.assertIn("let y = [secret]!", out.stdout)
         self.assertNotIn(phrase, out.stdout + out.stderr)
 
+    def test_the_debugger_shows_no_secret_at_a_stop(self):
+        phrase = self.phrase()
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "p.uol")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(HEAD + "secure {\n  @secret let s = mnemonic()\n  let y = s + \"!\"\n  print(y)\n  let z = 1\n}\n")
+        out = subprocess.run([BINARY, "dbg", path, "--break", "5", "--break", "7"], input="locals\np s\nc\nlocals\nc\n",
+                             capture_output=True, text=True, cwd=ROOT, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("s = [secret]", out.stdout)
+        self.assertIn("y = [secret]!", out.stdout)
+        # what the program printed is shown at the next stop, scrubbed as well
+        self.assertIn("out: [secret]!", out.stdout)
+        self.assertNotIn(phrase, out.stdout + out.stderr)
+        self.assertNotIn(phrase.split()[0] + " " + phrase.split()[1], out.stdout + out.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -744,6 +744,37 @@ class Codegen(unittest.TestCase):
         run_uol("build", source, "--target", "js", "--out", js)
         self.assertEqual(subprocess.run(["node", js], capture_output=True, text=True, timeout=60).stdout, interpreted)
 
+    def test_the_debugger_stops_at_breakpoints_steps_and_shows_names(self):
+        source = self.write_numeric("debugged", "fn square(n: int) -> int\n  let r = n * n\n  return r\nend\n"
+                                    "let total = 0\nlet i = 1\nwhile i <= 3 do\n  total = total + square(i)\n"
+                                    "  i = i + 1\nend\nprint(total)")
+        # line numbers count the `mode audit` line: the loop body starts at line 9
+        script = "p total\nc\nlocals\nn\np r\ns\ns\nw\np n\nd 9\nb 12\nc\np total\nq\n"
+        proc = subprocess.run([BIN, "dbg", source, "--break", "9"], input=script,
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = proc.stdout
+        self.assertIn("stopped at line 9 (breakpoint)", out)
+        self.assertIn("total = 0", out)                  # first stop, before the first call
+        self.assertIn("i = 2\ntotal = 1", out)           # second stop: one square added
+        self.assertIn("stopped at line 10 (step)", out)  # next steps over the call
+        self.assertIn("r is not a name in sight here", out)
+        self.assertIn("stopped at line 3 (step), in square", out)  # step goes into it
+        self.assertIn("line 3, in square", out)
+        self.assertIn("n = 3", out)
+        self.assertIn("stopped at line 12 (breakpoint)", out)
+        self.assertIn("total = 14", out)
+        self.assertIn("(stopped at line 12)", out)
+        self.assertNotIn("out: 14", out)                 # quit before the print ran
+        # at the end of its input the program runs to its end
+        proc = subprocess.run([BIN, "dbg", source, "--break", "3"], input="",
+                              capture_output=True, text=True, cwd=ROOT, timeout=120)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("out: 14\n(the program ended)", proc.stdout)
+        # without --break, dbg is the trace it was
+        proc = run_uol("dbg", source)
+        self.assertIn("line 6: let total = 0", proc.stdout)
+
     def test_a_float_prints_the_same_way_in_c_and_in_the_interpreter(self):
         """One formatting rule, both sides: shortest digits, positional, no .0 on an integral float."""
         compiler = shutil.which("cc") or shutil.which("gcc")

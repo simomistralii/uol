@@ -20,7 +20,9 @@ Read this before believing anything above.
   `UOL-PKG-006`. Nothing is silently skipped. A signature is only accepted from a key listed in the trust file you
   pass; a key carried inside the package proves nothing and is refused.
 - **The tooling is thin.** `uol fmt`, `uol dbg`, `uol pkg` and `uol lsp` exist.
-  `uol dbg` is a trace, not a debugger: no breakpoints, no stepping, no pause.
+  `uol dbg` prints a trace, or with `--break` stops at breakpoints and takes
+  commands from standard input (step, next, print, locals, where); it does not
+  attach to an editor (no Debug Adapter Protocol), and it has no watchpoints.
   There is no package manager with a registry (see the `uol pkg` entry above).
   Code generation exists for JavaScript, WebAssembly (integers, booleans and their functions) and C, and
   bindings for Python and JavaScript; Kotlin and Swift refuse by name with the
@@ -397,8 +399,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 791 Python tests: the demo in three languages, the chain table, the
-- 791 Python tests: the demo in three languages, the chain table, the
+- 793 Python tests: the demo in three languages, the chain table, the
+- 793 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
