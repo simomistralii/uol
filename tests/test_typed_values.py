@@ -110,7 +110,8 @@ class TypedValues(unittest.TestCase):
 
     def test_an_address_bound_to_a_chain_is_refused_by_the_compiled_targets(self):
         source = os.path.join(ROOT, "examples", "typed_addresses.uol")
-        for target, code in [("js", "UOL-CODEGEN-036"), ("rust", "UOL-CODEGEN-036"), ("c", "UOL-CODEGEN-021"),
+        for target, code in [("js", "UOL-CODEGEN-036"), ("rust", "UOL-CODEGEN-036"), ("java", "UOL-CODEGEN-036"),
+                             ("c", "UOL-CODEGEN-021"),
                              ("wasm", "UOL-CODEGEN-011")]:
             out = subprocess.run([BIN, "build", source, "--target", target, "--out", os.path.join(self.dir, "o")],
                                  capture_output=True, text=True, cwd=ROOT, timeout=60)

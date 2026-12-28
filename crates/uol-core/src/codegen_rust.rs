@@ -660,15 +660,15 @@ enum Frame {
 }
 
 #[derive(Clone)]
-struct FnInfo {
-    index: usize,
-    params: Vec<(String, Option<String>)>,
-    ret: Option<String>,
+pub(crate) struct FnInfo {
+    pub(crate) index: usize,
+    pub(crate) params: Vec<(String, Option<String>)>,
+    pub(crate) ret: Option<String>,
 }
 
 /// The declared types a value is checked against at run time, as the
 /// interpreter's `conform` checks them; the nominal ones are not value types.
-fn checked_type(t: &str) -> Option<String> {
+pub(crate) fn checked_type(t: &str) -> Option<String> {
     let lower = t.to_lowercase();
     if matches!(
         lower.as_str(),
@@ -682,7 +682,7 @@ fn checked_type(t: &str) -> Option<String> {
 }
 
 /// A Rust identifier fragment for a UOL name, which may be French or Arabic.
-fn ident(name: &str) -> String {
+pub(crate) fn ident(name: &str) -> String {
     let cleaned: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -702,7 +702,7 @@ fn list(items: &[&str]) -> String {
 
 /// The builtins the emitted file implements directly: the same set the
 /// JavaScript backend compiles.
-const PURE: &[&str] = &["LEN", "STR", "INT", "KEYS", "TYPE", "RANGE"];
+pub(crate) const PURE: &[&str] = &["LEN", "STR", "INT", "KEYS", "TYPE", "RANGE"];
 
 /// The prelude's name for an arithmetic or comparison operator.
 fn op_name(op: &BinOp) -> &'static str {
@@ -737,7 +737,7 @@ fn spine(mut e: &Expr) -> Vec<(BinOp, &Expr)> {
 }
 
 /// The interpreter's source description of an asserted expression.
-fn expr_source(e: &Expr) -> String {
+pub(crate) fn expr_source(e: &Expr) -> String {
     match e {
         Expr::Var(n) => n.clone(),
         Expr::Call(Callee::Builtin(b), _) => format!("{}()", b),
@@ -826,7 +826,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
     Ok(text)
 }
 
-fn collect_functions(body: &[Stmt], out: &mut HashMap<String, FnInfo>) {
+pub(crate) fn collect_functions(body: &[Stmt], out: &mut HashMap<String, FnInfo>) {
     for stmt in body {
         match stmt {
             Stmt::Fn {
@@ -870,7 +870,7 @@ fn collect_functions(body: &[Stmt], out: &mut HashMap<String, FnInfo>) {
 // compiled only when the deepest nesting it could reach is within the limit:
 // then the interpreter can never raise that refusal and the two agree.
 
-fn ex_depth(e: &Expr) -> usize {
+pub(crate) fn ex_depth(e: &Expr) -> usize {
     let children = match e {
         Expr::List(items) => items.iter().map(ex_depth).max().unwrap_or(0),
         Expr::Map(entries) => entries.iter().map(|(_, v)| ex_depth(v)).max().unwrap_or(0),
@@ -1011,7 +1011,7 @@ fn all_functions<'a>(body: &'a [Stmt], out: &mut Vec<(&'a String, &'a Vec<Stmt>)
     }
 }
 
-fn check_nesting(program: &Program) -> Result<()> {
+pub(crate) fn check_nesting(program: &Program) -> Result<()> {
     let mut fns = Vec::new();
     all_functions(&program.body, &mut fns);
     let cost: HashMap<&String, usize> = fns.iter().map(|(n, b)| (*n, blk_depth(b))).collect();

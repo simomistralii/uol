@@ -559,6 +559,65 @@ fn the_rust_target_refuses_by_code_what_it_cannot_emit() {
 }
 
 #[test]
+fn a_program_with_no_chain_compiles_to_java() {
+    let src = "mode audit\nfn twice(n: int) -> int\n  return n + n\nend\nlet xs = [1, 2.5, \"s\"]\nprint(twice(21))\ntry\n  print(xs[9])\ncatch e\n  print(e[\"code\"])\nend\n";
+    let (program, report) = analyze(src).expect("checks");
+    let java = uol_core::codegen_java::compile(&program, &report.mode).expect("compiles");
+    // one class, the JDK alone: a dynamic value type, a main, no package, no import outside java.*
+    assert!(java.contains(&format!("final class {}", uol_core::codegen_java::CLASS)), "{}", java);
+    assert!(java.contains("static final class V {"), "{}", java);
+    assert!(java.contains("public static void main(String[] args)"), "{}", java);
+    assert!(!java.contains("package "), "{}", java);
+    for import in java.lines().filter(|l| l.starts_with("import ")) {
+        assert!(import.starts_with("import java."), "{}", import);
+    }
+    // the interpreter's limits and its list of what try never catches, taken
+    // from the interpreter rather than copied
+    assert!(java.contains(&format!("CALLS >= {}", uol_core::interp::MAX_CALL_DEPTH)), "{}", java);
+    assert!(java.contains(&format!("\"uol\", {}L)", uol_core::interp::STACK_BYTES)), "{}", java);
+    for group in uol_core::interp::UNCATCHABLE {
+        assert!(java.contains(&format!("{:?}", group)), "{} missing", group);
+    }
+    assert!(java.contains("argument 1 of twice (n) is declared int and is given"), "{}", java);
+    assert!(java.contains("catchable(e"), "{}", java);
+    // the same program, the same Java, every time
+    assert_eq!(java, uol_core::codegen_java::compile(&program, &report.mode).expect("compiles"));
+}
+
+#[test]
+fn the_java_target_refuses_by_the_rust_targets_codes() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\nprint(1)\n",
+            "UOL-CODEGEN-001",
+        ),
+        ("mode audit\nprint(lookalike(\"a\", [\"b\"]))\n", "UOL-CODEGEN-002"),
+        ("mode audit\nagent a() budget 5\n  return 1\nend\nprint(1)\n", "UOL-CODEGEN-003"),
+        ("mode audit\nsecure {\n  print(1)\n}\n", "UOL-CODEGEN-004"),
+        ("mode audit\nbudget \"eth-devnet\" 1000\nprint(1)\n", "UOL-CODEGEN-006"),
+    ];
+    for (src, code) in cases {
+        let (program, report) = analyze(src).unwrap_or_else(|d| panic!("{}: {}", src, d));
+        let java = uol_core::codegen_java::compile(&program, &report.mode).expect_err(src);
+        let rust = uol_core::codegen_rust::compile(&program, &report.mode).expect_err(src);
+        assert_eq!((java.code, rust.code), (*code, *code), "{}", src);
+    }
+    let (program, _) = analyze("mode sign\nprint(1)\n").expect("checks");
+    assert_eq!(uol_core::codegen_java::compile(&program, "sign").expect_err("sign").code, "UOL-CODEGEN-005");
+    // the nesting the interpreter could stop at is refused as the Rust target refuses it
+    let mut body = String::from("return deep(n - 1)");
+    for k in 0..25 {
+        body = format!("if n > -{} then\n{}\nend", k + 1, body);
+    }
+    let src = format!("mode audit\nfn deep(n: int) -> int\nif n == 0 then\nreturn 0\nend\n{}\nreturn 0\nend\nprint(deep(3))\n", body);
+    let (program, report) = analyze(&src).expect("checks");
+    assert_eq!(
+        uol_core::codegen_java::compile(&program, &report.mode).expect_err("too deep").code,
+        "UOL-CODEGEN-035"
+    );
+}
+
+#[test]
 fn history_names_its_chain_and_takes_a_limit() {
     let base = "mode read\nnode eth = rpc(\"http://127.0.0.1:8545\") chain \"eth-devnet\" network \"devnet\"\n";
     let ok = analyze(&format!("{}print(history(eth, \"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\", 10))", base));
@@ -1668,6 +1727,7 @@ fn no_target_compiles_plan_or_act() {
     assert_eq!(uol_core::codegen_js::compile(&program, &report.mode).expect_err("js").code, "UOL-CODEGEN-003");
     assert_eq!(uol_core::codegen_c::compile(&program, &report.mode).expect_err("c").code, "UOL-CODEGEN-003");
     assert_eq!(uol_core::codegen_rust::compile(&program, &report.mode).expect_err("rust").code, "UOL-CODEGEN-003");
+    assert_eq!(uol_core::codegen_java::compile(&program, &report.mode).expect_err("java").code, "UOL-CODEGEN-003");
     let (program, _) = analyze("mode audit\nfn f(p: int) -> int\n  return act(p)\nend\n").expect("checks");
     assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
 }
@@ -2002,6 +2062,7 @@ fn no_target_compiles_send_receive_or_schedule() {
         assert_eq!(uol_core::codegen_js::compile(&program, &report.mode).expect_err("js").code, "UOL-CODEGEN-003");
         assert_eq!(uol_core::codegen_c::compile(&program, &report.mode).expect_err("c").code, "UOL-CODEGEN-003");
         assert_eq!(uol_core::codegen_rust::compile(&program, &report.mode).expect_err("rust").code, "UOL-CODEGEN-003");
+        assert_eq!(uol_core::codegen_java::compile(&program, &report.mode).expect_err("java").code, "UOL-CODEGEN-003");
     }
     let (program, _) = analyze("mode audit\nfn f(p: int) -> int\n  return receive()\nend\n").expect("checks");
     assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("wasm").code, "UOL-CODEGEN-003");
@@ -3678,6 +3739,8 @@ fn compiled_targets_check_shaped_types_or_refuse_them() {
     assert!(js.contains("__shaped(v, t, ty)"), "the JavaScript check is emitted");
     let rust = uol_core::codegen_rust::compile(&program, "audit").expect("Rust checks shaped types");
     assert!(rust.contains("conform(") && rust.contains("\"finality\""), "the Rust check is emitted");
+    let java = uol_core::codegen_java::compile(&program, "audit").expect("Java checks shaped types");
+    assert!(java.contains("conform(") && java.contains("\"finality\""), "the Java check is emitted");
     // C and WebAssembly have no such type, and say so by code
     let c = uol_core::codegen_c::compile(&program, "audit").expect_err("C has no Network type");
     assert_eq!(c.code, "UOL-CODEGEN-021");
@@ -3768,6 +3831,9 @@ fn compiled_targets_check_the_section_136_types_or_refuse_them() {
     let rust = uol_core::codegen_rust::compile(&program, "audit").expect("Rust checks them");
     assert!(rust.contains("fn fee_rate_wrong(") && rust.contains("\"sol-devnet\""), "the Rust check is emitted");
     assert!(!rust.contains("@CHAINS@") && !rust.contains("@FEE_"), "every marker is filled in");
+    let java = uol_core::codegen_java::compile(&program, "audit").expect("Java checks them");
+    assert!(java.contains("static String feeRateWrong(") && java.contains("\"sol-devnet\""), "the Java check is emitted");
+    assert!(!java.contains("@CHAINS@") && !java.contains("@FEE_"), "every marker is filled in");
     assert_eq!(uol_core::codegen_c::compile(&program, "audit").expect_err("C").code, "UOL-CODEGEN-021");
     assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("WebAssembly").code, "UOL-CODEGEN-011");
     // an address bound to a chain is checked by rules no compiled target carries
@@ -3776,6 +3842,7 @@ fn compiled_targets_check_the_section_136_types_or_refuse_them() {
         uol_core::codegen_js::compile(&bound, "audit").expect_err("JavaScript").code,
         uol_core::codegen_js::compile_exports(&bound, "audit").expect_err("JavaScript module").code,
         uol_core::codegen_rust::compile(&bound, "audit").expect_err("Rust").code,
+        uol_core::codegen_java::compile(&bound, "audit").expect_err("Java").code,
     ] {
         assert_eq!(code, "UOL-CODEGEN-036");
     }
@@ -3927,6 +3994,7 @@ fn a_secure_zone_function_is_called_from_a_secure_zone_only() {
     assert_eq!(uol_core::codegen_js::compile_exports(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
     assert_eq!(uol_core::codegen_c::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
     assert_eq!(uol_core::codegen_rust::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
+    assert_eq!(uol_core::codegen_java::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
     assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").unwrap_err().code, "UOL-CODEGEN-004");
 }
 
@@ -3938,6 +4006,8 @@ fn a_capability_annotation_changes_nothing_a_target_emits() {
     let c = |p: &Program| uol_core::codegen_c::compile(p, "audit").expect("c");
     let rust = |p: &Program| uol_core::codegen_rust::compile(p, "audit").expect("rust");
     let wasm = |p: &Program| uol_core::codegen_wasm::compile(p, "audit").expect("wasm");
+    let java = |p: &Program| uol_core::codegen_java::compile(p, "audit").expect("java");
+    assert_eq!(java(&plain), java(&annotated));
     assert_eq!(js(&plain), js(&annotated));
     assert_eq!(c(&plain), c(&annotated));
     assert_eq!(rust(&plain), rust(&annotated));

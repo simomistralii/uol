@@ -65,9 +65,9 @@ examples/bindings.uol --target js --exports` gives Node an ES module whose `add(
 A program with no chain, no key and no network can also be compiled instead of
 run: `--target js` emits an ES module, `--target wasm` a WebAssembly module for
 numbers, `--target c` a C11 translation unit (`examples/c.uol`), `--target rust` one Rust file
-for `rustc`. Every target is executed in CI and diffed against the interpreter; a construct a
-target cannot compile is refused with a code rather than dropped. See
-[`docs/deviations.md`](docs/deviations.md) sections 30, 31 and 124.
+for `rustc`, `--target java` one Java file for `javac` (the JVM; it is not Kotlin). Every target
+is run in CI and diffed against the interpreter; a construct a target cannot compile is refused
+with a code rather than dropped. See [`docs/deviations.md`](docs/deviations.md) sections 30, 31, 124 and 139.
 
 The nodes are local: `bitcoind` in regtest, `anvil`, `solana-test-validator`. No
 hosted RPC provider is accepted (`SEC-001`). To bring the whole stack up with one
@@ -99,7 +99,7 @@ is refused by chain ID, by network name, by genesis hash, and for history.
 | [`docs/SPEC.md`](docs/SPEC.md) | the specification and its addenda |
 | [`docs/deviations.md`](docs/deviations.md) | every deviation, and why |
 | [`docs/PROVENANCE.md`](docs/PROVENANCE.md) | who decides each chain's identity, who carries it, what was proven |
-| [`docs/refusals.md`](docs/refusals.md) | all 354 refusal codes, generated from the code |
+| [`docs/refusals.md`](docs/refusals.md) | all 355 refusal codes, generated from the code |
 | [`docs/orchestra.md`](docs/orchestra.md) | the demo stack in one command |
 | [`docs/fr/index.md`](docs/fr/index.md) · [`docs/ar/index.md`](docs/ar/index.md) | the essentials in French and Arabic |
 | [`docs/changes.md`](docs/changes.md) | how changes are decided, which need review, and the RFC process |

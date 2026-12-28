@@ -31,6 +31,13 @@ jobs:
           ./target/release/uol verify examples/proof.uol.proof.json --source examples/proof.uol
       - name: test core
         run: cargo test
+      - name: the runner's own JDK, for the Java target
+        # like node and cc, the JDK is the one the Ubuntu runner ships (no
+        # setup action); the Java target's tests and the fuzz sweep skip it
+        # without one, so a runner that lost it fails here instead
+        run: |
+          javac -version
+          java -version
       - name: test sidecar, crypto, pcc and end to end
         run: python3 -m unittest discover -s tests -v
       - name: test the Go package against target/debug
