@@ -117,6 +117,22 @@
 
 ### Added
 
+- **`uol dap`: the debugger inside the editor.** A Debug Adapter Protocol
+  server on stdio that drives the engine of `uol dbg --break`, with no second
+  interpreter path: line breakpoints (a line with no statement is answered
+  unverified), continue, next, step in, step out, pause, the stack of user
+  functions with the line of each call, locals and globals, `evaluate` of one
+  name in sight (never an expression), `stopOnEntry` and `noDebug`. A refusal
+  is a stop with reason `exception`, `CODE: message` in its description, then
+  the end of the run (`exited` 1); it is explained in French or Arabic as the
+  language server explains it. Every secret is `[secret]` and a key handle
+  `KeyHandle` in variables, evaluate, output and refusals, the same scrubbing
+  as `uol dbg`. Messages are read by the language server's hardened reader;
+  malformed framing, bodies that are not JSON, unknown and early requests are
+  answered or skipped, never a crash. The adapter is a new target of the
+  coverage-guided fuzzer (`dap`). No editor extension is shipped;
+  `docs/guide.md` gives a VS Code `launch.json` (`docs/deviations.md` section
+  137).
 - **Four more declared types check their contents.** `Address[chain]` binds an
   address to a chain key (`Address[btc-regtest]`, `Address[eth-sepolia]`) and
   checks it by the rules every builtin applies to an address, its code in the

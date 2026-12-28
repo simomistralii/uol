@@ -117,8 +117,10 @@ quorum exposed to programs (issue #4), and localised messages.
    built and is not claimed.
 10. Phase 5: tooling. `uol fmt` exists: canonical printer, meaning-preserving,
     comment-preserving and language-preserving (each construct keeps the keyword
-    its author wrote, mixed files included), all three checked on every run. `uol dbg` exists as a trace (no
-    breakpoints, no stepping). `uol pkg` signs, verifies and installs local
+    its author wrote, mixed files included), all three checked on every run. `uol dbg` exists as a trace, and with
+    `--break` as a debugger (breakpoints, stepping, the names in sight);
+    `uol dap` drives the same debugger from an editor over the Debug Adapter
+    Protocol (no conditional breakpoints, no watchpoints, no extension shipped). `uol pkg` signs, verifies and installs local
     packages with Ed25519, an exact version and a caller-supplied trust file;
     a registry client, dependency resolution and transitive trust are
     documented refusals. `uol lsp` exists and speaks the protocol over stdio

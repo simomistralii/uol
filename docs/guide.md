@@ -154,6 +154,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol build <file> --target rust --out <path>` | compile to one Rust file with no dependency, which you build with `rustc --edition 2021 -O` |
 | `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
 | `uol lsp` | the language server, over stdio |
+| `uol dap` | the debugger of `uol dbg --break`, driven by an editor over the Debug Adapter Protocol on stdio: breakpoints, stepping, pause, the stack, the names in sight, secrets scrubbed (below) |
 | `uol agents --record <file>` | read back the agent runs a previous `uol run --agent-record <file>` wrote |
 | `uol run <file> --agent-steps <n>` | cap the steps every agent in the run may use together; a spawn past it is `skipped` with a code |
 | `uol run <file> --require-locked-memory` | refuse a `mode sign` program unless the signer's seeds and shares can be kept in locked memory (`UOL-KEY-017`; also `UOL_REQUIRE_MLOCK=1`, see `docs/deviations.md` 129) |
@@ -170,6 +171,38 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol frost nonce <share.json> <tx.psbt>` then `uol frost sign <share.json> <tx.psbt>` | one signer's two rounds on a PSBT built with `"frost": group_key`; the last signer finalises it |
 | `uol pkg install <dir> --trust <keys> --store <dir>` | verify first, then copy; there is no flag that skips verification |
 | `uol run <file> --require-proof` | refuse to run a program that has no certificate next to it |
+
+`uol dap` takes no arguments: the editor sends the program in its launch
+request, with `stopOnEntry`, `noDebug` and `nodes` (a `nodes.toml` path) if
+wanted. No extension is shipped; an editor that can start a debug adapter as a
+program runs it. For VS Code, with any extension that registers a debugger
+type for `uol dap` (VS Code itself needs one per type), the launch
+configuration is:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "uol",
+      "request": "launch",
+      "name": "Debug this UOL program",
+      "program": "${file}",
+      "stopOnEntry": false
+    }
+  ]
+}
+```
+
+and the debugger type declares `"program": "uol", "args": ["dap"]` as its
+adapter. Editors that take a command directly (Neovim's nvim-dap, Emacs's
+dape, Helix) set the adapter to `uol dap` and the same launch arguments. A
+line with no statement is answered unverified; a refusal stops with reason
+`exception`, its code in the description, then the run ends. Values are shown
+as `uol dbg` shows them: a secret is `[secret]`, a key handle `KeyHandle`, and
+`evaluate` reads one name in sight, never an expression (`docs/deviations.md`
+section 137). The protocol is tested by driving the binary (`tests/test_dap.py`);
+no editor runs in the tests.
 
 A loop that is meant to be certified carries its induction hypothesis and its
 decreasing measure, and the interpreter checks both while it runs:

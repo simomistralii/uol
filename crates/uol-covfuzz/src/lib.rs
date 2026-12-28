@@ -18,6 +18,12 @@ use serde_json::{json, Value as J};
 #[path = "../../uol-cli/src/lsp.rs"]
 mod lsp;
 
+// The debug adapter likewise (deviations section 137): a whole session of
+// framed requests, read by the language server's reader, runs a fixed program.
+#[allow(dead_code)]
+#[path = "../../uol-cli/src/dap.rs"]
+mod dap;
+
 /// One reader of untrusted input.
 pub struct Target {
     pub name: &'static str,
@@ -45,6 +51,7 @@ pub fn targets() -> Vec<Target> {
         Target { name: "analyze", about: "UOL source text: parser, standard agents, checks", run: run_analyze, seeds: uol_sources, dict: uol_dict, max_len: 8192, stack: UOL_STACK },
         Target { name: "fmt", about: "UOL source text through `uol fmt`: the printed program parses back to the same program", run: run_fmt, seeds: uol_sources, dict: uol_dict, max_len: 8192, stack: UOL_STACK },
         Target { name: "lsp", about: "a language server session: framed JSON-RPC messages", run: run_lsp, seeds: lsp_seeds, dict: lsp_dict, max_len: 16384, stack: UOL_STACK },
+        Target { name: "dap", about: "a debug adapter session: framed DAP requests driving a fixed program", run: run_dap, seeds: dap_seeds, dict: dap_dict, max_len: 16384, stack: UOL_STACK },
         Target { name: "abi", about: "the C ABI: a module's source, or a call's JSON arguments", run: run_abi, seeds: abi_seeds, dict: json_dict, max_len: 8192, stack: MAIN_STACK },
         Target { name: "address", about: "an address literal for a chain (Bech32, Base58Check, EIP-55, Solana)", run: run_address, seeds: address_seeds, dict: address_dict, max_len: 512, stack: MAIN_STACK },
         Target { name: "nodes", about: "a nodes.toml file", run: run_nodes, seeds: nodes_seeds, dict: nodes_dict, max_len: 4096, stack: UOL_STACK },
@@ -261,6 +268,89 @@ fn run_lsp(data: &[u8]) {
     let mut input = data;
     let mut out = Vec::new();
     let _ = lsp::serve(&mut input, &mut out);
+}
+
+// ------------------------------------------------------------------ DAP
+
+/// The program every fuzzed debug session launches, whatever path it names:
+/// a function, a loop, a secret, and a refusal at its end, so stops, scopes,
+/// the scrubbing and the exception stop are all reachable. It calls no node.
+const DAP_PROGRAM: &str = "mode audit\nfn square(n: int) -> int\n  let r = n * n\n  return r\nend\nlet total = 0\nfor i in range(1, 4) do\n  total = total + square(i)\nend\nsecure {\n  @secret let s = \"a secret that is long\"\n  print(s)\n}\nprint(total)\nprint(10 / (total - 14))\n";
+
+struct NoNode;
+
+impl uol_core::sidecar::Backend for NoNode {
+    fn call(&mut self, method: &str, _params: J) -> uol_core::diag::Result<J> {
+        Err(uol_core::diag::Diagnostic::new("UOL-BIND-005", format!("{} needs the sidecar", method), 1, 1))
+    }
+}
+
+struct FixedProgram;
+
+impl dap::Launcher for FixedProgram {
+    fn load(&mut self, _program: &str, _args: &J) -> Result<dap::Loaded, String> {
+        Ok(dap::Loaded { source: DAP_PROGRAM.to_string(), backend: Box::new(NoNode), nodes: Vec::new() })
+    }
+}
+
+fn dap_request(seq: i64, command: &str, arguments: J) -> Vec<u8> {
+    frame(&json!({"seq": seq, "type": "request", "command": command, "arguments": arguments}))
+}
+
+fn dap_seeds(_root: &Path) -> Vec<Vec<u8>> {
+    let scripts: Vec<Vec<(&str, J)>> = vec![
+        vec![("continue", json!({"threadId": 1})), ("stackTrace", json!({"threadId": 1})), ("scopes", json!({"frameId": 0})),
+             ("variables", json!({"variablesReference": 1})), ("variables", json!({"variablesReference": 2})),
+             ("stepIn", json!({"threadId": 1})), ("stackTrace", json!({"threadId": 1, "startFrame": 1, "levels": 1})),
+             ("evaluate", json!({"expression": "n", "context": "hover"})), ("stepOut", json!({"threadId": 1})),
+             ("next", json!({"threadId": 1})), ("continue", json!({"threadId": 1})), ("stackTrace", json!({})),
+             ("continue", json!({})), ("disconnect", json!({}))],
+        vec![("next", json!({})), ("next", json!({})), ("evaluate", json!({"expression": "total + 1"})),
+             ("pause", json!({})), ("setBreakpoints", json!({"source": {"path": "/elsewhere.uol"}, "breakpoints": [{"line": 2}]})),
+             ("terminate", json!({})), ("disconnect", json!({}))],
+        vec![("continue", json!({})), ("evaluate", json!({"expression": "s"})), ("continue", json!({})),
+             ("scopes", json!({"frameId": 0})), ("variables", json!({"variablesReference": 1})), ("continue", json!({})),
+             ("threads", json!({})), ("frobnicate", json!({})), ("disconnect", json!({}))],
+    ];
+    let mut out = Vec::new();
+    for (i, script) in scripts.into_iter().enumerate() {
+        let mut session = Vec::new();
+        let locale = ["en-US", "fr", "ar"][i % 3];
+        session.extend(dap_request(1, "initialize", json!({"adapterID": "uol", "locale": locale})));
+        session.extend(dap_request(2, "launch", json!({"program": "p.uol", "stopOnEntry": i != 2})));
+        session.extend(dap_request(3, "setBreakpoints", json!({"source": {"path": "p.uol"},
+            "breakpoints": [{"line": 8}, {"line": 4}, {"line": 12}, {"line": 9}]})));
+        session.extend(dap_request(4, "configurationDone", json!({})));
+        for (k, (command, args)) in script.into_iter().enumerate() {
+            session.extend(dap_request(5 + k as i64, command, args));
+        }
+        out.push(session);
+    }
+    let mut plain = Vec::new();
+    plain.extend(dap_request(1, "initialize", json!({})));
+    plain.extend(dap_request(2, "launch", json!({"program": "p.uol", "noDebug": true})));
+    plain.extend(dap_request(3, "configurationDone", json!({})));
+    plain.extend(dap_request(4, "disconnect", json!({})));
+    out.push(plain);
+    out
+}
+
+fn dap_dict() -> Vec<Vec<u8>> {
+    let mut out = json_dict();
+    for s in ["Content-Length: ", "\r\n\r\n", "\"request\"", "\"seq\"", "\"command\"", "\"arguments\"", "initialize",
+              "launch", "setBreakpoints", "setExceptionBreakpoints", "configurationDone", "threads", "stackTrace", "scopes",
+              "variables", "evaluate", "continue", "next", "stepIn", "stepOut", "pause", "terminate", "disconnect", "attach",
+              "\"program\"", "\"stopOnEntry\"", "\"noDebug\"", "\"breakpoints\"", "\"line\"", "\"lines\"",
+              "\"source\"", "\"path\"", "\"frameId\"", "\"variablesReference\"", "\"expression\"", "\"startFrame\"",
+              "\"levels\"", "\"locale\""] {
+        out.push(s.as_bytes().to_vec());
+    }
+    out
+}
+
+fn run_dap(data: &[u8]) {
+    let inbox = dap::Inline { input: std::io::Cursor::new(data.to_vec()) };
+    let _ = dap::serve(Box::new(inbox), Box::new(std::io::sink()), Box::new(FixedProgram));
 }
 
 // ------------------------------------------------------------------ C ABI

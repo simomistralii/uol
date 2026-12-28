@@ -20,7 +20,7 @@ use uol_core::{analyze, detect_language, keyword, lexer, locale, parser, print, 
 
 /// The language a document is spoken to in: its own when it is written in
 /// French or Arabic, the editor's when that is, English otherwise.
-fn language_for(text: &str, client: &str) -> &'static str {
+pub(crate) fn language_for(text: &str, client: &str) -> &'static str {
     match detect_language(text) {
         "fr" => "fr",
         "ar" => "ar",
@@ -33,7 +33,7 @@ fn language_for(text: &str, client: &str) -> &'static str {
 }
 
 /// `fr-FR`, `fr`, `ar-MA` and the like, reduced to the languages UOL speaks.
-fn client_language(locale: Option<&str>) -> &'static str {
+pub(crate) fn client_language(locale: Option<&str>) -> &'static str {
     let l = locale.unwrap_or("").to_ascii_lowercase();
     if l == "fr" || l.starts_with("fr-") || l.starts_with("fr_") {
         "fr"
@@ -50,6 +50,14 @@ pub(crate) const MAX_MESSAGE: usize = 32 << 20;
 
 /// Read one LSP message: `Content-Length: N\r\n\r\n<N bytes>`.
 fn read_message(stdin: &mut impl Read) -> Option<Value> {
+    serde_json::from_slice(&read_frame(stdin)?).ok()
+}
+
+/// Read one frame, `Content-Length: N\r\n\r\n<N bytes>`, and give its body
+/// without parsing it. The Debug Adapter Protocol frames its messages the same
+/// way, so `uol dap` reads with this too (deviations section 137): a body that
+/// is not JSON is a skipped message there, and the end of the session here.
+pub(crate) fn read_frame(stdin: &mut impl Read) -> Option<Vec<u8>> {
     let mut headers = Vec::new();
     let mut byte = [0u8; 1];
     loop {
@@ -82,10 +90,10 @@ fn read_message(stdin: &mut impl Read) -> Option<Value> {
     if body.len() != len {
         return None;
     }
-    serde_json::from_slice(&body).ok()
+    Some(body)
 }
 
-fn write_message(out: &mut impl Write, value: &Value) -> std::io::Result<()> {
+pub(crate) fn write_message(out: &mut impl Write, value: &Value) -> std::io::Result<()> {
     let body = serde_json::to_vec(value).unwrap_or_default();
     write!(out, "Content-Length: {}\r\n\r\n", body.len())?;
     out.write_all(&body)?;
