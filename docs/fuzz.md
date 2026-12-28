@@ -10,18 +10,24 @@ found by reading.
 
 `fuzz/generate.py` builds a program from a seeded random source, inside the
 fragment with no chain, no key and no socket, so every program runs everywhere:
-the interpreter, the C binary, node and the binary `rustc` builds from the Rust
-target. Programs terminate by
+the interpreter, the C binary, node, the binary `rustc` builds from the Rust
+target and the class `javac` builds from the Java target. Programs terminate by
 construction - loops carry a literal bound, there is no recursion and no input -
 and they print as they go, so a difference shows up in the output.
 
-`fuzz/run.py` runs each program four ways and calls it a divergence when:
+`fuzz/run.py` runs each program five ways and calls it a divergence when:
 
 - a target refuses to build it and names no code;
 - a target's exit status differs from the interpreter's;
 - a target's output differs from the interpreter's;
 - a target fails with a different code than the interpreter;
-- the generated Rust does not build with `rustc`, or builds with a warning.
+- the generated Rust does not build with `rustc`, or builds with a warning;
+- the generated Java does not build with `javac -Xlint:all`, or builds with a
+  warning, or its stderr is not the interpreter's, byte for byte.
+
+The Java target needs a JDK. Where `javac` or `java` is missing it is left out
+of the run, which says so on stderr, and `fuzz/report.json` lists the targets
+that ran.
 
 A target that refuses to build a program is not a divergence, provided it names a
 code: a target that cannot express something must say so, never answer

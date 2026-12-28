@@ -47,7 +47,9 @@ CASES = [
 ]
 
 #: the file each compiled target writes
-EXTENSIONS = {"c": "c", "js": "mjs", "rust": "rs"}
+EXTENSIONS = {"c": "c", "js": "mjs", "rust": "rs", "java": "java"}
+#: every compiled target the tables run, when its toolchain is on the machine
+TARGETS = ("c", "js", "rust", "java")
 
 
 def run_rust(test, out, name):
@@ -61,16 +63,45 @@ def run_rust(test, out, name):
     return subprocess.run([binary], capture_output=True, text=True, timeout=60)
 
 
+def java_env():
+    """Without the JVM's option variables, whose "Picked up" line goes to stderr."""
+    return {k: v for k, v in os.environ.items()
+            if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")}
+
+
+def run_java(test, out, name):
+    """Build a generated Java file with javac, lint-clean, and run it with java."""
+    classes = os.path.join(test.dir, name + ".classes")
+    compiled = subprocess.run([test.javac, "-Xlint:all", "-d", classes, out],
+                              capture_output=True, text=True, timeout=300, env=java_env())
+    test.assertEqual(compiled.returncode, 0, compiled.stderr)
+    test.assertEqual(compiled.stderr, "", "%s: javac warned" % name)
+    return subprocess.run([test.java, "-cp", classes, "UolProgram"], capture_output=True, text=True,
+                          timeout=60, env=java_env())
+
+
+def find_tools(test):
+    test.compiler = shutil.which("cc") or shutil.which("gcc")
+    test.node = shutil.which("node")
+    test.rustc = shutil.which("rustc")
+    test.javac = shutil.which("javac")
+    test.java = shutil.which("java")
+
+
+def has(test, target):
+    if target == "java":
+        return test.javac is not None and test.java is not None
+    return {"c": test.compiler, "js": test.node, "rust": test.rustc}[target] is not None
+
+
 @unittest.skipUnless(os.path.exists(BIN), "build first: cargo build")
 class RuntimeRefusals(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.compiler = shutil.which("cc") or shutil.which("gcc")
-        self.node = shutil.which("node")
-        self.rustc = shutil.which("rustc")
+        find_tools(self)
 
     def has(self, target):
-        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
+        return has(self, target)
 
     def source(self, name, body):
         path = os.path.join(self.dir, name + ".uol")
@@ -90,6 +121,8 @@ class RuntimeRefusals(unittest.TestCase):
             return "ran", subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
         if target == "rust":
             return "ran", run_rust(self, out, name)
+        if target == "java":
+            return "ran", run_java(self, out, name)
         binary = os.path.join(self.dir, name)
         compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
                                    "-o", binary, out], capture_output=True, text=True, timeout=120)
@@ -103,7 +136,7 @@ class RuntimeRefusals(unittest.TestCase):
                                          cwd=ROOT, timeout=120)
             self.assertNotEqual(interpreted.returncode, 0, "%s: the interpreter accepted it" % code)
             self.assertIn(code, interpreted.stderr, code)
-            for target in ("c", "js", "rust"):
+            for target in TARGETS:
                 if not self.has(target):
                     continue
                 kind, outcome = self.target_outcome(source, code.lower(), target)
@@ -115,10 +148,11 @@ class RuntimeRefusals(unittest.TestCase):
                 self.assertIn(code, outcome.stderr, "%s/%s: wrong code" % (code, target))
                 self.assertEqual(outcome.stdout, interpreted.stdout,
                                  "%s/%s: printed something else before stopping" % (code, target))
-                if target == "rust":
-                    # the Rust target prints the refusal as uol run does: line,
-                    # code, message and hint, byte for byte
-                    self.assertEqual(outcome.stderr, interpreted.stderr, "%s/rust: another refusal text" % code)
+                if target in ("rust", "java"):
+                    # the Rust and Java targets print the refusal as uol run
+                    # does: line, code, message and hint, byte for byte
+                    self.assertEqual(outcome.stderr, interpreted.stderr,
+                                     "%s/%s: another refusal text" % (code, target))
 
 
 if __name__ == "__main__":
@@ -137,9 +171,7 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.compiler = shutil.which("cc") or shutil.which("gcc")
-        self.node = shutil.which("node")
-        self.rustc = shutil.which("rustc")
+        find_tools(self)
         self.examples = sorted(
             os.path.join(ROOT, "examples", "refused", name)
             for name in os.listdir(os.path.join(ROOT, "examples", "refused"))
@@ -147,7 +179,7 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
         )
 
     def has(self, target):
-        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
+        return has(self, target)
 
     def test_every_refused_example_is_refused_by_every_target(self):
         import re
@@ -160,7 +192,7 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
             found = re.findall(r"UOL-[A-Z]+-\d{3}", interpreted.stderr)
             self.assertTrue(found, "%s: refused with no code" % name)
             code = found[0]
-            for target in ("c", "js", "rust"):
+            for target in TARGETS:
                 if not self.has(target):
                     continue
                 out = os.path.join(self.dir, "%s.%s" % (name, EXTENSIONS[target]))
@@ -175,6 +207,8 @@ class RefusedProgramsAcrossTargets(unittest.TestCase):
                     ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=60)
                 elif target == "rust":
                     ran = run_rust(self, out, name)
+                elif target == "java":
+                    ran = run_java(self, out, name)
                 else:
                     binary = os.path.join(self.dir, name)
                     compiled = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",
@@ -203,7 +237,7 @@ class NodeRefusals(unittest.TestCase):
                                      cwd=ROOT, timeout=120)
         self.assertEqual(interpreted.returncode, 1)
         self.assertIn("UOL-RPC-007", interpreted.stderr)
-        for target in ("c", "js", "rust"):
+        for target in TARGETS:
             build = subprocess.run([BIN, "build", source, "--target", target, "--out",
                                     os.path.join(self.dir, "dead." + target)],
                                    capture_output=True, text=True, cwd=ROOT, timeout=120)
@@ -224,9 +258,7 @@ class ExamplesAcrossTargets(unittest.TestCase):
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
-        self.compiler = shutil.which("cc") or shutil.which("gcc")
-        self.node = shutil.which("node")
-        self.rustc = shutil.which("rustc")
+        find_tools(self)
         self.examples = sorted(
             os.path.join(ROOT, "examples", name)
             for name in os.listdir(os.path.join(ROOT, "examples"))
@@ -234,7 +266,7 @@ class ExamplesAcrossTargets(unittest.TestCase):
         )
 
     def has(self, target):
-        return {"c": self.compiler, "js": self.node, "rust": self.rustc}[target] is not None
+        return has(self, target)
 
     def test_every_compiled_example_prints_what_the_interpreter_prints(self):
         import re
@@ -243,7 +275,7 @@ class ExamplesAcrossTargets(unittest.TestCase):
             name = os.path.basename(source)
             interpreted = subprocess.run([BIN, "run", source], capture_output=True, text=True,
                                          cwd=ROOT, timeout=120)
-            for target in ("c", "js", "rust"):
+            for target in TARGETS:
                 if not self.has(target):
                     continue
                 out = os.path.join(self.dir, "%s.%s" % (name, EXTENSIONS[target]))
@@ -258,6 +290,8 @@ class ExamplesAcrossTargets(unittest.TestCase):
                     ran = subprocess.run([self.node, out], capture_output=True, text=True, timeout=120)
                 elif target == "rust":
                     ran = run_rust(self, out, name)
+                elif target == "java":
+                    ran = run_java(self, out, name)
                 else:
                     binary = os.path.join(self.dir, name)
                     built = subprocess.run([self.compiler, "-std=c11", "-Wall", "-Wextra", "-Werror",

@@ -1,7 +1,8 @@
 """The differential sweep runs on every push, small and seeded.
 
 fuzz/run.py generates programs from a seed, runs each through the interpreter, the
-C binary, node and the binary rustc builds from the Rust target, and shrinks anything that disagrees. This runs a bounded number
+C binary, node, the binary rustc builds from the Rust target and the classes javac
+builds from the Java target, and shrinks anything that disagrees. This runs a bounded number
 of cases so a divergence fails CI instead of waiting for the weekly campaign; the
 weekly one is .github/workflows/fuzz.yml.
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -28,7 +30,9 @@ class DifferentialSweep(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         report = json.load(open(REPORT, encoding="utf-8"))
         self.assertEqual(report["cases"], 40)
-        self.assertEqual(report["targets"], ["c", "js", "rust"])
+        # the Java target runs where there is a JDK, and the run says when it is left out
+        expected = ["c", "js", "rust"] + (["java"] if shutil.which("javac") and shutil.which("java") else [])
+        self.assertEqual(report["targets"], expected)
         self.assertEqual(report["new"], 0, report["divergences"])
 
     def test_every_committed_counterexample_agrees_or_is_a_listed_finding(self):

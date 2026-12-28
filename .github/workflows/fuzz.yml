@@ -19,8 +19,9 @@ permissions:
 jobs:
   sweep:
     runs-on: ubuntu-latest
-    # the Rust target adds a rustc build per case, about a second each
-    timeout-minutes: 90
+    # the Rust target adds a rustc build per case, about a second each, and the
+    # Java target a javac build, a little less
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -28,6 +29,12 @@ jobs:
         run: cargo build
       - name: Parsers
         run: python3 fuzz/parsers.py --cases 20000 --seed ${{ github.run_number }}
+      # the Java target is swept with the runner's own JDK, as C uses its cc
+      # and JavaScript its node; this fails if the runner has none
+      - name: JDK
+        run: |
+          javac -version
+          java -version
       - name: Sweep
         run: python3 fuzz/run.py --cases 1500 --seed ${{ github.run_number }}
       # tools/covfuzz.py: LLVM SanitizerCoverage on stable rustc and a loop of our

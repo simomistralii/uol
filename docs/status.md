@@ -9,7 +9,7 @@ answer, short, and it says which page holds the evidence for each claim.
 
 UOL is a small language with three human surfaces - English, French and Arabic -
 one canonical AST, and a compiler that runs a program the same way whether it is
-interpreted or built for JavaScript, WebAssembly, C or Rust. It exists to make one kind
+interpreted or built for JavaScript, WebAssembly, C, Rust or Java. It exists to make one kind
 of program readable and safe to write: the kind that holds a key and talks to a
 chain. Programs are written in a mode - `read`, `sign` or `audit` - and the
 compiler enforces the mode rather than trusting the program.
@@ -19,7 +19,7 @@ compiler enforces the mode rather than trusting the program.
 | you can | how |
 | --- | --- |
 | run a program | `uol run file.uol` - interpreter, with the mode system, `@secret`, declared entropy, agents with budgets that propose plans the program decides to act (`plan`, `act`), send each other messages and run together in rounds (`send`, `receive`, `schedule`) |
-| build one | `uol build file.uol --target js\|wasm\|c\|rust` - Rust covers the whole fragment with no chain and JavaScript nearly all of it; C covers numbers, strings, lists, loops and printing; WebAssembly covers integers, booleans and functions of them |
+| build one | `uol build file.uol --target js\|wasm\|c\|rust\|java` - Rust and Java cover the whole fragment with no chain and JavaScript nearly all of it; C covers numbers, strings, lists, loops and printing; WebAssembly covers integers, booleans and functions of them |
 | call it from another language | Python, JavaScript and Go bindings over the C ABI |
 | read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
 | browse what it reads | `uol explorer file.uol` - an explorerlab configuration that reads exactly the nodes the program declares, with no key and no credential in it |
@@ -30,13 +30,13 @@ compiler enforces the mode rather than trusting the program.
 | keep an audit trail | a hash-chained log of every key access, sign, broadcast and node call, with an independent verifier |
 | work on it | `uol fmt`, `uol dbg` (a trace, or breakpoints and stepping with `--break`), `uol dap` (the same debugger in an editor, over the Debug Adapter Protocol), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
-Every one of those is tested on every push. The suite is 177 Rust tests, 8 ABI
-tests and 912 Python tests; `python tools/counts.py --check` compares that
+Every one of those is tested on every push. The suite is 179 Rust tests, 8 ABI
+tests and 929 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 354 of them, each with a code
+Refusals are the design, not the gaps. There are 355 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -71,7 +71,7 @@ so the list cannot drift.
 - **Test counts, refusal counts, the target table and the provenance rows** are
   each compared with the code by a test, so a hand-typed number cannot drift.
 - **Target parity.** A generated program, run through the interpreter and the
-  C, JavaScript and Rust targets, has to behave identically: same exit status, same code, same
+  C, JavaScript, Rust and Java targets, has to behave identically: same exit status, same code, same
   output. 40 cases on every push, 1500 a week, and a divergence is shrunk to a
   permanent case ([`fuzz.md`](fuzz.md)).
 - **Constant time, measured and traced, not proven.** A dudect-style timing

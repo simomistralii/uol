@@ -868,7 +868,9 @@ it in this environment, so a backend could not be run here and would be a claim
 rather than a feature. They are named rather than left to fall through as
 "unknown target", because the difference matters: an unknown target is a typo, a
 named refusal is a decision with a reason, and the reason is the same rule that
-made C come before them.
+made C come before them. *Update:* a JDK runs here, so a JVM target
+exists, `--target java` (section 139); it is a step toward Kotlin, not Kotlin,
+and `--target kotlin` is still `UOL-CODEGEN-030` for the same reason.
 
 **Number formatting was a divergence and is not one any more.** The interpreter
 printed an integral float as `4.0` and the module printed `4`. Rather than box
@@ -4735,6 +4737,9 @@ JavaScript's (`UOL-BIND-006`). A long chain of one operator (`a + b + ...`)
 is emitted as a sequence of steps rather than nested calls, because `rustc`
 takes minutes over a thousand nested calls; it is evaluated in the same order.
 
+*Update:* the same prelude now runs on the JVM, as `--target java` (section
+139), which refuses what this target refuses by the same codes.
+
 ## 125. Test networks derive with SLIP-44's coin type `1'`
 
 Before, `derive` on Bitcoin, Litecoin and Dogecoin testnet and regtest used the
@@ -6314,3 +6319,126 @@ ceremony's (that is the program's declaration to make). `bls12_381` is checked
 against Ethereum's vectors, not audited, and its pairing is not a precompile's:
 nothing here has run against EIP-2537 or the point-evaluation precompile
 (0x0a) on a node.
+
+## 139. A Java target, the first on the JVM
+
+**What was missing.** Requirement 6 asks for Kotlin among the targets, and
+`--target kotlin` is refused by name (`UOL-CODEGEN-030`) because there is no
+Kotlin toolchain here to run a backend with (section 30). A JDK is here:
+`javac` and `java` are on the machine and on GitHub's Ubuntu runners. So the
+JVM half of the work can be done and run, in the JVM's own language, while the
+Kotlin half waits for its toolchain.
+
+**What this build does.** `uol build prog.uol --target java --out prog.java`
+writes one Java source file declaring `final class UolProgram`, which imports
+nothing outside `java.*` and builds with `javac -Xlint:all` without a warning;
+`java -cp DIR UolProgram` runs it, or `java prog.java` from JDK 11, and the
+class is package-private so the file may have any name. It is the Rust target
+(section 124) carried over: a prelude defines the interpreter's value (`Null`,
+`Int` as a `long`, `Float` as a `double`, `Bool`, `Str`, `List`, `Map` in its
+order with duplicate keys kept) and every operation on it as `interp.rs`
+defines it, with the same codes, messages, hints and lines. An Int past 64 bits
+is refused (`Math.addExact`, `subtractExact`, `multiplyExact`, and `MIN / -1`
+checked by hand: `UOL-RUN-015`); `/` and `%` truncate as Rust's do; a declared
+type is checked where the value arrives, with messages built from the same
+constants in `typing.rs` (`UOL-TYPE-003`, sections 118, 132 and 136, `Hash`,
+`GenesisHash`, `Finality`, `Network`, `Amount`, `ChainId`, `FeeRate` and
+`Signature` included); a function sees its own names and the program's
+(section 119); `try` is Java's own `try`, so `break`, `continue` and `return`
+leave it as they leave any block, and the groups in the interpreter's
+`UNCATCHABLE` list are thrown on; a chain of more than 1,000 calls is
+`UOL-RUN-016`, on a thread with the 1 GiB stack `uol run` uses; `range` is
+refused past 1,000,000 items (`UOL-RUN-017`). A refusal at run time prints the
+interpreter's line, code, message and hint on stderr, `@secret` texts scrubbed,
+and the process exits 1.
+
+**Where Java is not Rust.** The Rust target matches the interpreter by
+construction, because both are Rust. Java's standard library answers
+differently in five places, and the prelude does the interpreter's work itself
+rather than approximate it:
+
+- *A Float.* Rust's `f64` `Display` prints the shortest digits that read back
+  as the same double, in plain notation: `0.30000000000000004`,
+  `1000000000000000000000` for `1e21`, `0.0000001` for `1e-7`, `-0` for
+  negative zero, `NaN`, `inf`, `-inf`, and a subnormal as a long run of zeros.
+  `Double.toString` writes `1.0E21` and `-0.0`, and before JDK 19 not always
+  the shortest digits. The prelude rounds the exact value
+  (`new BigDecimal(d)`) to 1, 2, ... 17 significant digits, keeps the
+  candidates (nearest, below, above) that `Double.parseDouble` reads back as
+  the same double, takes the closest, and prints it with `toPlainString`. Two
+  equally close candidates are broken away from zero, as Rust's `flt2dec`
+  breaks them; nearest-even would have printed `233115890514796.12` where the
+  interpreter prints `233115890514796.13`. 404,014 doubles (random bit
+  patterns, random values in several ranges, every power of two from 2^-1074,
+  the edge cases) printed the same as Rust prints them when the formatter was
+  written, and the tests print 6,000 more through `uol run` and the JVM on
+  every run.
+- *A character.* The interpreter's `len`, indexing and `for` over a Str count
+  Unicode scalar values (`chars()`); a Java `String` counts UTF-16 units, so an
+  emoji would be two. The prelude walks code points. Two texts compare by code
+  point, as Rust compares their UTF-8 bytes, where `String.compareTo` would put
+  U+FFFF after an emoji.
+- *`int()`.* Rust's `trim` removes the Unicode `White_Space` characters
+  (no-break space included, U+001C excluded) and `parse::<i64>` takes an
+  optional sign and ASCII digits. `String.strip` trims other characters and
+  `Long.parseLong` reads Arabic-Indic and other digits. The prelude writes both
+  out.
+- *A text in a message.* `int("x")` refuses with the text quoted by Rust's
+  `{:?}`, which escapes control characters, combining marks and every
+  character Rust does not consider printable as `\u{301}`. The table of what
+  to escape is taken, when the file is built, from the interpreter's own
+  standard library (`char::escape_debug`, which a unit test compares with
+  `{:?}` on a `str`), as ranges of code points.
+- *Output.* `System.out` encodes with the JVM's default charset; the prelude
+  writes UTF-8 bytes to the file descriptors itself.
+
+**What the JVM cannot hold, and the new code.** A JVM method holds 64 KiB of
+bytecode, a class 65,535 constants, and `javac` parses a file recursively, so
+a few hundred nested calls overflow its own stack (300 did, on this machine's
+JDK 21 with its default stack). The build does not leave those to fail in
+`javac`: top-level statements are spread over methods of about 20,000
+characters (every statement takes fewer bytes of bytecode than characters of
+Java, so that bound is safe); an expression deeper than 40 is written one step
+per statement, each step in a temporary, in the interpreter's order (the call
+check before a call's arguments, the right side of `and` and `or` only when the
+left lets it); and what is still past a limit is refused with
+`UOL-CODEGEN-037`: a statement or a function of more than 50,000 characters of
+Java, more than 60,000 constants, or blocks nested more than 200 deep. Every
+other refusal is the Rust target's, by its code: a node or a model
+(`UOL-CODEGEN-001`), a builtin that needs the sidecar, a node or a key
+(`-002`), an agent, `spawn`, `plan`, `act`, `send`, `receive` or `schedule`
+(`-003`), a secure zone, a `@zone(secure)` function or entropy (`-004`), `mode
+sign` (`-005`), `budget` (`-006`), the interpreter's nesting across calls
+(`-035`), and `Address[chain]` (`-036`), whose address rules no compiled target
+carries.
+
+**The proofs.** `tests/test_java_target.py` builds every example and every
+refused example with both the Rust and the Java target: Java compiles exactly
+what Rust compiles, refuses the rest by Rust's code, and prints, writes to
+stderr and exits as `uol run` does; it then compares stdout, stderr and the
+exit status for arithmetic, floats at their edges, texts with accents, emoji
+and Arabic, `int()` on each kind of whitespace and digit, each overflow, a
+recursion 999 and 1,000 deep and one caught, `try` with jumps out of it,
+scoping, a 200-term sum and a 120-deep expression, every runtime refusal, every
+declared type that refuses and some that fit, an `@secret` text kept out of a
+refusal, and a program of 6,000 statements. `tests/test_conformance_runtime.py`
+runs the smallest program for each runtime refusal, every example and every
+refused example through it beside C, JavaScript and Rust, stderr compared byte
+for byte. `fuzz/run.py` runs every generated program through it, with a `javac`
+warning and any difference on stderr counted as divergences: 500 cases on seed
+7 and 500 on seed 11 found none. The JDK on GitHub's Ubuntu runners is the one
+CI uses; where there is none, the tests skip and the sweep leaves the target
+out and says so.
+
+**What it is not.** Kotlin: `--target kotlin` is still `UOL-CODEGEN-030`, and
+requirement 6 does not move for this (`progress.md`), because the
+specification lists Kotlin, not Java, and a JVM file nobody wrote in Kotlin is
+not a Kotlin backend. What it does give a Kotlin backend is the part that is
+the same on the JVM: the values, their formatting and the limits, already
+matched with the interpreter and run in CI. Nor is it Android: the class runs
+on a JVM and has not been run on ART. A wallet still does not run here:
+everything that touches a node, a key or the sidecar is refused, as in every
+compiled target, and `--exports` stays JavaScript's (`UOL-BIND-006`). The
+fuzz harness and the tests remove `JAVA_TOOL_OPTIONS` and its siblings from the
+JVM's environment, because a JVM that finds one writes a "Picked up" line to
+stderr, which a program's own refusal cannot be told apart from by bytes alone.

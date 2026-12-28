@@ -117,6 +117,26 @@
 
 ### Added
 
+- **A Java target (`uol build --target java`), the first on the JVM.** A
+  program with no chain compiles to one Java file, `final class UolProgram`,
+  that needs the JDK alone and builds with `javac -Xlint:all` without a
+  warning. It is the Rust target carried over: the interpreter's dynamic
+  values, 64-bit Ints refused past their range (`UOL-RUN-015`), declared and
+  checked types with the interpreter's messages (`UOL-TYPE-003`), `try` with
+  the uncatchable groups going through, the call limit on a 1 GiB stack, and a
+  run-time refusal printed on stderr byte for byte as `uol run` prints it.
+  What Java's library does otherwise is done by the prelude: a Float prints
+  Rust's shortest digits with no exponent (`1e21` is
+  `1000000000000000000000`, `-0`, `NaN`, `inf`), a Str is counted, indexed and
+  compared by Unicode scalar value, `int()` trims Rust's whitespace and reads
+  ASCII digits only, and a text quoted in a message is escaped by a table
+  taken from Rust's own `{:?}`. It refuses what the Rust target refuses, by
+  the same codes, and, by the new `UOL-CODEGEN-037`, what the JVM cannot hold
+  (a method over 64 KiB, a constant pool over 65,535 entries, blocks nested
+  more than 200 deep). The differential sweep, the runtime conformance tables
+  and `tests/test_java_target.py` run it beside the other targets wherever a
+  JDK is installed. Java is not Kotlin: `--target kotlin` and `--target swift`
+  are still refused by name (`docs/deviations.md` section 139).
 - **Zero knowledge on BLS12-381, and KZG under a declared setup.**
   `zk_verify(vk, proof, public)` now verifies Groth16 proofs on BLS12-381 in
   snarkjs's format (`"curve": "bls12381"`), in Rust (`uol-core`) with the
