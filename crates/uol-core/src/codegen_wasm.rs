@@ -706,6 +706,19 @@ fn helper(function: u64) -> Vec<u8> {
 /// WebAssembly function of i64s; a chain of more than `MAX_CALL_DEPTH` calls
 /// traps, where `uol run` refuses it with `UOL-RUN-016`.
 pub fn compile(program: &Program, _mode: &str) -> Result<Vec<u8>> {
+    // a type whose contents are checked (deviations sections 132 and 136) has
+    // no WebAssembly form: a `let` declaring one is refused like a parameter
+    // or a result, not compiled as if it were not declared
+    let shaped = |t: &str| {
+        crate::typing::SHAPED_TYPES.contains(&t.to_lowercase().as_str()) || crate::typing::address_chain(t).is_some()
+    };
+    if let Some((t, line)) = crate::typing::first_declared(program, &shaped) {
+        return Err(refuse(
+            "UOL-CODEGEN-011",
+            format!("{} is a declared type whose contents are checked, and this backend has no such type", t),
+            line,
+        ));
+    }
     // a secure-zone function's body is a secure zone (deviations section 134)
     if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
         return Err(refuse(

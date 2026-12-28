@@ -186,10 +186,34 @@ struct FnDef {
 
 /// A declared type checked against a value. The six value types and `Node` are
 /// checked, and so are the shaped types (`Hash`, `GenesisHash`, `Finality`,
-/// `Network`, `Amount`), contents included; the nominal ones (`Address`, `Signature`, ...) name what a value is
+/// `Network`, `Amount`, `ChainId`, `Signature`, `FeeRate`, `Address[chain]`),
+/// contents included; the nominal ones (`Address`, `PublicKey`, ...) name what a value is
 /// for, and their contents are checked by the builtins that take them. An Int
 /// given to a Float widens, as arithmetic does. `Err` carries the value's type.
 fn conform(value: Value, declared: &str) -> std::result::Result<Value, String> {
+    // an address bound to a chain (section 136): the same validation every
+    // builtin that reads or pays an address applies (section 40)
+    if let Some(chain) = crate::typing::address_chain(declared) {
+        return match &value {
+            Value::Str(s) => match address::validate(&chain, s, false) {
+                Ok(Some(_)) => Ok(value),
+                Ok(None) => Err(format!("Str that this build cannot check on {}", chain)),
+                Err(r) => Err(format!("Str that is not an address on {} ({}: {})", chain, r.code, r.message)),
+            },
+            other => Err(other.type_name().to_string()),
+        };
+    }
+    fn field<'a>(v: &'a Value, key: &str) -> crate::typing::Field<'a> {
+        use crate::typing::Field;
+        match v.get(key) {
+            None => Field::Missing,
+            Some(Value::Str(s)) => Field::Str(s),
+            Some(Value::Int(i)) => Field::Int(*i),
+            Some(Value::Float(f)) => Field::Float(*f),
+            Some(Value::Bool(b)) => Field::Bool(*b),
+            Some(_) => Field::Other,
+        }
+    }
     let fits = match (declared.to_lowercase().as_str(), &value) {
         ("int", Value::Int(_)) => true,
         ("float", Value::Int(i)) => return Ok(Value::Float(*i as f64)),
@@ -204,6 +228,18 @@ fn conform(value: Value, declared: &str) -> std::result::Result<Value, String> {
         // and for an amount also a whole number that is not negative
         ("amount", Value::Int(i)) if *i < 0 => return Err("negative Int".to_string()),
         ("amount", Value::Int(_)) => true,
+        // a signature and a fee rate are maps (section 136), and a fee rate
+        // is never a bare number: its unit is part of it
+        ("signature", Value::Map(_)) => match crate::typing::signature_wrong(&|k| field(&value, k)) {
+            Some(wrong) => return Err(wrong),
+            None => true,
+        },
+        ("feerate", Value::Map(_)) => match crate::typing::fee_rate_wrong(&|k| field(&value, k)) {
+            Some(wrong) => return Err(wrong),
+            None => true,
+        },
+        ("feerate", Value::Int(_) | Value::Float(_)) => return Err(crate::typing::FEE_NO_UNIT.to_string()),
+        ("signature" | "feerate", _) => false,
         (shaped, Value::Str(s)) if crate::typing::SHAPED_TYPES.contains(&shaped) => {
             match crate::typing::shape_of_text(shaped, s) {
                 Some(wrong) => return Err(format!("Str {}", wrong)),

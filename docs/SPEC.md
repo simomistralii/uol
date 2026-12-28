@@ -103,8 +103,12 @@ returns, including a function with a declared result that ends without a
 to a `Float` widens, as arithmetic does. `Hash`, `GenesisHash`, `Finality`,
 `Network` and `Amount` are checked the same way, and their contents too: 32
 bytes of hex, a finality word, a known network, an amount that is not negative
-and never a Float (`docs/deviations.md` section 132). The nominal types (`Address`,
-`Signature`, ...) name what a value is for; the builtins that take one check its
+and never a Float (`docs/deviations.md` section 132). So are `ChainId` (a chain
+key a node may name), `Signature` (the map `sign` returns, by its shape),
+`FeeRate` (a value with one of five units, never a bare number) and
+`Address[chain]`, an address bound to a chain and checked by that chain's
+address rules (section 136). The nominal types (a bare `Address`,
+`PublicKey`, ...) name what a value is for; the builtins that take one check its
 contents. Types that are recognised but not implemented are refused
 with `UOL-TYPE-002`, whose message says the type exists in the specification and
 is not implemented in this build. `uol types` prints the two lists.

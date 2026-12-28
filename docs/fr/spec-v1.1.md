@@ -80,7 +80,9 @@ hardware`, `derive(phrase, chaîne)` et `software_export(poignée)`, en anglais,
 en français (`Nœud.rpc`, `SourceEntropie`, `Portefeuille.depuis_mnémonique`) et
 en arabe, avec un AST identique ; `uol fmt` écrit la forme canonique.
 `Finality`, `Network`, `Hash`, `GenesisHash` et `Amount` sont des types déclarés
-dont le contenu est vérifié (écarts, section 132).
+dont le contenu est vérifié (écarts, section 132), de même que `ChainId`,
+`Signature`, `FeeRate` et `Address[chaîne]`, une adresse liée à une chaîne
+(écarts, section 136).
 
 **§4 Multi-chaîne.**
 - La méthode d'écriture de Solana est `sendTransaction`, avec une transaction en

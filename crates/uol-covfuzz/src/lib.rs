@@ -113,6 +113,10 @@ fn uol_dict() -> Vec<Vec<u8>> {
             out.push(s.as_bytes().to_vec());
         }
     }
+    // the declared types that check their contents (deviations sections 132, 136)
+    for s in [": Address[btc-regtest]", ": Address[eth-sepolia]", "Address[", ": ChainId", ": Signature", ": FeeRate", ": Amount"] {
+        out.push(s.as_bytes().to_vec());
+    }
     for s in [".rpc(", ".hardware()", ".seed_file(", ".deterministic(", ".software_export("] {
         out.push(s.as_bytes().to_vec());
     }

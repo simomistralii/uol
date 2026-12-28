@@ -128,6 +128,30 @@ impl Parser {
         }
     }
 
+    /// A declared type: a name, or `Address[chain]`, an address bound to a
+    /// chain key (deviations section 136). The `[` must follow `Address` with
+    /// no space, so a function's result type is never read into the list its
+    /// body may start with; the key is names joined by `-`, as `btc-regtest`.
+    fn type_name(&mut self) -> Result<String> {
+        let (line, col) = (self.line(), self.col());
+        let name = self.expect_ident()?;
+        if !name.eq_ignore_ascii_case("address")
+            || !self.check_punct("[")
+            || self.line() != line
+            || self.col() != col + name.chars().count()
+        {
+            return Ok(name);
+        }
+        self.advance();
+        let mut chain = self.expect_ident()?;
+        while self.eat_punct("-") {
+            chain.push('-');
+            chain.push_str(&self.expect_ident()?);
+        }
+        self.expect_punct("]")?;
+        Ok(format!("{}[{}]", name, chain))
+    }
+
     fn expect_string(&mut self) -> Result<String> {
         match self.peek().clone() {
             Tok::Str(s) => {
@@ -476,7 +500,7 @@ impl Parser {
                 let pname = self.expect_ident()?;
                 let mut pty = None;
                 if self.eat_punct(":") {
-                    pty = Some(self.expect_ident()?);
+                    pty = Some(self.type_name()?);
                 }
                 params.push((pname, pty));
                 if !self.eat_punct(",") {
@@ -491,9 +515,9 @@ impl Parser {
         if arrow {
             self.advance();
             self.advance();
-            ret = Some(self.expect_ident()?);
+            ret = Some(self.type_name()?);
         } else if self.eat_punct(":") {
-            ret = Some(self.expect_ident()?);
+            ret = Some(self.type_name()?);
         }
         let body = self.parse_block()?;
         self.expect_kw("END")?;
@@ -515,7 +539,7 @@ impl Parser {
                         self.advance();
                         "node".to_string()
                     } else {
-                        self.expect_ident()?
+                        self.type_name()?
                     });
                 }
                 params.push((pname, pty));
@@ -568,7 +592,7 @@ impl Parser {
                     let name = self.expect_ident()?;
                     let mut ty = None;
                     if self.eat_punct(":") {
-                        ty = Some(self.expect_ident()?);
+                        ty = Some(self.type_name()?);
                     }
                     self.expect_punct("=")?;
                     let value = self.parse_expr()?;
@@ -602,7 +626,7 @@ impl Parser {
                 let name = self.expect_ident()?;
                 let mut ty = None;
                 if self.eat_punct(":") {
-                    ty = Some(self.expect_ident()?);
+                    ty = Some(self.type_name()?);
                 }
                 self.expect_punct("=")?;
                 // `let eth = Node.rpc(...)` declares a node, as `node eth = rpc(...)`

@@ -310,6 +310,27 @@ or a network a chain names, such as `amoy`) and `Amount` (an Int that is not
 negative, or digits with at most one point; never a Float). A wrong value is
 `UOL-TYPE-003` (`examples/typed_values.uol`).
 
+Four more carry a decision each (deviations section 136). `ChainId` is a chain
+key a node may name (`"btc-regtest"`, never the EVM number). `Signature` is the
+map `sign` returns: a signed transaction or PSBT, or a message signature whose
+`signature` has its `scheme`'s form. `FeeRate` is a value with its unit,
+`{"value": "12.5", "unit": "sat/vB"}`, with `sat/vB`, `gwei/gas`, `wei/gas`,
+`microlamports/cu` or `lamports/signature`; a bare number is refused. And an
+address can be bound to a chain, checked by the rules every builtin applies to
+an address:
+
+```
+fn pay(to: Address[eth-sepolia]) -> Str
+  return "paying " + to
+end
+let change: Address[btc-regtest] = "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx"
+```
+
+A Bitcoin regtest address given to `Address[btc-mainnet]`, or an EVM address
+with a wrong EIP-55 checksum, is `UOL-TYPE-003` with the address check's own
+code in the message (`examples/typed_addresses.uol`). Such a program runs in
+the interpreter only: the compiled targets refuse it (`UOL-CODEGEN-036`).
+
 A node may declare what a program is allowed to ask it, and a run may be
 read-only:
 
