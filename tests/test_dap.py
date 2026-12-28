@@ -23,7 +23,7 @@ LOOP = ("mode audit\nfn square(n: int) -> int\n  let r = n * n\n  return r\nend\
         "let total = 0\nlet i = 1\nwhile i < 4 do\n  total = total + square(i)\n  i = i + 1\nend\n"
         "print(total)\n")
 
-SECRET_HEAD = 'mode sign\n@test-only entropy deterministic("dap-scrub")\n'
+SIGN_HEAD = 'mode sign\n@test-only entropy deterministic("dap-scrub")\n'
 
 
 def frame(message: dict) -> bytes:
@@ -190,12 +190,12 @@ class Dap(unittest.TestCase):
         self.assertEqual(c.close(), 0)
 
     def test_no_secret_leaves_through_the_adapter(self):
-        run = subprocess.run([BINARY, "run", write(SECRET_HEAD + "secure {\n  @secret let s = mnemonic()\n  print(s)\n}\n")],
+        run = subprocess.run([BINARY, "run", write(SIGN_HEAD + "secure {\n  @secret let s = mnemonic()\n  print(s)\n}\n")],
                              capture_output=True, text=True, cwd=ROOT, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         phrase = run.stdout.strip()
         self.assertEqual(len(phrase.split()), 12)
-        path = write(SECRET_HEAD + "secure {\n  @secret let s = mnemonic()\n  let y = s + \"!\"\n  print(y)\n"
+        path = write(SIGN_HEAD + "secure {\n  @secret let s = mnemonic()\n  let y = s + \"!\"\n  print(y)\n"
                      "  @secret let h = key_handle(\"ledger-nano\", \"main\")\n  let z = 1\n  let n = int(s)\n}\n")
         c = Client()
         c.request("launch", {"program": path})
