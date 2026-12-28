@@ -26,6 +26,7 @@ pub mod sidecar;
 pub mod stdlib;
 pub mod typing;
 pub mod value;
+pub mod zk;
 
 use diag::Result;
 

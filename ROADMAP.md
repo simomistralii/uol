@@ -166,5 +166,8 @@ whether it says so by name. What each target can actually compile is in
 <!-- targets:end -->
 - **MuSig2, FROST, Shamir, ZK circuits** (`threshold`, `circuit`). The names are
   recognised as types and refused with `UOL-TYPE-002`; no implementation is
-  claimed.
+  claimed. Zero-knowledge proofs made elsewhere are verified (`zk_verify`,
+  Groth16 on BN254 and BLS12-381, and `kzg_verify`, EIP-4844's point evaluation
+  under a setup the program declares: deviations 89 and 138); a circuit, a
+  witness and a prover are not started.
 - **Post-quantum** (`--strict-pqc`). The flag is documented as not implemented.

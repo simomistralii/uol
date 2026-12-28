@@ -1,0 +1,41 @@
+// kzg.uol - a blob commitment opened at one point, as EIP-4844 checks it.
+//
+// kzg_verify(setup, commitment, z, y, proof[, versioned_hash]) is the
+// consensus specification's verify_kzg_proof: the 48-byte compressed
+// commitment C opens to y at z when e(C - [y]G1, G2) = e(proof, [tau]G2 - [z]G2).
+// z and y are 32-byte big-endian field elements below the BLS modulus. With a
+// versioned hash, the blob's 0x01 || sha256(C)[1:] must match it too.
+//
+// KZG rests on a trusted setup. Specification 1.1, section 12, allows it only
+// when the program declares it, like a verifying key: UOL builds none in, and
+// `uol check` refuses a kzg_verify that names no setup (UOL-ZK-005). The one
+// below is [tau]G2 from Ethereum's KZG ceremony, the mainnet output, as
+// tests/vectors/kzg/mainnet-setup.json records it with its source.
+//
+// The commitment and proof are case verify_kzg_proof_case_correct_proof_3_1
+// of the consensus specification's tests (tests/vectors/kzg). Offline, every
+// mode, no secret.
+//   uol run examples/kzg.uol
+mode audit
+
+let setup = {
+  "protocol": "kzg",
+  "curve": "bls12381",
+  "ceremony": "Ethereum KZG ceremony (EIP-4844), mainnet output",
+  "tau_g2": "0xb5bfd7dd8cdeb128843bc287230af38926187075cbfbefa81009a2ce615ac53d2914e5870cb452d2afaaab24f3499f72185cbfee53492714734429b7b38608e23926c911cceceac9a36851477ba4c60b087041de621000edc98edada20c1def2"
+}
+
+let commitment = "0xb49d88afcd7f6c61a8ea69eff5f609d2432b47e7e4cd50b02cdddb4e0c1460517e8df02e4e64dc55e3d8ca192d57193a"
+let z = "0x0000000000000000000000000000000000000000000000000000000000000001"
+let y = "0x443e7af5274b52214ea6c775908c54519fea957eecd98069165a8b771082fd51"
+let proof = "0xa060b350ad63d61979b80b25258e7cc6caf781080222e0209b4a0b074decca874afc5c41de3313d8ed217d905e6ada43"
+
+let r = kzg_verify(setup, commitment, z, y, proof)
+print("the commitment opens to y at z: " + r["valid"])
+print("its versioned hash: " + r["versioned_hash"])
+
+let checked = kzg_verify(setup, commitment, z, y, proof, r["versioned_hash"])
+print("and matches it: " + checked["valid"])
+
+let wrong = kzg_verify(setup, commitment, z, "0x0000000000000000000000000000000000000000000000000000000000000007", proof)
+print("the same proof for another y holds: " + wrong["valid"])

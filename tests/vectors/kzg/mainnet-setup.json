@@ -1,0 +1,7 @@
+{
+  "protocol": "kzg",
+  "curve": "bls12381",
+  "ceremony": "Ethereum KZG ceremony (EIP-4844), mainnet output",
+  "source": "ethereum/consensus-specs b7568632697193ad344fb4146e6596f7c37fc225, presets/mainnet/trusted_setups/trusted_setup_4096.json, g2_monomial[1] (CC0 1.0)",
+  "tau_g2": "0xb5bfd7dd8cdeb128843bc287230af38926187075cbfbefa81009a2ce615ac53d2914e5870cb452d2afaaab24f3499f72185cbfee53492714734429b7b38608e23926c911cceceac9a36851477ba4c60b087041de621000edc98edada20c1def2"
+}

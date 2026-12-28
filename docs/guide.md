@@ -324,6 +324,20 @@ event as its Solidity signature, or by name in an ABI (`erc20:balanceOf`, or
 `out/Token.json:transfer` for a JSON ABI file), and encode and decode it locally
 (`examples/contract.uol`).
 
+Zero-knowledge proofs made elsewhere are verified, offline and in every mode.
+`zk_verify(vk, proof, public)` (`vérifier_zk`) takes snarkjs's
+`verification_key.json`, `proof.json` and `public.json` as values, on BN254
+(`"curve": "bn128"`) or BLS12-381 (`"bls12381"`); any other curve is
+`UOL-ZK-003` (`examples/zk.uol`, `examples/zk_bls.uol`).
+`kzg_verify(setup, commitment, z, y, proof[, versioned_hash])` (`vérifier_kzg`)
+is EIP-4844's point evaluation, in its byte formats (48-byte compressed G1
+points, 32-byte big-endian field elements, all `0x` hex). KZG rests on a
+trusted setup, and the program declares it as its first argument, like a
+verifying key: `{"protocol": "kzg", "tau_g2": "0x..."}`. UOL builds none in, and
+`uol check` refuses a call that names none (`UOL-ZK-005`). The mainnet
+ceremony's value is `tests/vectors/kzg/mainnet-setup.json`, with its source
+(`examples/kzg.uol`, deviations section 138).
+
 The specification's dotted constructors are accepted as sugar: `Node.rpc(url)`
 (after `node eth =` or `let eth =`), `EntropySource.hardware()` (and
 `seed_file`, `deterministic`) on a line of its own, `Wallet.from_mnemonic(phrase,
