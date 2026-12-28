@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+mod dap;
 mod debugger;
 mod lsp;
 
@@ -109,6 +110,7 @@ fn real_main() -> ExitCode {
         "fmt" => cmd_fmt(rest),
         "pkg" => cmd_pkg(rest),
         "lsp" => cmd_lsp(),
+        "dap" => cmd_dap(rest),
         "dbg" => cmd_dbg(rest),
         "certify" => cmd_certify(rest),
         "verify" => cmd_verify(rest),
@@ -286,6 +288,53 @@ fn certify_source(src: &str, name: &str, sidecar: &str) -> Result<serde_json::Va
 
 fn cmd_lsp() -> Result<(), String> {
     lsp::run()
+}
+
+/// `uol dap`: the debugger of `uol dbg --break`, driven by an editor over the
+/// Debug Adapter Protocol on stdio (deviations section 137).
+fn cmd_dap(args: &[String]) -> Result<(), String> {
+    if let Some(extra) = args.first() {
+        return Err(format!(
+            "usage: uol dap (it takes no arguments, got {:?}); the program, stopOnEntry, noDebug and nodes come in the launch request",
+            extra
+        ));
+    }
+    let inbox = dap::Threaded::spawn(std::io::stdin());
+    dap::serve(Box::new(inbox), Box::new(std::io::stdout()), Box::new(DapFiles))
+}
+
+/// What `uol dap` launches: the file the editor names, its nodes, and the
+/// sidecar, started at the program's first call to it, so a program with no
+/// chain runs with no Python process.
+struct DapFiles;
+
+impl dap::Launcher for DapFiles {
+    fn load(&mut self, program: &str, args: &serde_json::Value) -> Result<dap::Loaded, String> {
+        let source = std::fs::read_to_string(program).map_err(|e| format!("{}: {}", program, e))?;
+        let nodes = match args.get("nodes").and_then(|n| n.as_str()) {
+            Some(path) => {
+                let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {}", path, e))?;
+                nodes::parse(&text).map_err(|d| d.to_string())?
+            }
+            None => Vec::new(),
+        };
+        Ok(dap::Loaded { source, backend: Box::new(LazySidecar(None)), nodes })
+    }
+}
+
+struct LazySidecar(Option<Sidecar>);
+
+impl Backend for LazySidecar {
+    fn call(&mut self, method: &str, params: serde_json::Value) -> uol_core::diag::Result<serde_json::Value> {
+        if self.0.is_none() {
+            let path = sidecar_path(&[]).map_err(|e| uol_core::diag::Diagnostic::new("UOL-RPC-001", e, 0, 0))?;
+            self.0 = Some(Sidecar::spawn(&path)?);
+        }
+        match self.0.as_mut() {
+            Some(sidecar) => sidecar.call(method, params),
+            None => Err(uol_core::diag::Diagnostic::new("UOL-RPC-001", "the sidecar did not start".to_string(), 0, 0)),
+        }
+    }
 }
 
 /// `uol pkg`: sign, verify and install a package.

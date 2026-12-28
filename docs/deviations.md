@@ -6040,3 +6040,152 @@ byte for byte with the interpreter's. `examples/typed_values.uol` now uses
 JavaScript and Rust in the runtime conformance table;
 `examples/typed_addresses.uol` runs in the interpreter and is refused by code
 by every compiled target.
+
+## 137. `uol dap`: the debugger, driven by an editor over the Debug Adapter Protocol
+
+**What was missing.** Phase 5 lists "a debugger inside the editor (DAP)".
+`uol dbg --break` (section 122) stops, steps and shows the names in sight, but
+it reads commands typed on standard input, so an editor could not drive it.
+
+**What this build does.** `uol dap` is a Debug Adapter Protocol server on
+stdio. It is the debugger of section 122 with another front: the interpreter
+asks a `DebugHook` before each statement, as it asks `uol dbg`'s console, and
+there is no second interpreter path. The engine gained two fields in what it
+shows at a stop (`DebugView`): how many of the names in sight belong to the
+outermost scope, and the agent whose body is running. Nothing else in the
+interpreter changed. Messages are framed by `Content-Length` as the language
+server's are, and read by the same reader, hardened in section 131 against a
+length it has not received: `lsp::read_frame` gives the body, the server
+parses it. A body that is not JSON is skipped with a note on `stderr`; framing
+that cannot be read past (a missing or absurd length, the end of the input)
+ends the session, and with it the run.
+
+- *Requests.* `initialize` (it advertises only what is below: configuration
+  done, evaluate for hovers, terminate; conditional, hit-count and function
+  breakpoints, log points, set variable, step back, restart and exception info
+  are advertised `false`), `launch` (`program`, the path of a `.uol` file;
+  `stopOnEntry`; `noDebug`, which runs it with no hook; `nodes`, a
+  `nodes.toml`), `setBreakpoints`, `setExceptionBreakpoints` (answered with no
+  filter: a refusal always stops), `configurationDone`, `threads` (one),
+  `stackTrace`, `scopes`, `variables`, `continue`, `next`, `stepIn`,
+  `stepOut`, `pause`, `evaluate`, `terminate` and `disconnect`. Any other,
+  `attach` included, is answered `success: false` with a message that names it.
+- *Order.* `launch` reads and checks the program (`analyze`, as `uol run`
+  does), answers, then sends `initialized`; breakpoints follow; the program
+  runs at `configurationDone`. A launch the checks refuse is answered
+  `success: false` with the refusal, its code and, in French or Arabic, what
+  the code means. A request that needs a stopped program while none is
+  stopped, or a launched one before `launch`, is answered `success: false`.
+- *Breakpoints.* A line breakpoint is verified when its line holds a statement
+  the debugger is asked about (every statement but a function's own `fn`
+  line, in every block, read from the program as written, without the standard
+  agents `analyze` adds); any other line is answered `verified: false` with
+  the reason. One file is debugged, the launched program: a breakpoint in
+  another file is answered unverified. A breakpoint does not fire twice in a
+  row on the same line, as in `uol dbg`; unlike `uol dbg`'s `next`, a step
+  that runs into a breakpoint stops there.
+- *Stepping.* `next` stops at the next statement at the same call depth or an
+  outer one, `stepIn` at the next statement anywhere, `stepOut` at the next
+  statement in an outer call: all three are the hook's choice from the depth
+  the engine reports, which is why they needed nothing new in the engine.
+- *Pause.* Requests are read by a thread of their own, and the hook takes
+  those that arrived before each statement: `pause` stops the program before
+  its next statement (reason `pause`), `terminate` and `disconnect` end it
+  there, and `setBreakpoints` takes effect while it runs. A builtin that waits
+  (a node call, `wait_tx`) is not interrupted; the pause comes after it.
+- *The stack.* One frame per user function running, innermost first, then the
+  program. The innermost frame's line is the stop's; each outer frame's is
+  the line of its call, which the hook records from the line and depth the
+  engine reports before every statement. A frame inside an agent says so; one
+  inside a standard agent has no source, because its lines are those of the
+  standard library's text, not of the program.
+- *Scopes and values.* Two scopes, as the engine sees them: `Locals`, the
+  names of the innermost frame's own scopes, and `Globals`, the program's top
+  level (inside an agent, `Agent NAME`, its own scope; an agent never sees the
+  program's names). An outer frame shows only the outermost scope, because a
+  caller's own names are set aside during a call (section 119) and the engine
+  does not show them. Each value is the one line `print` would show; a list or
+  a map is not expandable.
+- *Evaluate.* It reads one name in sight and answers its value; anything else
+  is refused, `success: false`, "evaluate reads one name in sight; it does not
+  run expressions". An expression could call a builtin (a node, the signer)
+  from the editor, so none is evaluated.
+- *Events.* `initialized`, `stopped` (reason `entry`, `breakpoint`, `step`,
+  `pause` or `exception`), `output`, `exited` (0 at the end of the program or
+  when the editor ended it, as `uol dbg`'s `quit` exits 0; 1 after a refusal)
+  and `terminated`.
+- *Output.* What the program printed arrives as `output` events, category
+  `stdout`, at each stop and at the end. It does not arrive line by line as it
+  is printed: the hook is told what was printed only when it stops, and adding
+  a callback per `print` to the engine would be a second path for values to
+  leave it.
+
+**A refusal.** A refusal the run does not catch is a `stopped` event with
+reason `exception`, its description `CODE: message` and its text the whole
+refusal (line, code, message, hint) with what the code means under it in
+French or Arabic; it is also written as an `output` event, category `stderr`.
+The editor can ask for the stack (one frame, at the refusal's line); the
+scopes are empty, because the run has already unwound when the hook could
+see it. Any resume, `terminate` or `disconnect` then ends the run: `exited` 1
+and `terminated`. A refusal a `try` catches is not a stop. Under `noDebug` a
+refusal is the `stderr` output and `exited` 1, with no stop.
+
+**The locale.** As the language server's (section 113): a program
+written in French or Arabic has its refusals explained in that language, and a
+program in English in the editor's `locale` from `initialize` when that is
+French or Arabic. The adapter's own messages ("the program is not stopped")
+are English.
+
+**Secrets.** Exactly `uol dbg`'s scrubbing, because it is the same view: every
+value the hook sees went through the interpreter's `scrub`, so a phrase or any
+value containing one is `[secret]` in `variables`, in `evaluate`, in the
+`output` events (at a stop and at the end, `unshown_output` scrubs the same
+way) and in a refusal, and a key handle is `KeyHandle`. Under `noDebug` the
+output comes from the same `unshown_output`.
+
+**Robustness.** Unknown commands, requests in the wrong order, missing or
+mistyped arguments, a body that is not JSON, messages that are not requests,
+a second `initialize` and a second `launch` are each answered or skipped, and
+the session goes on. The end of the input, at any point, ends the run and the
+session, exit code 0. The reader is the language server's, with its limit of
+32 MB per message.
+
+**Fuzzing.** The adapter is the thirteenth target of the coverage-guided
+fuzzer (section 131), `dap`: one input is a whole session of framed requests,
+read without a thread (so a run is deterministic and `pause` is read only at
+a stop) and run against a fixed program that has a function, a loop, a
+secret and a refusal at its end, whatever path the launch names. Its seeds
+are four sessions that stop, step in and out, evaluate, pause, terminate,
+disconnect and run with `noDebug`. FUZZRESULT
+
+**The editor.** No VS Code extension or npm package is shipped. VS Code needs
+an extension to register a debugger type even for an adapter that is a
+program; with one that declares `"program": "uol", "args": ["dap"]`, the
+`launch.json` in `docs/guide.md` (Commands) debugs the open file.
+Editors that take an adapter command directly (nvim-dap, dape) need only
+`uol dap`. No editor runs in the tests; the protocol does.
+
+**The proofs.** Rust tests in `crates/uol-cli/src/dap.rs` drive whole sessions
+through `serve`: a stop on entry, a verified and an unverified breakpoint, a
+stop at the breakpoint with the globals read, a step into a function with both
+frames and their lines, `evaluate` of a parameter, a step out, the output and
+`exited` 0; a `secure` block with a phrase, where `variables`, `evaluate`, the
+output and the exception stop show `[secret]` and no message holds the phrase;
+early, malformed and unknown requests answered `success: false`, a body that
+is not JSON skipped with one note; a launch refused with its code; `evaluate`
+of a call refused. `tests/test_dap.py` drives the `uol` binary over pipes: a
+whole session (initialize, launch with `stopOnEntry`, breakpoints, continue to
+a breakpoint, stack trace, scopes, variables, step in, step out, next,
+continue to the end, `exited` 0, `terminated`); `noDebug`; the phrase of a
+real `mnemonic()` never appearing in any byte the adapter wrote, a key handle
+shown as `KeyHandle`; a refusal as an exception stop at its line, then
+`exited` 1, explained in French for a French editor; `pause` of a running loop
+and `terminate`; malformed framing and early requests; and sixty mutated
+sessions, as `fuzz/parsers.py` mutates, each ending with exit code 0 and no
+panic.
+
+**What it is not.** No conditional, hit-count, function or data breakpoints
+(watchpoints), no log points, no `setVariable`, no `restart`, no `attach`, no
+`exceptionInfo`, no expandable values, no evaluation of expressions, no
+breakpoints in a standard agent's source, no debugging of a compiled target,
+one thread, and output at stops rather than as it is printed.

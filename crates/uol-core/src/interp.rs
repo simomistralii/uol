@@ -408,6 +408,11 @@ pub struct DebugView {
     pub frames: Vec<String>,
     /// the names in sight, innermost scope first, each once
     pub names: Vec<(String, String)>,
+    /// how many of `names`, at their end, are the outermost scope's: the
+    /// program's top level, or an agent's own scope inside an agent
+    pub outer: usize,
+    /// the agent whose body is running, if one is
+    pub agent: Option<String>,
     /// what the program printed since the last stop
     pub output: Vec<String>,
 }
@@ -655,7 +660,9 @@ impl<'a> Interp<'a> {
         let mut quit = false;
         if hook.wants(line, self.frames.len()) {
             let mut names: Vec<(String, String)> = Vec::new();
-            for scope in self.scopes.iter().rev() {
+            let mut outer = 0;
+            let count = self.scopes.len();
+            for (i, scope) in self.scopes.iter().rev().enumerate() {
                 let mut here: Vec<(&String, &Value)> = scope.iter().collect();
                 here.sort_by(|a, b| a.0.cmp(b.0));
                 for (name, value) in here {
@@ -665,13 +672,23 @@ impl<'a> Interp<'a> {
                             other => self.scrub(&other.display()),
                         };
                         names.push((name.clone(), shown));
+                        if i + 1 == count {
+                            outer += 1;
+                        }
                     }
                 }
             }
             let start = self.shown.min(self.output.len());
             let output = self.output[start..].iter().map(|o| self.scrub(o)).collect();
             self.shown = self.output.len();
-            let view = DebugView { line, frames: self.frames.clone(), names, output };
+            let view = DebugView {
+                line,
+                frames: self.frames.clone(),
+                names,
+                output,
+                outer,
+                agent: self.agent_name.clone(),
+            };
             quit = matches!(hook.stop(&view), DebugAction::Quit);
         }
         self.debugger = Some(hook);

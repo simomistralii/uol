@@ -21,7 +21,7 @@ transactions on regtest, anvil and a Solana validator; PCC certificates for the
 arithmetic fragment; agents in a sandbox that keep a memory and propose plans the
 program decides to act (`plan`, `act`), that message each other and run in rounds (`send`, `receive`, `schedule`), and the specification's seven crypto agents, written in UOL (`watch`,
 `audit_curve`, `detect_attack`, `propose_patch`, `reorg_guardian`,
-`scam_detector`, `pqc_migrator`); and the `fmt`/`dbg`/`pkg`/`lsp` tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
+`scam_detector`, `pqc_migrator`); and the `fmt`/`dbg`/`dap`/`pkg`/`lsp` tooling, with a Python sidecar for every socket and a Rust signer (`k256`,
 `ed25519-dalek`) for every secret. Every block the `uol` process frees is wiped
 first; on Linux it writes no core file, no other process can read it, and the seeds and shares the signer keeps are in locked memory, out of swap.
 Every gap is written down: [`docs/deviations.md`](docs/deviations.md) one decision
