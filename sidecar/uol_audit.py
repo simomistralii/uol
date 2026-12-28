@@ -46,7 +46,32 @@ CURVES = {
     },
 }
 
-_ALIASES = {"secp256r1": "p256", "prime256v1": "p256", "curve25519": "ed25519", "edwards25519": "ed25519"}
+# The two pairing curves UOL verifies with: BN254 for Groth16 (`zk_verify`) and
+# BLS12-381 for the sync committee (`light_client`). Their parameters are
+# computed from each family's defining polynomial and seed rather than copied,
+# so the table cannot carry a typo: BN (Barreto-Naehrig) with
+# u = 0x44e992b44a6909f1, and BLS12 with x = -0xd201000000010000, G1 only.
+_BN_U = 0x44E992B44A6909F1
+_BLS_X = -0xD201000000010000
+CURVES["bn254"] = {
+    "p": 36 * _BN_U ** 4 + 36 * _BN_U ** 3 + 24 * _BN_U ** 2 + 6 * _BN_U + 1,
+    "n": 36 * _BN_U ** 4 + 36 * _BN_U ** 3 + 18 * _BN_U ** 2 + 6 * _BN_U + 1,
+    "a": 0, "b": 3, "h": 1, "equation": "y^2 = x^3 + 3 (BN254, G1)",
+    "pairing": {"family": "BN", "embedding_degree": 12,
+                "published_security_bits": "about 100",
+                "source": "Barbulescu and Duquesne 2019, after the special tower number field sieve"},
+}
+CURVES["bls12_381"] = {
+    "p": (_BLS_X - 1) ** 2 * (_BLS_X ** 4 - _BLS_X ** 2 + 1) // 3 + _BLS_X,
+    "n": _BLS_X ** 4 - _BLS_X ** 2 + 1,
+    "a": 0, "b": 4, "h": (_BLS_X - 1) ** 2 // 3, "equation": "y^2 = x^3 + 4 (BLS12-381, G1)",
+    "pairing": {"family": "BLS12", "embedding_degree": 12,
+                "published_security_bits": "about 117 to 120",
+                "source": "Barbulescu and Duquesne 2019, after the special tower number field sieve"},
+}
+
+_ALIASES = {"secp256r1": "p256", "prime256v1": "p256", "curve25519": "ed25519", "edwards25519": "ed25519",
+            "alt_bn128": "bn254", "bn128": "bn254", "bls12-381": "bls12_381", "bls12381": "bls12_381"}
 
 
 def _is_probable_prime(n: int) -> bool:
@@ -201,7 +226,19 @@ def _builtin(key: str, c: dict) -> dict:
         "constant-time implementation, faults and side channels are NOT evaluated, here or by curvecheck, "
         "which judges parameter sets, not code",
     ]
-    if embedding:
+    pairing = c.get("pairing")
+    if pairing:
+        if embedding != pairing["embedding_degree"]:
+            raise AuditDisagreement(
+                "UOL-AUDIT-001",
+                "%s: the table says embedding degree %d, the computation found %r"
+                % (key, pairing["embedding_degree"], embedding))
+        notes.append("embedding degree %d by design: this is a pairing curve (%s), and the pairing is what "
+                     "verification uses; its security rests on the discrete log in the degree-%d extension field, "
+                     "which is lower than the rho figure: %s bits, a published estimate (%s), not computed here"
+                     % (embedding, pairing["family"], embedding, pairing["published_security_bits"], pairing["source"]))
+        notes.append("not a curve to sign with in UOL: it is used only to verify proofs and committee signatures")
+    elif embedding:
         notes.append("embedding degree %d: small, which would enable a pairing-based transfer attack" % embedding)
     else:
         notes.append("no embedding degree <= 64: no pairing-based transfer found for this parameter set")
@@ -218,6 +255,8 @@ def _builtin(key: str, c: dict) -> dict:
         "embedding_degree_le_64": embedding,
         "rho_group_operations": "2^%.1f" % (math.log2(rho) if rho > 0 else 0),
         "security_bits_rho": round(math.log2(rho), 1),
+        "pairing_friendly": bool(pairing),
+        "security_bits_pairing": pairing["published_security_bits"] if pairing else None,
         "notes": notes,
         "not_evaluated": ["implementation constant-timeness", "fault attacks", "seed provenance"],
     }

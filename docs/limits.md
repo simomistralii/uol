@@ -455,8 +455,10 @@ Read this before believing anything above.
   runs through `curvecheck` beside the built-in checks, and a disagreement on a
   property both compute is `UOL-AUDIT-001`; curvecheck carries secp256k1,
   Ed25519/Curve25519 and the NIST curves, not BN254 or BLS12-381, which `audit`
-  does not cover at all. It audits parameters, not the code that signs with
-  them.
+  checks with the built-in table alone, as pairing curves whose embedding degree
+  12 is by design (deviations section 135); their pairing security is a
+  published estimate, not computed. It audits parameters, not the code that
+  signs with them.
 
 ## Tests, and what they prove
 
@@ -474,8 +476,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 882 Python tests: the demo in three languages, the chain table, the
-- 882 Python tests: the demo in three languages, the chain table, the
+- 886 Python tests: the demo in three languages, the chain table, the
+- 886 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
