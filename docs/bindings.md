@@ -98,7 +98,7 @@ A module-level statement with an effect is refused at build (`UOL-BIND-003`), fo
 the same reason as in Python: a module is imported, not executed. Top-level
 `let`s become module-level constants, so they are visible inside the functions.
 `--exports` with a target that exports a program rather than functions (`c`,
-`rust`, `java`) is refused (`UOL-BIND-006`).
+`rust`, `java`, `oci`) is refused (`UOL-BIND-006`).
 
 The difference from the Python binding is worth stating: Python calls the
 interpreter through the ABI, so a call is interpreted. JavaScript gets compiled

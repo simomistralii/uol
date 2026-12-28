@@ -31,8 +31,8 @@ Read this before believing anything above.
   name the debugger type).
   There is no package manager with a registry (see the `uol pkg` entry above).
   Code generation exists for JavaScript, WebAssembly (integers, booleans and their functions), C,
-  Rust and Java (the JVM), and bindings for Python and JavaScript; Kotlin and Swift refuse by
-  name with the reason (Java is not Kotlin), and there is no OCI codegen.
+  Rust and Java (the JVM), with OCI images of the Rust target's static executable, and bindings
+  for Python and JavaScript; Kotlin and Swift refuse by name with the reason (Java is not Kotlin).
 - **The formatter keeps your language, and your comments.** Comments are kept
   (the lexer carries them as trivia and the printer puts each one back: a comment
   on its own line above the next statement, a trailing comment at the end of its
@@ -491,8 +491,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 929 Python tests: the demo in three languages, the chain table, the
-- 929 Python tests: the demo in three languages, the chain table, the
+- 937 Python tests: the demo in three languages, the chain table, the
+- 937 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed
@@ -591,6 +591,21 @@ expression deeper than 40 is written one step per statement, in the
 interpreter's order, because `javac` overflows on a few hundred nested calls.
 It is a JVM target, not the specification's Kotlin, which stays
 `UOL-CODEGEN-030` (deviations section 139).
+
+The OCI target is the Rust target in a container image: the same program, the
+same refusals by the same codes, linked by the machine's own `rustc` into a
+static executable and packed alone in an image layout (deviations section 140).
+Its limits are the machine's, and it names them with `UOL-CODEGEN-038` rather
+than writing an image that would not start: there has to be a `rustc` on
+`PATH`, the host has to be x86_64 or aarch64 Linux (the image is built for the
+host's own architecture; there is no cross build and no multi-platform index),
+glibc's static library (`libc.a`) has to be installed for the link, and an
+executable that still asks for a dynamic loader is refused. The image is
+reproducible for the same program and the same `rustc` on the same
+architecture, not across `rustc` versions, whose code differs; the manifest
+names the `rustc` it was built with. The layer is gzip with stored blocks, so
+it is the size of the executable plus a few bytes per 64 KiB: about 1.4 MB for
+a small program. Only x86_64 has been built and run here.
 
 The addresses in the demo are checked against published vectors: the Bitcoin
 address is the testnet vector of the `abandon ... about` mnemonic at

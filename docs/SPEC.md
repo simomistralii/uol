@@ -227,7 +227,7 @@ compiled target, because a language whose output depends on which target you
 chose is not one language. `type()` is unaffected and still reports `Float`,
 which is a question about the value rather than about its rendering.
 
-## 8. Code generation: `uol build --target js|wasm|c|rust|java` (designed-not-specified)
+## 8. Code generation: `uol build --target js|wasm|c|rust|java|oci` (designed-not-specified)
 
 `uol build <file.uol> --target js` compiles a program to an ES module that runs
 under `node`. The only programs it accepts are ones with **no chain, no key and
@@ -246,10 +246,11 @@ backend:
 | `UOL-CODEGEN-011` | `--target wasm`: a function without declared Int or Bool parameters and result, one that can end without `return`, or one declared inside a block |
 | `UOL-CODEGEN-012` | a string, float, list, map or `for`: no memory model |
 | `UOL-CODEGEN-013` | a name with no local slot |
-| `UOL-CODEGEN-014` | `--target wasm` without `--out`: it writes a binary |
+| `UOL-CODEGEN-014` | `--target wasm` or `--target oci` without `--out`: it writes a binary or an image |
 | `UOL-CODEGEN-034` | `--target js`: an Int literal past 2^53 - 1, which a JavaScript number cannot hold exactly |
 | `UOL-CODEGEN-035` | `--target rust` and `--target java`: a program that could nest expressions and blocks past the interpreter's 20,000 across calls, a limit the emitted file does not count |
 | `UOL-CODEGEN-037` | `--target java`: a program past what the JVM or `javac` takes: a method over 64 KiB of bytecode, a constant pool over 65,535 entries, blocks nested more than 200 deep |
+| `UOL-CODEGEN-038` | `--target oci`: the machine cannot make the image: no `rustc`, a host other than x86_64 or aarch64 Linux, a link that fails or an executable that needs a dynamic loader, a non-empty `--out` directory, a `SOURCE_DATE_EPOCH` that is not a time |
 | `UOL-CODEGEN-000` | an unknown target |
 | `UOL-CODEGEN-030` | `--target kotlin`: named refusal, no Kotlin toolchain here to run it with |
 | `UOL-CODEGEN-031` | `--target swift`: named refusal, no Swift toolchain here to run it with |
@@ -302,6 +303,22 @@ shortest digits, never an exponent; a Str is counted, indexed and compared by
 Unicode scalar value, not UTF-16 unit; `int()` trims Rust's whitespace and reads
 ASCII digits only; output is UTF-8 whatever the JVM's charset (deviations section
 139). Java is not Kotlin: `--target kotlin` is still `UOL-CODEGEN-030`.
+
+`--target oci --out DIR` builds the program with the Rust target, links it with
+the local `rustc` into a static Linux executable (glibc's static library,
+`+crt-static`, on the host's own x86_64 or aarch64 Linux target), and writes an
+OCI image layout (image-spec v1.1: `oci-layout`, `index.json`,
+`blobs/sha256/`) whose one gzip'd tar layer holds the executable alone, at
+`/uol-program`, and whose config runs it as user 65534. `--out FILE.tar` writes
+the same layout as one tar, with Docker's `manifest.json` beside it, which
+`docker load` reads. The image is reproducible: every time in it is 0 or
+`SOURCE_DATE_EPOCH`, owners are 0, entries and JSON keys are sorted, the
+executable carries no path and no symbol, so the same program and the same
+`rustc` give the same digests in any directory. It refuses what the Rust target
+refuses, by the same codes, and with `UOL-CODEGEN-038` what the machine cannot
+do: no `rustc`, a host it does not build for, a link that fails or an
+executable that is not static, a non-empty `--out` directory, a
+`SOURCE_DATE_EPOCH` that is not a time (deviations section 140).
 
 `--target c` emits one C11 translation unit for a larger subset, because a C
 compiler runs on the machine that builds UOL: integers (`long long`), floats

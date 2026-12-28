@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-355 codes in 57 groups.
+356 codes in 57 groups.
 
 ## ABI
 
@@ -183,6 +183,7 @@ raises, both fail the build.
 | `UOL-CODEGEN-035` | calls, blocks and expressions could nest {} deep here, past the {} where uol run stops a program; this target counts only the calls | `crates/uol-core/src/codegen_rust.rs` |
 | `UOL-CODEGEN-036` | {} is checked by the address rules of its chain, which the {} target does not carry | `crates/uol-core/src/typing.rs` |
 | `UOL-CODEGEN-037` | this statement compiles to {} characters of Java, more than one JVM method (64 KiB of bytecode) is sure to hold | `crates/uol-core/src/codegen_java.rs` |
+| `UOL-CODEGEN-038` | _(message assembled at run time)_ | `crates/uol-cli/src/main.rs` |
 
 ## DBG
 

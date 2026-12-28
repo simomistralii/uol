@@ -153,6 +153,7 @@ python3 -m pip install -r requirements.lock  # optional: the published labs
 | `uol build <file> --target c --out <path>` | compile to one C11 translation unit, which you build with `cc` |
 | `uol build <file> --target rust --out <path>` | compile to one Rust file with no dependency, which you build with `rustc --edition 2021 -O` |
 | `uol build <file> --target java --out <path>` | compile to one Java file (class `UolProgram`, the JDK alone), which you build with `javac` and run with `java`; a JVM target, not Kotlin |
+| `uol build <file> --target oci --out <dir>` | build it with the local `rustc` into a static Linux executable and write a reproducible OCI image layout around it (`--out <file>.tar` for one tar that `docker load` reads) |
 | `uol build <module> --target js --exports` | compile a module whose functions a host imports (the JavaScript binding) |
 | `uol lsp` | the language server, over stdio |
 | `uol dap` | the debugger of `uol dbg --break`, driven by an editor over the Debug Adapter Protocol on stdio: breakpoints, stepping, pause, the stack, the names in sight, secrets scrubbed (below) |
@@ -398,6 +399,7 @@ clause behaves as it always has, and `--read-only` is off unless asked for.
 | JavaScript | `uol build program.uol --target js --out program.mjs && node program.mjs` |
 | Rust | `uol build program.uol --target rust --out program.rs && rustc --edition 2021 -O program.rs` |
 | Java (the JVM) | `uol build program.uol --target java --out program.java && javac -d classes program.java && java -cp classes UolProgram` |
+| a container (OCI) | `uol build program.uol --target oci --out program.tar && docker load -i program.tar && docker run --rm --network none uol-program` |
 | WebAssembly (numbers) | `uol build program.uol --target wasm --out program.wasm`, instantiated by your host |
 | from Python | `import uol; uol.load("program.uol").my_fn(2, 3)` (see `docs/bindings.md`) |
 | from JavaScript | `uol build module.uol --target js --exports --out module.mjs`, then `import { my_fn }` |

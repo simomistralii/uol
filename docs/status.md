@@ -9,7 +9,7 @@ answer, short, and it says which page holds the evidence for each claim.
 
 UOL is a small language with three human surfaces - English, French and Arabic -
 one canonical AST, and a compiler that runs a program the same way whether it is
-interpreted or built for JavaScript, WebAssembly, C, Rust or Java. It exists to make one kind
+interpreted or built for JavaScript, WebAssembly, C, Rust or Java, or packed as an OCI image. It exists to make one kind
 of program readable and safe to write: the kind that holds a key and talks to a
 chain. Programs are written in a mode - `read`, `sign` or `audit` - and the
 compiler enforces the mode rather than trusting the program.
@@ -19,7 +19,7 @@ compiler enforces the mode rather than trusting the program.
 | you can | how |
 | --- | --- |
 | run a program | `uol run file.uol` - interpreter, with the mode system, `@secret`, declared entropy, agents with budgets that propose plans the program decides to act (`plan`, `act`), send each other messages and run together in rounds (`send`, `receive`, `schedule`) |
-| build one | `uol build file.uol --target js\|wasm\|c\|rust\|java` - Rust and Java cover the whole fragment with no chain and JavaScript nearly all of it; C covers numbers, strings, lists, loops and printing; WebAssembly covers integers, booleans and functions of them |
+| build one | `uol build file.uol --target js\|wasm\|c\|rust\|java\|oci` - Rust and Java cover the whole fragment with no chain and JavaScript nearly all of it; C covers numbers, strings, lists, loops and printing; WebAssembly covers integers, booleans and functions of them; `oci` links the Rust target into a static Linux executable in a reproducible container image |
 | call it from another language | Python, JavaScript and Go bindings over the C ABI |
 | read a chain | eleven chains across three families, each identity checked against a pinned registry before the first read |
 | browse what it reads | `uol explorer file.uol` - an explorerlab configuration that reads exactly the nodes the program declares, with no key and no credential in it |
@@ -31,12 +31,12 @@ compiler enforces the mode rather than trusting the program.
 | work on it | `uol fmt`, `uol dbg` (a trace, or breakpoints and stepping with `--break`), `uol dap` (the same debugger in an editor, over the Debug Adapter Protocol), `uol pkg` (signed local packages), `uol lsp` (diagnostics, formatting, hover, in the document's language), `uol agents` (read back an agent record) |
 
 Every one of those is tested on every push. The suite is 179 Rust tests, 8 ABI
-tests and 929 Python tests; `python tools/counts.py --check` compares that
+tests and 937 Python tests; `python tools/counts.py --check` compares that
 sentence with the tests that exist.
 
 ## What it refuses, and why
 
-Refusals are the design, not the gaps. There are 355 of them, each with a code
+Refusals are the design, not the gaps. There are 356 of them, each with a code
 and a message, and [`docs/refusals.md`](refusals.md) is generated from the code
 so the list cannot drift.
 
@@ -56,10 +56,11 @@ so the list cannot drift.
   targets with the same codes. A test runs the smallest program for each code
   through the interpreter, the C binary and node and compares exit status, code
   and output.
-- **What it has not built.** No registry for `uol pkg`, no debugger with
-  breakpoints, no scheduler for agents (a run leaves a terminal record you can
-  read back, but nothing resumes an unfinished agent), no OCI codegen, no mainnet,
-  no claim that PCC is a real verifier.
+- **What it has not built.** No registry for `uol pkg`, no conditional
+  breakpoints or watchpoints in the debugger, no scheduler for agents (a run
+  leaves a terminal record you can read back, but nothing resumes an unfinished
+  agent), no Kotlin or Swift codegen, no mainnet, no claim that PCC is a real
+  verifier.
 
 ## What is measured
 
@@ -119,10 +120,11 @@ needs corrected.
 
 ## What is not started
 
-Mainnet. A registry for `uol pkg`. A debugger with breakpoints. A clock,
+Mainnet. A registry for `uol pkg`. Conditional breakpoints and watchpoints
+(`uol dbg --break` and `uol dap` have line breakpoints and stepping). A clock,
 concurrency or durable queues for agents (`schedule` runs agents in rounds, in
-one process, with messages between rounds; a timer is the host's). Code generation for Kotlin, Swift or
-OCI. ZK circuits are recognised as a type name and refused, not implemented;
+one process, with messages between rounds; a timer is the host's). Code generation for Kotlin or
+Swift (OCI images are built, of the Rust target, for the host's Linux architecture only). ZK circuits are recognised as a type name and refused, not implemented;
 only proofs made elsewhere are verified (Groth16 on BN254 and BLS12-381, KZG
 point evaluation under a declared setup)
 (MuSig2, FROST, with a dealer or a distributed key generation, and Shamir

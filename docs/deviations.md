@@ -91,6 +91,10 @@ be the single most misleading thing this repository could contain.
 *Superseded by sections 30 and 31: JavaScript, WebAssembly (numbers) and C are
 emitted and diffed against the interpreter. The text below is the Phase 1 record.*
 
+*Update:* Rust (section 124) and Java (section 139) followed, and OCI images
+since section 140: `--target oci` packs the Rust target's static executable in
+a reproducible image layout. Kotlin and Swift are still refused by name.
+
 WASM/JS, Kotlin, Swift, C and OCI backends are Phase 2 and Phase 5 work. The
 interpreter is the only execution path.
 
@@ -538,6 +542,8 @@ version is what is documented:
   incremental parsing, no completion, no rename and no code actions; each request
   re-parses the document. Nothing about it is claimed to be more than that.
 - `uol dbg` is a trace of a run: no breakpoints, no stepping, no pause/resume.
+  *Update:* `uol dbg --break` has breakpoints and stepping since section 122,
+  and `uol dap` drives it from an editor since section 137.
 - `uol pkg` verifies Ed25519 signatures against a trust file the caller passes
   and installs from a local directory. There is no registry, no fetch, no
   dependency resolution, no lockfile and no transitive trust.
@@ -563,6 +569,12 @@ value" without editing the program.
 or resume, no expression evaluation at a stop, and no way to inspect a running
 program from outside. Those need a pause/resume protocol in the interpreter and
 a client to drive it; neither exists.
+
+*Update:* both came later. `uol dbg --break` stops at breakpoints, steps and
+shows the names in sight (section 122), and `uol dap` is the client side, the
+same debugger driven by an editor over the Debug Adapter Protocol (section
+137). Conditional breakpoints, watchpoints and evaluating an expression at a
+stop still do not exist.
 
 ## 25. Phase 5, third tool: `uol pkg`
 
@@ -6442,3 +6454,106 @@ compiled target, and `--exports` stays JavaScript's (`UOL-BIND-006`). The
 fuzz harness and the tests remove `JAVA_TOOL_OPTIONS` and its siblings from the
 JVM's environment, because a JVM that finds one writes a "Picked up" line to
 stderr, which a program's own refusal cannot be told apart from by bytes alone.
+
+## 140. An OCI target: the Rust target's static executable in a reproducible image
+
+**What was missing.** Requirement 6 lists OCI among the targets (section 4),
+and `--target oci` answered `UOL-CODEGEN-000`, an unknown target.
+
+**What this build does.** `uol build prog.uol --target oci --out DIR` compiles
+the program with the Rust target (section 124), links the file with the
+machine's own `rustc` into a static Linux executable, and writes an OCI image
+layout as the image specification v1.1 defines it: `oci-layout`, `index.json`
+and `blobs/sha256/`, holding an image manifest, an image config whose
+`Entrypoint` is `["/uol-program"]`, and one gzip'd tar layer that holds the
+executable alone, at `/uol-program`, mode 0755, owned by 0. The config runs it
+as user 65534 (nobody), because the program reads and writes no file, from
+`/`. `--out FILE.tar` writes the same layout as one tar with Docker's
+`manifest.json` beside it, the form `docker load` reads; the image is named
+`uol-program:latest`. Nothing in the image but the executable: no shell, no C
+library, no certificate store.
+
+**Static, and how.** This machine's `rustc` (1.97.0) has one target installed,
+`x86_64-unknown-linux-gnu`; `x86_64-unknown-linux-musl` is not, and installing
+it would be a download. The host's own target with `-C
+target-feature=+crt-static` links glibc's static library into a static-pie
+executable that starts with no loader: the build checks the ELF has no
+`PT_INTERP` header and refuses it otherwise, and the tests run it in a root
+that holds nothing else (`chroot` into the extracted layer) and in Docker.
+Using the host target always, rather than musl where it happens to be
+installed, keeps one program at one digest on every machine with the same
+`rustc`. The program the Rust target emits uses the standard library alone and
+no name resolution, so glibc's caveats for static linking (NSS, `dlopen`) do
+not reach it. The link needs `libc.a` (`libc6-dev` on Debian and Ubuntu, which
+GitHub's runners have).
+
+**Reproducible, and how.** `rustc` runs on a file always named `main.rs`,
+under the crate name `uol_program`, in a fresh temporary directory remapped to
+`/uol` (`--remap-path-prefix`), with no symbols and no debug information
+(`-C strip=symbols -C debuginfo=0`), so neither the program's path nor the
+build's appears in the executable; the directory is removed afterwards. The
+layer's tar and the layout's tar are POSIX ustar with entries sorted, owners 0
+with no names, and every mtime 0, or `SOURCE_DATE_EPOCH` when it is set; the
+config's `created` is the same epoch in RFC 3339. Every JSON file is written
+with its keys sorted and no whitespace. The gzip header has no name, no time
+and the OS "unknown". `examples/pure.uol` built from the repository, from a
+copy under another name in another directory, and with another `TMPDIR`,
+`HOME` and locale gave the same manifest,
+`sha256:ca547eb6cdbdf5ee4b71b76292645815f881f9606e407637bc4d20793335f62b`,
+and every blob byte for byte; with `SOURCE_DATE_EPOCH=1798416000` it gave
+`sha256:c28018504448307b5439a35e1f46a8f32b928dd37f564efb944dbfcbb4c9c446`, the
+executable unchanged. The claim is the one specification 1.1 makes of any
+build (`progress.md`): the same digests for the same program, the same `rustc`
+and the same architecture. Another `rustc` emits other code, so the manifest
+and the config name it (`io.github.simomistralii.uol.rustc`), beside the UOL
+version and the SHA-256 of the program's source; no annotation carries a path,
+a host name, a user or a time other than the epoch. A second machine with the
+same `rustc` was not available to build on; the tests vary everything a second
+machine would vary that does not change the toolchain.
+
+**No dependency.** The workspace has no tar or gzip crate, and this target adds
+none. `uol_core::oci` writes the ustar headers, the CRC-32, and a gzip member
+whose deflate stream is stored blocks of at most 65,535 bytes (RFC 1951,
+section 3.2.4): valid gzip that every reader takes, compressing nothing, so
+the layer is the executable plus at most 2 KiB of tar headers and padding,
+5 bytes per 64 KiB and 18 bytes of gzip (1,415,296 bytes for `examples/pure.uol`,
+whose executable is 1,413,552). `gzip -9` would make that layer 636,425 bytes; a
+compressor is not written here, because a smaller layer is not what the
+specification asks and a compressor of our own is more code to trust.
+
+**What it refuses.** What the Rust target refuses, by the same codes, before
+anything is linked. `--target oci` with no `--out` is `UOL-CODEGEN-014`, as for
+WebAssembly. One code is new, `UOL-CODEGEN-038`, for what the machine cannot
+do, each with its own message: no `rustc` on `PATH`; a host other than x86_64
+or aarch64 Linux (the image is built for the host's architecture; there is no
+cross build and no index of several platforms); a link that fails, with the
+end of `rustc`'s output and the package that holds `libc.a`; an executable that
+still asks for a dynamic loader; an `--out` directory that already holds files,
+which is not written over; and a `SOURCE_DATE_EPOCH` that is not a number of
+seconds a ustar header can hold.
+
+**The proofs.** `crates/uol-core/src/oci.rs` tests the CRC-32 against its check
+values, reads its own gzip back across block boundaries with an independent
+reader, checks a tar header field by field and its checksum, the canonical
+JSON, the RFC 3339 dates, the ELF check, and that a layout's blobs are named by
+their digests and agree with each other. `tests/test_oci_target.py` checks the
+layout with Python's `json`, `gzip` and `tarfile`: every digest and size, the
+media types, the canonical JSON, the diff ID against the decompressed layer,
+the one entry of the layer; builds the same program twice from different
+places and compares every byte; builds every example and every refused example
+with the Rust and the OCI target, which refuse the same programs by the same
+codes; runs the executable from the layer and compares stdout, stderr and the
+exit status with `uol run` (a recursion 999 deep, a refusal, an overflow,
+accents and emoji); runs it alone in an empty root as user 65534; and, when a
+Docker daemon is reachable, loads the tar and runs the image with `--pull never
+--network none`, compared with `uol run` the same way. Docker 29.10.1 loaded it
+as `uol-program:latest` and ran it here; the test is skipped where no daemon
+answers, and nothing is ever pulled.
+
+**What it is not.** Not a wallet in a container: everything that touches a
+node, a key or the sidecar is refused, as in every compiled target, so the
+image has no network to want. Not a multi-platform image: one architecture,
+the host's, and only x86_64 has been built and run. Not Kotlin or Swift, which
+are still refused by name. No base image is used or pulled; a program that
+needed one (certificates, a time zone database) is not one this target
+compiles.

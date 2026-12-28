@@ -28,6 +28,7 @@ uol - Universal One Language (Phase 1)
   uol build <file.uol> --target c [--out PATH]    compile a program with no chain to C
   uol build <file.uol> --target rust [--out PATH] compile a program with no chain to Rust
   uol build <file.uol> --target java [--out PATH] compile a program with no chain to Java (a JVM target; not Kotlin)
+  uol build <file.uol> --target oci --out DIR|FILE.tar   build it with rustc into a static Linux executable in an OCI image
   uol build <module.uol> --target js --exports    compile a module whose functions a host imports
   uol sbom [--out PATH]  write a deterministic SBOM (CycloneDX JSON)
   uol attest sign <file> --key-file <seed>   sign a file (audit log, SBOM) with Ed25519 and ML-DSA-65
@@ -441,7 +442,7 @@ fn cmd_pkg(args: &[String]) -> Result<(), String> {
 /// run. What it cannot compile it refuses by code; it never drops a call.
 fn cmd_build(args: &[String]) -> Result<(), String> {
     let source = positional(args).ok_or_else(|| {
-        "usage: uol build <file.uol> --target js|wasm|c|rust|java [--out PATH]".to_string()
+        "usage: uol build <file.uol> --target js|wasm|c|rust|java|oci [--out PATH]".to_string()
     })?;
     let target = flag_value(args, "--target").unwrap_or_else(|| "js".to_string());
     // A target either runs in CI or refuses by name with the reason. Kotlin and
@@ -449,13 +450,14 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
     // are wanted, and the honest answer is that there is no toolchain for them
     // in this environment, so a backend would be code nobody has executed.
     // Java is a JVM target that runs here (javac and java); it is not Kotlin.
+    // OCI is the Rust target linked by rustc and packed as a container image.
     match target.as_str() {
-        "js" | "wasm" | "c" | "rust" | "java" => {}
+        "js" | "wasm" | "c" | "rust" | "java" | "oci" => {}
         "kotlin" => {
             return Err(
                 "UOL-CODEGEN-030: --target kotlin is not implemented: there is no Kotlin toolchain \
                  in this environment, so a Kotlin backend could not be run here and would be a \
-                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust, java (a JVM target, not Kotlin)"
+                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust, java (a JVM target, not Kotlin), oci"
                     .to_string(),
             )
         }
@@ -463,13 +465,13 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             return Err(
                 "UOL-CODEGEN-031: --target swift is not implemented: there is no Swift toolchain \
                  in this environment, so a Swift backend could not be run here and would be a \
-                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust, java"
+                 claim rather than a feature. Targets that run in CI: js, wasm, c, rust, java, oci"
                     .to_string(),
             )
         }
         other => {
             return Err(format!(
-                "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c, rust, java, and named refusals: kotlin, swift",
+                "UOL-CODEGEN-000: unknown target {:?}; known: js, wasm, c, rust, java, oci, and named refusals: kotlin, swift",
                 other
             ))
         }
@@ -491,6 +493,14 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
             target
         ));
     }
+    if target == "oci" {
+        let rust = uol_core::codegen_rust::compile(&program, &report.mode).map_err(|d| d.to_string())?;
+        let path = flag_value(args, "--out").ok_or_else(|| {
+            "UOL-CODEGEN-014: --target oci writes an image layout, so it needs --out DIR (or --out FILE.tar)"
+                .to_string()
+        })?;
+        return build_oci(&path, src.as_bytes(), &rust);
+    }
     let module = if target == "c" {
         uol_core::codegen_c::compile(&program, &report.mode).map_err(|d| d.to_string())?
     } else if target == "rust" {
@@ -509,6 +519,155 @@ fn cmd_build(args: &[String]) -> Result<(), String> {
         }
         None => print!("{}", module),
     }
+    Ok(())
+}
+
+/// The refusal of the OCI target when the machine cannot make the image: no
+/// rustc, a host it does not build for, a link that fails, an executable that
+/// is not static, or an --out it will not write over.
+fn oci_refusal(message: impl std::fmt::Display) -> String {
+    format!("UOL-CODEGEN-038: {}", message)
+}
+
+/// `--target oci`: the Rust target's file, linked by the local rustc into a
+/// static Linux executable, packed into an OCI image layout (`uol_core::oci`).
+///
+/// The executable is linked with glibc's static C library (`+crt-static` on
+/// the host's own target, which needs no other target installed), with no
+/// symbols and no debug information, under a fixed crate name and file name,
+/// and with the build directory remapped, so the same program and the same
+/// rustc give the same bytes in any directory and on any machine. It is
+/// refused, not packed, if it still asks for a dynamic loader: the image holds
+/// nothing else.
+fn build_oci(out: &str, source: &[u8], rust: &str) -> Result<(), String> {
+    use std::process::Command;
+    let epoch = match std::env::var("SOURCE_DATE_EPOCH") {
+        Ok(text) => match text.trim().parse::<u64>() {
+            Ok(n) if n <= uol_core::oci::MAX_EPOCH => n,
+            _ => {
+                return Err(oci_refusal(format!(
+                    "SOURCE_DATE_EPOCH is {:?}, which is not a number of seconds from 0 to {}",
+                    text,
+                    uol_core::oci::MAX_EPOCH
+                )))
+            }
+        },
+        Err(_) => 0,
+    };
+    let to_tar = out.ends_with(".tar");
+    let out_path = std::path::Path::new(out);
+    if !to_tar && out_path.exists() {
+        let empty = std::fs::read_dir(out_path)
+            .map_err(|_| oci_refusal(format!("--out {} exists and is not a directory", out)))?
+            .next()
+            .is_none();
+        if !empty {
+            return Err(oci_refusal(format!(
+                "--out {} already holds files; the image layout is written into a new or empty directory",
+                out
+            )));
+        }
+    }
+    let version = Command::new("rustc").arg("-vV").output().map_err(|e| {
+        oci_refusal(format!(
+            "--target oci links the program with rustc, and rustc could not be run ({}); \
+             install a Rust toolchain (rustup.rs) and put rustc on PATH",
+            e
+        ))
+    })?;
+    if !version.status.success() {
+        return Err(oci_refusal("rustc -vV failed; --target oci needs a working rustc"));
+    }
+    let version = String::from_utf8_lossy(&version.stdout).to_string();
+    let rustc_line = version.lines().next().unwrap_or("").trim().to_string();
+    let host = version
+        .lines()
+        .find_map(|l| l.strip_prefix("host: "))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let architecture = uol_core::oci::architecture(&host).ok_or_else(|| {
+        oci_refusal(format!(
+            "rustc builds for {:?}, and --target oci builds a Linux image on the host's own target, \
+             x86_64 or aarch64 Linux; a cross toolchain is not used",
+            host
+        ))
+    })?;
+    // A fresh directory of our own, removed whatever happens.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let work = std::env::temp_dir().join(format!("uol-oci-{}-{}", std::process::id(), nanos));
+    std::fs::create_dir(&work).map_err(|e| oci_refusal(format!("{}: {}", work.display(), e)))?;
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(work.clone());
+    let main = work.join("main.rs");
+    let exe = work.join("uol-program");
+    std::fs::write(&main, rust).map_err(|e| oci_refusal(format!("{}: {}", main.display(), e)))?;
+    let linked = Command::new("rustc")
+        .current_dir(&work)
+        .args(["--edition", "2021", "-O", "--crate-name", "uol_program"])
+        .args(["-C", "target-feature=+crt-static", "-C", "strip=symbols", "-C", "debuginfo=0"])
+        .arg(format!("--remap-path-prefix={}=/uol", work.display()))
+        .arg("-o")
+        .arg(&exe)
+        .arg(&main)
+        .output()
+        .map_err(|e| oci_refusal(format!("rustc could not be run: {}", e)))?;
+    if !linked.status.success() {
+        let stderr = String::from_utf8_lossy(&linked.stderr);
+        let tail: Vec<&str> = stderr.lines().rev().take(20).collect();
+        let tail: Vec<&str> = tail.into_iter().rev().collect();
+        return Err(oci_refusal(format!(
+            "rustc could not link a static executable (on glibc this needs its static library, \
+             libc.a: libc6-dev on Debian and Ubuntu, glibc-static on Fedora):\n{}",
+            tail.join("\n")
+        )));
+    }
+    let executable = std::fs::read(&exe).map_err(|e| oci_refusal(format!("{}: {}", exe.display(), e)))?;
+    match uol_core::oci::needs_interpreter(&executable) {
+        Ok(false) => {}
+        Ok(true) => {
+            return Err(oci_refusal(
+                "rustc linked an executable that needs a dynamic loader; the image holds the program \
+                 alone, so it would not start",
+            ))
+        }
+        Err(e) => return Err(oci_refusal(format!("rustc wrote something this cannot pack: {}", e))),
+    }
+    let digest = uol_core::oci::sha256_hex(source);
+    let info = uol_core::oci::ImageInfo {
+        architecture: architecture.to_string(),
+        epoch,
+        uol_version: env!("CARGO_PKG_VERSION").to_string(),
+        program_sha256: digest,
+        rustc: rustc_line,
+    };
+    let layout = uol_core::oci::layout(&executable, &info).map_err(oci_refusal)?;
+    if to_tar {
+        let whole = uol_core::oci::layout_tar(&layout, epoch).map_err(oci_refusal)?;
+        std::fs::write(out_path, &whole).map_err(|e| format!("{}: {}", out, e))?;
+    } else {
+        std::fs::create_dir_all(out_path.join("blobs").join("sha256")).map_err(|e| format!("{}: {}", out, e))?;
+        for (name, data) in &layout.files {
+            let path = out_path.join(name);
+            std::fs::write(&path, data).map_err(|e| format!("{}: {}", path.display(), e))?;
+        }
+    }
+    eprintln!(
+        "wrote {} (manifest {}, a static linux/{} executable of {} bytes at /{})",
+        out,
+        layout.manifest_digest,
+        architecture,
+        executable.len(),
+        uol_core::oci::PROGRAM_PATH
+    );
     Ok(())
 }
 

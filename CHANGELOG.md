@@ -117,6 +117,24 @@
 
 ### Added
 
+- **An OCI target (`uol build --target oci`): a container image of the
+  program.** A program with no chain is compiled with the Rust target, linked
+  by the local `rustc` into a static Linux executable (glibc's static library,
+  `+crt-static`, checked to need no loader), and written as an OCI image
+  layout (image-spec v1.1) whose one gzip'd tar layer holds the executable
+  alone at `/uol-program`, run as user 65534; `--out FILE.tar` writes it as
+  one tar that `docker load` reads, as `uol-program:latest`. The image is
+  reproducible: times 0 or `SOURCE_DATE_EPOCH`, owners 0, sorted entries and
+  JSON keys, no path or symbol in the executable, so the same program and
+  `rustc` give the same digests from any directory; the manifest names the UOL
+  version, the program's SHA-256 and the `rustc`. The tar and gzip writers are
+  UOL's own (stored deflate blocks), with no new dependency. It refuses what
+  the Rust target refuses, by the same codes, and with the new
+  `UOL-CODEGEN-038` what the machine cannot do: no `rustc`, a host other than
+  x86_64 or aarch64 Linux, a failing link, a non-static executable, a
+  non-empty `--out`. Tested by running the executable from the layer, in an
+  empty root and, where a daemon answers, in Docker with no network, against
+  `uol run` (`docs/deviations.md` section 140).
 - **A Java target (`uol build --target java`), the first on the JVM.** A
   program with no chain compiles to one Java file, `final class UolProgram`,
   that needs the JDK alone and builds with `javac -Xlint:all` without a
