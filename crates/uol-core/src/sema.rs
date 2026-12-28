@@ -1165,6 +1165,43 @@ impl Ctx {
         }
     }
 
+    /// Specification 1.1, section 12: a KZG check rests on a trusted setup,
+    /// which the program declares like a verifying key, as kzg_verify's first
+    /// argument. A call without one, or with a setup written in the program
+    /// that is not `{"protocol": "kzg", "tau_g2": ...}`, is refused here; a
+    /// setup computed at run time is checked then, with the same code.
+    fn check_kzg_setup(&self, args: &[Expr]) -> Result<()> {
+        let refuse = |why: &str| {
+            Err(Diagnostic::new(
+                "UOL-ZK-005",
+                format!("kzg_verify rests on a trusted setup, which the program declares: {}", why),
+                1,
+                1,
+            )
+            .with_hint("kzg_verify(setup, commitment, z, y, proof), with let setup = {\"protocol\": \"kzg\", \"tau_g2\": \"0x...\"}"))
+        };
+        if args.len() == 4 {
+            return refuse("this call names no setup");
+        }
+        let Some(first) = args.first() else { return Ok(()) };
+        let entries = match first {
+            Expr::Map(entries) => Some(entries),
+            Expr::Var(v) => self.map_literals.get(v),
+            Expr::Str(_) | Expr::Int(_) | Expr::Float(_) | Expr::List(_) | Expr::Bool(_) => return refuse("its first argument is not a map"),
+            _ => None,
+        };
+        if let Some(entries) = entries {
+            let protocol = entries.iter().find(|(k, _)| k == "protocol").map(|(_, v)| v);
+            if !matches!(protocol, Some(Expr::Str(p)) if p == "kzg") {
+                return refuse("the setup's \"protocol\" is \"kzg\"");
+            }
+            if !entries.iter().any(|(k, _)| k == "tau_g2") {
+                return refuse("the setup names its [tau]G2 as \"tau_g2\"");
+            }
+        }
+        Ok(())
+    }
+
     fn remember_map(&mut self, name: &str, value: &Expr) {
         match value {
             Expr::Map(entries) => {
@@ -1268,6 +1305,9 @@ impl Ctx {
     }
 
     fn builtin(&mut self, name: &str, args: &[Expr]) -> Result<()> {
+        if name == "KZG_VERIFY" {
+            self.check_kzg_setup(args)?;
+        }
         let (min, max) = match builtin_arity(name) {
             Some(range) => range,
             None => {
@@ -1785,6 +1825,7 @@ pub(crate) fn builtin_arity(name: &str) -> Option<(usize, usize)> {
         "ATTACH_SIGNATURE" => (2, 2),
         "VERIFY_ROTATION" => (1, 1),
         "ZK_VERIFY" => (3, 3),
+        "KZG_VERIFY" => (5, 6),
         "PQ_KEY" => (1, 2),
         "PQ_SEAL" => (2, 2),
         "PQ_OPEN" => (2, 3),

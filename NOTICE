@@ -19,6 +19,11 @@ Parts of this repository carry their own licence and are not covered by it:
   tests/vectors/frost/README.md).
 - tests/vectors/ml-dsa: ML-DSA-65 vectors taken from NIST's ACVP-Server, a work
   of the United States government.
+- tests/vectors/kzg/verify_kzg_proof.json: the verify_kzg_proof cases of
+  ethereum/consensus-spec-tests, MIT, copyright (c) 2019 (see
+  tests/vectors/kzg/LICENSE.consensus-spec-tests and README.md);
+  tests/vectors/kzg/mainnet-setup.json: the mainnet KZG ceremony's [tau]G2 from
+  ethereum/consensus-specs, CC0 1.0.
 
 Versions of UOL up to and including 0.2.0 were released under the MIT licence,
 and those releases stay under it.

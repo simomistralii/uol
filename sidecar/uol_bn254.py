@@ -401,7 +401,8 @@ def parse_groth16(vk: dict, proof: dict, public: list) -> dict:
         if doc.get("protocol", "groth16") != "groth16":
             raise _err("UOL-ZK-003", "%s is for %s; only Groth16 is verified" % (what, doc.get("protocol")))
         if doc.get("curve", "bn128") not in ("bn128", "bn254", "alt_bn128"):
-            raise _err("UOL-ZK-003", "%s is on %s; only BN254 is verified" % (what, doc.get("curve")))
+            raise _err("UOL-ZK-003", "%s is on %s; this verifier is BN254's (BLS12-381 is uol-core's)"
+                       % (what, doc.get("curve")))
     ic = vk.get("IC")
     if not isinstance(ic, list) or not 1 <= len(ic) <= MAX_PUBLIC + 1:
         raise _err("UOL-ZK-001", "the verification key's IC has one point and one per public input, at most %d"

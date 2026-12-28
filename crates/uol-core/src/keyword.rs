@@ -95,6 +95,7 @@ const BUILTINS: &[(&str, &[&str])] = &[
     ("ROTATE", &["rotate", "changer_clé", "changer_cle", "بدّل_المفتاح", "بدل_المفتاح"]),
     ("VERIFY_ROTATION", &["verify_rotation", "vérifier_rotation", "verifier_rotation", "تحقق_من_التبديل"]),
     ("ZK_VERIFY", &["zk_verify", "vérifier_zk", "verifier_zk", "تحقق_من_الإثبات_الصفري"]),
+    ("KZG_VERIFY", &["kzg_verify", "vérifier_kzg", "verifier_kzg", "تحقق_من_إثبات_الالتزام"]),
     ("PQ_KEY", &["pq_key", "clé_pq", "cle_pq", "مفتاح_ما_بعد_الكم"]),
     ("PQ_SEAL", &["pq_seal", "sceller_pq", "اختم_ما_بعد_الكم"]),
     ("PQ_OPEN", &["pq_open", "ouvrir_pq", "افتح_ما_بعد_الكم"]),

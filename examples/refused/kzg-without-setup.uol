@@ -1,0 +1,8 @@
+// Refused: a KZG check rests on a trusted setup, and this one names none.
+// Specification 1.1, section 12: the setup is declared, like a verifying key.
+// `uol check` refuses it with UOL-ZK-005 before anything runs.
+mode audit
+
+let commitment = "0xc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+let zero = "0x0000000000000000000000000000000000000000000000000000000000000000"
+print(kzg_verify(commitment, zero, zero, commitment))

@@ -23,6 +23,11 @@ pub mod bip39;
 pub mod memory;
 pub mod locked;
 
+/// zkcrypto's `bls12_381`, which the light client verifies with, for the
+/// zero-knowledge verifiers of `uol-core` (`uol_core::zk`): they hold no secret
+/// and live outside the signer, which only lends them the crate.
+pub use bls12_381;
+
 use hmac::{Hmac, Mac};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey};
 use k256::elliptic_curve::PrimeField;

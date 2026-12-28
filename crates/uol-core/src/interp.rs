@@ -46,6 +46,16 @@ pub fn chain_network(chain: &str) -> Option<String> {
     }
 }
 
+/// A refusal of uol-signer's zero-knowledge verifiers, `"UOL-ZK-NNN: message"`,
+/// as a diagnostic with its own code.
+fn zk_refusal(e: String) -> Diagnostic {
+    const CODES: &[&str] = &["UOL-ZK-001", "UOL-ZK-002", "UOL-ZK-003", "UOL-ZK-004", "UOL-ZK-005"];
+    match e.split_once(": ").and_then(|(c, m)| CODES.iter().find(|k| **k == c).map(|k| (*k, m))) {
+        Some((code, msg)) => Diagnostic::new(code, msg.to_string(), 1, 1),
+        None => Diagnostic::new("UOL-ZK-001", e, 1, 1),
+    }
+}
+
 /// Where a light client's verified state is kept between runs: one file per
 /// chain and trusted root, in the user's state directory (`UOL_STATE_DIR`, or
 /// `$XDG_STATE_HOME/uol`, or `~/.local/state/uol`), under `lightclient/`.
@@ -1697,6 +1707,7 @@ impl<'a> Interp<'a> {
                     | "WAIT_TX"
                     | "VERIFY_ROTATION"
                     | "ZK_VERIFY"
+                    | "KZG_VERIFY"
                     | "STREAM"
                     | "SIGN_REQUEST"
                     | "ATTACH_SIGNATURE"
@@ -2406,8 +2417,68 @@ impl<'a> Interp<'a> {
                     )
                     .with_hint("public inputs are decimal strings, as snarkjs writes them: they are larger than an Int"));
                 }
-                let params = json!({"vk": vk.to_json(), "proof": proof.to_json(), "public": public.to_json()});
-                Ok(Value::from_json(&self.backend.call("zk.verify_groth16", params)?))
+                let (vk, proof, public) = (vk.to_json(), proof.to_json(), public.to_json());
+                // BLS12-381 is verified here, in uol-signer; BN254 in the sidecar;
+                // any other curve is refused before either is asked
+                let curve = vk.get("curve").and_then(|c| c.as_str()).map(|c| c.trim().to_lowercase());
+                match curve.as_deref() {
+                    Some(c) if crate::zk::BLS_NAMES.contains(&c) => {
+                        Ok(Value::from_json(&crate::zk::groth16_verify(&vk, &proof, &public).map_err(zk_refusal)?))
+                    }
+                    None => {
+                        let params = json!({"vk": vk, "proof": proof, "public": public});
+                        Ok(Value::from_json(&self.backend.call("zk.verify_groth16", params)?))
+                    }
+                    Some(c) if crate::zk::BN_NAMES.contains(&c) => {
+                        let params = json!({"vk": vk, "proof": proof, "public": public});
+                        Ok(Value::from_json(&self.backend.call("zk.verify_groth16", params)?))
+                    }
+                    Some(c) => Err(Diagnostic::new(
+                        "UOL-ZK-003",
+                        format!("the verification key is on {:?}; BN254 (bn128) and BLS12-381 (bls12381) are verified", c),
+                        1,
+                        1,
+                    )),
+                }
+            }
+            "KZG_VERIFY" => {
+                // kzg_verify(setup, commitment, z, y, proof[, versioned_hash]):
+                // EIP-4844's point evaluation, under the trusted setup the program
+                // declares (specification 1.1, section 12), verified in uol-signer
+                let setup = self.eval(&args[0])?;
+                if !matches!(setup, Value::Map(_)) {
+                    return Err(Diagnostic::new(
+                        "UOL-ZK-005",
+                        format!("kzg_verify's first argument is the trusted setup it rests on, a map; got a {}", setup.type_name()),
+                        1,
+                        1,
+                    )
+                    .with_hint("declare it like a verifying key: let setup = {\"protocol\": \"kzg\", \"tau_g2\": \"0x...\"}"));
+                }
+                let mut text = Vec::with_capacity(5);
+                for (arg, what) in args[1..].iter().zip(["commitment", "z", "y", "proof", "versioned hash"]) {
+                    match self.eval(arg)? {
+                        Value::Str(s) => text.push(s),
+                        other => {
+                            return Err(Diagnostic::new(
+                                "UOL-ZK-001",
+                                format!("kzg_verify's {} is a 0x hex string, got a {}", what, other.type_name()),
+                                1,
+                                1,
+                            ))
+                        }
+                    }
+                }
+                let out = crate::zk::kzg_verify(
+                    &setup.to_json(),
+                    &text[0],
+                    &text[1],
+                    &text[2],
+                    &text[3],
+                    text.get(4).map(|s| s.as_str()),
+                )
+                .map_err(zk_refusal)?;
+                Ok(Value::from_json(&out))
             }
             "PQ_KEY" => {
                 // pq_key(phrase[, passphrase]): a vault's post-quantum public key
@@ -3218,7 +3289,7 @@ struct StoredPlan {
 const ACT_BUILTINS: &[&str] = &[
     "LEN", "STR", "INT", "TYPE", "KEYS", "RANGE", "LOOKALIKE", "PATCH", "AUDIT", "BALANCE", "HISTORY", "TIP",
     "REORG", "HEALTH", "INSPECT", "INCLUSION", "ACCOUNT_PROOF", "LIGHT_CLIENT", "READ_CONTRACT", "EVENTS",
-    "CALLDATA", "VERIFY_ROTATION", "ZK_VERIFY", "TOKENS", "APPROVALS", "CHECKUP", "EXPOSURE", "SIGNATURES",
+    "CALLDATA", "VERIFY_ROTATION", "ZK_VERIFY", "KZG_VERIFY", "TOKENS", "APPROVALS", "CHECKUP", "EXPOSURE", "SIGNATURES",
     "QUORUM", "RAW_RPC", "REMEMBER", "RECALL", "SEND", "RECEIVE",
 ];
 

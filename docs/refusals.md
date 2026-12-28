@@ -7,7 +7,7 @@ compares the page with the whole repository in both directions: a code raised in
 binding or an example that is missing here, and a page that names a code nothing
 raises, both fail the build.
 
-353 codes in 57 groups.
+354 codes in 57 groups.
 
 ## ABI
 
@@ -646,6 +646,7 @@ raises, both fail the build.
 | code | message | raised in |
 | --- | --- | --- |
 | `UOL-ZK-001` | zk_verify takes a verification key (a map), a proof (a map) and the public inputs (a list), got a {}, a {} and a {} | `crates/uol-core/src/interp.rs` |
-| `UOL-ZK-002` | a G1 coordinate is not below the field modulus | `sidecar/uol_bn254.py` |
-| `UOL-ZK-003` | %s is for %s; only Groth16 is verified | `sidecar/uol_bn254.py` |
-| `UOL-ZK-004` | the key takes %d public inputs; %d were given | `sidecar/uol_bn254.py` |
+| `UOL-ZK-002` | the setup's tau_g2 is the identity or the generator: no setup at all | `crates/uol-core/src/zk.rs` |
+| `UOL-ZK-003` | the verification key is on {:?}; BN254 (bn128) and BLS12-381 (bls12381) are verified | `crates/uol-core/src/interp.rs` |
+| `UOL-ZK-004` | the key takes {} public inputs; {} were given | `crates/uol-core/src/zk.rs` |
+| `UOL-ZK-005` | kzg_verify's first argument is the trusted setup it rests on, a map; got a {} | `crates/uol-core/src/interp.rs` |

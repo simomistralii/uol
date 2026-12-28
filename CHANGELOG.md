@@ -117,6 +117,28 @@
 
 ### Added
 
+- **Zero knowledge on BLS12-381, and KZG under a declared setup.**
+  `zk_verify(vk, proof, public)` now verifies Groth16 proofs on BLS12-381 in
+  snarkjs's format (`"curve": "bls12381"`), in Rust (`uol-core`) with the
+  `bls12_381` crate the light client already uses, which `uol-signer`
+  re-exports: every coordinate below
+  p, every point on its curve and in its subgroup, every input below r, IC
+  checked against the inputs. BN254 is unchanged; any other curve is refused
+  with `UOL-ZK-003`. `kzg_verify(setup, commitment, z, y, proof[,
+  versioned_hash])` (`vérifier_kzg`, `تحقق_من_إثبات_الالتزام`) is EIP-4844's
+  point evaluation in its byte formats, with the versioned hash
+  `0x01 || sha256(C)[1:]` checked when given. As specification 1.1, section
+  12, asks, the trusted setup's `[tau]G2` is declared by the program, like a
+  verifying key, and never built in: `uol check` refuses a call that names
+  none (`UOL-ZK-005`, a new code). The mainnet ceremony's `[tau]G2` is
+  `tests/vectors/kzg/mainnet-setup.json`, from ethereum/consensus-specs
+  (CC0). Tested on the consensus specification's 122 `verify_kzg_proof` cases
+  (ethereum/consensus-spec-tests, MIT) and, for Groth16, on a proof made by a
+  setup and prover written in uol-core's tests (no snarkjs code was run),
+  with tampered and malformed variants. `examples/zk_bls.uol`,
+  `examples/kzg.uol`; requirement 12 from 10 % to 20 %, plain average 64.8 %
+  to 65.1 % (now 65 %), weighted unchanged at 66.5 % (`docs/deviations.md`
+  section 138).
 - **`uol dap`: the debugger inside the editor.** A Debug Adapter Protocol
   server on stdio that drives the engine of `uol dbg --break`, with no second
   interpreter path: line breakpoints (a line with no statement is answered

@@ -3306,6 +3306,10 @@ STARKs and BLS12-381 are not built. The pairing is pure Python, about a second
 per check, and not constant time, which does not matter for public data.
 The compiled targets do not have `zk_verify`.
 
+*Update, 28 December 2026.* Groth16 on BLS12-381 is verified too, in
+Rust, and EIP-4844's KZG point evaluation under a setup the program
+declares (`kzg_verify`, `UOL-ZK-005`): section 138.
+
 ## 90. Sealed nonces, authenticated: ChaCha20-Poly1305
 
 **What the specification asks.** Secrets handled only by audited code, with
@@ -6189,3 +6193,124 @@ panic.
 `exceptionInfo`, no expandable values, no evaluation of expressions, no
 breakpoints in a standard agent's source, no debugging of a compiled target,
 one thread, and output at stops rather than as it is printed.
+
+## 138. Zero knowledge on BLS12-381: Groth16, and EIP-4844's KZG point evaluation under a declared setup
+
+**What the specification asks.** Zero-knowledge proofs (requirement 12), and,
+in specification 1.1, section 12: "EIP-4844 blobs rest on the KZG ceremony, a
+trusted setup. 1.1 allows it only when it is declared, like any other
+verifying key." Section 89 verified Groth16 on BN254 only.
+
+**What this build does.** Both run in Rust, in the interpreter's crate
+(`crates/uol-core/src/zk.rs`), with zkcrypto's `bls12_381` 0.9, the crate the
+light client already uses (section 92); `uol-signer` re-exports it, so no
+crate and no feature was added. They hold no secret, so they are not in the
+signer: written there first, the new code moved the compiler's inlining of
+`k256`'s ECDSA signing (another split of the crate into code units), and the
+ctgrind check of section 130 no longer matched its judged branches. Out of
+the signer, the signer's binary is built as before, and the check passes
+unchanged.
+
+- *Groth16 on BLS12-381.* `zk_verify(vk, proof, public)` reads the key's
+  `curve`. snarkjs's `bls12381` (also `bls12_381`, `bls12-381`, in any case)
+  is verified in Rust, in the interpreter's own process; `bn128`, `bn254`,
+  `alt_bn128` or no curve goes to the BN254 verifier of section 89, unchanged;
+  any other curve is refused before either is asked (`UOL-ZK-003`), as is a
+  proof that names another curve than its key. The format is snarkjs's, as
+  for BN254: coordinates as decimal strings (or 0x hex, or small JSON
+  numbers), affine with z = 1 or [1, 0], `[0, 0]` for the identity, G2 as
+  `[[x.c0, x.c1], [y.c0, y.c1]]`. Every coordinate must be below p, every point
+  on its curve and in the prime-order subgroup, G1 included (BLS12-381's G1
+  has a cofactor, BN254's does not), each refused with `UOL-ZK-002` and the
+  name of the point; every public input below r (`UOL-ZK-004`); IC one point
+  more than the inputs, at most 64, and `nPublic`, when given, equal to it
+  (`UOL-ZK-001` or `-004`). The check is snarkjs's equation,
+  e(-A, B) e(alpha, beta) e(vk_x, gamma) e(C, delta) = 1, as one multi-Miller
+  loop and one final exponentiation. `vk_alphabeta_12`, which snarkjs also
+  writes, is not read. The answer is `{"valid", "protocol": "groth16",
+  "curve": "bls12381", "public_inputs"}`; unlike BN254's it carries no
+  precompile input, since EIP-2537's pairing precompile has not been tried.
+- *KZG point evaluation.* `kzg_verify(setup, commitment, z, y, proof[,
+  versioned_hash])` (`vérifier_kzg`, `تحقق_من_إثبات_الالتزام`) is the
+  consensus specification's `verify_kzg_proof`: the commitment and the proof
+  are 48-byte compressed G1 points in the subgroup (the point at infinity,
+  `0xc0` and zeros, included), z and y 32-byte big-endian field elements below
+  the BLS modulus, all `0x` hex, and the answer is whether
+  e(C - [y]G1, -G2) e(proof, [tau]G2 - [z]G2) = 1. With a versioned hash, it
+  must also be EIP-4844's `0x01 || sha256(C)[1:]` (`valid` is then both,
+  `opens` the pairing alone and `versioned_hash_matches` the hash alone); the
+  answer always carries the commitment's versioned hash.
+- *The setup is declared.* UOL builds no setup in. `setup` is the program's
+  value, a map `{"protocol": "kzg", "tau_g2": "0x..."}` (a `curve`, when named,
+  is BLS12-381; other entries, such as where it comes from, are the program's
+  own), and `[tau]G2` must decompress, be in the subgroup, and be neither the
+  identity nor the generator. `uol check` refuses, with `UOL-ZK-005`, a
+  `kzg_verify` with four arguments (no setup), a first argument written as
+  anything but a map, and a setup written in the program without
+  `"protocol": "kzg"` or without `tau_g2`; a setup computed as the program runs
+  is checked then, with the same code. The mainnet ceremony's `[tau]G2`,
+  public data, is `tests/vectors/kzg/mainnet-setup.json`, with its source:
+  `g2_monomial[1]` of `presets/mainnet/trusted_setups/trusted_setup_4096.json`
+  in ethereum/consensus-specs (CC0 1.0), whose `g2_monomial[0]` is checked to be
+  the crate's G2 generator. `examples/kzg.uol` declares it.
+
+Both are verifiers of public data: nothing in them is secret, so neither needs
+constant time, as section 89 says of BN254. Both run in every mode, offline, under `--read-only`, and in an
+agent's `act` step, as `zk_verify` always has; they declare no capability. The
+compiled targets refuse both, as they refuse `zk_verify` (`UOL-CODEGEN-002`).
+The French and Arabic explanation of the `ZK` group now names both curves and
+the declared setup.
+
+The proofs:
+
+- *KZG.* The 122 `verify_kzg_proof` cases of the consensus specification's
+  tests (ethereum/consensus-spec-tests at `bc5c1a7f`, the v1.6.0-beta.0 test
+  release, MIT; the generators are the specification's, CC0), gathered
+  unchanged by `tools/kzg_vectors.py` into `tests/vectors/kzg/`: the 54 that
+  verify do, the 48 that do not do not, and the 20 with invalid inputs (a
+  commitment or proof not on the curve, not in the subgroup, of the wrong
+  length; z or y not below the modulus) are refused with `UOL-ZK-001`, `-002`
+  or `-004`, under the mainnet setup. A case of degree above zero does not
+  open under another setup (the constant polynomials, whose proof is the point
+  at infinity, open under any). A toy setup with a known tau commits to a
+  polynomial in the test and opens it at its point only. Through the binary:
+  one case of each kind, in English, French and Arabic, in every mode and
+  under `--read-only`, the versioned hash right and wrong, and every
+  `UOL-ZK-005` refusal of `uol check`, including
+  `examples/refused/kzg-without-setup.uol`.
+- *Groth16.* No snarkjs BLS12-381 proof could be had without running snarkjs,
+  npm code that is not run here. So `crates/uol-core/tests/zk.rs` holds a
+  Groth16 of its own, from the paper: the R1CS of x^3 + x + 5 = y (x private,
+  y public, with the two constraints snarkjs adds for public signals), its
+  QAP by Lagrange interpolation over five points, a setup whose trapdoor
+  never leaves the setup function, and an honest prover that sees only the
+  proving key and the witness. Its key and proof, in snarkjs's JSON, are
+  `tests/vectors/groth16-bls12-381/cubic.json`, which the test makes again and
+  compares; Python checks, with its own integers, that every point in it is
+  on BLS12-381 and written in snarkjs's order. The proof verifies for y = 35
+  only; another proof of the same statement, and one for x = 4, y = 73, verify
+  for theirs; a cheating prover's proof for y = 36 with x = 3 does not; nor
+  does any proof under another setup's key, any of A, B, C, alpha, beta,
+  gamma, delta or an IC point replaced by its double, A and C swapped, or A
+  at infinity. Refused by code: a coordinate moved off the curve or equal to
+  p, a point on the curve but outside the subgroup in G1 and G2 (from
+  ethereum/bls12-381-tests' deserialization cases), in the proof and in the
+  key, IC one point too long or empty or more than 65, `nPublic` against IC,
+  too few or too many inputs, an input equal to r, an input that is not a
+  number, malformed points, another protocol, another curve, and a key with
+  no curve. Through the binary: `zk_verify` on the same files in English,
+  French and Arabic, in every mode, the same refusals, an unknown curve
+  refused before any verifier, and `examples/zk_bls.uol`.
+
+**What it is not.** Still no circuits in the language, no prover, no witness
+and no `ZKProof`, `Circuit`, `Witness`, `Prover`, `Verifier` or
+`VerifyingKey` type (they stay `UOL-TYPE-002`): a proof comes from outside.
+The Groth16 test proof was made by UOL's own test prover, not by snarkjs, so
+snarkjs's BLS12-381 output is matched by its documented format and not yet by
+one of its files. No PLONK, FFLONK or STARK; no blob-level KZG
+(`verify_blob_kzg_proof`, batches, computing a commitment from a blob), which
+needs the setup's 4,096 G1 points; no check that a declared setup is the
+ceremony's (that is the program's declaration to make). `bls12_381` is checked
+against Ethereum's vectors, not audited, and its pairing is not a precompile's:
+nothing here has run against EIP-2537 or the point-evaluation precompile
+(0x0a) on a node.

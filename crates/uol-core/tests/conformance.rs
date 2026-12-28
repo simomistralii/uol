@@ -3984,3 +3984,61 @@ fn the_report_lists_what_each_unit_declares_and_needs() {
     let out = run(&example("capabilities.uol"));
     assert_eq!(out.last().map(String::as_str), Some("true"));
 }
+
+fn kzg_vector(case: &str) -> (String, String) {
+    let root = format!("{}/../../tests/vectors/kzg", env!("CARGO_MANIFEST_DIR"));
+    let setup = std::fs::read_to_string(format!("{}/mainnet-setup.json", root)).unwrap();
+    let cases: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{}/verify_kzg_proof.json", root)).unwrap()).unwrap();
+    let i = &cases["cases"][case]["input"];
+    let args = ["commitment", "z", "y", "proof"].iter().map(|k| format!("{}", i[*k])).collect::<Vec<_>>().join(", ");
+    (setup, args)
+}
+
+#[test]
+fn kzg_verify_names_its_trusted_setup_or_is_refused_by_check() {
+    // specification 1.1, section 12: KZG rests on a trusted setup, declared like a verifying key
+    let (setup, args) = kzg_vector("verify_kzg_proof_case_correct_proof_3_1");
+    expect_refusal(&format!("mode audit\nprint(kzg_verify({}))", args), "UOL-ZK-005");
+    expect_refusal(&format!("mode audit\nprint(kzg_verify(\"0x00\", {}))", args), "UOL-ZK-005");
+    expect_refusal(&format!("mode audit\nlet s = {{\"tau_g2\": \"0x00\"}}\nprint(kzg_verify(s, {}))", args), "UOL-ZK-005");
+    expect_refusal(&format!("mode audit\nprint(kzg_verify({{\"protocol\": \"kzg\"}}, {}))", args), "UOL-ZK-005");
+    expect_refusal(&format!("mode audit\nprint(kzg_verify({}, {}, \"0x01\", 7))", setup, args), "UOL-ARITY-001");
+    // declared: it runs in every mode, offline, and under --read-only
+    for mode in ["audit", "read", "sign"] {
+        assert_eq!(run(&format!("mode {}\nlet setup = {}\nprint(kzg_verify(setup, {})[\"valid\"])", mode, setup, args)), vec!["true"]);
+    }
+    let (program, _) = analyze(&format!("mode read\nlet setup = {}\nprint(kzg_verify(setup, {})[\"valid\"])", setup, args))
+        .unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    interp.read_only = true;
+    interp.run(&program).unwrap_or_else(|d| panic!("{}", d));
+    assert_eq!(interp.output, vec!["true"]);
+    // a setup computed at run time is checked then, with the same code
+    let (program, _) = analyze(&format!("mode audit\nlet s = str(1)\nprint(kzg_verify(s, {}))", args)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ZK-005");
+    let en = parse_ok("mode audit\nprint(kzg_verify({}, \"a\", \"b\", \"c\", \"d\"))").to_json();
+    let fr = parse_ok("mode audit\nprint(vérifier_kzg({}, \"a\", \"b\", \"c\", \"d\"))").to_json();
+    let ar = parse_ok("mode audit\nprint(تحقق_من_إثبات_الالتزام({}, \"a\", \"b\", \"c\", \"d\"))").to_json();
+    assert_eq!(en, fr);
+    assert_eq!(en, ar);
+}
+
+#[test]
+fn zk_verify_on_bls12_381_runs_here_and_an_unknown_curve_is_refused() {
+    let path = format!("{}/../../tests/vectors/groth16-bls12-381/cubic.json", env!("CARGO_MANIFEST_DIR"));
+    let f: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let (vk, proof) = (&f["verification_key"], &f["proof"]);
+    // the fake backend answers no zk method: BLS12-381 never reaches the sidecar
+    let src = format!("mode audit\nlet vk = {}\nlet p = {}\nprint(zk_verify(vk, p, [\"35\"])[\"valid\"])\nprint(zk_verify(vk, p, [\"36\"])[\"valid\"])", vk, proof);
+    assert_eq!(run(&src), vec!["true", "false"]);
+    let mut other = vk.clone();
+    other["curve"] = serde_json::json!("secp256k1");
+    let (program, _) = analyze(&format!("mode audit\nprint(zk_verify({}, {}, [\"35\"]))", other, proof)).unwrap_or_else(|d| panic!("{}", d));
+    let mut backend = Fake::new();
+    let mut interp = Interp::new(&mut backend, &[]);
+    assert_eq!(interp.run(&program).expect_err("refused").code, "UOL-ZK-003");
+}
