@@ -45,13 +45,15 @@ Read this before believing anything above.
   declares a node, an entropy source is a statement); there are no other
   methods, and `x.f(...)` is refused (`UOL-PARSE-007`, `UOL-PARSE-014`).
 - **Most of the specification's type names are still refusals.** `Hash`,
-  `GenesisHash`, `Finality`, `Network` and `Amount` are checked with their
-  contents; `Address`, `Signature`, `PublicKey` and the other nominal types
-  name what a value is for and are checked by the builtins that take them, not
-  where they are bound (a declared `Address` has no chain to check it for); and
-  `ChainId`, `FeeRate`, `PSBT`, `ZKProof` and the rest of the owner's list are
-  `UOL-TYPE-002`. C and WebAssembly refuse a program that declares one of the
-  five (deviations section 132).
+  `GenesisHash`, `Finality`, `Network`, `Amount`, `ChainId`, `Signature`,
+  `FeeRate` and `Address[chain]` are checked with their contents; a bare
+  `Address`, `PublicKey` and the other nominal types name what a value is for
+  and are checked by the builtins that take them, not where they are bound;
+  and `PSBT`, `ZKProof` and the rest of the owner's list are `UOL-TYPE-002`. A
+  `Signature` is checked by its shape, never verified. C and WebAssembly refuse
+  a program that declares one of the nine, and the JavaScript and Rust targets
+  one that declares `Address[chain]` (`UOL-CODEGEN-036`), whose address rules
+  they do not carry (deviations sections 132 and 136).
 - **What is next, and why.** [`roadmap.md`](roadmap.md) lists the decided pieces
   of work with their reasons; the signing path in C is first.
 - **Agents are one construct, not a runtime.** `agent` + `spawn` give a real
@@ -462,7 +464,7 @@ Read this before believing anything above.
 
 ## Tests, and what they prove
 
-- 173 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
+- 175 Rust core tests and 8 ABI tests: the AST equality across the three languages, code-switching in
   one file, bidi control characters, every refusal, arithmetic, loops,
   recursion, string and list behaviour, and that the canonical AST carries no
   source-language traces.
@@ -476,8 +478,8 @@ Read this before believing anything above.
   low-s normalisation, keccak-256 and RIPEMD-160 known answers.
 - 21 sidecar tests: the JSON-RPC protocol, bad input survival, egress refusals,
   fallback ordering, and that a derived private key never crosses the boundary.
-- 886 Python tests: the demo in three languages, the chain table, the
-- 886 Python tests: the demo in three languages, the chain table, the
+- 892 Python tests: the demo in three languages, the chain table, the
+- 892 Python tests: the demo in three languages, the chain table, the
   fallback visible in output, every refusal, the audit log, `--airgap`, and
   `--require-proof` both refusing an uncertified program and running a
   certified one, the code generation targets (each compiled and run, then diffed

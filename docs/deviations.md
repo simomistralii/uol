@@ -119,7 +119,8 @@ claim about provenance, not representation. The real enforcement for those is
 the security pass (`UOL-SEC-002`), not the type checker.
 Five types whose representation needs no chain to check (`Hash`,
 `GenesisHash`, `Finality`, `Network`, `Amount`) are enforced with their
-contents since section 132.
+contents since section 132. `ChainId`, `Signature`, `FeeRate` and an address bound
+to a chain, `Address[chain]`, are since section 136.
 
 ## 8. The end-to-end demo runs against a stub node
 
@@ -150,7 +151,7 @@ list are recognised by the type checker and refused with `UOL-TYPE-002` rather
 than failing to parse. That is a documented refusal, not an implementation: the
 README and ROADMAP say which of them do anything yet (none, at this commit). Since then `KeyHandle` became a
 value (section 15), and `Finality`, `Network` and `GenesisHash` became checked
-types (section 132).
+types (section 132), and `ChainId` and `FeeRate` too (section 136).
 
 ## 12. `@secret`: what is enforced, and what is not
 
@@ -5620,7 +5621,11 @@ one every builtin that reads, signs or sends to an address already makes
 an Ethereum one was meant. `ChainId`, `FeeRate`, `EntropySource`, `PSBT`,
 `ZKProof` and the rest of the owner's list are still `UOL-TYPE-002`: a `ChainId`
 is a number on EVM chains and a genesis hash elsewhere, and a `FeeRate` has a
-unit per family, so each needs a decision, not a shape. No operator was added:
+unit per family, so each needs a decision, not a shape. *Update:* section 136
+made those decisions: an address can now be bound to a chain
+(`Address[btc-regtest]`) and is then checked as a value, by the rules of
+section 40, while a bare `Address` stays as described here; `Signature`,
+`ChainId` and `FeeRate` are checked with their contents. No operator was added:
 the specification's crypto operators are builtins here (`sign`, `derive`,
 `broadcast`), and `+` on two `Amount`s is Int or string addition as for any
 value.
@@ -5900,3 +5905,138 @@ The `audit_curve` agent, which flags an embedding degree up to 64, still flags
 both when it is given them: it audits curves for signing, and neither is a
 curve UOL signs with. The report says that too.
 
+## 136. Four more declared types: an address bound to a chain, a signature, a chain key, a fee rate
+
+**What was asked.** Section 132 checked five types whose contents need no
+decision, and left `Address`, `Signature`, `ChainId` and `FeeRate` out because
+each needed one (see its last paragraphs). The decisions, made for the owner:
+an address is checked only against a chain the program names; a signature is
+what `sign` returns; a chain id is the registry's chain key, not the EVM
+integer, which the Bitcoin family and Solana do not have; a fee rate is never
+a number without its unit. Requirement 3 lists typed values, and these four
+were the ones a program handles most.
+
+**`Address[chain]`.** A declared type may now be written `Address[chain]`,
+with a chain key in the brackets: `let to: Address[btc-regtest] = ...`, `fn
+pay(to: Address[eth-sepolia]) -> Str`. A value fits when it is a Str that
+`address::validate`, the function every builtin that reads, signs or pays an
+address applies before the sidecar sees it (section 40), accepts for that
+chain: the Bech32 or Bech32m checksum and the network's prefix, the
+Base58Check checksum and the network's version bytes, the EIP-55 checksum of a
+mixed-case EVM address, 32 bytes of Base58 for Solana. Anything else is
+`UOL-TYPE-003`, and the message names the chain and carries the address
+check's own code and words: `to is declared Address[btc-mainnet] and is given
+a Str that is not an address on btc-mainnet (UOL-ADDR-002: "bcrt1q..." is a
+btc-regtest address, used on btc-mainnet)`.
+
+| written | `uol check` says |
+| --- | --- |
+| `Address[btc-regtest]`, `Address[eth-sepolia]`, `Address[sol-devnet]`, ... | accepted: every key of the Bitcoin family, the EVM chains and Solana that a node's `chain` clause takes |
+| `Address[btc]` | `UOL-CHAIN-005`: a family is not a chain, as everywhere else |
+| `Address[eth-moon]` | `UOL-NODE-003`, with the list of chains |
+| `Address[beacon-mainnet]` | `UOL-TYPE-004` (new): a chain key, but one whose addresses this build has no rules for |
+| `Address [btc-regtest]` | a parse error: the `[` must follow `Address` with no space |
+
+The brackets are read only right after `Address`, with no space between, so a
+function's result type is never confused with a list its body starts with;
+the chain is names joined by `-`, as the keys are written, and `uol fmt`
+prints the type as it was written. A bare `Address` is unchanged: nominal,
+checked by the builtins that take it, for the reason section 132 gives.
+
+The check is the one for reads, not the stricter one for the destination of a
+signature: an all-lowercase EVM address is a valid address on its chain and
+fits `Address[eth-sepolia]`; `sign` still refuses it as a recipient
+(`UOL-ADDR-003`), as before. The type says the address is well formed for its
+chain, not that it is safe to pay; a Solana address still has no checksum to
+catch a typo with (section 40).
+
+**`Signature`.** The value `sign` returns, in each of its forms, read from
+the sidecar (`uol_message.py`, `uol_typed.py`, `uol_tx.py`, `uol_btc.py`,
+`uol_sol.py`, `uol_psbt.py`, `uol_airgap.py`, `uol_airgap_sol.py`) and
+checked against real signatures in the tests. It is a Map, and one
+of:
+
+| form | what `sign` returns it for | it fits when |
+| --- | --- | --- |
+| a signed transaction | a transaction map, signed by one key or by several (MuSig2), an air-gapped request; `attach_signature` returns one too | `signed_locally` is `true` and `raw_tx` is the transaction's encoding: hex (`0x` optional, even length) or, when `encoding` is `"base64"` (Solana), base64 |
+| a signed PSBT | a map with a `psbt`, signed offline (complete or not) | `signed_locally` is `true`, there is no `raw_tx`, and `psbt` is base64 starting `cHNidP8` (the magic `psbt\xff`) |
+| a message signature | a hex payload, EIP-712 typed data | `scheme` is `eip191-personal-sign` or `eip712` and `signature` is `0x` and 65 bytes of hex; `solana-offchain-v0` and 64 bytes of hex; `bip137` and 65 bytes of base64 (88 characters); `bip322-simple` and `smp` and the base64 of a one-item witness of 64 bytes |
+
+Anything else is `UOL-TYPE-003`, saying which part was wrong: a Str, a Map
+that is none of the three, a `raw_tx` or `psbt` in the wrong encoding, a
+signature not in the form of its scheme. A bare hex string is never a
+`Signature`, because `sign` never returns one. What is *not* checked: that the
+signature verifies, against which key, and over what. That needs the message
+and the key and is what `verify_rotation`, `bip322` verification and the
+nodes do; a `Signature` is the shape of a signature, not a proof of one. The
+rotation proof `rotate` returns is not a `Signature` either: it holds two.
+
+**`ChainId`.** A Str that is one of the chain keys a node's `chain` clause
+takes (`interp::CHAINS`: `btc-regtest`, `eth-sepolia`, `sol-devnet`,
+`beacon-mainnet`, ...), in lower case, as `Network` is. Not the EVM integer
+(`11155111`), which is `is given an Int`; a family alone (`eth`) and a
+network alone (`sepolia`) are `not a chain this build knows`.
+
+**`FeeRate`.** What the fee builtins take and report is a number whose unit
+is in its key's name: the Bitcoin family's `fee_rate` (a Float, sat/vB) and
+`max_fee_rate`, an EVM transaction's `max_fee_per_gas` (wei, as text), and
+Solana's 5000 lamports per signature. A `FeeRate` makes the unit part of the
+value: a Map with a `unit` from a closed list and a `value`.
+
+| unit | family | value |
+| --- | --- | --- |
+| `sat/vB` | Bitcoin, Litecoin, Dogecoin | a number or amount text, not negative; fractions allowed |
+| `gwei/gas` | EVM, as people write it | the same |
+| `wei/gas` | EVM, as the builtins write it | a whole number |
+| `microlamports/cu` | Solana's compute-unit price | a whole number |
+| `lamports/signature` | Solana's base fee | a whole number |
+
+A bare number is refused as `a number with no unit`, a Str (`"12 sat/vB"`) as
+a Str, another unit with the list of units. A Float is taken because the
+Bitcoin family's own `fee_rate` is one, and it is judged by its value, not its
+type: a Float that is whole fits a whole unit. This is deliberate, because
+JavaScript has one number type and cannot tell `2.0` from `2`; judging by type
+would make the targets disagree. Amount text (`"30000000000"`) is the exact
+way to write a large rate. What is not checked: that the rate suits the chain
+the program then pays on (a `sat/vB` rate given to an EVM transaction), or
+that it is sane; the fee bounds of section 41 still do that when a
+transaction is signed.
+
+**The targets.** The interpreter, the JavaScript target and the Rust target
+check `Signature`, `ChainId` and `FeeRate` by the same rules, with the same
+messages, the texts coming from one set of constants in `typing.rs`
+(`SIG_NOT_A_SIGNATURE`, `FEE_NO_UNIT`, ...) and the lists (`CHAINS`,
+`SIGNATURE_SCHEMES`, `FEE_UNITS`) written into the emitted code from the same
+constants; the Rust target's refusal is byte for byte the interpreter's. Neither
+compiled target carries the address rules (Bech32, Base58Check with SHA-256,
+EIP-55 with Keccak-256), and checking something weaker would accept an address
+the interpreter refuses, so both refuse a program that declares
+`Address[chain]` anywhere, by a new code, `UOL-CODEGEN-036`, whose hint says to
+run it with `uol run`. C refuses all four as it refuses section 132's types
+(`UOL-CODEGEN-021`). WebAssembly now refuses a `let` that declares any of the
+nine shaped types (`UOL-CODEGEN-011`), as it already refused them as a
+parameter or a result: before, it compiled `let a: Amount = -1` as if the
+annotation were not there, and printed `-1` where the interpreter refuses.
+
+**What is still not checked.** A bare `Address`, `PublicKey` and the other
+nominal types; an agent's parameters, whose declared types are not checked at
+all (an `Address[chain]` there is `UOL-TYPE-001`); an address literal is
+checked when the program runs, not by `uol check` (the literal `to` of `sign`
+is, as before). `PSBT`, `ZKProof`, `EntropySource` and the rest of the owner's
+list (32 names) are still `UOL-TYPE-002`, and there are still no crypto
+operators.
+
+**The proofs.** `conformance.rs`: values of each form accepted, sixteen
+refused with what was wrong, the chain in the brackets refused three ways by
+`uol check`, the parse rule and `uol fmt`, the predicates at their edges (a
+multi-byte character given as a BIP-137 signature is refused, not sliced);
+the JavaScript and Rust checks emitted with every marker filled in, C's and
+WebAssembly's refusals, and `UOL-CODEGEN-036` from the JavaScript target, its
+module form and the Rust target. `tests/test_typed_values.py` does the same
+through the `uol` binary, with real signatures from `sign` on Ethereum,
+Solana and Bitcoin (BIP-137 and BIP-322), and a Rust-compiled refusal compared
+byte for byte with the interpreter's. `examples/typed_values.uol` now uses
+`ChainId`, `FeeRate` and `Signature` and runs the same through the interpreter,
+JavaScript and Rust in the runtime conformance table;
+`examples/typed_addresses.uol` runs in the interpreter and is refused by code
+by every compiled target.

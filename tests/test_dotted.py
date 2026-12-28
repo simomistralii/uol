@@ -149,7 +149,8 @@ class ShapedTypes(unittest.TestCase):
             self.assertIn(what, out.stderr, body)
 
     def test_types_the_build_does_not_check_are_still_refused_as_spec_only(self):
-        for ty in ("ChainId", "FeeRate", "EntropySource"):
+        # ChainId and FeeRate are checked now (section 136, tests/test_typed_values.py)
+        for ty in ("PSBT", "ZKProof", "EntropySource"):
             out = self.run_body("let x: %s = 1" % ty)
             self.assertIn("UOL-TYPE-002", out.stderr, ty)
 

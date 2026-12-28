@@ -117,6 +117,20 @@
 
 ### Added
 
+- **Four more declared types check their contents.** `Address[chain]` binds an
+  address to a chain key (`Address[btc-regtest]`, `Address[eth-sepolia]`) and
+  checks it by the rules every builtin applies to an address, its code in the
+  message; an unknown chain in the brackets is refused by `uol check`
+  (`UOL-CHAIN-005`, `UOL-NODE-003`, and `UOL-TYPE-004` for a chain with no
+  addresses). `Signature` is the map `sign` returns, checked by its shape;
+  `ChainId` is a chain key a node may name; `FeeRate` is a value with one of
+  five units, never a bare number. A wrong value is `UOL-TYPE-003`, in the
+  interpreter, the JavaScript target and the Rust target with the same
+  messages; the compiled targets refuse `Address[chain]` (`UOL-CODEGEN-036`),
+  and WebAssembly now refuses a `let` declaring any checked type, which it used
+  to compile as if undeclared. `ChainId` and `FeeRate` were `UOL-TYPE-002`
+  (deviations section 136, `examples/typed_values.uol`,
+  `examples/typed_addresses.uol`).
 - **`audit` covers BN254 and BLS12-381**, the pairing curves UOL verifies with,
   computed from each family's seed, with their embedding degree 12 reported as by
   design and their pairing security as a published estimate (deviations section

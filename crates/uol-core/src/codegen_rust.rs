@@ -369,7 +369,7 @@ fn a_type(name: &str) -> String {
 /// A value checked against a declared type (UOL-TYPE-003); an Int given to a
 /// Float widens. `what` is the message up to the value's type.
 fn conform(v: V, declared: &str, what: &str) -> R<V> {
-    if matches!(declared, "hash" | "genesishash" | "finality" | "network" | "amount") {
+    if matches!(declared, "hash" | "genesishash" | "finality" | "network" | "amount" | "chainid" | "signature" | "feerate") {
         return match shaped(declared, &v) {
             None => Ok(v),
             Some(wrong) => Err(mistyped(format!("{} {}", what, a_type(&wrong)))),
@@ -393,10 +393,17 @@ fn conform(v: V, declared: &str, what: &str) -> R<V> {
     }
 }
 
-/// The shaped types (deviations section 132), by the interpreter's rules
-/// (uol-core's typing::shape_of_text): `None` when the value fits, else what
-/// it was given.
+/// The shaped types (deviations sections 132 and 136), by the interpreter's
+/// rules (uol-core's typing::shape_of_text, signature_wrong, fee_rate_wrong):
+/// `None` when the value fits, else what it was given.
 fn shaped(declared: &str, v: &V) -> Option<String> {
+    match (declared, v) {
+        ("feerate", V::Int(_) | V::Float(_)) => return Some(@FEE_NO_UNIT@.to_string()),
+        ("feerate", V::Map(_)) => return fee_rate_wrong(v),
+        ("signature", V::Map(_)) => return signature_wrong(v),
+        ("feerate" | "signature", other) => return Some(tname(other).to_string()),
+        _ => {}
+    }
     let s: &str = match v {
         V::Int(i) if declared == "amount" => return if *i < 0 { Some("negative Int".to_string()) } else { None },
         V::Str(s) => s,
@@ -423,6 +430,10 @@ fn shaped(declared: &str, v: &V) -> Option<String> {
             let known = ["mainnet", "testnet", "regtest", "devnet", "sepolia", "holesky", "amoy", "fuji", "gethdev", "local"];
             if known.contains(&s) { None } else { Some("that is not a network this build knows") }
         }
+        "chainid" => {
+            let known: &[&str] = &@CHAINS@;
+            if known.contains(&s) { None } else { Some("that is not a chain this build knows") }
+        }
         _ => {
             let ok = match s.split_once('.') {
                 Some((w, f)) => digits(w) && digits(f),
@@ -432,6 +443,77 @@ fn shaped(declared: &str, v: &V) -> Option<String> {
         }
     };
     wrong.map(|w| format!("Str {}", w))
+}
+
+fn is_b64(s: &str) -> bool {
+    let body = s.strip_suffix("==").or_else(|| s.strip_suffix('=')).unwrap_or(s);
+    !s.is_empty() && s.len() % 4 == 0 && body.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+}
+
+/// A map given to Signature (section 136): a signed transaction or PSBT, or a
+/// message signature of a scheme this build signs with.
+fn signature_wrong(m: &V) -> Option<String> {
+    let b64 = |t: &[u8]| t.iter().all(|b| b.is_ascii_alphanumeric() || *b == b'+' || *b == b'/');
+    if matches!(get(m, "signed_locally"), Some(V::Bool(true))) {
+        match get(m, "raw_tx") {
+            None => {}
+            Some(V::Str(raw)) => {
+                let ok = if matches!(get(m, "encoding"), Some(V::Str(e)) if &**e == "base64") {
+                    is_b64(raw)
+                } else {
+                    let body = raw.strip_prefix("0x").unwrap_or(raw);
+                    !body.is_empty() && body.len() % 2 == 0 && body.bytes().all(|b| b.is_ascii_hexdigit())
+                };
+                return if ok { None } else { Some(@SIG_BAD_RAW_TX@.to_string()) };
+            }
+            Some(_) => return Some(@SIG_BAD_RAW_TX@.to_string()),
+        }
+        match get(m, "psbt") {
+            None => {}
+            Some(V::Str(p)) if p.starts_with("cHNidP8") && is_b64(p) => return None,
+            Some(_) => return Some(@SIG_BAD_PSBT@.to_string()),
+        }
+    }
+    if let Some(V::Str(scheme)) = get(m, "scheme") {
+        let schemes: &[&str] = &@SIGNATURE_SCHEMES@;
+        if schemes.contains(&&**scheme) {
+            let hex = |t: &str, n: usize| t.len() == n && t.bytes().all(|b| b.is_ascii_hexdigit());
+            let ok = match get(m, "signature") {
+                Some(V::Str(sig)) => match &**scheme {
+                    "eip191-personal-sign" | "eip712" => sig.strip_prefix("0x").map_or(false, |b| hex(b, 130)),
+                    "solana-offchain-v0" => hex(sig, 128),
+                    "bip137" => sig.len() == 88 && sig.ends_with('=') && b64(&sig.as_bytes()[..87]),
+                    _ => sig.len() == 91 && sig.starts_with("smpAU") && b64(&sig.as_bytes()[3..]),
+                },
+                _ => false,
+            };
+            return if ok { None } else { Some(format!("Map whose signature is not in the form of scheme {}", scheme)) };
+        }
+    }
+    Some(@SIG_NOT_A_SIGNATURE@.to_string())
+}
+
+/// A map given to FeeRate (section 136): a known unit, and a value that is
+/// a number or amount text, not negative, whole in a unit with nothing smaller.
+fn fee_rate_wrong(m: &V) -> Option<String> {
+    let units: &[&str] = &@FEE_UNITS@;
+    let whole_units: &[&str] = &@WHOLE_FEE_UNITS@;
+    let unit: &str = match get(m, "unit") {
+        Some(V::Str(u)) if units.contains(&&**u) => u,
+        _ => return Some(@FEE_BAD_UNIT@.to_string()),
+    };
+    let digits = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit());
+    let fraction = match get(m, "value") {
+        Some(V::Int(i)) if *i >= 0 => false,
+        Some(V::Float(f)) if f.is_finite() && *f >= 0.0 => f.fract() != 0.0,
+        Some(V::Str(t)) if match t.split_once('.') { Some((w, f)) => digits(w) && digits(f), None => digits(t) } => t.contains('.'),
+        _ => return Some(@FEE_BAD_VALUE@.to_string()),
+    };
+    if fraction && whole_units.contains(&unit) {
+        Some(format!("Map whose value is not a whole number of {}", unit))
+    } else {
+        None
+    }
 }
 
 fn mistyped(msg: String) -> Box<Fail> {
@@ -591,7 +673,7 @@ fn checked_type(t: &str) -> Option<String> {
     if matches!(
         lower.as_str(),
         "int" | "float" | "str" | "bool" | "list" | "map" | "node"
-            | "hash" | "genesishash" | "finality" | "network" | "amount"
+            | "hash" | "genesishash" | "finality" | "network" | "amount" | "chainid" | "signature" | "feerate"
     ) {
         Some(lower)
     } else {
@@ -611,6 +693,11 @@ fn ident(name: &str) -> String {
 /// A Rust string literal: `{:?}` on a `str` escapes exactly what Rust needs.
 fn lit(text: &str) -> String {
     format!("{:?}", text)
+}
+
+/// A Rust array of string literals.
+fn list(items: &[&str]) -> String {
+    format!("[{}]", items.iter().map(|i| lit(i)).collect::<Vec<_>>().join(", "))
 }
 
 /// The builtins the emitted file implements directly: the same set the
@@ -661,6 +748,7 @@ fn expr_source(e: &Expr) -> String {
 
 /// Compile a whole program. `mode` is the program's declared mode.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    crate::typing::refuse_chain_bound_address(program, "Rust")?;
     // a secure-zone function's body is a secure zone (deviations section 134)
     if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
         return Err(refuse(
@@ -719,7 +807,17 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
         .replace("@MAX_RANGE@", &MAX_RANGE.to_string())
         .replace("@MAX_CALL_DEPTH@", &MAX_CALL_DEPTH.to_string())
         .replace("@STACK_BYTES@", &STACK_BYTES.to_string())
-        .replace("@UNCATCHABLE@", &format!("[{}]", uncatchable.join(", ")));
+        .replace("@UNCATCHABLE@", &format!("[{}]", uncatchable.join(", ")))
+        .replace("@CHAINS@", &list(crate::interp::CHAINS))
+        .replace("@SIGNATURE_SCHEMES@", &list(crate::typing::SIGNATURE_SCHEMES))
+        .replace("@FEE_UNITS@", &list(crate::typing::FEE_UNITS))
+        .replace("@WHOLE_FEE_UNITS@", &list(crate::typing::WHOLE_FEE_UNITS))
+        .replace("@FEE_NO_UNIT@", &lit(crate::typing::FEE_NO_UNIT))
+        .replace("@FEE_BAD_UNIT@", &lit(crate::typing::FEE_BAD_UNIT))
+        .replace("@FEE_BAD_VALUE@", &lit(crate::typing::FEE_BAD_VALUE))
+        .replace("@SIG_BAD_RAW_TX@", &lit(crate::typing::SIG_BAD_RAW_TX))
+        .replace("@SIG_BAD_PSBT@", &lit(crate::typing::SIG_BAD_PSBT))
+        .replace("@SIG_NOT_A_SIGNATURE@", &lit(crate::typing::SIG_NOT_A_SIGNATURE));
     let mut text = prelude;
     text.push_str(&emitter.fns);
     text.push_str("\nfn program() -> R<()> {\n");

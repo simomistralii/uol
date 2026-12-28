@@ -17,8 +17,8 @@ pub const PROVIDER_TOKENS: &[&str] = &[
 /// marked implemented are enforced; the rest are recognised and refused with
 /// UOL-TYPE-002 so a program never fails with a confusing "unknown type".
 const SPEC_ONLY_TYPES: &[&str] = &[
-    "psbt", "txbuilder", "feerate", "gasestimate", "computebudget", "merkleproof", "header",
-    "spvproof", "inclusionproof", "chainid", "fork", "forkpoint",
+    "psbt", "txbuilder", "gasestimate", "computebudget", "merkleproof", "header",
+    "spvproof", "inclusionproof", "fork", "forkpoint",
     "thresholdsignature", "musignonce", "frostnonce", "shamirshare", "zkproof", "circuit",
     "witness", "prover", "verifier", "verifyingkey", "csprng", "seed", "capability",
     "signedpackage", "sbom", "provenance", "reorg", "syncstate", "nodehealth",
@@ -64,6 +64,8 @@ const NOMINAL_TYPES: &[&str] = &[
     "certificate", "auditreport", "node", "chain", "balance",
     // the shaped types, whose contents are checked too (deviations section 132)
     "hash", "genesishash", "finality", "network", "amount",
+    // and the ones section 136 adds (an address bound to a chain is read apart)
+    "chainid", "signature", "feerate",
 ];
 
 #[derive(Debug, Default)]
@@ -257,6 +259,23 @@ fn collect(prog: &Program, ctx: &mut Ctx) {
 /// the specification names that nothing implements yet (`UOL-TYPE-002`).
 fn check_type_name(t: &str, line: usize) -> Result<()> {
     let lower = t.to_lowercase();
+    // `Address[chain]` (deviations section 136): the chain must be one a node
+    // may name, and one whose addresses this build validates
+    if let Some(chain) = crate::typing::address_chain(t) {
+        if let Some((code, message, hint)) = crate::interp::chain_refusal(&chain) {
+            return Err(Diagnostic::new(code, format!("{}: {}", t, message), line, 1).with_hint(&hint));
+        }
+        if !crate::address::validates(&chain) {
+            return Err(Diagnostic::new(
+                "UOL-TYPE-004",
+                format!("{} names {}, which has no addresses this build validates", t, chain),
+                line,
+                1,
+            )
+            .with_hint("Address[...] takes a chain of the Bitcoin family, an EVM chain or Solana, such as Address[btc-regtest]"));
+        }
+        return Ok(());
+    }
     if SPEC_ONLY_TYPES.contains(&lower.as_str()) {
         return Err(Diagnostic::new(
             "UOL-TYPE-002",
@@ -268,7 +287,7 @@ fn check_type_name(t: &str, line: usize) -> Result<()> {
     }
     if !NOMINAL_TYPES.contains(&lower.as_str()) {
         return Err(Diagnostic::new("UOL-TYPE-001", format!("unknown type {:?}", t), line, 1).with_hint(
-            "known types: Int, Float, Str, Bool, List, Map, Hash, GenesisHash, Finality, Network, Amount, Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain",
+            "known types: Int, Float, Str, Bool, List, Map, Hash, GenesisHash, Finality, Network, Amount, ChainId, Signature, FeeRate, Address[chain], Mnemonic, PrivateKey, PublicKey, Address, Signature, Transaction, Proof, Node, Chain",
         ));
     }
     Ok(())

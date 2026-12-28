@@ -1,0 +1,35 @@
+// typed_addresses.uol - an address bound to a chain.
+//
+// Address[chain] takes the chain keys a node's chain clause takes, and a
+// value fits when the address validation every builtin applies (section 40:
+// Bech32 and Base58Check checksums and network prefixes, EIP-55, Solana's 32
+// bytes) accepts it for that chain. A bare Address stays unchecked. The
+// compiled targets do not carry those rules, so they refuse this program by
+// code (UOL-CODEGEN-036) rather than check something weaker
+// (docs/deviations.md section 136).
+mode audit
+
+let change: Address[btc-regtest] = "bcrt1qcr8te4kr609gcawutmrza0j4xv80jy8zeqchgx"
+let treasury: Address[eth-sepolia] = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+
+fn pay(to: Address[sol-devnet]) -> Str
+  return "paying " + to
+end
+
+print(change)
+print(treasury)
+print(pay("11111111111111111111111111111111"))
+try
+  // a regtest address is not a mainnet one, whatever it looks like
+  let wrong: Address[btc-mainnet] = change
+  print(wrong)
+catch e
+  print(e["code"])
+end
+try
+  // one character changed: the EIP-55 checksum no longer holds
+  let typo: Address[eth-sepolia] = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92267"
+  print(typo)
+catch e
+  print(e["code"])
+end

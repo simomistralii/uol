@@ -3,26 +3,50 @@
 // Hash and GenesisHash are 32 bytes of hex; Finality is one of the words a
 // read reports (pending, confirmed(n), safe, finalized, unfinalized, rooted);
 // Network is a network this build knows; Amount is a whole number that is not
-// negative, or digits with at most one point, never a Float. A value of the
-// right kind with the wrong contents is refused with UOL-TYPE-003, in the
-// interpreter, the JavaScript target and the Rust target alike
-// (docs/deviations.md section 132).
+// negative, or digits with at most one point, never a Float. ChainId is a
+// chain key a node may name; Signature is the map sign returns; FeeRate is a
+// value with its unit, never a bare number. A value of the right kind with
+// the wrong contents is refused with UOL-TYPE-003, in the interpreter, the
+// JavaScript target and the Rust target alike (docs/deviations.md sections
+// 132 and 136; an address bound to a chain is in typed_addresses.uol).
 mode audit
 
 let genesis: GenesisHash = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
 let seen: Finality = "confirmed(3)"
 let net: Network = "regtest"
+let key: ChainId = "btc-regtest"
+let rate: FeeRate = {"value": "12.5", "unit": "sat/vB"}
+let gas: FeeRate = {"value": 30000000000, "unit": "wei/gas"}
 
 fn total(a: Amount, b: Amount) -> Amount
   return a + b
 end
 
+// what sign returns for a message on an EVM chain: its scheme and 65 bytes
+fn scheme_of(s: Signature) -> Str
+  return s["scheme"]
+end
+
 print("genesis " + genesis)
-print(seen + " on " + net)
+print(seen + " on " + net + " (" + key + ")")
 print("total " + str(total(1500, 250)))
+print("fee " + rate["value"] + " " + rate["unit"] + ", gas " + str(gas["value"]) + " " + gas["unit"])
+print(scheme_of({"scheme": "eip191-personal-sign", "signature": "0x8c2f7a6b3e1d0c9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928170f1e2d3c4b5a69788796a5b4c3d2e1f0a1b2c3d4e5f60718293a4b5c6d7e8f901b"}))
 try
   let wrong: Finality = "final"
   print(wrong)
 catch e
   print(e["code"])
+end
+try
+  let unitless: FeeRate = 12
+  print(unitless)
+catch e
+  print(e["code"] + " " + e["message"])
+end
+try
+  let other: ChainId = "bitcoin"
+  print(other)
+catch e
+  print(e["message"])
 end

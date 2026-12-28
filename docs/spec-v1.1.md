@@ -76,7 +76,8 @@ constructors (`Node.rpc`, `Wallet.from_mnemonic`) are sugar for them (issue #6).
 `derive(phrase, chain)` and `software_export(handle)`, in EN/FR/AR, with an
 identical AST; `uol fmt` prints the canonical spelling. `Finality`, `Network`,
 `Hash`, `GenesisHash` and `Amount` are declared types whose contents are
-checked (deviations section 132).
+checked (deviations section 132), and so are `ChainId`, `Signature`, `FeeRate`
+and `Address[chain]`, an address bound to a chain (section 136).
 
 **§4 Multi-chain.**
 - Solana's write method is `sendTransaction` with a base64 transaction (1.0 said

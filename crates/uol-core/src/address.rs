@@ -393,6 +393,13 @@ fn solana(text: &str) -> Result<Checked, Refused> {
     Ok(Checked { family: "sol", network: None, kind: "account" })
 }
 
+/// Whether this module has rules for `chain`'s addresses: the Bitcoin
+/// family, the EVM chains and Solana (not the beacon chain, which has none).
+pub fn validates(chain: &str) -> bool {
+    let (family, _) = split_chain(chain);
+    bitcoin_params(&family).is_some() || EVM.contains(&family.as_str()) || family == "sol"
+}
+
 /// Validate `address` for `chain`. `strict` is for the destination of a
 /// signature: an EVM address without its EIP-55 checksum is refused there.
 /// A chain this module has no rules for returns `Ok(None)`: the sidecar is the

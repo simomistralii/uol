@@ -599,12 +599,13 @@ fn read_mode_still_reads() {
 #[test]
 fn spec_only_types_are_a_documented_refusal() {
     // KeyHandle graduated to an implemented type, and Finality, Network and
-    // GenesisHash to checked ones (deviations section 132); the rest still refuse
-    for ty in ["Finality", "Network", "GenesisHash"] {
+    // GenesisHash to checked ones (deviations section 132), and ChainId and
+    // FeeRate too (section 136); the rest still refuse
+    for ty in ["Finality", "Network", "GenesisHash", "ChainId", "FeeRate", "Signature"] {
         let src = format!("mode sign\nlet x: {} = 1", ty);
         assert!(analyze(&src).is_ok(), "{} is a declared type now", ty);
     }
-    for ty in ["PSBT", "ZKProof", "SBOM", "MuSigNonce", "VerifyingKey", "EntropySource", "ChainId", "FeeRate"] {
+    for ty in ["PSBT", "ZKProof", "SBOM", "MuSigNonce", "VerifyingKey", "EntropySource"] {
         let src = format!("mode sign\nlet x: {} = 1", ty);
         match analyze(&src) {
             Ok(_) => panic!("{} should be refused", ty),
@@ -3680,6 +3681,108 @@ fn compiled_targets_check_shaped_types_or_refuse_them() {
     // C and WebAssembly have no such type, and say so by code
     let c = uol_core::codegen_c::compile(&program, "audit").expect_err("C has no Network type");
     assert_eq!(c.code, "UOL-CODEGEN-021");
+}
+
+// ------------------------------------------------------------ section 136
+
+/// An address bound to a chain, a signature, a chain key and a fee rate,
+/// accepted where they have their shape and refused, by what is wrong, where
+/// they do not.
+#[test]
+fn chain_bound_addresses_signatures_chain_ids_and_fee_rates_check_their_contents() {
+    let sig = format!("0x{}", "ab".repeat(65));
+    assert_eq!(
+        run(&format!(
+            "mode audit\nlet a: Address[btc-regtest] = \"{to}\"\nlet e: Address[eth-sepolia] = \"0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266\"\n\
+             fn pay(to: Address[sol-devnet]) -> Address[sol-devnet]\n  return to\nend\n\
+             let s: Signature = {{\"scheme\": \"eip191-personal-sign\", \"signature\": \"{sig}\"}}\n\
+             let t: Signature = {{\"raw_tx\": \"0x02f8\", \"signed_locally\": true}}\n\
+             let p: Signature = {{\"psbt\": \"cHNidP8BAA==\", \"signed_locally\": true}}\n\
+             let c: ChainId = \"sol-devnet\"\nlet f: FeeRate = {{\"value\": 12.5, \"unit\": \"sat/vB\"}}\n\
+             let g: FeeRate = {{\"value\": \"30000000000\", \"unit\": \"wei/gas\"}}\n\
+             print(pay(\"11111111111111111111111111111111\"))\nprint(a + \" \" + c + \" \" + f[\"unit\"] + \" \" + g[\"value\"])",
+            to = BTC_TO,
+            sig = sig
+        )),
+        vec!["11111111111111111111111111111111".to_string(), format!("{} sol-devnet sat/vB 30000000000", BTC_TO)]
+    );
+    for (src, what) in [
+        (
+            "let a: Address[btc-mainnet] = \"bcrt1q6rz28mcfaxtmd6v789l9rrlrusdprr9pz3cppk\"".to_string(),
+            "a is declared Address[btc-mainnet] and is given a Str that is not an address on btc-mainnet (UOL-ADDR-002:",
+        ),
+        (
+            "let a: Address[eth-sepolia] = \"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92267\"".to_string(),
+            "not an address on eth-sepolia (UOL-ADDR-004:",
+        ),
+        ("let a: Address[sol-devnet] = \"0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266\"".to_string(), "(UOL-ADDR-001:"),
+        ("let a: Address[btc-regtest] = 7".to_string(), "is given an Int"),
+        ("let s: Signature = \"0xabcd\"".to_string(), "s is declared Signature and is given a Str"),
+        (
+            format!("let s: Signature = {{\"scheme\": \"eip712\", \"signature\": \"{}\"}}", &sig[..sig.len() - 2]),
+            "a Map whose signature is not in the form of scheme eip712",
+        ),
+        ("let s: Signature = {\"raw_tx\": \"0x0\", \"signed_locally\": true}".to_string(), "a Map whose raw_tx is not"),
+        ("let s: Signature = {\"raw_tx\": \"00\", \"signed_locally\": false}".to_string(), "a Map that is not a signature"),
+        ("let s: Signature = {\"psbt\": \"AAAA\", \"signed_locally\": true}".to_string(), "a Map whose psbt is not a PSBT"),
+        ("let c: ChainId = \"eth\"".to_string(), "c is declared ChainId and is given a Str that is not a chain this build knows"),
+        ("let c: ChainId = 11155111".to_string(), "is given an Int"),
+        ("let f: FeeRate = 12".to_string(), "f is declared FeeRate and is given a number with no unit"),
+        ("let f: FeeRate = {\"value\": 1, \"unit\": \"sats\"}".to_string(), "a Map whose unit is not one this build knows"),
+        ("let f: FeeRate = {\"value\": -1, \"unit\": \"sat/vB\"}".to_string(), "a Map whose value is not a rate"),
+        ("let f: FeeRate = {\"value\": 2.5, \"unit\": \"wei/gas\"}".to_string(), "not a whole number of wei/gas"),
+        ("let f: FeeRate = {\"value\": \"1e9\", \"unit\": \"gwei/gas\"}".to_string(), "a Map whose value is not a rate"),
+    ] {
+        let d = run_err(&format!("mode audit\n{}", src));
+        assert_eq!(d.code, "UOL-TYPE-003", "{}", src);
+        assert!(d.message.contains(what), "{}: {}", src, d.message);
+    }
+    // the chain in the brackets is checked when the program is
+    for (src, code) in [
+        ("let a: Address[btc] = \"x\"", "UOL-CHAIN-005"),
+        ("let a: Address[moon-net] = \"x\"", "UOL-NODE-003"),
+        ("let a: Address[beacon-mainnet] = \"x\"", "UOL-TYPE-004"),
+    ] {
+        let d = analyze(&format!("mode audit\n{}", src)).expect_err(src);
+        assert_eq!(d.code, code, "{}", src);
+    }
+    // `[` must follow `Address` with no space; uol fmt prints the type as written
+    assert_eq!(parser::parse("mode audit\nlet a: Address [btc-regtest] = \"x\"").unwrap_err().code, "UOL-PARSE-001");
+    let program = parse_ok("mode audit\nfn f(x: Address[eth-sepolia]) -> Address[eth-sepolia]\n  return x\nend");
+    assert!(uol_core::print::program(&program).contains("fn f(x: Address[eth-sepolia]) -> Address[eth-sepolia]"));
+    // the predicates, at their edges
+    use uol_core::typing::{is_base64, is_chain_id, is_hex_bytes, is_psbt_text, is_scheme_signature};
+    assert!(is_chain_id("beacon-devnet") && !is_chain_id("Eth-Sepolia") && !is_chain_id("sepolia"));
+    assert!(is_hex_bytes("0x00") && is_hex_bytes("ab") && !is_hex_bytes("0x") && !is_hex_bytes("abc"));
+    assert!(is_base64("AA==") && is_base64("AAA=") && !is_base64("A===") && !is_base64("AAA") && !is_base64(""));
+    assert!(is_psbt_text("cHNidP8BAA==") && !is_psbt_text("cHNidP8"));
+    assert!(is_scheme_signature("solana-offchain-v0", &"0f".repeat(64)) && !is_scheme_signature("solana-offchain-v0", &sig));
+    assert!(!is_scheme_signature("bip137", &"é".repeat(44)), "a multi-byte character is not base64, and is not sliced");
+}
+
+#[test]
+fn compiled_targets_check_the_section_136_types_or_refuse_them() {
+    let program = parse_ok("mode audit\nlet c: ChainId = \"btc-regtest\"\nlet f: FeeRate = {\"value\": 1, \"unit\": \"sat/vB\"}\nprint(c)");
+    let js = uol_core::codegen_js::compile(&program, "audit").expect("JavaScript checks them");
+    assert!(js.contains("const __fee = ") && js.contains(uol_core::typing::FEE_BAD_UNIT), "the JavaScript check is emitted");
+    let rust = uol_core::codegen_rust::compile(&program, "audit").expect("Rust checks them");
+    assert!(rust.contains("fn fee_rate_wrong(") && rust.contains("\"sol-devnet\""), "the Rust check is emitted");
+    assert!(!rust.contains("@CHAINS@") && !rust.contains("@FEE_"), "every marker is filled in");
+    assert_eq!(uol_core::codegen_c::compile(&program, "audit").expect_err("C").code, "UOL-CODEGEN-021");
+    assert_eq!(uol_core::codegen_wasm::compile(&program, "audit").expect_err("WebAssembly").code, "UOL-CODEGEN-011");
+    // an address bound to a chain is checked by rules no compiled target carries
+    let bound = parse_ok("mode audit\nlet a: Address[eth-sepolia] = \"0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266\"\nprint(a)");
+    for code in [
+        uol_core::codegen_js::compile(&bound, "audit").expect_err("JavaScript").code,
+        uol_core::codegen_js::compile_exports(&bound, "audit").expect_err("JavaScript module").code,
+        uol_core::codegen_rust::compile(&bound, "audit").expect_err("Rust").code,
+    ] {
+        assert_eq!(code, "UOL-CODEGEN-036");
+    }
+    assert_eq!(uol_core::codegen_c::compile(&bound, "audit").expect_err("C").code, "UOL-CODEGEN-021");
+    // a shaped type WebAssembly cannot hold is refused even where its value is an Int
+    let amount = parse_ok("mode audit\nlet a: Amount = -1\nprint(a)");
+    assert_eq!(uol_core::codegen_wasm::compile(&amount, "audit").expect_err("WebAssembly").code, "UOL-CODEGEN-011");
 }
 
 // ------------------------------------------------- capabilities and the secure zone (section 134)

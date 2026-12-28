@@ -49,6 +49,7 @@ fn refuse(code: &'static str, message: String, line: usize) -> Diagnostic {
 /// Compile a whole program. `mode` is the program's declared mode, used only to
 /// explain a refusal.
 pub fn compile(program: &Program, mode: &str) -> Result<String> {
+    typing::refuse_chain_bound_address(program, "JavaScript")?;
     // a secure-zone function's body is a secure zone (deviations section 134)
     if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
         return Err(refuse(
@@ -97,6 +98,7 @@ pub fn compile(program: &Program, mode: &str) -> Result<String> {
 /// module is imported rather than executed, and that is the same rule the
 /// Python bindings apply (`UOL-BIND-003`).
 pub fn compile_exports(program: &Program, mode: &str) -> Result<String> {
+    typing::refuse_chain_bound_address(program, "JavaScript")?;
     // a secure-zone function's body is a secure zone (deviations section 134)
     if let Some((name, line)) = crate::capability::secure_zone_fn(program) {
         return Err(refuse(
@@ -357,10 +359,40 @@ impl Emitter {
         ));
         self.line("const __caught = (e) => { const text = String(e.message); const at = text.indexOf(e.code + \": \"); return { code: e.code, message: at >= 0 ? text.slice(at + e.code.length + 2) : text, line: typeof e.uolLine === \"number\" ? e.uolLine : __line }; };");
         self.line("const __an = (t) => (/^[AEIOU]/.test(t) ? \"an \" : \"a \") + t;");
-        // the shaped types (deviations section 132), by the rules of
-        // typing::shape_of_text: null when the value fits, else what it is
-        self.line("const __shaped = (v, t, ty) => { if (t === \"amount\" && ty === \"Int\") { return v < 0 ? \"negative Int\" : null; } if (ty !== \"Str\") { return ty; } if ((t === \"hash\" || t === \"genesishash\") && !/^(0x)?[0-9a-fA-F]{64}$/.test(v)) { return \"Str that is not 32 bytes of hex\"; } if (t === \"finality\" && !([\"pending\", \"safe\", \"finalized\", \"unfinalized\", \"rooted\"].includes(v) || /^confirmed\\([1-9][0-9]{0,17}\\)$/.test(v))) { return \"Str that is not a finality (pending, confirmed(n), safe, finalized, unfinalized, rooted)\"; } if (t === \"network\" && ![\"mainnet\", \"testnet\", \"regtest\", \"devnet\", \"sepolia\", \"holesky\", \"amoy\", \"fuji\", \"gethdev\", \"local\"].includes(v)) { return \"Str that is not a network this build knows\"; } if (t === \"amount\" && !/^[0-9]+(\\.[0-9]+)?$/.test(v)) { return \"Str that is not an amount (digits, at most one point)\"; } return null; };");
-        self.line("const __conform = (v, t, what) => { const ty = __type(v); if ([\"hash\", \"genesishash\", \"finality\", \"network\", \"amount\"].includes(t)) { const wrong = __shaped(v, t, ty); if (wrong !== null) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(wrong)); } return v; } const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) { __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); } return v; };");
+        {
+            let q = |v: &str| serde_json::to_string(v).expect("a string");
+            let list = |v: &[&str]| serde_json::to_string(v).expect("a list");
+            // what section 136 adds: a map's own field, read as the interpreter
+            // reads it; base64; a signature; a fee rate
+            self.line("const __field = (m, k) => Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined;");
+            self.line("const __b64 = (s) => s.length > 0 && s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s);");
+            self.line(&format!(
+                "const __sig = (m) => {{ if (__field(m, \"signed_locally\") === true) {{ const raw = __field(m, \"raw_tx\"); if (raw !== undefined) {{ const ok = typeof raw === \"string\" && (__field(m, \"encoding\") === \"base64\" ? __b64(raw) : /^(0x)?([0-9a-fA-F]{{2}})+$/.test(raw)); return ok ? null : {raw}; }} const p = __field(m, \"psbt\"); if (p !== undefined) {{ return typeof p === \"string\" && p.startsWith(\"cHNidP8\") && __b64(p) ? null : {psbt}; }} }} const scheme = __field(m, \"scheme\"); if (typeof scheme === \"string\" && {schemes}.includes(scheme)) {{ const sig = __field(m, \"signature\"); const ok = typeof sig === \"string\" && (scheme === \"eip191-personal-sign\" || scheme === \"eip712\" ? /^0x[0-9a-fA-F]{{130}}$/.test(sig) : scheme === \"solana-offchain-v0\" ? /^[0-9a-fA-F]{{128}}$/.test(sig) : scheme === \"bip137\" ? /^[A-Za-z0-9+/]{{87}}=$/.test(sig) : /^smpAU[A-Za-z0-9+/]{{86}}$/.test(sig)); return ok ? null : \"Map whose signature is not in the form of scheme \" + scheme; }} return {not}; }};",
+                raw = q(typing::SIG_BAD_RAW_TX),
+                psbt = q(typing::SIG_BAD_PSBT),
+                schemes = list(typing::SIGNATURE_SCHEMES),
+                not = q(typing::SIG_NOT_A_SIGNATURE),
+            ));
+            self.line(&format!(
+                "const __fee = (m) => {{ const u = __field(m, \"unit\"); if (typeof u !== \"string\" || !{units}.includes(u)) {{ return {unit}; }} const whole = {whole}.includes(u); const v = __field(m, \"value\"); let fraction; if (typeof v === \"number\") {{ if (!Number.isFinite(v) || v < 0) {{ return {value}; }} fraction = !Number.isInteger(v); }} else if (typeof v === \"string\") {{ if (!/^[0-9]+(\\.[0-9]+)?$/.test(v)) {{ return {value}; }} fraction = v.includes(\".\"); }} else {{ return {value}; }} return whole && fraction ? \"Map whose value is not a whole number of \" + u : null; }};",
+                units = list(typing::FEE_UNITS),
+                unit = q(typing::FEE_BAD_UNIT),
+                whole = list(typing::WHOLE_FEE_UNITS),
+                value = q(typing::FEE_BAD_VALUE),
+            ));
+            // the shaped types (deviations sections 132 and 136), by the rules
+            // of typing::shape_of_text: null when the value fits, else what it is
+            self.line(&format!(
+                "const __shaped = (v, t, ty) => {{ if (t === \"feerate\") {{ return ty === \"Int\" || ty === \"Float\" ? {no_unit} : ty === \"Map\" ? __fee(v) : ty; }} if (t === \"signature\") {{ return ty === \"Map\" ? __sig(v) : ty; }} if (t === \"amount\" && ty === \"Int\") {{ return v < 0 ? \"negative Int\" : null; }} if (ty !== \"Str\") {{ return ty; }} if ((t === \"hash\" || t === \"genesishash\") && !/^(0x)?[0-9a-fA-F]{{64}}$/.test(v)) {{ return \"Str that is not 32 bytes of hex\"; }} if (t === \"finality\" && !([\"pending\", \"safe\", \"finalized\", \"unfinalized\", \"rooted\"].includes(v) || /^confirmed\\([1-9][0-9]{{0,17}}\\)$/.test(v))) {{ return \"Str that is not a finality (pending, confirmed(n), safe, finalized, unfinalized, rooted)\"; }} if (t === \"network\" && !{networks}.includes(v)) {{ return \"Str that is not a network this build knows\"; }} if (t === \"amount\" && !/^[0-9]+(\\.[0-9]+)?$/.test(v)) {{ return \"Str that is not an amount (digits, at most one point)\"; }} if (t === \"chainid\" && !{chains}.includes(v)) {{ return \"Str that is not a chain this build knows\"; }} return null; }};",
+                no_unit = q(typing::FEE_NO_UNIT),
+                networks = list(typing::NETWORKS),
+                chains = list(crate::interp::CHAINS),
+            ));
+            self.line(&format!(
+                "const __conform = (v, t, what) => {{ const ty = __type(v); if ({shaped}.includes(t)) {{ const wrong = __shaped(v, t, ty); if (wrong !== null) {{ __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(wrong)); }} return v; }} const ok = t === \"int\" ? ty === \"Int\" : t === \"float\" ? (ty === \"Int\" || ty === \"Float\") : t === \"str\" ? ty === \"Str\" : t === \"bool\" ? ty === \"Bool\" : t === \"list\" ? ty === \"List\" : t === \"map\" ? ty === \"Map\" : true; if (!ok) {{ __loop_fail(\"UOL-TYPE-003: \" + what + \" \" + __an(ty)); }} return v; }};",
+                shaped = list(typing::SHAPED_TYPES),
+            ));
+        }
         self.line("const __int_exact = (v) => { if (!Number.isSafeInteger(v)) { __loop_fail(\"UOL-RUN-015: integer overflow: this target holds an Int exactly only up to 2^53 - 1\"); } return v; };");
         self.line("const __neg = (v) => typeof v === \"number\" ? -v : __loop_fail(\"UOL-RUN-003: cannot negate a \" + __type(v));");
         self.line("const __concat = (a, b) => typeof a === \"string\" ? a + (typeof b === \"string\" ? b : __display(b)) : __display(a) + (typeof b === \"string\" ? b : __display(b));");

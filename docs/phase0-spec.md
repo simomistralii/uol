@@ -224,14 +224,17 @@ can be checked without knowing a chain, and are enforced with their contents
 | `Finality` | how final a read is | string: `pending`, `confirmed(n)`, `safe`, `finalized`, `unfinalized`, `rooted` |
 | `Network` | a network | string: `mainnet`, `testnet`, `regtest`, `devnet`, or a chain's own name for one (`sepolia`, `amoy`, ...) |
 | `Amount` | an amount in a chain's units | Int that is not negative, or a string of digits with at most one point |
+| `ChainId` | a chain (section 136) | string: a chain key a node may name (`btc-regtest`, `eth-sepolia`, ...) |
+| `Signature` | what `sign` returns (section 136) | map: a signed `raw_tx` or `psbt` with `signed_locally`, or `scheme` and `signature` in that scheme's form |
+| `FeeRate` | a fee rate (section 136) | map: `value` (number or amount text, not negative) and `unit` (`sat/vB`, `gwei/gas`, `wei/gas`, `microlamports/cu`, `lamports/signature`) |
+| `Address[chain]` | an address on one chain (section 136) | string, valid by that chain's address rules |
 
 | type | meaning | runtime representation |
 | --- | --- | --- |
 | `Mnemonic` | a BIP-39 phrase | string, validated at use |
 | `PrivateKey` | a scalar | never crosses the sidecar boundary |
 | `PublicKey` | a compressed point | hex string |
-| `Address` | a chain address | string, format per chain |
-| `Signature` | a signature | map: `signature`, `scheme`, `address` |
+| `Address` | a chain address, on no chain in particular | string, format per chain, checked by the builtins (bound to a chain, it is checked where it is bound: above) |
 | `CurvePoint` | an elliptic-curve point | hex string *(designed)* |
 | `Transaction` | a transaction | map *(designed: assembly is Phase 2)* |
 | `Block`, `Receipt`, `Log`, `Event` | chain reads | maps |
